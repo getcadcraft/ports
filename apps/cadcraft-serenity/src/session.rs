@@ -1050,7 +1050,7 @@ impl Session {
             Action::DockButton(i) => match (self.dock_tab, i) {
                 // the tab's own action: a new layer, the block editor, a new sheet
                 (1, _) => self.command("BEDIT"),
-                // `NEWSHEET` is not an engine command: the sheet command is LAYOUT (aliases LO, NEWLAYOUT), which
+                // `NEWSHEET` is not an engine command: the sheet command is LAYOUT (alias LO; NEWLAYOUT is its own command), which
                 // adds the next "LayoutN" with its title block. The "+" tab had been sending the invented name.
                 (2, _) => self.command("LAYOUT"),
                 (_, 1) => self.rename_current_layer(),
@@ -1690,7 +1690,7 @@ impl Session {
                 ("Edit block", "BE", "BEDIT"),
                 ("Explode", "X", "EXPLODE"),
             ],
-            // LAYOUT (aliases LO, NEWLAYOUT) is the engine's sheet command; NEXTSHEET was never one - the window
+            // LAYOUT (alias LO; NEWLAYOUT is its own command) is the engine's sheet command; NEXTSHEET was never one - the window
             // moves between sheets itself through the "next_sheet" action
             4 => &[("New sheet", "LO", "LAYOUT")],
             _ => &[

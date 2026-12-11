@@ -11,9 +11,6 @@
 //! A wipeout is a closed polyline marked `wipeout`, so it moves, rotates, scales, mirrors, copies and erases like one
 //! and its corners are its grips. The command makes the object and keeps the frame setting; painting the area in the
 //! background colour over what is under it is the drawing code's part.
-//!
-//! 0.14.0's catalog writes each question's choices into its text ("… [Polyline/Frames]") and its prompt line drops
-//! them for the list built from the options; the prompts here go through [`without_option_list`] for the same line.
 
 use std::rc::Rc;
 
@@ -25,7 +22,7 @@ use serde_json::Value;
 
 use crate::cmd::draw::ent;
 use crate::engine::{Ctx, Opts, R, Reply, doc_err};
-use crate::input::{Def, without_option_list};
+use crate::input::Def;
 
 /// `kw(k, d)`: the option picked, a default given as text, else `d`.
 fn kw(r: &Reply, d: &str) -> String {
@@ -44,7 +41,7 @@ async fn ask_frames(c: &Ctx) -> R {
         _ => "H",
     };
     let options = vec![c.opt("P", &c.t("wipeout.frames.P")), c.opt("S", &c.t("wipeout.frames.S")), c.opt("H", &c.t("wipeout.frames.H"))];
-    let prompt = without_option_list(&c.tv("wipeout.frames.ask", &[("now", c.t(&format!("wipeout.frames.{cur}")))]));
+    let prompt = c.tv("wipeout.frames.ask", &[("now", c.t(&format!("wipeout.frames.{cur}")))]);
     let r = c.keyword(prompt, Opts { options, default: Some(Def::Str(cur.into())), ..Opts::default() }).await?;
     let k = kw(&r, cur);
     let mode = match k.as_str() {
@@ -101,7 +98,7 @@ async fn from_polyline(c: &Ctx) -> R {
         };
         let Geo::Poly(pl) = &e.geo else { return Ok(()) };
         let options = vec![c.opt("Y", &c.t("opt.yes")), c.opt("N", &c.t("opt.no"))];
-        let ask = without_option_list(&c.t("wipeout.erase"));
+        let ask = c.t("wipeout.erase");
         let k = kw(&c.keyword(ask, Opts { options, default: Some(Def::Str("Y".into())), ..Opts::default() }).await?, "Y");
         let mut pts = flatten(&pl.pts, true);
         if !pl.is_closed() && pts.len() > 3 {
@@ -135,10 +132,7 @@ pub async fn wipeout(c: Ctx) -> R {
             vec![Entity::new(Geo::Poly(Poly { pts: v, closed: Some(closed) }))]
         })));
         let (prompt, options) = if first {
-            (
-                without_option_list(&c.t("wipeout.first")),
-                vec![c.opt("P", &c.t("wipeout.opt.polyline")), c.opt("F", &c.t("wipeout.opt.frames"))],
-            )
+            (c.t("wipeout.first"), vec![c.opt("P", &c.t("wipeout.opt.polyline")), c.opt("F", &c.t("wipeout.opt.frames"))])
         } else {
             (c.t("wipeout.next"), Vec::new())
         };

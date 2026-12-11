@@ -124,8 +124,8 @@ pub enum Def {
 
 /// A prompt without the option list written into its text: the reference's `promptText` (0.8 on) takes the first
 /// "[a/b]" out of a prompt that has options, with the spaces and an "or" before it, because the list built from the
-/// options is the one that is right (`/(\s+or)?\s*\[[^\]\n]*\/[^\]\n]*\]/i`). [`prompt_text`] is still 0.5's, which
-/// has no such rule: a command whose catalog text carries its list (0.14.0's do) passes its prompt through this.
+/// options is the one that is right (`/(\s+or)?\s*\[[^\]\n]*\/[^\]\n]*\]/i`). [`prompt_text`] applies it to a question
+/// that shows options; 0.5 had no such rule, and 0.14.0's catalog relies on it (its texts carry their lists).
 pub fn without_option_list(prompt: &str) -> String {
     let ch: Vec<char> = prompt.chars().collect();
     // the first "[ … / … ]" with no "]" and no line break inside
@@ -204,8 +204,11 @@ pub fn prompt_text(prompt: &str, kind_angle: bool, kind_point: bool, options: &[
         }
         _ => String::new(),
     };
-    let opts = if shown.is_empty() { String::new() } else { format!(" [{}]", shown.join("/")) };
-    format!("{prompt}{opts}{def}:")
+    if shown.is_empty() {
+        return format!("{prompt}{def}:");
+    }
+    // 0.8 on: a list written into the text would show twice (eight prompts of the 0.5 catalog did)
+    format!("{} [{}]{def}:", without_option_list(prompt), shown.join("/"))
 }
 
 /// `/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i` (with_exp) or the same without the exponent.

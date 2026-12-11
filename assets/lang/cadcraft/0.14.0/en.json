@@ -231,6 +231,7 @@
   "cmd.vplayer.bad_tr": "\"{text}\" is not a transparency: type 0 to 90.",
   "cmd.vplayer.done.ovr": "{n} layers changed in {v} viewports.",
   "cmd.vplayer.done.ovr_off": "Override taken off {n} layers in {v} viewports.",
+  "cmd.vplayer.help": "Freeze or thaw layers in some viewports only (Freeze, Thaw), give them a color, linetype, lineweight or transparency there (Color, Linetype, LWeight, TRansparency), take it back (Reset), and choose which layers new viewports start frozen (Vpvisdflt).",
   "cmd.vplayer.names_ovr": "Enter layer name(s) to change (commas between, * and ? as wildcards)",
   "cmd.vplayer.ovr_cleared": "Layer overrides cleared: {n}.",
   "cmd.vplayer.ovr_color": "color {v}",
