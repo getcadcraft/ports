@@ -30,6 +30,7 @@ pub mod param;
 pub mod pictures;
 pub mod plotstyles;
 pub mod publish;
+pub mod qr;
 pub mod qselect;
 pub mod solid3d;
 pub mod trim;
@@ -91,6 +92,8 @@ pub struct Memo {
     pub param: param::ParamMemo,
     /// READYOUTLINE's last shape, sizes and corner radii (`engine.outlineKept`)
     pub outline: Option<outlines::Kept>,
+    /// QRCODE's last options (`engine.qrSpec`)
+    pub qr: Option<qr::Spec>,
 }
 
 /// One command.
@@ -338,9 +341,10 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("ALIASEDIT", &[], |c| Box::pin(crate::lisp::aliasedit(c)))),
     quiet(def("REINIT", &[], |c| Box::pin(crate::lisp::reinit(c)))),
     def("DELBLOCKS", &[], |c| Box::pin(crate::lisp::delblocks::delblocks(c))),
-    // CadCraft 0.14.0's drawing tools (outlines-cmd.js)
+    // CadCraft 0.14.0's drawing tools (outlines-cmd.js, qr-cmd.js)
     CmdDef { no_repeat: true, ..def("READYOUTLINE", &["ROL"], |c| Box::pin(outlines::readyoutline(c))) },
     CmdDef { no_repeat: true, ..def("-READYOUTLINE", &[], |c| Box::pin(outlines::readyoutline(c))) },
+    CmdDef { no_repeat: true, ..def("QRCODE", &[], |c| Box::pin(qr::qrcode(c))) },
 ];
 
 /// A command by name or alias with the routines' commands and the person's aliases (lisp/install.js puts them in

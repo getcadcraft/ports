@@ -362,3 +362,254 @@ fn readyoutline_starts_from_sizes_in_the_drawings_units_on_the_current_layer() {
         ],
     );
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// QRCODE (FP14.11)
+
+/// The block a reference names, as (name, base, objects).
+fn block_of(h: &H, name: &str) -> (P2, Vec<Entity>) {
+    let d = h.eng.doc();
+    let b = d.blocks.get(name).expect("the block");
+    (b.base, b.entities.iter().cloned().collect())
+}
+
+fn xd_of(h: &H, id: u64) -> Option<Value> {
+    h.eng.doc().get(id).and_then(|e| e.extra.get("xd").cloned())
+}
+
+fn insert_of(e: &Entity) -> (String, f64, f64, f64) {
+    match &e.geo {
+        Geo::Insert(i) => (i.block.clone(), i.x, i.y, i.rot.unwrap_or(0.0)),
+        other => panic!("not a block reference: {other:?}"),
+    }
+}
+
+/// QRCODE asks the text, shows what the code is, then takes the corner and the angle: an unnamed block of one solid
+/// hatch per run of dark squares and one reference to it carrying the recipe, in one undo step.
+#[test]
+fn qrcode_places_a_code_as_a_block_of_hatches_with_its_recipe() {
+    let mut h = H::new();
+    h.ty(&["QRCODE"]);
+    assert_eq!(h.prompt(), "Text or link for the QR code:");
+    h.ty(&[""]);
+    assert_eq!(h.last(), "The code needs some text.");
+    assert_eq!(h.prompt(), "Text or link for the QR code:", "it asks again");
+    h.ty(&["https://getcadcraft.com"]);
+    assert_eq!(h.last(), "Level M, whole square 30, margin Yes, outline No, invert No; version 2, 25 × 25 squares, whole square 30");
+    assert_eq!(
+        h.prompt(),
+        "Specify insertion point (lower-left corner of the whole square, margin included) [Ecc/Size/Module/Margin/Outline/Invert]:"
+    );
+    h.ty(&["10,20"]);
+    assert_eq!(h.prompt(), "Specify rotation angle <0>:");
+    h.ty(&[""]);
+    assert!(!h.running());
+    assert_eq!(
+        h.printed(),
+        [
+            "Command: QRCODE",
+            "The code needs some text.",
+            "Level M, whole square 30, margin Yes, outline No, invert No; version 2, 25 × 25 squares, whole square 30",
+            "QR code placed: version 2, 25 × 25 squares, 163 rows of squares.",
+        ]
+    );
+    let all = h.all();
+    assert_eq!(all.len(), 1);
+    let e = &all[0];
+    assert_eq!(insert_of(e), ("*U1".to_string(), 10.0, 20.0, 0.0));
+    assert_eq!((e.layer.as_deref(), e.color.clone()), (Some("0"), Some(Color::Null)));
+    assert_eq!(
+        xd_of(&h, 1),
+        Some(
+            json!({ "CADCRAFT_QR": [[1000, "{\"v\":1,\"text\":\"https://getcadcraft.com\",\"ecc\":\"M\",\"size\":30,\"module\":0,\"margin\":true,\"outline\":false,\"invert\":false}"]] })
+        )
+    );
+    let (base, ents) = block_of(&h, "*U1");
+    assert_eq!((base.x, base.y, ents.len()), (0.0, 0.0, 163));
+    // the block's first and last hatch, from the reference
+    let loops = |e: &Entity| match &e.geo {
+        Geo::Hatch(x) => (x.loops.clone(), x.solid),
+        other => panic!("not a hatch: {other:?}"),
+    };
+    let (first, solid) = loops(&ents[0]);
+    assert_eq!(solid, Some(true));
+    assert_eq!((ents[0].layer.as_deref(), ents[0].color.clone()), (Some("0"), Some(Color::Num(0.0))), "layer 0, ByBlock");
+    let want_first = [
+        3.6363636363636362,
+        25.454545454545453,
+        10.0,
+        25.454545454545453,
+        10.0,
+        26.363636363636363,
+        3.6363636363636362,
+        26.363636363636363,
+        3.6363636363636362,
+        25.454545454545453,
+    ];
+    let want_last = [
+        20.90909090909091,
+        3.636363636363636,
+        26.363636363636363,
+        3.636363636363636,
+        26.363636363636363,
+        4.545454545454545,
+        20.90909090909091,
+        4.545454545454545,
+        20.90909090909091,
+        3.636363636363636,
+    ];
+    let (last, _) = loops(&ents[162]);
+    for (got, want) in [(&first[0], &want_first), (&last[0], &want_last)] {
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(want.iter()) {
+            assert!(near(*g, *w), "{got:?}");
+        }
+    }
+    assert_eq!(h.undo_depth(), 1, "one undo step");
+    h.ty(&["U"]);
+    assert_eq!(h.count(), 0);
+    assert!(h.eng.doc().blocks.get("*U1").is_none(), "undo takes the block too");
+}
+
+/// With a code selected QRCODE opens it again: same place and block, new pattern, one undo step. The options change
+/// the recipe as the reference's do, and the next new code starts from them.
+#[test]
+fn qrcode_changes_a_selected_code_and_remembers_the_options() {
+    let mut h = H::new();
+    h.ty(&["QRCODE", "https://getcadcraft.com", "10,20", ""]);
+    h.set_sel(&[1]);
+    h.ty(&["QRCODE"]);
+    assert_eq!(h.prompt(), "Text or link for the QR code <https://getcadcraft.com>:");
+    h.ty(&["HELLO"]);
+    assert_eq!(h.prompt(), "Press Enter to rebuild the code, or [Ecc/Size/Module/Margin/Outline/Invert]:");
+    h.ty(&["E"]);
+    assert_eq!(h.prompt(), "Error correction level [L/M/Q/H] <M>:");
+    h.ty(&["H", "O", "I", "MA", "MO"]);
+    assert_eq!(h.prompt(), "Side of one square:");
+    h.ty(&["2"]);
+    let p = h.printed();
+    assert_eq!(
+        &p[4..],
+        [
+            "Level M, whole square 30, margin Yes, outline No, invert No; version 1, 21 × 21 squares, whole square 30",
+            "Level H, whole square 30, margin Yes, outline No, invert No; version 1, 21 × 21 squares, whole square 30",
+            "Outline: closed polylines, no fills. A laser engraves fills, not outlines.",
+            "Level H, whole square 30, margin Yes, outline Yes, invert No; version 1, 21 × 21 squares, whole square 30",
+            "Invert: the margin and the light squares are dark.",
+            "Level H, whole square 30, margin Yes, outline Yes, invert Yes; version 1, 21 × 21 squares, whole square 30",
+            "Margin off: the code runs to the edge of its square.",
+            "Level H, whole square 30, margin No, outline Yes, invert Yes; version 1, 21 × 21 squares, whole square 30",
+            "Level H, one square 2, margin No, outline Yes, invert Yes; version 1, 21 × 21 squares, whole square 42",
+        ]
+    );
+    // a click on an edit is not a place: the prompt stays
+    assert!(h.click(5.0, 5.0));
+    assert!(h.running());
+    h.ty(&[""]);
+    assert!(!h.running());
+    assert_eq!(h.last(), "QR code changed: version 1, 21 × 21 squares, 107 rows of squares.");
+    let all = h.all();
+    assert_eq!(all.len(), 1);
+    assert_eq!(insert_of(&all[0]), ("*U1".to_string(), 10.0, 20.0, 0.0), "same place, same block");
+    assert_eq!(
+        xd_of(&h, 1),
+        Some(
+            json!({ "CADCRAFT_QR": [[1000, "{\"v\":1,\"text\":\"HELLO\",\"ecc\":\"H\",\"size\":0,\"module\":2,\"margin\":false,\"outline\":true,\"invert\":true}"]] })
+        )
+    );
+    let (_, ents) = block_of(&h, "*U1");
+    assert_eq!(ents.len(), 107);
+    let (pts, closed) = poly(&ents[0]);
+    assert!(closed);
+    same_pts(&pts, &[(14.0, 40.0, 0.0), (18.0, 40.0, 0.0), (18.0, 42.0, 0.0), (14.0, 42.0, 0.0)]);
+    assert_eq!(h.eng.doc().blocks.len(), 1);
+    assert_eq!(h.undo_depth(), 2, "the change is one more undo step");
+    // the next new code starts from the options of the last one; Size asks with the size kept from before
+    h.set_sel(&[]);
+    h.ty(&["QRCODE", "abc"]);
+    assert_eq!(h.last(), "Level H, one square 2, margin No, outline Yes, invert Yes; version 1, 21 × 21 squares, whole square 42");
+    h.ty(&["S"]);
+    assert_eq!(h.prompt(), "Size of the whole square, margin included <30>:");
+    h.ty(&["-4"]);
+    let p = h.printed();
+    assert_eq!(p[p.len() - 2], "Enter a number above zero.");
+    h.ty(&["S", ""]);
+    assert_eq!(h.last(), "Level H, whole square 30, margin No, outline Yes, invert Yes; version 1, 21 × 21 squares, whole square 30");
+    h.ty(&["S", "40"]);
+    assert_eq!(h.last(), "Level H, whole square 40, margin No, outline Yes, invert Yes; version 1, 21 × 21 squares, whole square 40");
+    h.ty(&["0,0", "90"]);
+    assert_eq!(h.last(), "QR code placed: version 1, 21 × 21 squares, 102 rows of squares.");
+    let all = h.all();
+    assert_eq!(all.len(), 2);
+    let (block, x, y, rot) = insert_of(&all[1]);
+    assert_eq!((block.as_str(), x, y), ("*U2", 0.0, 0.0));
+    assert!(near(rot, std::f64::consts::FRAC_PI_2));
+    assert_eq!(
+        xd_of(&h, 2),
+        Some(
+            json!({ "CADCRAFT_QR": [[1000, "{\"v\":1,\"text\":\"abc\",\"ecc\":\"H\",\"size\":40,\"module\":0,\"margin\":false,\"outline\":true,\"invert\":true}"]] })
+        )
+    );
+}
+
+/// A text that does not fit is refused with the bytes that do; a level that stops fitting falls back to the first one
+/// that holds the text; Enter at the point ends the command with nothing made.
+#[test]
+fn qrcode_refuses_a_text_that_does_not_fit() {
+    let mut h = H::new();
+    let long = "x".repeat(300);
+    h.ty(&["QRCODE", &long]);
+    assert_eq!(h.printed(), ["Command: QRCODE", "The text is too long: 300 bytes, and 213 fit at this level of error correction."]);
+    assert_eq!(h.prompt(), "Text or link for the QR code:");
+    let fits = "x".repeat(200);
+    h.ty(&[&fits]);
+    assert_eq!(h.last(), "Level M, whole square 30, margin Yes, outline No, invert No; version 10, 57 × 57 squares, whole square 30");
+    h.ty(&["E", "H"]);
+    let p = h.printed();
+    assert_eq!(
+        &p[p.len() - 2..],
+        [
+            "The text is too long: 200 bytes, and 119 fit at this level of error correction.",
+            "Level L, whole square 30, margin Yes, outline No, invert No; version 9, 53 × 53 squares, whole square 30",
+        ]
+    );
+    h.ty(&["E", "q"]);
+    let p = h.printed();
+    assert_eq!(p[p.len() - 2], "The text is too long: 200 bytes, and 151 fit at this level of error correction.");
+    h.ty(&[""]);
+    assert!(!h.running());
+    assert_eq!(h.last(), "*Cancel*");
+    assert_eq!(h.count(), 0);
+    assert!(h.eng.doc().blocks.is_empty(), "nothing was made");
+}
+
+/// Two references that share a code's block: changing one gives it a block of its own. A code on a locked layer is
+/// refused.
+#[test]
+fn qrcode_gives_a_shared_code_its_own_block_and_refuses_a_locked_one() {
+    let mut h = H::new();
+    h.ty(&["QRCODE", "one", "0,0", ""]);
+    {
+        let mut d = h.eng.doc_mut();
+        let mut copy = d.get(1).cloned().expect("the code");
+        if let Geo::Insert(i) = &mut copy.geo {
+            i.x = 50.0;
+        }
+        d.change("copy", |d| d.add(copy)).expect("copied");
+    }
+    h.set_sel(&[1]);
+    h.ty(&["QRCODE", "two", ""]);
+    assert_eq!(h.last(), "QR code changed: version 1, 21 × 21 squares, 118 rows of squares.");
+    let got: Vec<(u64, String, f64)> = h.all().iter().map(|e| (e.id.unwrap_or(0), insert_of(e).0, insert_of(e).1)).collect();
+    assert_eq!(got, [(1, "*U2".to_string(), 0.0), (2, "*U1".to_string(), 50.0)]);
+    assert_eq!(block_of(&h, "*U2").1.len(), 118);
+    {
+        let mut d = h.eng.doc_mut();
+        let patch = json!({ "locked": true });
+        d.change("lock", |d| d.set_layer("0", patch.as_object().expect("a patch"), false)).expect("locked");
+    }
+    h.set_sel(&[1]);
+    h.ty(&["QRCODE"]);
+    assert!(!h.running());
+    assert_eq!(h.last(), "That code is on a locked layer.");
+}

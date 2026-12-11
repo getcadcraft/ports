@@ -50,6 +50,7 @@ mod nfd;
 pub mod outlines;
 pub mod parity;
 pub mod pick;
+pub mod qrencode;
 pub mod tx;
 pub mod units;
 pub mod vplayerovr;
