@@ -950,3 +950,16 @@ fn model_and_newlayout_are_registered_as_the_reference_has_them() {
     assert!(cc_engine::cmd::lookup("NEWLAYOUT").expect("NEWLAYOUT").aliases.is_empty());
     assert_eq!(cc_engine::cmd::lookup("LAYOUT").expect("LAYOUT").aliases, ["LO"]);
 }
+
+// ---------------------------------------------------------------------------------------------------- the space switch
+
+/// The MODEL / PAPER switch of the status bar (`space-toggle.js`): its words are in the catalog the window prints
+/// from (0.14.0's `en.json`: `status.space.*`).
+#[test]
+fn the_space_switch_has_its_words() {
+    use cc_cad::spacetoggle::Space;
+    let l = lang();
+    assert_eq!((l.s(Space::Model.label_key()), l.s(Space::Paper.label_key())), ("MODEL".to_string(), "PAPER".to_string()));
+    assert_eq!(l.s(Space::Model.title_key()), "The model is open through a viewport: click to go back to the sheet (PSPACE)");
+    assert_eq!(l.s(Space::Paper.title_key()), "You are on the sheet: click to work in the model through a viewport (MSPACE)");
+}
