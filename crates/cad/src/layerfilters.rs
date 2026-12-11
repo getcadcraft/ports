@@ -12,6 +12,12 @@
 //! The records live in `doc.meta.layerFilters` (0.12.1 keeps them in its own drawing record, so they travel with the
 //! file). The filter **in use** is a view of the window, not drawing data: the caller passes it to
 //! [`visible_by_filter`].
+//!
+//! CadCraft 0.14.0 (MW.371), filters inside filters: a filter may have a `parent` (the name of another filter); it
+//! lists only the layers that pass its own rule and every rule above it. [`filter_tree`] gives the filters parents
+//! first, [`parent_of`] a filter's parent, [`set_parent`] puts a filter inside another or at the top. A filter cannot be
+//! inside itself or inside one of its own filters; deleting a filter moves the filters inside it up one level, and
+//! they follow a renamed parent. The record with its parent is [`Nested`]; [`Filter`] stays the name and the rule.
 
 use std::string::{String, ToString};
 use std::vec::Vec;
@@ -142,23 +148,83 @@ impl Filter {
     }
 }
 
-/// `cleanFilters`: an array made safe, names case-insensitively unique, 200 at most.
-pub fn clean_filters(v: &Value) -> Vec<Filter> {
+/// One saved filter as 0.14.0 keeps it: the name, the rule, and the filter it is inside (None: the top level).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nested {
+    pub filter: Filter,
+    pub parent: Option<String>,
+}
+
+impl Nested {
+    pub fn to_value(&self) -> Value {
+        let mut v = self.filter.to_value();
+        if let (Some(m), Some(p)) = (v.as_object_mut(), &self.parent) {
+            m.insert("parent".into(), Value::String(p.clone()));
+        }
+        v
+    }
+}
+
+/// The deepest a filter may sit inside others (the reference walks 64 parents up and no further).
+const MAX_DEPTH: usize = 64;
+
+fn at_name(list: &[Nested], name: &str) -> Option<usize> {
+    list.iter().position(|f| f.filter.name.eq_ignore_ascii_case(name))
+}
+/// `byName(doc, name)` over a cleaned list.
+fn by_name<'a>(list: &'a [Nested], name: &str) -> Option<&'a Nested> {
+    at_name(list, name).and_then(|i| list.get(i))
+}
+
+/// 0.14.0 `cleanFilters`: an array made safe, names case-insensitively unique, 200 at most; a parent that is not in
+/// the list, or that leads back to the filter itself (or sits more than 64 deep), is dropped: a drawing from outside is
+/// never trusted.
+pub fn clean_nested(v: &Value) -> Vec<Nested> {
     let Some(list) = v.as_array() else { return Vec::new() };
-    let mut out: Vec<Filter> = Vec::new();
+    let mut out: Vec<Nested> = Vec::new();
     for f in list.iter().take(MAX) {
         let name = name_of(f.get("name").and_then(Value::as_str).unwrap_or(""));
-        if name.is_empty() || out.iter().any(|o| o.name.eq_ignore_ascii_case(&name)) {
+        if name.is_empty() || out.iter().any(|o| o.filter.name.eq_ignore_ascii_case(&name)) {
             continue;
         }
-        out.push(Filter { name, rule: clean_rule(f.get("rule").unwrap_or(&Value::Null)) });
+        let parent = Some(name_of(f.get("parent").and_then(Value::as_str).unwrap_or("")))
+            .filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case(&name));
+        out.push(Nested { filter: Filter { name, rule: clean_rule(f.get("rule").unwrap_or(&Value::Null)) }, parent });
+    }
+    // one filter after the other, as the reference does: a parent dropped here opens a loop for the filters after it
+    for i in 0..out.len() {
+        let Some(parent) = out.get(i).and_then(|f| f.parent.clone()) else { continue };
+        let mut up = at_name(&out, &parent);
+        let mut bad = up.is_none();
+        let mut n = 0usize;
+        while let (Some(u), false) = (up, bad) {
+            n = n.saturating_add(1);
+            if u == i || n > MAX_DEPTH {
+                bad = true;
+            } else {
+                up = out.get(u).and_then(|f| f.parent.as_deref()).and_then(|p| at_name(&out, p));
+            }
+        }
+        if bad && let Some(f) = out.get_mut(i) {
+            f.parent = None;
+        }
     }
     out
+}
+
+/// `cleanFilters` without the parents: the names and rules.
+pub fn clean_filters(v: &Value) -> Vec<Filter> {
+    clean_nested(v).into_iter().map(|n| n.filter).collect()
 }
 
 /// Every saved filter, cleaned (`filtersOf(doc)`).
 pub fn filters(doc: &Doc) -> Vec<Filter> {
     doc.meta.get("layerFilters").map(clean_filters).unwrap_or_default()
+}
+
+/// Every saved filter with the filter it is inside, cleaned.
+pub fn nested(doc: &Doc) -> Vec<Nested> {
+    doc.meta.get("layerFilters").map(clean_nested).unwrap_or_default()
 }
 
 pub fn get<'a>(list: &'a [Filter], name: &str) -> Option<&'a Filter> {
@@ -269,19 +335,96 @@ pub fn matching_layers(doc: &Doc, rule: &Rule) -> Vec<String> {
     doc.layers.values().filter(|l| layer_matches(l, rule)).map(|l| l.name.clone()).collect()
 }
 
-/// The names a filter with this name matches; an unknown name matches everything (0.12.1 `matchingLayers(doc, name)`).
+/// `chainRules(doc, f)`: the rules of a filter and of every filter above it (the filter's own first).
+fn chain_rules<'a>(list: &'a [Nested], f: &'a Nested) -> Vec<&'a Rule> {
+    let mut out = vec![&f.filter.rule];
+    let mut up = f.parent.as_deref().and_then(|p| by_name(list, p));
+    let mut n = 0usize;
+    while let Some(u) = up {
+        n = n.saturating_add(1);
+        if n > MAX_DEPTH {
+            break;
+        }
+        out.push(&u.filter.rule);
+        up = u.parent.as_deref().and_then(|p| by_name(list, p));
+    }
+    out
+}
+
+/// The names a filter with this name matches: the layers that pass its own rule and every rule above it; an unknown
+/// name matches everything (`matchingLayers(doc, name)`).
 pub fn matching_named(doc: &Doc, name: &str) -> Vec<String> {
-    match get(&filters(doc), name) {
-        Some(f) => matching_layers(doc, &f.rule),
+    let list = nested(doc);
+    match by_name(&list, name.trim()) {
+        Some(f) => {
+            let rules = chain_rules(&list, f);
+            doc.layers.values().filter(|l| rules.iter().all(|r| layer_matches(l, r))).map(|l| l.name.clone()).collect()
+        }
         None => doc.layers.keys().cloned().collect(),
     }
 }
 
-fn put(doc: &mut Doc, list: &[Filter]) -> Result<(), crate::DocError> {
+/// `parentOf(doc, name)`: the filter a filter is inside, or None (the top level, or no such filter).
+pub fn parent_of(doc: &Doc, name: &str) -> Option<String> {
+    let list = nested(doc);
+    by_name(&list, name).and_then(|f| f.parent.clone())
+}
+
+/// One row of the tree: a filter and how deep it sits (0: the top level).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeRow {
+    pub name: String,
+    pub depth: usize,
+}
+
+/// `filterTree(doc)`: the filters as a tree, parents first, each followed by the filters inside it.
+pub fn filter_tree(doc: &Doc) -> Vec<TreeRow> {
+    let list = nested(doc);
+    let mut out: Vec<TreeRow> = Vec::new();
+    let mut seen = vec![false; list.len()];
+    // the rows still to walk, the next one on top: (index, depth)
+    let top = |f: &Nested| f.parent.as_deref().is_none_or(|p| by_name(&list, p).is_none());
+    let mut stack: Vec<(usize, usize)> = list.iter().enumerate().filter(|(_, f)| top(f)).map(|(i, _)| (i, 0)).rev().collect();
+    while let Some((i, depth)) = stack.pop() {
+        let (Some(f), Some(false)) = (list.get(i), seen.get(i).copied()) else { continue };
+        if let Some(s) = seen.get_mut(i) {
+            *s = true;
+        }
+        out.push(TreeRow { name: f.filter.name.clone(), depth });
+        let inside = |k: &Nested| k.parent.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&f.filter.name));
+        stack.extend(list.iter().enumerate().filter(|(_, k)| inside(k)).map(|(j, _)| (j, depth.saturating_add(1))).rev());
+    }
+    // (a cleaned list has no loop; anything the walk did not reach is listed at the top, as the reference does)
+    for (i, f) in list.iter().enumerate() {
+        if seen.get(i) == Some(&false) {
+            out.push(TreeRow { name: f.filter.name.clone(), depth: 0 });
+        }
+    }
+    out
+}
+
+/// `below(doc, name, maybe)`: is `maybe` the filter `name` itself or a filter inside it, at any depth?
+fn below(list: &[Nested], name: &str, maybe: &str) -> bool {
+    let mut up = by_name(list, maybe);
+    let mut n = 0usize;
+    while let Some(u) = up {
+        n = n.saturating_add(1);
+        if n > MAX_DEPTH {
+            break;
+        }
+        if u.filter.name.eq_ignore_ascii_case(name) {
+            return true;
+        }
+        up = u.parent.as_deref().and_then(|p| by_name(list, p));
+    }
+    false
+}
+
+fn put(doc: &mut Doc, list: &[Nested]) -> Result<(), crate::DocError> {
     let mut patch = Obj::new();
     patch.insert(
         "layerFilters".into(),
-        if list.is_empty() { Value::Null } else { Value::Array(list.iter().map(Filter::to_value).collect()) },
+        if list.is_empty() { Value::Null } else { Value::Array(list.iter().map(Nested::to_value).collect()) },
     );
     doc.set_meta(&patch)
 }
@@ -299,21 +442,55 @@ pub enum SaveError {
     Name,
     /// 200 filters already
     Many,
+    /// the filter it should go inside does not exist, is the filter itself, or is one of its own filters
+    Parent,
 }
 
-/// Add a filter, or replace the one with that name (any case); one undo step (`put` runs inside a change).
+/// Where a saved filter goes (0.14.0 `saveFilter`'s `parent`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Inside<'a> {
+    /// where it is now (a new filter: the top level)
+    Keep,
+    /// the top level
+    Top,
+    /// inside the filter with this name
+    Filter(&'a str),
+}
+
+/// Add a filter, or replace the one with that name (any case), where it is; one undo step (`put` runs inside a change).
 pub fn save(doc: &mut Doc, name: &str, rule: &Rule) -> Result<Saved, SaveError> {
+    save_in(doc, name, rule, Inside::Keep)
+}
+
+/// 0.14.0 `saveFilter(doc, name, rule, parent)`: add or replace a filter and say which filter it is inside.
+pub fn save_in(doc: &mut Doc, name: &str, rule: &Rule, inside: Inside) -> Result<Saved, SaveError> {
     let n = name_of(name);
     if n.is_empty() {
         return Err(SaveError::Name);
     }
-    let list = filters(doc);
-    let at = list.iter().position(|f| f.name.eq_ignore_ascii_case(&n));
+    let list = nested(doc);
+    let at = at_name(&list, &n);
+    let had = at.and_then(|i| list.get(i));
+    let name = had.map_or(n, |f| f.filter.name.clone());
+    let want = match inside {
+        Inside::Keep => had.and_then(|f| f.parent.clone()),
+        Inside::Top => None,
+        Inside::Filter(p) => Some(p.to_string()).filter(|p| !p.is_empty()),
+    };
+    let parent = match want {
+        None => None,
+        Some(w) => match by_name(&list, &w) {
+            Some(pf) if !pf.filter.name.eq_ignore_ascii_case(&name) && !below(&list, &name, &pf.filter.name) => {
+                Some(pf.filter.name.clone())
+            }
+            _ => return Err(SaveError::Parent),
+        },
+    };
     if at.is_none() && list.len() >= MAX {
         return Err(SaveError::Many);
     }
     let mut next = list;
-    let filter = Filter { name: at.and_then(|i| next.get(i)).map_or(n, |f| f.name.clone()), rule: rule.clone() };
+    let filter = Nested { filter: Filter { name, rule: rule.clone() }, parent };
     match at {
         Some(i) => {
             if let Some(slot) = next.get_mut(i) {
@@ -323,12 +500,26 @@ pub fn save(doc: &mut Doc, name: &str, rule: &Rule) -> Result<Saved, SaveError> 
         None => next.push(filter.clone()),
     }
     put(doc, &next).map_err(|_| SaveError::Name)?;
-    Ok(Saved { name: filter.name, replaced: at.is_some() })
+    Ok(Saved { name: filter.filter.name, replaced: at.is_some() })
 }
 
+/// `deleteFilter`: the filters inside the deleted one move up one level.
 pub fn delete(doc: &mut Doc, name: &str) -> Result<bool, crate::DocError> {
-    let list = filters(doc);
-    let next: Vec<Filter> = list.iter().filter(|f| !f.name.eq_ignore_ascii_case(name)).cloned().collect();
+    let list = nested(doc);
+    let gone = by_name(&list, name).cloned();
+    let next: Vec<Nested> = list
+        .iter()
+        .filter(|f| !f.filter.name.eq_ignore_ascii_case(name))
+        .map(|f| {
+            let mut f = f.clone();
+            if let Some(g) = &gone
+                && f.parent.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&g.filter.name))
+            {
+                f.parent = g.parent.clone();
+            }
+            f
+        })
+        .collect();
     if next.len() == list.len() {
         return Ok(false);
     }
@@ -336,21 +527,57 @@ pub fn delete(doc: &mut Doc, name: &str) -> Result<bool, crate::DocError> {
     Ok(true)
 }
 
+/// `renameFilter`: the filters inside it follow the new name.
 pub fn rename(doc: &mut Doc, from: &str, to: &str) -> Result<bool, crate::DocError> {
     let n = name_of(to);
-    let list = filters(doc);
-    if n.is_empty() || list.iter().any(|f| f.name.eq_ignore_ascii_case(&n) && !f.name.eq_ignore_ascii_case(from)) {
+    let list = nested(doc);
+    if n.is_empty() || list.iter().any(|f| f.filter.name.eq_ignore_ascii_case(&n) && !f.filter.name.eq_ignore_ascii_case(from)) {
         return Ok(false);
     }
-    let Some(at) = list.iter().position(|f| f.name.eq_ignore_ascii_case(from)) else {
+    let Some(at) = at_name(&list, from) else {
         return Ok(false);
     };
     let mut next = list;
+    for f in &mut next {
+        if f.parent.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(from)) {
+            f.parent = Some(n.clone());
+        }
+    }
     if let Some(f) = next.get_mut(at) {
-        f.name = n;
+        f.filter.name = n;
     }
     put(doc, &next)?;
     Ok(true)
+}
+
+/// Why `set_parent` refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParentError {
+    /// there is no filter with that name
+    Missing,
+    /// the filter it should go inside does not exist, is the filter itself, or is one of its own filters
+    Parent,
+}
+
+/// 0.14.0 `setParent(doc, name, parent)`: put a filter inside another (its name) or at the top (None); one undo step
+/// (`put` runs inside a change).
+pub fn set_parent(doc: &mut Doc, name: &str, parent: Option<&str>) -> Result<Result<(), ParentError>, crate::DocError> {
+    let list = nested(doc);
+    let Some(at) = at_name(&list, name) else { return Ok(Err(ParentError::Missing)) };
+    let own = list.get(at).map(|f| f.filter.name.clone()).unwrap_or_default();
+    let parent = match parent.filter(|p| !p.is_empty()) {
+        None => None,
+        Some(p) => match by_name(&list, p) {
+            Some(pf) if !pf.filter.name.eq_ignore_ascii_case(&own) && !below(&list, &own, &pf.filter.name) => Some(pf.filter.name.clone()),
+            _ => return Ok(Err(ParentError::Parent)),
+        },
+    };
+    let mut next = list;
+    if let Some(f) = next.get_mut(at) {
+        f.parent = parent;
+    }
+    put(doc, &next)?;
+    Ok(Ok(()))
 }
 
 /// The layer names the filter in use lets through (all of them when none is in use) — 0.12.1 `visibleByFilter`.
@@ -457,6 +684,88 @@ mod tests {
         assert_eq!(filters(&d).len(), 1);
         let not_there = d.change("TEST", |d| Ok(delete(d, "nope"))).unwrap().unwrap();
         assert!(!not_there);
+    }
+
+    /// The reference's own test of 0.14.0's filters inside filters (`tests/tools/cadcraft-test/laytrans.mjs`, "layer
+    /// filters inside filters"), step for step.
+    #[test]
+    fn a_filter_inside_another_lists_the_layers_that_pass_every_rule_above_it() {
+        let mut d = Doc::default();
+        d.load(&json!({"layers": [
+            {"name": "A-WALL", "color": 1, "on": true}, {"name": "A-WALL-FIRE", "color": 1, "on": true}, {"name": "A-DOOR", "color": 2, "on": true},
+            {"name": "S-BEAM", "color": 1, "on": true}, {"name": "A-WALL-OFF", "color": 1, "on": false}
+        ]}));
+        let rule = |v: Value| clean_rule(&v);
+        let sorted = |d: &Doc, name: &str| {
+            let mut m = matching_named(d, name);
+            m.sort();
+            m
+        };
+        let depth = |d: &Doc| d.undo_stack.len();
+        d.change("LAYER FILTER", |d| Ok(save(d, "Architecture", &rule(json!({"pattern": "A-*"}))))).unwrap().expect("saved");
+        let r = d.change("LAYER FILTER", |d| Ok(save_in(d, "Red", &rule(json!({"color": 1})), Inside::Filter("Architecture")))).unwrap();
+        assert!(r.is_ok() && parent_of(&d, "Red").as_deref() == Some("Architecture"), "a filter can be made inside another");
+        assert_eq!(sorted(&d, "Red"), ["A-WALL", "A-WALL-FIRE", "A-WALL-OFF"], "it lists only the layers that pass both rules");
+        d.change("LAYER FILTER", |d| Ok(save_in(d, "On", &rule(json!({"on": true})), Inside::Filter("Red")))).unwrap().expect("saved");
+        assert_eq!(sorted(&d, "On"), ["A-WALL", "A-WALL-FIRE"], "three deep: all three rules apply");
+        let tree = |d: &Doc| filter_tree(d).iter().map(|x| format!("{}{}", x.depth, x.name)).collect::<Vec<_>>();
+        assert_eq!(tree(&d), ["0Architecture", "1Red", "2On"], "the tree: parents first, children indented");
+        // a filter cannot go inside itself or inside one of its own filters; a refusal is no undo step
+        let u = depth(&d);
+        assert_eq!(d.change("T", |d| set_parent(d, "Architecture", Some("On"))).unwrap(), Err(ParentError::Parent));
+        assert_eq!(d.change("T", |d| set_parent(d, "Red", Some("Red"))).unwrap(), Err(ParentError::Parent));
+        let again = d.change("T", |d| Ok(save_in(d, "Architecture", &rule(json!({"pattern": "A-*"})), Inside::Filter("Red")))).unwrap();
+        assert_eq!(again, Err(SaveError::Parent));
+        let nope = d.change("T", |d| Ok(save_in(d, "Red", &rule(json!({"color": 1})), Inside::Filter("Nope")))).unwrap();
+        assert_eq!(nope, Err(SaveError::Parent), "a parent that does not exist is refused");
+        assert_eq!(d.change("T", |d| set_parent(d, "Nope", None)).unwrap(), Err(ParentError::Missing));
+        assert_eq!(depth(&d), u);
+        d.change("LAYER FILTER", |d| Ok(save(d, "Red", &rule(json!({"color": 1}))))).unwrap().expect("saved");
+        assert_eq!(parent_of(&d, "Red").as_deref(), Some("Architecture"), "saving again without naming a parent keeps it");
+        let u = depth(&d);
+        d.change("LAYER FILTER", |d| set_parent(d, "Red", None)).unwrap().expect("moved");
+        assert!(depth(&d) == u + 1 && parent_of(&d, "Red").is_none(), "moving it to the top is one undo step");
+        assert_eq!(tree(&d), ["0Architecture", "0Red", "1On"]);
+        d.undo();
+        assert_eq!(parent_of(&d, "Red").as_deref(), Some("Architecture"), "undo puts it back inside");
+        assert!(d.change("LAYER FILTER", |d| rename(d, "Architecture", "Arch")).unwrap());
+        assert_eq!(parent_of(&d, "Red").as_deref(), Some("Arch"), "the filters inside follow a renamed parent");
+        assert!(d.change("LAYER FILTER", |d| delete(d, "Red")).unwrap());
+        assert_eq!(parent_of(&d, "On").as_deref(), Some("Arch"), "deleting a filter moves the filters inside it up one level");
+        assert_eq!(sorted(&d, "On"), ["A-DOOR", "A-WALL", "A-WALL-FIRE"]);
+        // saving at the top takes it out; a name alone still finds the rule's own layers
+        d.change("LAYER FILTER", |d| Ok(save_in(d, "On", &rule(json!({"on": true})), Inside::Top))).unwrap().expect("saved");
+        assert_eq!(sorted(&d, "On"), ["0", "A-DOOR", "A-WALL", "A-WALL-FIRE", "S-BEAM"]);
+        assert_eq!(filters(&d).len(), nested(&d).len(), "the plain list holds the same filters, without their parents");
+    }
+
+    /// laytrans.mjs: "a loop is cut open, a filter inside itself and a missing parent are dropped" and "a good parent is
+    /// kept (any case)"; the depth limit is the reference's (64 parents up) run under node on the same list.
+    #[test]
+    fn parents_from_outside_are_never_trusted() {
+        let bad = clean_nested(&json!([
+            {"name": "A", "rule": {}, "parent": "B"}, {"name": "B", "rule": {}, "parent": "A"}, {"name": "C", "rule": {}, "parent": "C"},
+            {"name": "D", "rule": {}, "parent": "Missing"}, {"name": "E", "rule": {}, "parent": "A"}
+        ]));
+        let kept: Vec<String> = bad.iter().filter_map(|f| f.parent.as_ref().map(|p| format!("{}>{p}", f.filter.name))).collect();
+        assert_eq!(kept, ["B>A", "E>A"]);
+        let good = clean_nested(&json!([{"name": "A", "rule": {}}, {"name": "B", "rule": {}, "parent": "a"}]));
+        assert_eq!(good[1].parent.as_deref(), Some("a"));
+        assert_eq!(good[1].to_value()["parent"], json!("a"));
+        assert!(good[0].to_value().get("parent").is_none());
+        // a chain of 70: F0 at the top, F1 inside it, … Only the filters with at most 64 filters above them keep their parent
+        let chain: Vec<Value> = (0..70)
+            .map(|i| {
+                if i == 0 {
+                    json!({"name": "F0", "rule": {}})
+                } else {
+                    json!({"name": format!("F{i}"), "rule": {}, "parent": format!("F{}", i - 1)})
+                }
+            })
+            .collect();
+        let cleaned = clean_nested(&Value::Array(chain));
+        let cut: Vec<&str> = cleaned.iter().filter(|f| f.parent.is_none()).map(|f| f.filter.name.as_str()).collect();
+        assert_eq!(cut, ["F0", "F65"]);
     }
 
     #[test]

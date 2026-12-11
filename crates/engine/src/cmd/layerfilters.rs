@@ -3,11 +3,17 @@
 //! `cc_cad::layerfilters`):
 //!
 //! ```text
-//! -LAYERFILTER   ? (list), Save, Delete, Rename, Match
+//! -LAYERFILTER   ? (list), Save, Delete, Rename, Match, Inside
 //!      Save    name, then the rule: layer names (WALL*, *-DIM), colour (number or #rrggbb), linetype,
 //!              and on / frozen / locked / plot as Any, Yes or No (Enter for Any)
 //!      Match   name: prints the layers it matches now (a new layer joins by itself)
+//!      Inside  name, then the filter it goes inside (Enter: the top level)
 //! ```
+//!
+//! 0.14.0 (MW.371), filters inside filters: a filter inside another matches the layers that pass its own rule and
+//! every rule above it. The list shows the filters as a tree (a filter's own filters under it, two spaces a level), and
+//! Inside moves one. Save asks what it asked before, so what types its answers (the Layers panel) is not disturbed: a
+//! filter saved again stays where it is.
 
 use cc_cad::js;
 use cc_cad::layerfilters as model;
@@ -30,10 +36,13 @@ fn list(c: &Ctx) {
         c.print(&c.t("layerfilter.edit"));
         return;
     }
-    for f in filters {
-        let n = model::matching_layers(&c.doc(), &f.rule).len();
-        let vars = [("name", f.name.clone()), ("n", n.to_string()), ("total", c.doc().layers.len().to_string())];
-        c.print(&c.tv("layerfilter.count", &vars));
+    // parents first, each followed by the filters inside it (`filterTree`); a count is of the layers that pass the
+    // filter's own rule and every rule above it
+    let tree = model::filter_tree(&c.doc());
+    for row in tree {
+        let n = model::matching_named(&c.doc(), &row.name).len();
+        let vars = [("name", row.name.clone()), ("n", n.to_string()), ("total", c.doc().layers.len().to_string())];
+        c.print(&format!("{}{}: {}", "  ".repeat(row.depth), row.name, c.tv("layerfilter.count", &vars)));
     }
 }
 
@@ -106,6 +115,30 @@ async fn save(c: &Ctx) -> R {
         }
         Some(Err(model::SaveError::Name)) => c.print(&c.t("layerfilter.err.name")),
         Some(Err(model::SaveError::Many)) => c.print(&c.t("layerfilter.err.many")),
+        Some(Err(model::SaveError::Parent)) => c.print(&c.t("layerfilter.err.parent")),
+        None => {}
+    }
+    Ok(())
+}
+
+/// Inside: put a filter inside another, or (Enter) at the top level; one undo step.
+async fn inside(c: &Ctx) -> R {
+    let name = ask_name(c, &c.t("layerfilter.name"), true).await?;
+    if name.is_empty() {
+        return Ok(());
+    }
+    let top = c.t("layerfilter.inside.none");
+    let r = c.string(c.t("layerfilter.inside"), Opts { default: Some(Def::Str(top)), ..Opts::default() }).await?;
+    let parent = answer(&r).trim().to_string();
+    let mut result = None;
+    c.change("LAYERFILTER", |d| {
+        result = Some(model::set_parent(d, &name, Some(parent.as_str()).filter(|p| !p.is_empty()))?);
+        Ok(())
+    })?;
+    match result {
+        Some(Ok(())) => list(c),
+        Some(Err(model::ParentError::Parent)) => c.print(&c.t("layerfilter.err.parent")),
+        Some(Err(model::ParentError::Missing)) => c.print(&c.t("layerfilter.err.name")),
         None => {}
     }
     Ok(())
@@ -165,6 +198,7 @@ pub async fn layerfilter(c: Ctx) -> R {
         c.opt("D", &c.t("layerfilter.delete")),
         c.opt("R", &c.t("layerfilter.name")),
         c.opt("M", &c.t("layerfilter.pick")),
+        c.opt("I", &c.t("layerfilter.inside")),
     ];
     let k = answer(&c.keyword(c.t("layerfilter.edit"), Opts { options, none: true, ..Opts::default() }).await?);
     match k.to_uppercase().as_str() {
@@ -173,6 +207,7 @@ pub async fn layerfilter(c: Ctx) -> R {
         "D" => delete(&c).await?,
         "R" => rename(&c).await?,
         "M" => describe_match(&c).await?,
+        "I" => inside(&c).await?,
         _ => {}
     }
     Ok(())

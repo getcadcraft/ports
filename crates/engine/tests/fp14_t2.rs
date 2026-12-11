@@ -706,7 +706,7 @@ fn the_kind_table_travels_in_dxf_and_dwg() {
     assert!(!load(&dwg(&none, "2018")).meta.contains_key("kindLayers"));
 }
 
-// ------------------------------------------------------------------------------------------------- -LINETYPE (FP14.23)
+// ------------------------------------------------------------------------------------------------- -LINETYPE (FP14.24)
 
 /// -LINETYPE (layertools.js `linetypePrompts`, read as source; test-cadcraft.mjs runs it as `LINETYPE`, `center`): the
 /// linetype new objects get, asked on the command line; LINETYPE itself is the Linetype manager's where the host has
@@ -751,4 +751,114 @@ fn linetype_asks_on_the_command_line_and_opens_the_manager_where_there_is_one() 
     assert_eq!(h.log.borrow().lt_manager_opened, 2);
     h.ty(&["byblock"]);
     assert_eq!(h.eng.doc().current.linetype.as_deref(), Some("ByBlock"));
+}
+
+// ------------------------------------------------------------------------------- layer filters inside filters (FP14.25)
+
+/// The drawing of the reference's test of filters inside filters (`tests/tools/cadcraft-test/laytrans.mjs`).
+fn filters_sample() -> Value {
+    json!({"layers": [
+        {"name": "A-WALL", "color": 1, "on": true}, {"name": "A-WALL-FIRE", "color": 1, "on": true}, {"name": "A-DOOR", "color": 2, "on": true},
+        {"name": "S-BEAM", "color": 1, "on": true}, {"name": "A-WALL-OFF", "color": 1, "on": false}
+    ]})
+}
+
+/// -LAYERFILTER with 0.14.0's filters inside filters: Inside puts a filter inside another, the list is the tree with
+/// each filter's count of the layers that pass its rule and every rule above it, Match prints those layers, and what
+/// the reference refuses is refused with the catalog's line. The counts and the layers are the reference's
+/// `filterTree` and `matchingLayers` for the same filters under node; the command itself is this tree's own (the
+/// reference's filters are worked from its Layers panel).
+#[test]
+fn layerfilter_puts_a_filter_inside_another() {
+    let mut h = H::load(filters_sample());
+    // name, pattern, colour, linetype, on, frozen, locked, plot: Save asks what it always asked
+    h.ty(&["-LAYERFILTER", "S", "Arch", "A-*", "", "", "", "", "", ""]);
+    h.ty(&["-LAYERFILTER", "S", "Red", "", "1", "", "", "", "", ""]);
+    h.ty(&["-LAYERFILTER", "S", "Deep", "*FIRE", "", "", "", "", "", ""]);
+    h.ty(&["-LAYERFILTER", "S", "On", "", "", "", "Y", "", "", ""]);
+    assert!(h.eng.running().is_none(), "Save ends after its eight answers");
+    let depth = h.undo_depth();
+    h.ty(&["-LAYERFILTER", "I", "red"]);
+    assert_eq!(h.prompt(), "Inside filter <Top level>:");
+    let from = h.mark();
+    h.ty(&["arch"]);
+    assert_eq!(h.undo_depth(), depth + 1, "one undo step");
+    // the list after the move: Red under Arch
+    assert_eq!(
+        h.since(from),
+        ["Arch: 4 of 6 layers match", "  Red: 3 of 6 layers match", "Deep: 1 of 6 layers match", "On: 5 of 6 layers match"]
+    );
+    h.ty(&["-LAYERFILTER", "I", "Deep", "Red"]);
+    let from = h.mark();
+    h.ty(&["-LAYERFILTER", "?"]);
+    let tree = ["Arch: 4 of 6 layers match", "  Red: 3 of 6 layers match", "    Deep: 1 of 6 layers match", "On: 5 of 6 layers match"];
+    assert_eq!(h.since(from), [tree, tree].concat(), "the command lists the filters when it starts, and ? lists them again");
+    // Match: the layers that pass the filter's own rule and every rule above it
+    let from = h.mark();
+    h.ty(&["-LAYERFILTER", "M", "Red"]);
+    assert_eq!(h.since(from)[4..], ["A-WALL", "A-WALL-FIRE", "A-WALL-OFF"]);
+    // what is refused: inside itself, inside one of its own filters, inside a filter that is not there
+    let depth = h.undo_depth();
+    for (name, parent) in [("Arch", "Deep"), ("Red", "red"), ("Red", "Nope")] {
+        let from = h.mark();
+        h.ty(&["-LAYERFILTER", "I", name, parent]);
+        assert_eq!(h.since(from)[4..], ["A filter cannot be inside itself or inside one of its own filters."], "{name} inside {parent}");
+    }
+    assert_eq!(h.undo_depth(), depth, "a refusal changes nothing");
+    // Save again keeps the filter where it is; Enter at Inside moves it to the top
+    h.ty(&["-LAYERFILTER", "S", "red", "", "1", "", "", "", "", ""]);
+    assert_eq!(cc_cad::layerfilters::parent_of(&h.eng.doc(), "Red").as_deref(), Some("Arch"));
+    h.ty(&["-LAYERFILTER", "I", "Deep", ""]);
+    assert_eq!(cc_cad::layerfilters::parent_of(&h.eng.doc(), "Deep"), None);
+    h.ty(&["U"]);
+    assert_eq!(cc_cad::layerfilters::parent_of(&h.eng.doc(), "Deep").as_deref(), Some("Red"), "undo puts it back inside");
+    // deleting a filter moves the filters inside it up one level
+    h.ty(&["-LAYERFILTER", "D", "Red"]);
+    assert_eq!(cc_cad::layerfilters::parent_of(&h.eng.doc(), "Deep").as_deref(), Some("Arch"));
+}
+
+/// laytrans.mjs: "DXF 2000: the nesting comes back" and "DWG 2018: …" (here every version this tree writes): the
+/// filters travel with their parents, and a file's parents are cleaned when they are read.
+#[test]
+fn nested_filters_travel_in_dxf_and_dwg() {
+    use cc_cad::layerfilters::{Inside, clean_rule, matching_named, parent_of, save, save_in};
+    let load = |v: &Value| {
+        let mut d = Doc::new();
+        d.load(v);
+        d
+    };
+    let mut d = load(&filters_sample());
+    d.change("LAYER FILTER", |d| {
+        save(d, "Arch", &clean_rule(&json!({"pattern": "A-*"}))).expect("saved");
+        save_in(d, "On", &clean_rule(&json!({"on": true})), Inside::Filter("Arch")).expect("saved");
+        Ok(())
+    })
+    .expect("a change");
+    let mut files: Vec<(String, Value)> = vec![
+        ("DXF R12".into(), cc_io_cad::dxf_read::read_dxf(&cc_io_cad::dxf_write::write_dxf(&d).expect("R12 saves").0).expect("reads back")),
+        (
+            "DXF 2000".into(),
+            cc_io_cad::dxf_read::read_dxf(&cc_io_cad::dxf2000::write_dxf2000(&d).expect("2000 saves").0).expect("reads back"),
+        ),
+    ];
+    for (key, _) in cc_io_cad::dwg_save::DWG_VERSIONS {
+        let opts = cc_io_cad::dwg_save::SaveOpts {
+            version: key.into(),
+            created_ms: Some(1_791_720_000_000.0),
+            guid_sequence: true,
+            ..cc_io_cad::dwg_save::SaveOpts::default()
+        };
+        let s = cc_io_cad::dwg_save::save_dwg(&d, &opts).expect("saves");
+        let tag = String::from_utf8_lossy(&s.bytes[..6]).into_owned();
+        let m = cc_io_dwg::read_dwg(&s.bytes, &cc_io_dwg::ReadOpts::default());
+        files.push((format!("DWG {key}"), cc_io_cad::import_dwg(&m, &tag).expect("reads back")));
+    }
+    assert_eq!(files.len(), 8);
+    for (label, input) in &files {
+        let b = load(input);
+        assert_eq!(parent_of(&b, "On").as_deref(), Some("Arch"), "{label}: the nesting comes back");
+        let mut m = matching_named(&b, "On");
+        m.sort();
+        assert_eq!(m, ["A-DOOR", "A-WALL", "A-WALL-FIRE"], "{label}");
+    }
 }
