@@ -16,6 +16,9 @@ pub static CADCRAFT: Catalog =
 /// The words the 0.12.1 forward-port prints that 0.5 never had (layer states are the first); laid over the frozen 0.5
 /// catalog at run time, so the 0.5 files stay unchanged.
 pub static CADCRAFT_0121: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/0.12.1/en.json"), "{}");
+/// The words CadCraft 0.14.0's catalog adds to 0.12.1's (the 0.14.0 forward-port prints them); laid over in the same
+/// way. Only new keys are in the file, so no earlier text changes under a command that was not brought forward.
+pub static CADCRAFT_0140: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/0.14.0/en.json"), "{}");
 /// The words of CadCraft's workspace adapter (`ws.*` in the app's own language file: the options bar, the palettes'
 /// names, the project browser), copied as they are; laid over like the 0.12.1 additions.
 pub static CADCRAFT_WS: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/ws/en.json"), "{}");
@@ -55,7 +58,7 @@ pub fn t(cat: &Catalog, key: &str, vars: &[(&str, String)]) -> String {
     // CadCraft's 0.12.1 additions are a second file laid over the frozen 0.5 one (see `cadcraft_merged`); without this
     // the interface printed their keys ("layerstate.pick", "layerfilter.all") where the engine printed their words
     let found =
-        cat.get(key).or_else(|| if std::ptr::eq(cat, &CADCRAFT) { CADCRAFT_0121.get(key).or_else(|| CADCRAFT_WS.get(key)) } else { None });
+        cat.get(key).or_else(|| if std::ptr::eq(cat, &CADCRAFT) { cadcraft_later(key) } else { None });
     let text = match found {
         Some(Value::String(s)) => s.as_str(),
         Some(Value::Object(forms)) => cc_lang::plural(forms, n).unwrap_or(key),
@@ -89,12 +92,17 @@ pub fn shell(key: &str, vars: &[(&str, String)]) -> String {
     t(&SHELL, key, vars)
 }
 
-/// CadCraft's catalog for a language: the frozen 0.5 file with [`CADCRAFT_0121`]'s strings laid over it (0.12.1's
-/// additions; a key the 0.5 file has keeps its 0.5 text).
+/// A CadCraft word the frozen 0.5 file does not have: 0.12.1's additions, then 0.14.0's, then the workspace adapter's.
+fn cadcraft_later(key: &str) -> Option<&'static Value> {
+    CADCRAFT_0121.get(key).or_else(|| CADCRAFT_0140.get(key)).or_else(|| CADCRAFT_WS.get(key))
+}
+
+/// CadCraft's catalog for a language: the frozen 0.5 file with [`CADCRAFT_0121`]'s and [`CADCRAFT_0140`]'s strings laid over it (the later
+/// releases' additions; a key the 0.5 file has keeps its 0.5 text).
 pub fn cadcraft_merged(l: Locale) -> Value {
     let mut v = CADCRAFT.merged(l);
     if let Some(map) = v.as_object_mut() {
-        for (k, text) in CADCRAFT_0121.en() {
+        for (k, text) in CADCRAFT_0121.en().iter().chain(CADCRAFT_0140.en()) {
             map.insert(k.clone(), text.clone());
         }
     }
