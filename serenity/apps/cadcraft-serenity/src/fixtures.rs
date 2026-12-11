@@ -1,7 +1,7 @@
 //! The repository's test fixtures, embedded.
 //!
 //! The app's tests read four files from the checkout: `sample/plan.dxf`, the two loader fixtures under
-//! `crates/io-cad/tests/data/`, and the launcher entry and icons under `ports/serenity/appicons/`. That works on a
+//! `crates/io-cad/tests/data/`, and the launcher entry and icons under `tools/port/appicons/`. That works on a
 //! developer machine and not where the checkout is absent — and the suite is also built for x86_64-unknown-serenity and
 //! run *inside* SerenityOS (SER157), where `env!("CARGO_MANIFEST_DIR")` names a path that does not exist there.
 //!
@@ -12,9 +12,9 @@
 pub(crate) const PLAN_DXF: &[u8] = include_bytes!("../sample/plan.dxf");
 pub(crate) const SAVE_FIXTURE: &[u8] = include_bytes!("../../../crates/io-cad/tests/data/save-fixture.json");
 pub(crate) const BASE_PLAN: &[u8] = include_bytes!("../../../crates/io-cad/tests/data/base-plan.dxf");
-pub(crate) const LAUNCHER_AF: &str = include_str!("../../../ports/serenity/appicons/CadCraft.af");
-pub(crate) const ICON_16: &[u8] = include_bytes!("../../../ports/serenity/appicons/app-cadcraft-16.png");
-pub(crate) const ICON_32: &[u8] = include_bytes!("../../../ports/serenity/appicons/app-cadcraft-32.png");
+pub(crate) const LAUNCHER_AF: &str = include_str!("../../../tools/port/appicons/CadCraft.af");
+pub(crate) const ICON_16: &[u8] = include_bytes!("../../../tools/port/appicons/app-cadcraft-16.png");
+pub(crate) const ICON_32: &[u8] = include_bytes!("../../../tools/port/appicons/app-cadcraft-32.png");
 
 /// A path to `bytes` under the temp directory, written on first use. The name says which fixture, so a second call
 /// with different bytes for the same name is a mistake the test would see as a stale file, not silently pass.

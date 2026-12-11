@@ -124,7 +124,7 @@ interface work S8a (behaviours) and S8b (the classic workspace), and S8c at the 
 - A command exists in the engine with `params` documentation, an `enabled` reason and a test; the UI row comes from the
   command table, so the menu/ribbon/palette entries are data, not code.
 - `docs/gaps.md` gains the "against 0.12.1" section as S1 lands, and the 0.5 comparisons stay where they are.
-- The Serenity port keeps building and its suites keep passing at the end of each slice (`ports/serenity/run-tests.sh`).
+- The Serenity port keeps building and its suites keep passing at the end of each slice (`tools/port/run-tests.sh`).
 - One commit per task id (`M18.x`), no trailers.
 
 ## First slice (S1) — done in the engine (SER159)

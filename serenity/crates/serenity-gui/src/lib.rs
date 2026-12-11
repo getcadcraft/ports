@@ -5,12 +5,12 @@
 //! * [`view`]: world ↔ window transform (pan, zoom, fit). Platform-free, unit-tested on the host.
 //! * [`raster`]: the geometry [`cc_render::build_geometry`] produces → `0xAARRGGBB` pixels. Also platform-free
 //!   and unit-tested here, so the pixels the window shows are checked without a SerenityOS machine.
-//! * [`ffi`]: the C ABI to `ports/serenity/gui-shim/ccgui.cpp`, which owns the window (LibGUI) and copies each
+//! * [`ffi`]: the C ABI to `tools/port/gui-shim/ccgui.cpp`, which owns the window (LibGUI) and copies each
 //!   frame into a `Gfx::Bitmap`. The only `unsafe` in the crate, and it is not built on other targets.
 //!
 //! What rung 2 deliberately does not do: text (it lives in `Space::batches`, not in the geometry), images,
 //! multiple spaces or sheets, tools and hit-testing, the command palette. Rung 3 work; see
-//! `ports/serenity/README.md`. What it does do is the whole chain a real window needs: a drawing in, pixels
+//! `tools/port/README.md`. What it does do is the whole chain a real window needs: a drawing in, pixels
 //! out, and pan/zoom/resize re-rendering from the same geometry the GPU frontend uses.
 
 pub mod appicon;

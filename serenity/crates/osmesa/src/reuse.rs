@@ -1,6 +1,6 @@
 //! An allocator that keeps large blocks instead of giving them back.
 //!
-//! Measured in the SerenityOS guest (`ports/serenity/softgl/tests/alloctime.c`): a fresh 4 MB block, touched and freed, costs
+//! Measured in the SerenityOS guest (`tools/port/softgl/tests/alloctime.c`): a fresh 4 MB block, touched and freed, costs
 //! 20.6 ms there against 0.13 ms on the Linux host, while refilling a block that is already mapped costs 0.02 ms.
 //! A frame of the interface allocates several frame-sized blocks (the read-back, the image, staging buffers), each
 //! the same size as the frame before, so a freed large block is kept and handed to the next request of that size.

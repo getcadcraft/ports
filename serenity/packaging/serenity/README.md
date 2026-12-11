@@ -70,7 +70,7 @@ normal user cannot even list it; it is a root tool (`su -c 'PackageManager -l'`,
 
 Installed into an image with the release tarball, in the running system:
 
-![PackageManager listing the installed CadCraft](../../ports/serenity/os-packagemanager.png)
+![PackageManager listing the installed CadCraft](../../tools/port/os-packagemanager.png)
 
 That run also shows the other half of the truth: `PackageManager -q CadCraft` answers `No match for queried name`, because
 the port list is upstream's and CadCraft is not in it. An external port is installed and listed, but not part of
@@ -92,7 +92,7 @@ bash and differs in exactly the places an installer notices. What the test found
 
 The staged install under that Shell (as root, through `su`), with the mode and owner it set:
 
-![the package installed into a staged root under SerenityOS's own Shell](../../ports/serenity/os-serenity-shell.png)
+![the package installed into a staged root under SerenityOS's own Shell](../../tools/port/os-serenity-shell.png)
 
 ## 3. For SerenityOS port development (external port)
 
@@ -120,7 +120,7 @@ VERSION=0.14.0-rust.1 packaging/serenity/package.sh
 ```
 
 It packages `target/x86_64-unknown-serenity/debug/cadcraft-serenity` (building it with
-[`ports/serenity/build-gui.sh`](../../ports/serenity/build-gui.sh) if it is absent), then runs
+[`tools/port/build-gui.sh`](../../tools/port/build-gui.sh) if it is absent), then runs
 `packaging/serenity/selftest.sh` on the artifact it just made - both installers, twice each, against a fake ext2 image,
 checking the files, the ownership and the one `manual CadCraft` database line - and writes
 `dist/cadcraft-serenity-<version>-x86_64-serenity.tar.gz` and its `.sha256`, and generates the external port. The
@@ -135,9 +135,9 @@ cadcraft-serenity-<version>-x86_64-serenity/
     install.sh
 ```
 
-`ports/serenity/make-image.sh` installs the launcher, the icons and the port database line only when the image also has
+`tools/port/make-image.sh` installs the launcher, the icons and the port database line only when the image also has
 the binary, so a stock image stays stock and an image built with the app gets one working menu entry and one
 `manual CadCraft <version>` row in `/usr/Ports/installed.db`.
 
 The SerenityOS artifact is verified end to end on this machine: the tarball is installed into an image with no CadCraft,
-the image boots, and Start > Graphics > CadCraft opens it (`../../ports/serenity/os-installed.png`).
+the image boots, and Start > Graphics > CadCraft opens it (`../../tools/port/os-installed.png`).

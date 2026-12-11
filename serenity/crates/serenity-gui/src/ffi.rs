@@ -1,7 +1,7 @@
-//! The C ABI to `ports/serenity/gui-shim/ccgui.cpp`.
+//! The C ABI to `tools/port/gui-shim/ccgui.cpp`.
 //!
 //! The shim owns the LibGUI window and calls these function pointers; this module is the only `unsafe` in the
-//! crate and only exists for the target. The contract with the C++ side is in `ports/serenity/gui-shim/ccgui.h`
+//! crate and only exists for the target. The contract with the C++ side is in `tools/port/gui-shim/ccgui.h`
 //! and the two structs are field-for-field in the same order — change one, change the other.
 
 #![allow(unsafe_code)]

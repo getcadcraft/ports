@@ -1,6 +1,6 @@
 [package]
 name = "cc-serenity-gui"
-description = "CadCraft L6: the SerenityOS frontend — the CPU raster (geometry -> pixels) and the C ABI to the LibGUI window shim (ports/serenity/gui-shim)."
+description = "CadCraft L6: the SerenityOS frontend — the CPU raster (geometry -> pixels) and the C ABI to the LibGUI window shim (tools/port/gui-shim)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

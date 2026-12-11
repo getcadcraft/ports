@@ -6,7 +6,7 @@
 //!
 //! Scope, stated plainly: uppercase ASCII, digits and the punctuation a drawing label uses; lowercase is folded
 //! to uppercase; rotation is not applied yet (the geometry carries it, the raster ignores it — documented as a
-//! gap in `ports/serenity/README.md`). It is *original* work — no font file, no licence question — which is why
+//! gap in `tools/port/README.md`). It is *original* work — no font file, no licence question — which is why
 //! it is hand-defined here rather than extracted from a system font.
 //!
 //! Glyphs are 7 rows of 5 bits, MSB = leftmost column.

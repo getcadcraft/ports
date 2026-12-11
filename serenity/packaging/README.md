@@ -1,7 +1,7 @@
 # Precompiled CadCraft
 
 This directory builds the artifacts people **install**; nobody installs by compiling. The repository is still built
-from source by developers (`cargo xtask ci`, `ports/serenity/build-gui.sh`), but a release is a set of files a person
+from source by developers (`cargo xtask ci`, `tools/port/build-gui.sh`), but a release is a set of files a person
 downloads and runs.
 
 ## What each platform gets
@@ -38,12 +38,12 @@ Serenity port (`SERENITY_PORT_DIRS=<dist>/Ports`) that downloads the release ass
 A "wizard" would be a new GUI application with no OS integration to hook into; the two commands above are shorter and
 auditable.
 
-`ports/serenity/make-image.sh` bakes the app into the image it builds *when the binary is present* (the screenshot and
+`tools/port/make-image.sh` bakes the app into the image it builds *when the binary is present* (the screenshot and
 port-development path), with the same launcher, icons and port-database line the installer writes; a plain image has no
 CadCraft, and the installer adds it. The installed app, launched from the
 Start menu after installing into an otherwise stock image:
 
-![CadCraft launched from the Start menu after installing the release tarball into an image](../ports/serenity/os-installed.png)
+![CadCraft launched from the Start menu after installing the release tarball into an image](../tools/port/os-installed.png)
 
 ## Publishing a release
 
@@ -54,7 +54,7 @@ git tag v0.14.0-rust.1 && git push origin v0.14.0-rust.1
 ```
 
 It builds Linux (x86_64), macOS (x86_64 and arm64) and Windows artifacts and attaches them to the GitHub Release. The
-SerenityOS asset needs a machine with the SerenityOS sysroot and the toolchain in `ports/serenity/RUST-STD.md`; set the
+SerenityOS asset needs a machine with the SerenityOS sysroot and the toolchain in `tools/port/RUST-STD.md`; set the
 repository variable `SERENITY_RUNNER=true` once such a self-hosted runner is registered, and it uploads the tarball to
 the same release. Without it, the other three assets are released and the Serenity artifact can be built and uploaded
 by hand:

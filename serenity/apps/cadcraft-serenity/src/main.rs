@@ -13,7 +13,7 @@
 //! the window would show to a PPM file — which is how the pixels are checked in CI without a SerenityOS machine.
 //!
 //! Rung 3 draws lines, fills and texts. Images, sheets, the tool set and the command palette are later rungs; the
-//! list with what each needs is in `ports/serenity/README.md`.
+//! list with what each needs is in `tools/port/README.md`.
 
 #[cfg(test)]
 mod fixtures;

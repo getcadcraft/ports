@@ -162,7 +162,7 @@ each button shows the same picture idea; stroke ~1.3 px at 18 px.
 
 > Last reviewed 2026-11-10 · Change: the SerenityOS port's window chrome, measured from the mockup before coding it
 > (the reference image is `~/cadcraft-port/…` outside the repo; the fork's own screenshot is
-> `ports/serenity/os-window.png`).
+> `tools/port/os-window.png`).
 
 The mockup is **1536×967 at 1:1** — it is *not* a rescaled 1024×768 screenshot (1525/1024 = 1.489 while 954/768 =
 1.242; the grid pitch is 27.5 px, a fractional value a resample would not produce). Read the numbers as native pixels

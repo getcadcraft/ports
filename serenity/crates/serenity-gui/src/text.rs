@@ -180,7 +180,7 @@ pub fn records_runs() -> bool {
 }
 
 /// Whether rotated text goes through the window's painter, or stays on the bitmap face. The patched `Painter` can turn
-/// a glyph (see ports/serenity/PAINTER-ROTATED-TEXT.md); a stock SerenityOS cannot, and then this is off.
+/// a glyph (see tools/port/PAINTER-ROTATED-TEXT.md); a stock SerenityOS cannot, and then this is off.
 pub fn records_rotated() -> bool {
     get_flag("rotated")
 }

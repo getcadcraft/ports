@@ -27,7 +27,7 @@ panic = "deny"
 indexing_slicing = "deny"
 
 [dependencies]
-serenity-sys = { path = "../../ports/serenity/serenity-sys" }
+serenity-sys = { path = "../../tools/port/serenity-sys" }
 # the once-initialised cell behind `cc_platform::once::Once`
 
 [dev-dependencies]

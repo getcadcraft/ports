@@ -21,8 +21,8 @@ if [ ! -x "$BIN" ]; then
     if [ "${NO_BUILD:-0}" = 1 ]; then
         die "no SerenityOS binary at $BIN (unset NO_BUILD to build it, or pass BIN=...)"
     fi
-    say "no SerenityOS binary at $BIN: building it with ports/serenity/build-gui.sh"
-    "$ROOT/ports/serenity/build-gui.sh"
+    say "no SerenityOS binary at $BIN: building it with tools/port/build-gui.sh"
+    "$ROOT/tools/port/build-gui.sh"
     [ -x "$BIN" ] || die "the build did not produce $BIN"
 fi
 
@@ -33,17 +33,17 @@ say "packaging $BIN as $NAME"
 
 rm -rf "$STAGE"
 stage_file "$BIN" "$STAGE/bin/cadcraft-serenity" 755
-stage_file "$ROOT/ports/serenity/appicons/app-cadcraft-16.png" "$STAGE/res/icons/16x16/app-cadcraft.png" 644
-stage_file "$ROOT/ports/serenity/appicons/app-cadcraft-32.png" "$STAGE/res/icons/32x32/app-cadcraft.png" 644
+stage_file "$ROOT/tools/port/appicons/app-cadcraft-16.png" "$STAGE/res/icons/16x16/app-cadcraft.png" 644
+stage_file "$ROOT/tools/port/appicons/app-cadcraft-32.png" "$STAGE/res/icons/32x32/app-cadcraft.png" 644
 stage_file "$ROOT/README.md" "$STAGE/share/doc/cadcraft/README.md" 644
 stage_file "$ROOT/LICENSE" "$STAGE/share/doc/cadcraft/LICENSE" 644
 stage_file "$ROOT/NOTICE" "$STAGE/share/doc/cadcraft/NOTICE" 644
 stage_file "$ROOT/packaging/serenity/install.sh" "$STAGE/install.sh" 755
-# The binary is linked against libcxxrt.so (ports/serenity/build-cxxrt.sh), which no SerenityOS image has unless it was
+# The binary is linked against libcxxrt.so (tools/port/build-cxxrt.sh), which no SerenityOS image has unless it was
 # built by this port's recipe: without it the loader says "Could not find required shared library: libcxxrt.so"
 # (measured on a GNU-toolchain image). It travels with the package and the installers put it in /usr/lib.
 CXXRT=${CXXRT:-${SERENITY_ROOT:-$HOME/cadcraft-port/serenity}/Build/x86_64clang/Root/usr/lib/libcxxrt.so}
-[ -f "$CXXRT" ] || die "no libcxxrt.so at $CXXRT (run ports/serenity/build-cxxrt.sh, or pass CXXRT=...)"
+[ -f "$CXXRT" ] || die "no libcxxrt.so at $CXXRT (run tools/port/build-cxxrt.sh, or pass CXXRT=...)"
 stage_file "$CXXRT" "$STAGE/lib/libcxxrt.so" 644
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 
@@ -61,7 +61,7 @@ AF
 chmod 644 "$STAGE/res/apps/CadCraft.af"
 
 # The all-apps window: the egui interface (every app, the 3D ones included) drawn by Mesa's software OpenGL
-# (ports/serenity/softgl/README.md). It ships when its binary and the Mesa library are there; EGUI=require makes
+# (tools/port/softgl/README.md). It ships when its binary and the Mesa library are there; EGUI=require makes
 # their absence an error (a release), EGUI=0 leaves it out.
 EGUI_BIN=${EGUI_BIN:-$ROOT/target/x86_64-unknown-serenity/release/cadcraft-egui}
 OSMESA=${OSMESA:-$HOME/cadcraft-port/mesa-src/build-serenity-llvm/src/gallium/targets/osmesa/libOSMesa.so.8.0.0}
@@ -81,7 +81,7 @@ IconPath=/res/icons/16x16/app-cadcraft.png
 AF
     chmod 644 "$STAGE/res/apps/CadCraftStudio.af"
 elif [ "${EGUI:-auto}" = require ]; then
-    die "the all-apps window is required but missing: $EGUI_BIN or $OSMESA (see ports/serenity/softgl/README.md)"
+    die "the all-apps window is required but missing: $EGUI_BIN or $OSMESA (see tools/port/softgl/README.md)"
 else
     say "no all-apps window in this package ($EGUI_BIN and $OSMESA are needed)"
 fi
@@ -107,7 +107,7 @@ PORT_SHA=$( cd "$DIST" && sha256sum "$PORTBUNDLE" | cut -d' ' -f1 )
 
 # The installers are part of the artifact, so the package checks them (packaging/serenity/selftest.sh): each has to write
 # the port database line /bin/PackageManager -l prints, keep other ports' lines, and be re-runnable. The guest-side proof
-# that the OS agrees is ports/serenity/os-packagemanager.png.
+# that the OS agrees is tools/port/os-packagemanager.png.
 say ""
 say "checking the installers"
 "$ROOT/packaging/serenity/selftest.sh" "$DIST/$NAME.tar.gz" || die "the installers failed their selftest; not shipping this artifact"

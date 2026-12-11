@@ -1,11 +1,11 @@
 //! CadCraft L0: the operating system, behind one small API.
 //!
-//! One crate knows which OS it is on. `std` is built for SerenityOS from this tree (`ports/serenity`), so this
+//! One crate knows which OS it is on. `std` is built for SerenityOS from this tree (`tools/port`), so this
 //! layer is not a `std` substitute: it is the single place where the port names its platform, which is why the
 //! layers above stay OS-agnostic and `unsafe`-free. Two backends implement it:
 //!
 //! - **host**: plain `std`, so the whole API is exercised by the normal test suite;
-//! - **SerenityOS**: SerenityOS's libc, through [`serenity_sys`] (`ports/serenity/serenity-sys`).
+//! - **SerenityOS**: SerenityOS's libc, through [`serenity_sys`] (`tools/port/serenity-sys`).
 //!
 //! The API is deliberately small and path-based (`&str`), because that is what the callers already do.
 //! It is `unsafe`-free: the `unsafe` lives in `serenity-sys`, one audited boundary.

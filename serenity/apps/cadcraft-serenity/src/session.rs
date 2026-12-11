@@ -2415,7 +2415,7 @@ struct Ask {
     purpose: AskFor,
 }
 
-/// The keys the window's shim forwards beyond ASCII (`ports/serenity/gui-shim/ccgui.cpp`): SerenityOS's `KeyCode`
+/// The keys the window's shim forwards beyond ASCII (`tools/port/gui-shim/ccgui.cpp`): SerenityOS's `KeyCode`
 /// ordinals are not stable, so the shim maps the arrows the suggestion list needs to two codes of its own.
 pub const KEY_UP: i32 = 0x10;
 pub const KEY_DOWN: i32 = 0x11;

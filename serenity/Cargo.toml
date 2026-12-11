@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "xtask", "ports/serenity/serenity-sys"]
+members = ["crates/*", "apps/*", "xtask", "tools/port/serenity-sys"]
 exclude = ["fuzz", "vendor"]
 
 [workspace.package]
@@ -127,12 +127,12 @@ opt-level = 3
 # hayro-syntax 0.8.0 with one panic removed (vendor/hayro-syntax/CADCRAFT-PATCH.md); drop when upstream has the fix
 [patch.crates-io]
 # SerenityOS needs libc with its declarations; crates.io has none. 0.2 API + the serenity module.
-libc = { path = "ports/serenity/vendor/libc" }   # the published libc 0.2.191 plus a SerenityOS module (ports/serenity/vendor/libc/SERENITY.md)
+libc = { path = "tools/port/vendor/libc" }   # the published libc 0.2.191 plus a SerenityOS module (tools/port/vendor/libc/SERENITY.md)
 hayro-syntax = { path = "vendor/hayro-syntax" }
-getrandom = { path = "ports/serenity/vendor/getrandom" }
+getrandom = { path = "tools/port/vendor/getrandom" }
 # Mesa spike: wgpu's OpenGL backend for the SerenityOS target (two target lists) and libloading's RTLD constants
-wgpu = { path = "ports/serenity/vendor/wgpu" }
-wgpu-core = { path = "ports/serenity/vendor/wgpu-core" }
-wgpu-core-deps-windows-linux-android = { path = "ports/serenity/vendor/wgpu-core-deps-windows-linux-android" }
-libloading = { path = "ports/serenity/vendor/libloading" }
+wgpu = { path = "tools/port/vendor/wgpu" }
+wgpu-core = { path = "tools/port/vendor/wgpu-core" }
+wgpu-core-deps-windows-linux-android = { path = "tools/port/vendor/wgpu-core-deps-windows-linux-android" }
+libloading = { path = "tools/port/vendor/libloading" }
 

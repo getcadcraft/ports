@@ -27,7 +27,7 @@ fn main() {
     let clang = std::env::var("SERENITY_CLANG").unwrap_or_else(|_| "/usr/lib/llvm-21/bin/clang++".to_string());
     let ar = std::env::var("SERENITY_AR").unwrap_or_else(|_| "/usr/lib/llvm-21/bin/llvm-ar".to_string());
 
-    let shim_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports/serenity/gui-shim");
+    let shim_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/port/gui-shim");
     let shim_src = shim_dir.join("ccgui.cpp");
     println!("cargo:rerun-if-changed={}", shim_src.display());
     println!("cargo:rerun-if-changed={}", shim_dir.join("ccgui.h").display());
@@ -113,7 +113,7 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib=textcodec");
     println!("cargo:rustc-link-lib=dylib=crypt");
     println!("cargo:rustc-link-lib=dylib=system");
-    // The C++ runtime for this target: one shared library (ports/serenity/build-cxxrt.sh) holding libc++abi
+    // The C++ runtime for this target: one shared library (tools/port/build-cxxrt.sh) holding libc++abi
     // plus the two pieces nobody else provides. Shared, not static, so every DSO and the executable bind the
     // same __dynamic_cast and the same typeinfo objects — RTTI identity needs exactly one copy in the process.
     println!("cargo:rustc-link-lib=dylib=cxxrt");

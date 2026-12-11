@@ -15,7 +15,7 @@
 #   * a second install replaces the line instead of adding a second one
 #   * the binary keeps mode 0755 and owner 0:0 in the image, and the database 0644
 #
-# The guest-side proof that the OS agrees is ports/serenity/os-packagemanager.png (PackageManager -l lists the port).
+# The guest-side proof that the OS agrees is tools/port/os-packagemanager.png (PackageManager -l lists the port).
 # This runs with every `packaging/serenity/package.sh`; the image part needs e2fsprogs (mke2fs, debugfs) and is skipped
 # with a note when they are absent.
 set -eu

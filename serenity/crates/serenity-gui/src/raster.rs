@@ -7,7 +7,7 @@
 //! Colour packing, from `cc_render`: the fourth byte is the line weight in 0.05 mm steps (0..=127), and a
 //! true colour adds 128. Below 128 the entity is "ink" — black on paper, a light grey on the dark canvas here.
 //!
-//! Not drawn yet (rung 3 work, recorded in ports/serenity/README.md): texts (they are in `Space::batches`,
+//! Not drawn yet (rung 3 work, recorded in tools/port/README.md): texts (they are in `Space::batches`,
 //! not in the geometry), images, and linetype patterns beyond what the display layer already flattened.
 
 use cc_drawing::{Color, Space};
@@ -410,7 +410,7 @@ impl<'a> Frame<'a> {
         // On the target an unrotated label goes through the window's own font as well - the drawing's text should not
         // be the only text in the window still drawn with the bitmap face. Rotated text stays bitmap: Serenity's
         // painter has no rotated text, so it would have to be turned into a bitmap anyway.
-        // rotated labels go through the window's font when the patched painter is there (ports/serenity/
+        // rotated labels go through the window's font when the patched painter is there (tools/port/
         // PAINTER-ROTATED-TEXT.md); a stock painter leaves them on the bitmap face
         let rotated_ok = rot == 0.0 || crate::text::records_rotated();
         if crate::text::records_runs() && !mirror && rotated_ok {
