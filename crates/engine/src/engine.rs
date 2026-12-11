@@ -939,6 +939,8 @@ impl Engine {
         cc_cad::dimassoc::install();
         // ... and the automatic break gaps stay true when objects move (the same hook's `breakCuts` pass)
         cc_cad_geom::dimbreak::install();
+        // chamfernote-cmd.js `Doc.editHooks.add(…)`: a chamfer note follows its chamfer
+        cc_cad_geom::chamfernote::install();
         cc_cad::i18n::set_catalog(lang.cat());
         cc_gcons::finish_load(&mut doc);
         let sh = Rc::new(Shared {

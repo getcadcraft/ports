@@ -778,3 +778,267 @@ fn tcircle_with_no_text_to_frame_says_so() {
     assert_eq!(h.count(), 2);
     assert_eq!(h.undo_depth(), 0);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// CHAMFERNOTE (FP14.13)
+
+fn corner(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> H {
+    H::load(json!({
+        "layers": [{ "name": "0" }],
+        "entities": [
+            { "id": 1, "type": "line", "layer": "0", "x1": a.0, "y1": a.1, "x2": b.0, "y2": b.1 },
+            { "id": 2, "type": "line", "layer": "0", "x1": b.0, "y1": b.1, "x2": c.0, "y2": c.1 },
+            { "id": 3, "type": "line", "layer": "0", "x1": c.0, "y1": c.1, "x2": d.0, "y2": d.1 }
+        ]
+    }))
+}
+
+/// A 2 x 2 chamfer at the corner (10, 0) of two lines.
+fn square_corner() -> H {
+    corner((0.0, 0.0), (8.0, 0.0), (10.0, 2.0), (10.0, 10.0))
+}
+
+fn key_of(h: &H, id: u64) -> String {
+    h.eng.doc().get(id).and_then(|e| e.extra.get("key").and_then(Value::as_str).map(str::to_string)).unwrap_or_default()
+}
+
+/// The words of a note (a text's or a multileader's).
+fn words(h: &H, id: u64) -> String {
+    match h.eng.doc().get(id).map(|e| e.geo.clone()) {
+        Some(Geo::Text(t)) => t.s,
+        Some(Geo::Mleader(m)) => m.s.unwrap_or_default(),
+        other => panic!("not a note: {other:?}"),
+    }
+}
+
+/// One pick places the note on a leader pointing at the corner the chamfer cut off; a pick that is no chamfer says why
+/// and asks again. The chamfer and its sides get keys and the note names them; all of it is one undo step.
+#[test]
+fn chamfernote_places_a_note_on_a_leader_with_one_pick() {
+    let mut h = square_corner();
+    h.ty(&["CHAMFERNOTE"]);
+    assert_eq!(h.prompt(), "Select the chamfer line (a line, or a straight piece of a polyline) [Settings]:");
+    h.click(5.0, 5.0);
+    assert_eq!(h.last(), "Nothing found there.");
+    h.click(4.0, 0.0);
+    assert_eq!(h.last(), "The chamfer needs a line on each side, touching its ends.");
+    assert_eq!(h.prompt(), "Select the chamfer line (a line, or a straight piece of a polyline) [Settings]:", "it asks again");
+    h.click(9.0, 1.0);
+    assert!(!h.running());
+    assert_eq!(
+        h.printed(),
+        [
+            "Command: CHAMFERNOTE",
+            "Nothing found there.",
+            "The chamfer needs a line on each side, touching its ends.",
+            "Chamfer note 2 x 45° placed.",
+        ]
+    );
+    let all = h.all();
+    assert_eq!(all.len(), 4);
+    let Geo::Mleader(m) = &all[3].geo else { panic!("not a multileader: {:?}", all[3].geo) };
+    assert_eq!((m.s.as_deref(), m.h, m.dir), (Some("2 x 45°"), Some(2.5), Some(1.0)));
+    assert_eq!(m.pts.len(), 2);
+    assert!(
+        near(m.pts[0].x, 9.0) && near(m.pts[0].y, 1.0) && near(m.pts[1].x, 17.838834764831844) && near(m.pts[1].y, -7.838834764831843),
+        "{:?}",
+        m.pts
+    );
+    assert_eq!(m.st.as_ref().map(|s| Value::Object(s.clone())), Some(json!({ "asz": 2.5, "dogleg": 2.5, "gap": 0.625 })));
+    assert_eq!((all[3].layer.as_deref(), all[3].color.clone()), (Some("0"), Some(Color::Null)));
+    // the three lines have keys of their own, and the note names the chamfer first, then its sides
+    let keys = [key_of(&h, 1), key_of(&h, 2), key_of(&h, 3)];
+    assert!(keys.iter().all(|k| k.len() == 11 && k.starts_with('n') && k.bytes().all(|b| b.is_ascii_alphanumeric())), "{keys:?}");
+    assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2], "{keys:?}");
+    assert_eq!(
+        xd_of(&h, 4),
+        Some(
+            json!({ "CADCRAFT_CHAMFERNOTE": [[1000, "CN1"], [1000, keys[1]], [1070, 0], [1000, "multx"], [1000, "x"], [1000, keys[0]], [1000, keys[2]]] })
+        )
+    );
+    assert_eq!(h.undo_depth(), 1, "the keys and the note are one undo step");
+    assert!(h.sel().is_empty());
+    // a second note on the same chamfer keeps the keys
+    h.ty(&["CHN"]);
+    h.click(9.0, 1.0);
+    assert_eq!(h.last(), "Chamfer note 2 x 45° placed.");
+    assert_eq!(h.count(), 5);
+    assert_eq!([key_of(&h, 1), key_of(&h, 2), key_of(&h, 3)], keys);
+    h.ty(&["U", "U"]);
+    assert_eq!(h.count(), 3);
+    assert_eq!(key_of(&h, 2), "", "undo takes the keys back too");
+}
+
+/// The note follows its chamfer: when the corner is cut deeper the words change in the same undo step (the
+/// reference's own run of the same stretch). The MOVE cases are read from the reference's hook rather than run: a
+/// move of the whole corner changes no number, and where no chamfer is left to measure the note keeps its words.
+#[test]
+fn chamfernote_follows_the_chamfer_when_the_corner_changes() {
+    let mut h = square_corner();
+    h.ty(&["CHAMFERNOTE"]);
+    h.click(9.0, 1.0);
+    assert_eq!(words(&h, 4), "2 x 45°");
+    {
+        let mut d = h.eng.doc_mut();
+        let get = |d: &Doc, id: u64| d.get(id).cloned().expect("a line");
+        let (mut a, mut b, mut c) = (get(&d, 1), get(&d, 2), get(&d, 3));
+        if let (Geo::Line(a), Geo::Line(b), Geo::Line(c)) = (&mut a.geo, &mut b.geo, &mut c.geo) {
+            a.x2 = 6.0;
+            (b.x1, b.x2, b.y2) = (6.0, 10.0, 4.0);
+            c.y1 = 4.0;
+        }
+        d.change("stretch", |d| {
+            d.update(1, a)?;
+            d.update(2, b)?;
+            d.update(3, c).map(|_| ())
+        })
+        .expect("stretched");
+    }
+    assert_eq!(words(&h, 4), "4 x 45°");
+    assert_eq!(h.undo_depth(), 2, "the new words are part of the stretch's step");
+    h.ty(&["U"]);
+    assert_eq!(words(&h, 4), "2 x 45°");
+    // MOVE of the whole corner changes no number; a move of one side alone leaves no chamfer, and the note keeps its words
+    h.set_sel(&[1, 2, 3]);
+    h.ty(&["MOVE", "0,0", "5,5"]);
+    assert_eq!(words(&h, 4), "2 x 45°");
+    h.set_sel(&[3]);
+    h.ty(&["MOVE", "0,0", "50,0"]);
+    assert_eq!(words(&h, 4), "2 x 45°");
+}
+
+/// Option Settings asks the format, the sign and the place with the reference's words, keeps them in the drawing
+/// (`doc.meta.mech`), and the next note is written with them: C2 along the chamfer.
+#[test]
+fn chamfernote_settings_write_c2_along_the_chamfer() {
+    let mut h = square_corner();
+    h.ty(&["CHAMFERNOTE", "S"]);
+    assert_eq!(
+        h.prompt(),
+        "Write chamfer notes as [Distance and angle (2 x 45°)/Two distances (2 x 2)/C and the distance (C2)/Length and angle (2.83 / 45°)] <D>:"
+    );
+    h.ty(&["C"]);
+    assert_eq!(h.prompt(), "Multiplier sign [x (the letter)/× (the multiplication sign) (M)] <X>:");
+    h.ty(&["M"]);
+    assert_eq!(h.prompt(), "Place the note [On a leader (L)/Along the chamfer] <L>:");
+    h.ty(&["A"]);
+    assert_eq!(
+        h.last(),
+        "New chamfer notes are written as C and the distance (C2), with × (the multiplication sign), along the chamfer. Notes already placed keep the way they were written; they change their numbers when the chamfer changes."
+    );
+    assert_eq!(h.eng.doc().meta.get("mech"), Some(&json!({ "fmt": "c", "mult": "×", "place": "along" })));
+    assert_eq!(h.prompt(), "Select the chamfer line (a line, or a straight piece of a polyline) [Settings]:", "back at the pick");
+    h.click(9.0, 1.0);
+    assert_eq!(h.last(), "Chamfer note C2 placed.");
+    let all = h.all();
+    let Geo::Text(t) = &all[3].geo else { panic!("not a text: {:?}", all[3].geo) };
+    assert_eq!((t.s.as_str(), t.h, t.ha.as_deref(), t.va.as_deref(), t.wf), ("C2", 2.5, Some("center"), Some("baseline"), Some(1.0)));
+    assert!(
+        near(t.x, 10.060660171779821) && near(t.y, -0.060660171779821415) && near(t.rot.unwrap_or(0.0), std::f64::consts::FRAC_PI_4),
+        "{t:?}"
+    );
+    let keys = [key_of(&h, 1), key_of(&h, 2), key_of(&h, 3)];
+    assert_eq!(
+        xd_of(&h, 4),
+        Some(
+            json!({ "CADCRAFT_CHAMFERNOTE": [[1000, "CN1"], [1000, keys[1]], [1070, 0], [1000, "c"], [1000, "u"], [1000, keys[0]], [1000, keys[2]]] })
+        )
+    );
+    // Enter at each setting keeps it; Enter at the pick ends the command
+    h.ty(&["CHAMFERNOTE", "S", "", "", ""]);
+    assert_eq!(h.eng.doc().meta.get("mech"), Some(&json!({ "fmt": "c", "mult": "×", "place": "along" })));
+    h.ty(&[""]);
+    assert!(!h.running());
+    assert_eq!(h.count(), 4);
+}
+
+/// Unequal legs under format C are written as the two legs, and the command says so; the count goes in front; the
+/// note's size and leader come from the dimension settings, its decimals too.
+#[test]
+fn chamfernote_counts_alike_features_and_falls_back_from_c_for_unequal_legs() {
+    let mut h = corner((0.0, 0.0), (7.0, 0.0), (10.0, 1.5), (10.0, 10.0));
+    {
+        let mut d = h.eng.doc_mut();
+        d.meta.insert("mech".into(), json!({ "fmt": "c", "count": true }));
+        for (k, v) in [("txt", 3.0), ("scale", 2.0), ("asz", 1.5), ("gap", 0.0), ("dec", 3.0)] {
+            d.current.dim.insert(k.into(), json!(v));
+        }
+        d.current.color = Color::Num(2.0);
+    }
+    h.ty(&["CHAMFERNOTE"]);
+    h.click(8.5, 0.75);
+    assert_eq!(h.prompt(), "How many alike (written first, such as 4x) <1>:");
+    h.ty(&["4"]);
+    assert_eq!(
+        h.printed(),
+        [
+            "Command: CHAMFERNOTE",
+            "Chamfer note 4x 3 x 1.5 placed.",
+            "The two distances are not equal, so the note is written as 4x 3 x 1.5."
+        ]
+    );
+    let all = h.all();
+    let Geo::Mleader(m) = &all[3].geo else { panic!("not a multileader") };
+    assert_eq!((m.s.as_deref(), m.h, m.dir), (Some("4x 3 x 1.5"), Some(6.0), Some(1.0)));
+    assert!(near(m.pts[1].x, 35.33281572999748) && near(m.pts[1].y, -12.666407864998737), "{:?}", m.pts);
+    assert_eq!(m.st.as_ref().map(|s| Value::Object(s.clone())), Some(json!({ "asz": 3, "dogleg": 3, "gap": 0 })));
+    assert_eq!(all[3].color, Some(Color::Num(2.0)), "the current color");
+    let rows = xd_of(&h, 4).and_then(|x| x.get("CADCRAFT_CHAMFERNOTE").cloned()).expect("the record");
+    assert_eq!(rows.as_array().map(Vec::len), Some(8));
+    assert_eq!(rows.get(7), Some(&json!([1070, 4])), "the count is kept");
+    // a count that is not 1 to 999, or not whole, is 1
+    for typed in ["1000", "2.5"] {
+        h.ty(&["CHAMFERNOTE"]);
+        h.click(8.5, 0.75);
+        h.ty(&[typed]);
+        let p = h.printed();
+        assert_eq!(p[p.len() - 2], "Chamfer note 3 x 1.5 placed.", "{typed}");
+    }
+    // length and angle along the chamfer, with the dimensions' 3 decimals
+    h.eng.doc_mut().meta.insert("mech".into(), json!({ "fmt": "lenang", "mult": "×", "place": "along", "count": true }));
+    h.ty(&["CHAMFERNOTE"]);
+    h.click(8.5, 0.75);
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Chamfer note 3.354 / 26.57° placed.");
+    let all = h.all();
+    let Geo::Text(t) = &all[6].geo else { panic!("not a text") };
+    assert_eq!((t.s.as_str(), t.h), ("3.354 / 26.57°", 6.0));
+    assert!(near(t.x, 10.10996894379985) && near(t.y, -2.4699378875996967) && near(t.rot.unwrap_or(0.0), 0.4636476090008061), "{t:?}");
+}
+
+/// A plate drawn as one closed polyline: the piece under the pick is the chamfer, the one object carries the key for
+/// the chamfer and both sides, and the note follows when the polyline's corners move.
+#[test]
+fn chamfernote_reads_a_polylines_piece_and_follows_it() {
+    let mut h = H::load(json!({
+        "layers": [{ "name": "0" }],
+        "entities": [{ "id": 1, "type": "poly", "layer": "0", "closed": true, "pts": [
+            { "x": 0, "y": 0, "b": 0 }, { "x": 35, "y": 0, "b": 0 }, { "x": 40, "y": 5, "b": 0 }, { "x": 40, "y": 20, "b": 0 }, { "x": 0, "y": 20, "b": 0 }] }]
+    }));
+    h.ty(&["CHAMFERNOTE"]);
+    h.click(37.5, 2.5);
+    assert_eq!(h.printed(), ["Command: CHAMFERNOTE", "Chamfer note 5 x 45° placed."]);
+    let k = key_of(&h, 1);
+    assert!(!k.is_empty());
+    assert_eq!(
+        xd_of(&h, 2),
+        Some(json!({ "CADCRAFT_CHAMFERNOTE": [[1000, "CN1"], [1000, k], [1070, 1], [1000, "multx"], [1000, "x"], [1000, k], [1000, k]] }))
+    );
+    let all = h.all();
+    let Geo::Mleader(m) = &all[1].geo else { panic!("not a multileader") };
+    assert!(
+        near(m.pts[0].x, 37.5) && near(m.pts[0].y, 2.5) && near(m.pts[1].x, 46.338834764831844) && near(m.pts[1].y, -6.338834764831843),
+        "{:?}",
+        m.pts
+    );
+    {
+        let mut d = h.eng.doc_mut();
+        let mut p = d.get(1).cloned().expect("the plate");
+        if let Geo::Poly(poly) = &mut p.geo {
+            poly.pts[1].x = 30.0;
+            poly.pts[2].y = 10.0;
+        }
+        d.change("grip", |d| d.update(1, p).map(|_| ())).expect("moved");
+    }
+    assert_eq!(words(&h, 2), "10 x 45°");
+}

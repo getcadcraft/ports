@@ -4,6 +4,7 @@ pub mod arrange;
 pub mod block;
 pub mod blockcopy;
 pub mod blockparams;
+pub mod chamfernote;
 pub mod clipcmd;
 pub mod cloud;
 pub mod corner;
@@ -344,11 +345,12 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("ALIASEDIT", &[], |c| Box::pin(crate::lisp::aliasedit(c)))),
     quiet(def("REINIT", &[], |c| Box::pin(crate::lisp::reinit(c)))),
     def("DELBLOCKS", &[], |c| Box::pin(crate::lisp::delblocks::delblocks(c))),
-    // CadCraft 0.14.0's drawing tools (outlines-cmd.js, qr-cmd.js, tcircle-cmd.js)
+    // CadCraft 0.14.0's drawing tools (outlines-cmd.js, qr-cmd.js, tcircle-cmd.js, chamfernote-cmd.js)
     CmdDef { no_repeat: true, ..def("READYOUTLINE", &["ROL"], |c| Box::pin(outlines::readyoutline(c))) },
     CmdDef { no_repeat: true, ..def("-READYOUTLINE", &[], |c| Box::pin(outlines::readyoutline(c))) },
     CmdDef { no_repeat: true, ..def("QRCODE", &[], |c| Box::pin(qr::qrcode(c))) },
     def("TCIRCLE", &[], |c| Box::pin(tcircle::tcircle(c))),
+    def("CHAMFERNOTE", &["CHN"], |c| Box::pin(chamfernote::chamfernote(c))),
 ];
 
 /// A command by name or alias with the routines' commands and the person's aliases (lisp/install.js puts them in

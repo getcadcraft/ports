@@ -438,6 +438,16 @@ pub fn install_edit_hook(h: EditHook) {
     let _ = EDIT_HOOK.set(h);
 }
 
+/// A pass `Doc::change` runs before it records a step that touched keyed objects of the model (one of the reference's
+/// `Doc.editHooks`: chamfernote-cmd.js's, given by cc-cad-geom): the object keys (`e.key`) of the model objects the
+/// change touched, as they were before and as they are now. Its edits go into the same step.
+pub type KeyHook = fn(&mut Doc, &[String]) -> Result<(), DocError>;
+static KEY_HOOK: std::sync::OnceLock<KeyHook> = std::sync::OnceLock::new();
+/// Install the keyed-object pass (once; later calls change nothing).
+pub fn install_key_hook(h: KeyHook) {
+    let _ = KEY_HOOK.set(h);
+}
+
 /// `{ vars: [], links: [] }`
 pub fn empty_params() -> Value {
     serde_json::json!({ "vars": [], "links": [] })
@@ -958,6 +968,14 @@ impl Doc {
         {
             result = Err(e);
         }
+        // a note that names objects by their keys follows them, in the same undo step (chamfernote-cmd.js's edit hook)
+        if result.is_ok()
+            && !self.solving
+            && let Some(h) = KEY_HOOK.get()
+            && let Err(e) = self.keyed_after_change(*h)
+        {
+            result = Err(e);
+        }
         let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new() });
         match result {
             Err(e) => {
@@ -978,6 +996,26 @@ impl Doc {
                 Ok(r)
             }
         }
+    }
+    /// The keys of the model objects this change touched (before and after), handed to the installed [`KeyHook`]. A
+    /// change that touched no keyed object costs one look at each of its ops and nothing more.
+    fn keyed_after_change(&mut self, h: KeyHook) -> Result<(), DocError> {
+        let key_of = |e: &Entity| e.extra.get("key").and_then(Value::as_str).map(str::to_string);
+        let keys: Vec<String> = {
+            let Some(step) = self.pending.as_ref() else { return Ok(()) };
+            let model = self.spaces.get(&MODEL);
+            let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+            for op in &step.ops {
+                let Op::Ent { space: MODEL, id, before, .. } = op else { continue };
+                seen.extend(before.as_deref().and_then(key_of));
+                seen.extend(model.and_then(|m| m.get(id)).and_then(key_of));
+            }
+            seen.into_iter().collect()
+        };
+        if keys.is_empty() {
+            return Ok(());
+        }
+        h(self, &keys)
     }
     /// dims-assoc.js `dimAssocHook`: the objects this change touched, with the object each had before the change
     /// (None = added), one space at a time. The updates go into the same step ([`crate::dimassoc::sync_map`]).
