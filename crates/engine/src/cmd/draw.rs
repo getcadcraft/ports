@@ -528,7 +528,7 @@ fn star_inner_radius(points: usize, outer: f64) -> f64 {
 /// angle `tip`.
 fn star_shape(center: P2, points: usize, outer: f64, inner: f64, tip: f64) -> Geo {
     let n = cc_cad_geom::geom::f(points);
-    let pts = (0..2 * points)
+    let pts = (0..points.saturating_mul(2))
         .map(|i| {
             let q = polar(center, tip + cc_cad_geom::geom::f(i) * PI / n, if i % 2 == 1 { inner } else { outer });
             Vertex::new(q.x, q.y, 0.0)

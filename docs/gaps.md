@@ -1,7 +1,77 @@
-# Gaps against CadCraft 0.5 and 0.12.1
+# Gaps against CadCraft 0.5, 0.12.1 and 0.14.0
 
 > The 0.5 comparison below is unchanged. The 0.12.1 forward-port has its own plan in
-> [forward-port-0.12.1.md](forward-port-0.12.1.md); what has landed is listed here.
+> [forward-port-0.12.1.md](forward-port-0.12.1.md); what has landed is listed here. The 0.14.0 forward-port has its plan in
+> [forward-port-0.14.0.md](forward-port-0.14.0.md), and its section comes first.
+
+## Against 0.14.0
+
+The plan is [forward-port-0.14.0.md](forward-port-0.14.0.md). Each item says what landed and what it leaves open. The
+commands ask on the command line: none of 0.14.0's new dialogs and panels is built.
+
+- **T1, drawing tools (FP14.10–14).** READYOUTLINE / -READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE and BOXJOINT /
+  -BOXJOINT are in the engine with the reference's prompts, options, defaults and lines, each one undo step, their
+  models in `cc_cad_geom` (`outlines`, `qrencode`, `tcircle`, `chamfernote`, `boxjoint`) checked against the reference
+  run under Node (45 unit tests, 21 end-to-end tests in `crates/engine/tests/fp14_t1.rs`). Open: the READYOUTLINE and
+  BOXJOINT dialogs with their previews (both names ask on the command line), sizes kept between visits, lengths typed
+  with a unit or arithmetic at these prompts (the 0.5 length reader), TCIRCLE's measure of text with inline format
+  codes, right-to-left runs or 8-bit fonts (framed by its plain layout), and for CHAMFERNOTE the keys on every object
+  and their carriage in DWG and DXF (`file-keys.js`; the command keys the chamfer and its sides itself, and a saved
+  file does not keep the link), the settings' carriage in a file and their Settings page. Two bounds are the port's
+  own: BOXJOINT refuses an edge of more than 2,001 fingers, and a QR code's unnamed block name ignores names numbered
+  2^53 or more.
+- **T2, layers (FP14.20–25).** LAYTRANS, LAYWALK / LAYWALKSEL, KINDLAYER, -LINETYPE, linetype files and filters inside
+  filters are in the engine with the reference's rules and tests (FP14.20 to FP14.25). Open: the four windows
+  (Translate layers, Layer walk, Settings › Layer by kind, the Linetype manager), which the commands hand over to
+  through `Host::lay_trans`, `layer_walk`, `layer_walk_mark` and `linetype_manager`. A drawing keeps no shapes or
+  texts with its linetypes, so complex linetypes are read from and written to `.lin` text only, not kept in the
+  drawing, drawn, or saved to DXF/DWG. The display walk still lays dashes out the 0.12.1 way; 0.14.0's centred layout
+  is in `cc_cad_geom::linetypes::dash_laid`, unused by the walk. KINDLAYER's kind is typed as its word, because the
+  command line has no undefined short forms (`optionkeys.js`); tables, center marks, centerlines and rebuilt
+  dimensions do not ask the table because those commands are not here. `-LAYTRANS` (the typed form of the Translate
+  layers window) and `-LAYERFILTER` Inside are this port's own; the reference has no command-line form of either.
+- **T3, selection sets and clean-up (FP14.30–34).** Named selection sets, saved Quick select filters by name and
+  CLEANUP are in the engine, with the reference's command-line prompts. Open: -SELECTIONSET's Hide, SHow, Isolate and
+  End wait for objects hidden for the session (0.12.1 `objhide.js`: ISOLATEOBJECTS, HIDEOBJECTS, UNISOLATEOBJECTS, and
+  `Doc::visible` knowing them). At "Select objects", Q asks for a saved filter by name and does not open the Quick
+  select dialog. A filter can be run but not yet saved from this app (the reference saves it in the dialog). A saved
+  filter on the `class` property matches nothing, because Quick select here has no classes. The Selection sets panel
+  and the clean-up window are not built (`Host::selection_sets_panel`, `Host::reveal_objects` and `Host::geom_clean`
+  are the hooks). The `CADCRAFT_SELECTION` block is written one piece per POINT numbered from 0, where the reference
+  writes 40 per POINT numbered from 1; each app reads the other's files. CLEANUP's own gap comes from this tree's
+  extents, so a drawing with text may get a slightly different default than 0.14.0, whose text metrics changed.
+- **T5, layouts, viewports, wipeouts (FP14.50–59).** WIPEOUT (WIPE) makes the object (a closed polyline marked
+  `wipeout`, by corners or from a closed polyline) and keeps the frame setting in `meta.wipeframe`, but the drawing
+  code does not paint it: on screen and on paper a wipeout is its outline and hides nothing, the frame setting changes
+  nothing visible, and DWG/DXF neither read a file's wipeout as one (it comes in as its frame) nor write one, nor the
+  frame variable. VPHIDE / VPSHOW keep the list of hidden objects on the viewport (`vp.hid`, by object key) and plots
+  leave those objects out; the screen does not (the editor's display shows the model through every viewport
+  unfiltered, as it does for layers frozen or overridden in a viewport), picking and snapping still find them, no
+  window answers VPSHOW's pick among hidden objects yet (All works), there is no Properties row, and the lists do not
+  survive a DWG or DXF save (no CCKEY xdata, no classes payload). Objects get a key only when first hidden; the tree
+  does not hand keys out when an object is made or a file is opened. VPLAYER has 0.14.0's Color, Linetype, LWeight and
+  TRansparency, `?` and Reset for them; the panel is open. MODEL and NEWLAYOUT are commands; LAYOUT still makes a
+  sheet at once (0.14.0 asks -LAYOUT's options first, which need `layout-ops.js` and the `cmd.layouts.*` /
+  `layoutops.*` words, absent here). The MODEL / PAPER switch exists as a rule (`cc_cad::spacetoggle`) that no window
+  shows yet.
+- **T7, changed commands (FP14.70).** POLYGON has 0.14.0's level bottom side, Edge and Star, and COPY has Array,
+  Measure and Divide, with the reference's own corner and offset values in the tests. Open: a typed star radius reads
+  one length, where the reference's `readLength` also takes arithmetic (`2*30`); the radius question's `radial` hint
+  is not passed on; OFFSET's Both and Cap (0.13) wait for `offsetGap` and OFFSETGAPTYPE, which 0.12.1 had and this
+  tree does not; the point filters (.X, .Y, .XY), TT and TRACKING, the deferred perpendicular start and the grip in
+  the middle of a polyline segment are input-layer changes not brought forward.
+- **Seen on the way, not fixed.** Undo of an erase puts the object back last in the draw order (the reference puts it
+  back where it sat). The hidden WP / CP options at "Select objects" are labelled with whole sentences, so typing the
+  start of "Specify first point" starts a polygon selection. Quick select has no `class` property. BOXJOINT's own
+  bound of 2,001 fingers on an edge prints `boxjoint.err.number`, whose words do not fit that case. Words in no
+  catalog file here: `objhide.*`, `sel.help.poly`, `sel.opt.wpolygon`, `sel.opt.cpolygon`, `cmd.layouts.*`,
+  `layoutops.*`. `CmdDef` has no help text and no hidden flag, so the new commands' help lines are unused and
+  LAYWALKSEL is listed like any command.
+- **Not started.** The add-ons, the 22 foreign 2D converters (`app/cvt2d/`), R10 and R12 DWG reading, templates
+  (.dwt), Content from a drawing, linked drawings as overlays with the repair panel, compare with a file and the
+  review rules, standards checking (STANDARDS, CHECKSTANDARDS), tool palettes, the marking menu, the color dialog and
+  font picker, the plot additions (several model windows in one PDF, JPG / BMP / TIFF), the Conceptual visual style,
+  UCS on a face, LISP's new functions, and the other seven apps' own 0.13 and 0.14 changes.
 
 ## Against 0.12.1
 - **S8c the "I'm new…" guided tour: the five-step card, its ring, the first-run offer and the shared "Don't show this

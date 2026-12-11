@@ -170,7 +170,7 @@ pub fn copy_divide_offsets(base: P2, p: P2, parts: f64, on_end: bool) -> Result<
     if !(js::hypot(dx, dy) > 0.0) {
         return Err(SpacedError::Line);
     }
-    let last = if on_end { count_of(parts) + 1 } else { count_of(parts) };
+    let last = if on_end { count_of(parts).saturating_add(1) } else { count_of(parts) };
     Ok((1..last).map(|i| P2::new((dx * cc_cad_geom::geom::f(i)) / parts, (dy * cc_cad_geom::geom::f(i)) / parts)).collect())
 }
 

@@ -152,6 +152,7 @@ pub const COMMANDS: &[Cmd] = &[
     tb("layers.on", "layers", "eye", "LAYON"),
     tb("layers.thw", "layers", "sun", "LAYTHW"),
     tb("layers.mrg", "layers", "intersect", "LAYMRG"),
+    tb("layers.laytrans", "layers", "shuffle", "LAYTRANS"),
     tb("layers.del", "layers", "trash", "LAYDEL"),
     tb("layers.rename", "layers", "input-cursor-text", "RENAME"),
     tb("sheets.layout", "sheets", "layout-text-window", "LAYOUT"),
@@ -524,6 +525,7 @@ const LAYERS: &[&str] = &[
     "layers.on",
     "layers.thw",
     "layers.mrg",
+    "layers.laytrans",
     "layers.del",
     "layers.rename",
 ];

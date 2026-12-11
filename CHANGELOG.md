@@ -13,8 +13,49 @@ specification each slice was written against, and several were run under `node` 
 `layerstate.*`, `layerfilter.*`, `xdata.*`, `page setup`/`plotstyle.*`, `blockparams.*`/`expr.*` and the other 0.12.1-only
 strings in `assets/lang/cadcraft/0.12.1/en.json` come from that release's catalogue (see `ASSETS.md`).
 
+The features under "0.14.0 forward-port" are ported in the same way from **CadCraft 0.14.0** — the same repository, tag
+`cadcraft-v0.14.0` (published 2026-12-11), Apache-2.0. The strings that release added are in
+`assets/lang/cadcraft/0.14.0/en.json` (see `ASSETS.md`); where that release's own tests had no case for a command, the
+expected values in this repository's tests come from running the release's modules under `node` on the same input.
+
 The rest of the port follows CadCraft 0.5 (the build this fork started from), and the applications, names and marks are
 CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `ASSETS.md` respectively.
+
+## 2026-12-11 — 0.14.0 forward-port: drawing tools, layers, selection sets, viewports, changed commands
+
+The plan and the measured gap are in `docs/forward-port-0.14.0.md`; what each item leaves open is in `docs/gaps.md`
+("Against 0.14.0"). Task ids `FP14.<n>`.
+
+- **Drawing tools** (FP14.10–FP14.14): READYOUTLINE (ROL) and -READYOUTLINE draw a star, heart, arrow, gear outline,
+  slot, cross, ring or tag from typed sizes, corners rounded to a typed radius, as closed polylines; QRCODE places a QR
+  code for a text or a link as a block of hatches or outlines (Ecc, Size, Module, Margin, Outline, Invert; select a code
+  and run it again to change it); TCIRCLE draws a circle, slot or rectangle round each selected text; CHAMFERNOTE (CHN)
+  places a chamfer note such as 2 x 45° with one pick, on a leader or along the chamfer, and the note follows the chamfer
+  when the corner changes; BOXJOINT and -BOXJOINT draw the flat panels of a laser-cut box with finger joints.
+- **Layers** (FP14.20–FP14.25): LAYTRANS (LTR) and -LAYTRANS translate a drawing's layers to a standard, by equal names,
+  by hand or from a saved map, in one undo step; LAYWALK and LAYWALKSEL (the model, and the counts per layer on the
+  command line); KINDLAYER (LAYERBYKIND) keeps a layer for each kind of new object, in the drawing and in DXF and DWG;
+  -LINETYPE (-LT); `.lin` linetype files read and written, with the eight ready text linetypes; layer filters inside
+  other filters, with -LAYERFILTER Inside and the list shown as a tree.
+- **Selection sets and clean-up** (FP14.30–FP14.34): SELECTIONSET / -SELECTIONSET (NAMEDSEL) name a selection, keep it
+  with the drawing and call it back (Save, SElect, Add, Remove, AddTo, RemoveFrom, ReVeal, REName, Delete); -QSELECT runs
+  a saved Quick select filter by name, and Q at any "Select objects" prompt does the same; CLEANUP finds ends that almost
+  meet and lines almost level, plumb, parallel or square, and lists them or repairs them all in one undo step; the set
+  names and saved filters travel in DXF and DWG (block `CADCRAFT_SELECTION`), readable both ways with CadCraft 0.14.0.
+- **Layouts, viewports, wipeouts** (FP14.50–FP14.59): WIPEOUT (WIPE) makes a wipeout by its corners or from a closed
+  polyline and keeps the Frames setting (the object and the setting: it is not painted as a wipeout yet); VPHIDE (VPH)
+  and VPSHOW (VPS) hide picked objects in one viewport of a sheet and bring them back, and plots leave them out; VPLAYER
+  gains Color, Linetype, LWeight and TRansparency for a layer in some viewports, listed under `?` and taken back by
+  Reset; MODEL opens the model, leaving an entered viewport first; NEWLAYOUT is a command of its own.
+- **Changed commands** (FP14.70): POLYGON keeps its bottom side level whatever the radius point, and takes Edge (the two
+  ends of one side) and Star (centre, outer radius, inner radius); COPY takes Array (a row of n items, with Fit),
+  Measure (a copy every typed distance toward a point) and Divide (copies at equal parts, with or without one on the
+  end), each one undo step.
+- **Prompts** (FP14.2): a question that shows options drops an option list written into its own text, as the app has
+  done since 0.8; eight prompts of the 0.5 catalog showed their list twice before.
+- **Interface** (FP14.80, FP14.81): the new commands are on the classic toolbar, in the menus and on both ribbon styles
+  where 0.14.0's tables put them, with drawings for three new icons. Their dialogs and panels are not built: each
+  command asks on the command line.
 
 ## 2026-12-06 — the version a person sees is 0.12.1
 
