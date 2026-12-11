@@ -51,6 +51,7 @@ pub mod parity;
 pub mod pick;
 pub mod tx;
 pub mod units;
+pub mod vplayerovr;
 pub mod walk;
 pub mod wipeout;
 pub mod xclip;

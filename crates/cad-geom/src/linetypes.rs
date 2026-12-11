@@ -48,6 +48,23 @@ pub fn standard_names() -> Vec<String> {
     BASE.iter().flat_map(|(n, _)| [n.to_string(), format!("{n}2"), format!("{n}X2")]).collect()
 }
 
+/// `linetypeNames(doc)`: Continuous, the drawing's own linetypes, then the standard ones a name of the drawing does
+/// not already spell (names compare without case).
+pub fn linetype_names(doc: &Doc) -> Vec<String> {
+    let mut out = vec!["Continuous".to_string()];
+    for n in doc.linetypes.keys() {
+        if !out.iter().any(|x| x.to_uppercase() == n.to_uppercase()) {
+            out.push(n.clone());
+        }
+    }
+    for n in standard_names() {
+        if !out.iter().any(|x| x.to_uppercase() == n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
 fn is_cont(n: Option<&str>) -> bool {
     n.is_none_or(|s| s.is_empty() || s.eq_ignore_ascii_case("continuous"))
 }
