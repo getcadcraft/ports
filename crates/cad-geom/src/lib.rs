@@ -44,6 +44,7 @@ pub mod display;
 pub mod edit;
 pub mod font;
 pub mod geom;
+pub mod geomclean;
 pub mod hatch;
 pub mod jsmath;
 pub mod leader;

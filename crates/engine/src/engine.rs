@@ -115,6 +115,11 @@ pub trait Host {
     /// `host.revealObjects(ids)`: show these members of a selection set that cannot be seen or picked (hidden, on a
     /// layer that is off, frozen or locked). A host without the means does nothing; the command line still counts them.
     fn reveal_objects(&mut self, _ids: &[u64]) {}
+    /// `host.geomClean`: open the clean-up window (it scans, shows each finding and repairs the chosen ones itself) →
+    /// false when there is none (CLEANUP then asks on the command line).
+    fn geom_clean(&mut self) -> bool {
+        false
+    }
     /// LAYERSTATE when the window has a layer-states dialog: the command hands the request over and the dialog does the
     /// work (one change per operation, so each is its own undo step); `false` runs the command's own prompts. The
     /// reference's `host.layerStates({ focusName })`.

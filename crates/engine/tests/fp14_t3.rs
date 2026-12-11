@@ -31,6 +31,9 @@ struct Log {
     panel_calls: u32,
     /// what `reveal_objects` was handed
     revealed: Vec<Vec<u64>>,
+    /// the host has a clean-up window, and how often it was asked for
+    window: bool,
+    window_calls: u32,
 }
 
 struct Stub(Rc<RefCell<Log>>);
@@ -76,6 +79,11 @@ impl Host for Stub {
     }
     fn reveal_objects(&mut self, ids: &[u64]) {
         self.0.borrow_mut().revealed.push(ids.to_vec());
+    }
+    fn geom_clean(&mut self) -> bool {
+        let mut l = self.0.borrow_mut();
+        l.window_calls += 1;
+        l.window
     }
 }
 
@@ -629,4 +637,293 @@ fn q_at_select_objects_says_when_it_cannot_run() {
     assert_eq!(h.take(), ["Command: ERASE", "This drawing has no saved filters yet. Save one in Quick select (QS)."]);
     assert_eq!(h.prompt(), "Select objects:");
     h.eng.escape();
+}
+
+// ---------------------------------------------------------------------------------------------------- CLEANUP (FP14.33)
+
+const CLEANUP_PROMPT: &str = "Press Enter to list the findings, or [Gap/Angle/Kinds/Fixall]:";
+const KINDS_PROMPT: &str = "Switch a kind on or off [gap/short/over/level/plumb/parallel/square/All]:";
+const ALL_KINDS: &str = "gap, stops short, runs past, almost level, almost plumb, almost parallel, almost square";
+
+fn ln(x1: f64, y1: f64, x2: f64, y2: f64) -> Value {
+    json!({"type": "line", "layer": "0", "x1": x1, "y1": y1, "x2": x2, "y2": y2})
+}
+/// A drawing with layers `0`, `Locked` and `Off`, a block `B` and a linked drawing `X`.
+fn cleanup_drawing(ents: Vec<Value>) -> H {
+    H::load(json!({
+        "layers": [{"name": "0"}, {"name": "Locked", "locked": true}, {"name": "Off", "on": false}],
+        "blocks": [
+            {"name": "B", "base": {"x": 0, "y": 0}, "entities": [ln(0.0, 0.0, 1.0, 0.0)]},
+            {"name": "X", "base": {"x": 0, "y": 0}, "entities": [], "xref": {"path": "x.dwg"}}
+        ],
+        "entities": ents
+    }))
+}
+/// Four lines that almost make a 100 by 50 frame: two corners a little open, three sides a little off their axis.
+fn frame() -> H {
+    cleanup_drawing(vec![ln(0.0, 0.0, 100.0, 0.4), ln(100.2, 0.3, 100.0, 50.0), ln(100.0, 50.0, 0.0, 50.0), ln(0.0, 50.0, 0.1, -0.2)])
+}
+fn line_xy(h: &H, id: u64) -> [f64; 4] {
+    match h.eng.doc().get(id).map(|e| e.geo.clone()) {
+        Some(Geo::Line(l)) => [l.x1, l.y1, l.x2, l.y2],
+        _ => [f64::NAN; 4],
+    }
+}
+fn now(gap: &str, angle: &str, kinds: &str) -> String {
+    format!("Gap {gap}; angle {angle}°; looking for: {kinds}")
+}
+
+/// Enter lists what is found and changes nothing; the selection stays. Measured with the reference.
+#[test]
+fn cleanup_lists_the_findings() {
+    let mut h = frame();
+    h.set_sel(&[1]);
+    h.ty(&["CLEANUP"]);
+    assert_eq!(h.prompt(), CLEANUP_PROMPT);
+    h.ty(&[""]);
+    assert_eq!(
+        h.take(),
+        ["Command: CLEANUP".to_string(), now("0.560359", "0.5", ALL_KINDS), "5 found: 2 gap, 1 almost level, 2 almost plumb.".into()]
+    );
+    assert_eq!((h.undo_depth(), h.sel()), (0, vec![1]));
+    assert_eq!(line_xy(&h, 1), [0.0, 0.0, 100.0, 0.4]);
+    assert_eq!(h.log.borrow().window_calls, 1, "the host is asked for its window first");
+    // an empty drawing, and one with nothing wrong
+    let mut h = cleanup_drawing(vec![]);
+    h.ty(&["CLEANUP", ""]);
+    assert_eq!(h.take(), ["Command: CLEANUP".to_string(), now("0.01", "0.5", ALL_KINDS), "Nothing found in 0 objects.".into()]);
+    let mut h = cleanup_drawing(vec![ln(0.0, 0.0, 10.0, 0.0)]);
+    h.ty(&["CLEANUP", "F"]);
+    assert_eq!(h.take(), ["Command: CLEANUP".to_string(), now("0.05", "0.5", ALL_KINDS), "Nothing found in 1 objects.".into()]);
+    assert_eq!(h.undo_depth(), 0, "Fixall with nothing found is no undo step");
+}
+
+/// With the window the command hands over to it and asks nothing.
+#[test]
+fn cleanup_opens_the_window_when_the_host_has_one() {
+    let mut h = frame();
+    h.log.borrow_mut().window = true;
+    h.ty(&["CLEANUP"]);
+    assert_eq!(h.take(), ["Command: CLEANUP"]);
+    assert!(!h.eng.busy());
+    assert_eq!(h.log.borrow().window_calls, 1);
+}
+
+/// Fixall makes every default repair in one undo step; what an earlier repair changed waits for the next run.
+/// Measured with the reference: three runs (4, 1 and 1 repaired), then U; the coordinates are its.
+#[test]
+fn cleanup_fixall_repairs_in_one_undo_step() {
+    let mut h = frame();
+    h.ty(&["CLEANUP", "F"]);
+    assert_eq!(
+        h.take(),
+        [
+            "Command: CLEANUP".to_string(),
+            now("0.560359", "0.5", ALL_KINDS),
+            "5 found: 2 gap, 1 almost level, 2 almost plumb.".into(),
+            "4 repaired, 1 left as they are. Undo brings them back in one step.".into()
+        ]
+    );
+    assert_eq!(h.undo_depth(), 1);
+    assert_eq!(line_xy(&h, 1), [0.09920119999521404, 0.20019920159998728, 100.00039959999842, 0.20019920159998728]);
+    assert_eq!(line_xy(&h, 4), [0.0, 50.0, 0.0, 0.0002991993143268701]);
+    // the drawing is a little smaller now, and so is its own gap
+    h.ty(&["CLEANUP", "Fixall"]);
+    assert_eq!(
+        h.take(),
+        [
+            "Command: CLEANUP".to_string(),
+            now("0.559018", "0.5", ALL_KINDS),
+            "2 found: 2 gap.".into(),
+            "1 repaired, 1 left as they are. Undo brings them back in one step.".into()
+        ]
+    );
+    h.ty(&["CLEANUP", "F"]);
+    assert_eq!(
+        h.take(),
+        [
+            "Command: CLEANUP".to_string(),
+            now("0.559016", "0.5", ALL_KINDS),
+            "1 found: 1 gap.".into(),
+            "1 repaired, 0 left as they are. Undo brings them back in one step.".into()
+        ]
+    );
+    assert_eq!(h.undo_depth(), 3);
+    assert_eq!(line_xy(&h, 1), [0.0, 0.20019920159998728, 100.0, 0.20019920159998728]);
+    h.ty(&["U"]);
+    assert_eq!(h.undo_depth(), 2);
+    assert_eq!(line_xy(&h, 1), [0.09920119999521404, 0.20019920159998728, 100.0, 0.20019920159998728]);
+    assert_eq!(line_xy(&h, 2), [100.0, 0.20019920159998728, 100.0, 50.0]);
+    assert_eq!(line_xy(&h, 3), [100.0, 50.0, 0.0, 50.0]);
+    assert_eq!(line_xy(&h, 4), [0.0, 50.0, 0.0, 0.0002991993143268701]);
+    h.ty(&["U", "U"]);
+    assert_eq!(
+        [line_xy(&h, 1), line_xy(&h, 2), line_xy(&h, 4)],
+        [[0.0, 0.0, 100.0, 0.4], [100.2, 0.3, 100.0, 50.0], [0.0, 50.0, 0.1, -0.2]]
+    );
+}
+
+/// Gap and Angle take a number above zero (the angle 10 at most); Enter keeps what is shown. The settings stay for the
+/// session, also when the command is cancelled. Measured with the reference.
+#[test]
+fn cleanup_takes_a_gap_and_an_angle_and_keeps_them() {
+    let bad = "That value does not work: use a number above zero (angle: up to 10°).";
+    let mut h = frame();
+    h.ty(&["CLEANUP", "G"]);
+    assert_eq!(h.prompt(), "Largest gap to look for <0.5604>:");
+    h.ty(&["0.15"]);
+    assert_eq!(h.take(), ["Command: CLEANUP".to_string(), now("0.560359", "0.5", ALL_KINDS), now("0.15", "0.5", ALL_KINDS)]);
+    h.ty(&["A"]);
+    assert_eq!(h.prompt(), "Largest angle error, in degrees <0.5>:");
+    h.ty(&["0.2"]);
+    assert_eq!(h.take(), [now("0.15", "0.2", ALL_KINDS)]);
+    for (option, typed) in [("A", "45"), ("G", "-1"), ("G", "0")] {
+        h.ty(&[option, typed]);
+        assert_eq!(h.take(), [bad.to_string(), now("0.15", "0.2", ALL_KINDS)], "{option} {typed}");
+    }
+    h.ty(&["A", "10"]);
+    assert_eq!(h.take(), [now("0.15", "10", ALL_KINDS)]);
+    h.ty(&["A"]);
+    assert_eq!(h.prompt(), "Largest angle error, in degrees <10>:");
+    h.ty(&["10.5"]);
+    assert_eq!(h.take(), [bad.to_string(), now("0.15", "10", ALL_KINDS)]);
+    h.ty(&["G", ""]);
+    assert_eq!(h.take(), [now("0.15", "10", ALL_KINDS)], "Enter keeps the gap");
+    h.eng.escape();
+    h.take();
+    // the next run starts from them
+    h.ty(&["CLEANUP", ""]);
+    assert_eq!(
+        h.take(),
+        ["Command: CLEANUP".to_string(), now("0.15", "10", ALL_KINDS), "4 found: 1 runs past, 1 almost level, 2 almost plumb.".into()]
+    );
+    assert_eq!(h.undo_depth(), 0);
+}
+
+/// Kinds switches one kind off or on (one switched on again goes last in the list), All switches every kind on, and
+/// with none left on all are. Measured with the reference.
+#[test]
+fn cleanup_switches_the_kinds_it_looks_for() {
+    let mut h = frame();
+    h.ty(&["CLEANUP", "G", "0.15", "A", "10", "K"]);
+    assert_eq!(h.prompt(), KINDS_PROMPT);
+    h.take();
+    h.ty(&["LE"]);
+    assert_eq!(h.take(), [now("0.15", "10", "gap, stops short, runs past, almost plumb, almost parallel, almost square")]);
+    h.ty(&["K", ""]);
+    assert_eq!(
+        h.take(),
+        [now("0.15", "10", "gap, stops short, runs past, almost plumb, almost parallel, almost square")],
+        "Enter: as it was"
+    );
+    h.ty(&["K", "GA"]);
+    assert_eq!(h.take(), [now("0.15", "10", "stops short, runs past, almost plumb, almost parallel, almost square")]);
+    h.ty(&["K", "GA"]);
+    assert_eq!(h.take(), [now("0.15", "10", "stops short, runs past, almost plumb, almost parallel, almost square, gap")]);
+    h.ty(&["K", "zz"]);
+    assert_eq!(h.take(), ["Invalid option keyword."]);
+    assert_eq!(h.prompt(), KINDS_PROMPT);
+    h.eng.escape();
+    h.take();
+    h.ty(&["CLEANUP", ""]);
+    assert_eq!(
+        h.take(),
+        [
+            "Command: CLEANUP".to_string(),
+            now("0.15", "10", "stops short, runs past, almost plumb, almost parallel, almost square, gap"),
+            "3 found: 1 runs past, 2 almost plumb.".into()
+        ]
+    );
+    // All, by its letter and in full; a kind by its word
+    h.ty(&["CLEANUP", "K", "A"]);
+    assert_eq!(
+        h.take(),
+        [
+            "Command: CLEANUP".to_string(),
+            now("0.15", "10", "stops short, runs past, almost plumb, almost parallel, almost square, gap"),
+            now("0.15", "10", ALL_KINDS)
+        ]
+    );
+    h.ty(&["K", "All", "Kinds", "plumb", "K", "level"]);
+    assert_eq!(
+        h.take(),
+        [
+            now("0.15", "10", ALL_KINDS),
+            now("0.15", "10", "gap, stops short, runs past, almost level, almost parallel, almost square"),
+            now("0.15", "10", "gap, stops short, runs past, almost parallel, almost square")
+        ]
+    );
+    h.ty(&["F"]);
+    assert_eq!(h.take(), ["3 found: 1 runs past, 2 almost square.", "3 repaired, 0 left as they are. Undo brings them back in one step."]);
+    assert_eq!(h.undo_depth(), 1);
+    assert_eq!(line_xy(&h, 1), [0.09960079999362553, 0.00039840319997450215, 100.0, 0.4]);
+    assert_eq!(line_xy(&h, 2), [100.00000000000001, 0.29959758714220897, 100.0, 50.0]);
+    assert_eq!(line_xy(&h, 4), [0.0, 50.0, 3.073869564692448e-15, -0.20009960149482708]);
+    // every kind switched off, one by one: the last one switches them all on again
+    let mut h = frame();
+    h.ty(&["CLEANUP", "K", "GA", "K", "SH", "K", "OV", "K", "LE", "K", "PL", "K", "PA"]);
+    assert!(h.printed().ends_with(&[now("0.560359", "0.5", "almost square")]), "{:?}", h.printed());
+    h.take();
+    h.ty(&["K", "SQ", ""]);
+    assert_eq!(h.take(), [now("0.560359", "0.5", ALL_KINDS), "5 found: 2 gap, 1 almost level, 2 almost plumb.".into()]);
+}
+
+/// What was not looked at and what is on a locked layer is said; Fixall leaves the locked finding. Measured with the
+/// reference: a gap to a line on a locked layer, an almost level line, another on a layer that is off, an ellipse, a
+/// spline, a block and two references to a linked drawing.
+#[test]
+fn cleanup_says_what_it_did_not_check_and_what_is_locked() {
+    let on = |layer: &str, mut e: Value| {
+        e["layer"] = json!(layer);
+        e
+    };
+    let mut h = cleanup_drawing(vec![
+        ln(0.0, 0.0, 10.0, 0.0),
+        on("Locked", ln(10.3, 0.2, 10.3, 10.0)),
+        on("Off", ln(0.0, 20.0, 50.0, 20.2)),
+        json!({"type": "ellipse", "layer": "0", "cx": 0, "cy": 0, "mx": 10, "my": 0, "ratio": 0.5, "t0": 0, "t1": std::f64::consts::TAU}),
+        json!({"type": "spline", "layer": "0", "pts": [{"x": 0, "y": 0}, {"x": 5, "y": 5}, {"x": 10, "y": 0}], "degree": 3}),
+        json!({"type": "insert", "layer": "0", "block": "B", "x": 0, "y": 0, "sx": 1, "sy": 1, "rot": 0}),
+        json!({"type": "insert", "layer": "0", "block": "X", "x": 0, "y": 0, "sx": 1, "sy": 1, "rot": 0}),
+        json!({"type": "insert", "layer": "0", "block": "X", "x": 5, "y": 0, "sx": 1, "sy": 1, "rot": 0}),
+        ln(0.0, 40.0, 60.0, 40.3),
+    ]);
+    let found = [
+        "2 found: 1 gap, 1 almost level.",
+        "Not checked: 2 splines and ellipses, 1 blocks (their contents), 2 linked drawings.",
+        "1 are on locked layers and are not repaired.",
+    ];
+    h.ty(&["CLEANUP", "G"]);
+    assert_eq!(h.prompt(), "Largest gap to look for <0.4169>:");
+    h.ty(&["0.5", ""]);
+    let said = h.take();
+    assert_eq!(said.get(1).map(String::as_str), Some(now("0.416896", "0.5", ALL_KINDS).as_str()));
+    assert!(said.ends_with(&found.map(String::from)), "{said:?}");
+    h.ty(&["CLEANUP", "F"]);
+    let mut want = vec!["Command: CLEANUP".to_string(), now("0.5", "0.5", ALL_KINDS)];
+    want.extend(found.map(String::from));
+    want.push("1 repaired, 1 left as they are. Undo brings them back in one step.".into());
+    assert_eq!(h.take(), want);
+    assert_eq!(line_xy(&h, 9), [-0.0003749976562801294, 40.15, 60.00037499765628, 40.15]);
+    assert_eq!([line_xy(&h, 1), line_xy(&h, 2)], [[0.0, 0.0, 10.0, 0.0], [10.3, 0.2, 10.3, 10.0]], "the locked corner is as it was");
+    assert_eq!(h.undo_depth(), 1);
+}
+
+/// The count line names each kind found, in the reference's order. Measured with the reference.
+#[test]
+fn cleanup_counts_by_kind() {
+    let mut h =
+        cleanup_drawing(vec![ln(0.0, 0.0, 100.0, 0.5), ln(0.0, 0.0, 0.3, 50.0), ln(200.0, 0.0, 300.0, 0.5), ln(0.0, 0.0, -20.2, -0.1)]);
+    h.ty(&["CLEANUP", "G"]);
+    assert_eq!(h.prompt(), "Largest gap to look for <1.6205>:");
+    h.ty(&["0.1", ""]);
+    assert_eq!(
+        h.take(),
+        [
+            "Command: CLEANUP".to_string(),
+            now("1.62048", "0.5", ALL_KINDS),
+            now("0.1", "0.5", ALL_KINDS),
+            "4 found: 3 almost level, 1 almost plumb.".into()
+        ]
+    );
 }

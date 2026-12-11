@@ -15,6 +15,7 @@ pub mod dimsors;
 pub mod draw;
 pub mod draw2;
 pub mod flatview;
+pub mod geomclean;
 pub mod gisimport;
 pub mod hatch;
 pub mod inquiry;
@@ -102,6 +103,8 @@ pub struct Memo {
     pub tcircle_offset: Option<f64>,
     /// BOXJOINT's last recipe (`engine.boxKept`)
     pub boxjoint: Option<boxjoint::Kept>,
+    /// CLEANUP's gap, angle and kinds (`E.geomClean`)
+    pub cleanup: Option<geomclean::CleanupMemo>,
 }
 
 /// One command.
@@ -202,6 +205,8 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("-QSELECT", &["-QS"], |c| Box::pin(selsets::qselect_line(c)))),
     quiet(def("SELECTIONSET", &["NAMEDSEL"], |c| Box::pin(selsets::selectionset(c)))),
     quiet(def("-SELECTIONSET", &["-NAMEDSEL"], |c| Box::pin(selsets::selectionset_line(c)))),
+    // geomclean-cmd.js (0.14.0): ends that almost meet, lines almost level, plumb, parallel or square
+    quiet(def("CLEANUP", &[], |c| Box::pin(geomclean::cleanup(c)))),
     quiet(def("UNITS", &["UN", "DDUNITS"], |c| Box::pin(units::units(c)))),
     def("DIST", &["DI"], |c| Box::pin(inquiry::dist_cmd(c))),
     def("AREA", &["AA"], |c| Box::pin(inquiry::area(c))),
