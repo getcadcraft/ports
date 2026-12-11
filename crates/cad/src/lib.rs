@@ -37,6 +37,7 @@ pub mod dimassoc;
 pub mod doc;
 pub mod entity;
 pub mod expr;
+pub mod filekeys;
 pub mod i18n;
 pub mod js;
 pub mod layerfilters;
@@ -44,6 +45,7 @@ pub mod layerstates;
 pub mod omap;
 pub mod pictures;
 pub mod script;
+pub mod vphide;
 pub mod xdata;
 
 pub use color::{aci_hex, nearest_aci, type_name};

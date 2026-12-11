@@ -1082,6 +1082,9 @@ impl Doc {
         self.next_id = self.next_id.saturating_add(1);
         ent.id = Some(id);
         ent.extra.remove("id");
+        // a copy (`{ ...e }`) never shares its original's key (doc.js `add`, file-keys.js): the reference gives the new
+        // object a key of its own; here it has none until something needs one (crate::vphide)
+        ent.extra.remove(crate::vphide::KEY_KEY);
         self.ensure_layer(ent.layer_str());
         let after = matches!(ent.geo, Geo::Viewport(_)).then(|| Box::new(ent.clone()));
         self.spaces.entry(space).or_default().insert(id, ent);
