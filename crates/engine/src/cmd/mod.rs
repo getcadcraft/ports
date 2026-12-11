@@ -269,6 +269,7 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("COMPARESETTINGS", &["CMPSET"], |c| Box::pin(winset::comparesettings(c)))),
     CmdDef { no_repeat: true, ..def("MSPACE", &["MS"], |c| Box::pin(layout::mspace(c))) },
     CmdDef { no_repeat: true, ..def("PSPACE", &["PS"], |c| Box::pin(layout::pspace(c))) },
+    CmdDef { no_repeat: true, ..def("MODEL", &[], |c| Box::pin(layout::model(c))) },
     def("VPLAYER", &[], |c| Box::pin(layout::vplayer(c))),
     CmdDef { no_repeat: true, ..def("VPHIDE", &["VPH"], |c| Box::pin(vphide::vphide(c))) },
     CmdDef { no_repeat: true, ..def("VPSHOW", &["VPS"], |c| Box::pin(vphide::vpshow(c))) },

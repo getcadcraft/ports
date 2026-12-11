@@ -1,4 +1,4 @@
-//! Sheets and viewports (commands.js, sheets.js): LAYOUT NEWLAYOUT MVIEW VPORTS MSPACE PSPACE VPLAYER VIEWLABEL,
+//! Sheets and viewports (commands.js, sheets.js): LAYOUT NEWLAYOUT MODEL MVIEW VPORTS MSPACE PSPACE VPLAYER VIEWLABEL,
 //! and NAMEDVIEW.
 //! VPLAYER is 0.14.0's: besides Freeze, Thaw, Reset and Vpvisdflt it gives layers a colour, linetype, lineweight or
 //! transparency of their own in some viewports (MW.198, cc-cad-geom's `vplayerovr`), lists them under `?`, and Reset
@@ -392,6 +392,17 @@ pub async fn pspace(c: Ctx) -> R {
     }
     c.sh().host.borrow_mut().leave_viewport();
     c.print(&c.t("cmd.pspace.done"));
+    Ok(())
+}
+
+/// MODEL (0.14.0): open the model, as its tab does. A viewport entered on a sheet is left first. Not an edit: not
+/// undone. (The reference then lets the window put its corner panel right, `host.applyCorner`; no host here has one.)
+pub async fn model(c: Ctx) -> R {
+    if c.sh().host.borrow().viewport_entered().is_some() {
+        c.sh().host.borrow_mut().leave_viewport();
+    }
+    c.sh().doc.borrow_mut().set_space(None);
+    c.print(&c.t("cmd.model.open"));
     Ok(())
 }
 

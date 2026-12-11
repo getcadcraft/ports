@@ -868,3 +868,85 @@ fn a_renamed_layer_keeps_its_override() {
     h.eng.doc_mut().undo();
     assert_eq!(h.lov(), [json!({"FURN": {"color": 8}, "A-WALL": {"lt": "HIDDEN"}}), Value::Null], "undo: the old name");
 }
+
+// ---------------------------------------------------------------------------------------------------- MODEL, NEWLAYOUT
+
+/// NEWLAYOUT makes a sheet at once and opens it; MODEL opens the model and is not an edit. The reference's own case
+/// (`tests/bin/test-cadcraft.mjs`, "LAYOUT with options": `NEWLAYOUT (the New sheet buttons) makes a sheet at once`,
+/// `MODEL opens the model`); the lines, the undo labels and what Enter repeats are 0.14.0's `commands.js` under node.
+#[test]
+fn newlayout_makes_a_sheet_at_once_and_model_opens_the_model() {
+    let mut h = H::load(json!({"meta": {"units": "millimeters"}}));
+    h.log.borrow_mut().now = Some(1_760_918_400_000.0);
+    h.ty(&["REC", "0,0", "100,50"]);
+    // in the model already: it says so all the same, and nothing is undone by it
+    h.ty(&["MODEL"]);
+    assert_eq!(h.printed()[h.printed().len() - 2..], ["Command: MODEL".to_string(), "The model is open.".to_string()]);
+    assert!(h.eng.doc().in_model());
+    assert_eq!(h.undo_labels(), ["RECTANG"]);
+
+    h.ty(&["NEWLAYOUT"]);
+    assert_eq!(
+        h.printed()[h.printed().len() - 2..],
+        [
+            "Command: NEWLAYOUT".to_string(),
+            "New sheet \"Layout1\" on ISO A3 (420 × 297 mm), with a title block and a viewport onto the model. Plot it with PLOT."
+                .to_string()
+        ]
+    );
+    assert_eq!(h.eng.doc().layouts.len(), 1);
+    assert_eq!(h.eng.doc().layout().map(|l| l.name.clone()), Some("Layout1".to_string()), "the new sheet is open");
+    assert_eq!(h.undo_labels(), ["RECTANG", "NEWLAYOUT"], "one undo step, under the command's name");
+    assert!(h.eng.running().is_none());
+    h.ty(&["NEWLAYOUT"]);
+    assert_eq!(
+        h.last(),
+        "New sheet \"Layout2\" on ISO A3 (420 × 297 mm), with a title block and a viewport onto the model. Plot it with PLOT."
+    );
+    assert_eq!(h.eng.doc().layouts.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Layout1", "Layout2"]);
+    assert_eq!(h.eng.doc().layout().map(|l| l.name.clone()), Some("Layout2".to_string()));
+    // the sheet has its viewport onto the model
+    assert!(h.eng.doc().entities().any(|e| matches!(e.geo, Geo::Viewport(_))));
+
+    let depth = h.undo_depth();
+    h.ty(&["MODEL"]);
+    assert_eq!(h.last(), "The model is open.");
+    assert!(h.eng.doc().in_model());
+    assert_eq!((h.eng.doc().layouts.len(), h.undo_depth()), (2, depth), "MODEL opens the model: not an edit");
+    // Enter does not repeat MODEL or NEWLAYOUT: it repeats the drawing command before them
+    h.ty(&[""]);
+    assert_eq!(h.eng.running(), Some("RECTANG"));
+    h.eng.escape();
+    // undo takes the last sheet back
+    h.eng.doc_mut().undo();
+    assert_eq!(h.eng.doc().layouts.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Layout1"]);
+}
+
+/// MODEL from inside a viewport leaves it first (node, as above: `leaveViewport`, then the model).
+#[test]
+fn model_leaves_an_entered_viewport_first() {
+    let mut h = sheet_with_viewports(false);
+    h.open_sheet();
+    h.ty(&["MSPACE"]);
+    assert_eq!(h.calls(), ["enter 6"]);
+    h.ty(&["MODEL"]);
+    assert_eq!(h.calls(), ["enter 6", "leave"]);
+    assert_eq!(h.last(), "The model is open.");
+    assert!(h.eng.doc().in_model() && h.log.borrow().entered.is_none());
+    // from the sheet itself, with nothing entered: no leave, the model opens
+    h.open_sheet();
+    h.ty(&["MODEL"]);
+    assert_eq!(h.calls(), ["enter 6", "leave"]);
+    assert!(h.eng.doc().in_model());
+}
+
+/// The reference's names: MODEL and NEWLAYOUT are commands of their own, neither repeats on Enter, and LAYOUT keeps LO.
+#[test]
+fn model_and_newlayout_are_registered_as_the_reference_has_them() {
+    for (typed, name) in [("MODEL", "MODEL"), ("newlayout", "NEWLAYOUT"), ("LAYOUT", "LAYOUT"), ("LO", "LAYOUT")] {
+        let d = cc_engine::cmd::lookup(typed).expect(typed);
+        assert_eq!((d.name, d.no_repeat, d.keep_selection), (name, true, false));
+    }
+    assert!(cc_engine::cmd::lookup("NEWLAYOUT").expect("NEWLAYOUT").aliases.is_empty());
+    assert_eq!(cc_engine::cmd::lookup("LAYOUT").expect("LAYOUT").aliases, ["LO"]);
+}
