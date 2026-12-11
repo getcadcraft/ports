@@ -49,6 +49,7 @@ pub mod hatch;
 pub mod jsmath;
 pub mod leader;
 pub mod linetypes;
+pub mod linfile;
 mod nfd;
 pub mod outlines;
 pub mod parity;
