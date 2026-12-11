@@ -58,6 +58,8 @@ pub mod props;
 pub mod raster;
 pub mod shapefile;
 pub mod small;
+pub mod svgin;
+pub mod svgread;
 pub mod text;
 pub mod viewstate;
 pub mod vports;
