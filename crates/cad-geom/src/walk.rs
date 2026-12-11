@@ -143,11 +143,14 @@ fn picture_out(e: &Entity, pic: &Obj, mm: Option<&M>, o: Option<Opts>) -> PicOut
 }
 
 /// A viewport's layer view (VP.1, VP.3): upper-case names of layers frozen in it, and per-layer overrides
-/// { color, lt, lw, tr } by upper-case name.
+/// { color, lt, lw, tr } by upper-case name; and (0.14.0 MW.306, vphide.js) the keys of the objects hidden in this
+/// viewport only.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frozen {
     pub names: Vec<String>,
     pub ovr: Option<Vec<(String, Obj)>>,
+    /// `vp.hid`: the walk skips a top-level object whose `key` is one of these
+    pub hid: Option<std::collections::HashSet<String>>,
 }
 
 /// `frozenSet(vp)`: None when the viewport shows every layer as the drawing has it.
@@ -163,7 +166,13 @@ pub fn frozen_set(vp: &Entity) -> Option<Frozen> {
             .collect(),
         _ => Vec::new(),
     };
-    if f.is_empty() && lov.is_empty() {
+    // MW.306: an empty list is no list
+    let hid: Option<std::collections::HashSet<String>> = match vp.get("hid") {
+        Some(Value::Array(a)) => Some(a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()),
+        _ => None,
+    }
+    .filter(|h: &std::collections::HashSet<String>| !h.is_empty());
+    if f.is_empty() && lov.is_empty() && hid.is_none() {
         return None;
     }
     let mut names: Vec<String> = Vec::new();
@@ -186,7 +195,7 @@ pub fn frozen_set(vp: &Entity) -> Option<Frozen> {
         }
         Some(m)
     };
-    Some(Frozen { names, ovr })
+    Some(Frozen { names, ovr, hid })
 }
 
 fn cmp16(a: &str, b: &str) -> core::cmp::Ordering {
@@ -246,6 +255,14 @@ pub fn frozen_key(set: Option<&Frozen>) -> String {
         let arr = Value::Array(list.into_iter().map(|(k, v)| Value::Array(vec![Value::String(k), Value::Object(v)])).collect());
         out.push('\u{1}');
         out.push_str(&js_stringify(&arr));
+    }
+    if let Some(hid) = &s.hid {
+        let mut keys: Vec<&str> = hid.iter().map(String::as_str).collect();
+        keys.sort_by(|a, b| cmp16(a, b));
+        out.push('\u{7}');
+        out.push_str(&keys.len().to_string());
+        out.push(':');
+        out.push_str(&keys.join(","));
     }
     out
 }
@@ -627,9 +644,16 @@ pub fn walk<E: core::borrow::Borrow<Entity>>(doc: &Doc, entities: &[E], out: &mu
         visits: 0,
     };
     let m = opts.m;
+    let hid = opts.frozen.and_then(|f| f.hid.as_ref());
     for (i, e) in entities.iter().enumerate() {
         let e: &Entity = e.borrow();
         out.begin(i);
+        // MW.306 (vphide.js): hidden in this viewport only
+        if let Some(h) = hid
+            && e.get("key").and_then(Value::as_str).is_some_and(|k| !k.is_empty() && h.contains(k))
+        {
+            continue;
+        }
         if let Geo::Viewport(_) = &e.geo {
             out.viewport(e);
             if w.shown(e.layer.as_deref()) {
@@ -777,5 +801,59 @@ impl WalkOut for Recorder {
     }
     fn infinite(&mut self, color: &str, e: &Entity, lw: f64, o: Option<Opts>) {
         self.calls.push(serde_json::json!({ "op": "infinite", "color": color, "e": e.to_value(), "lw": num(lw), "o": Opts::to_value(o) }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The y of each line a walk strokes, in order.
+    fn drawn(doc: &Doc, frozen: Option<&Frozen>) -> Vec<f64> {
+        let mut rec = Recorder::default();
+        let ents: Vec<&Entity> = doc.model().collect();
+        walk(doc, &ents, &mut rec, &WalkOpts { frozen, ..WalkOpts::default() });
+        rec.calls.iter().filter(|c| c["op"] == "stroke").filter_map(|c| c["prims"][0]["y1"].as_f64()).collect()
+    }
+    fn vp(extra: Value) -> Entity {
+        let mut v = json!({"type": "viewport", "x": 0, "y": 0, "w": 10, "h": 10, "cx": 0, "cy": 0, "s": 1});
+        if let (Some(o), Some(x)) = (v.as_object_mut(), extra.as_object()) {
+            o.extend(x.clone());
+        }
+        Entity::from_value(&v)
+    }
+
+    /// 0.14.0 MW.306 (vphide.js): a viewport's `hid` keeps the objects with those keys out of the walk for that
+    /// viewport only. Expected values: 0.14.0's `walk`, `frozenSet` and `frozenKey` under node on the same drawing
+    /// (four lines at y 0 to 3, the first and third with the keys k0 and k2) and the same viewports; the reference's
+    /// own test of it is `tests/tools/cadcraft-test/vphide.mjs`, "the draw path".
+    #[test]
+    fn a_viewport_does_not_draw_the_objects_it_hides() {
+        let mut d = Doc::new();
+        d.load(&json!({ "entities": [
+            { "type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 10, "y2": 0, "key": "k0" },
+            { "type": "line", "layer": "0", "x1": 0, "y1": 1, "x2": 10, "y2": 1 },
+            { "type": "line", "layer": "0", "x1": 0, "y1": 2, "x2": 10, "y2": 2, "key": "k2" },
+            { "type": "line", "layer": "0", "x1": 0, "y1": 3, "x2": 10, "y2": 3 }
+        ] }));
+        let a = frozen_set(&vp(json!({ "hid": ["k2", "k0"] })));
+        assert_eq!(drawn(&d, a.as_ref()), [1.0, 3.0], "A hides two of the four lines");
+        assert_eq!(frozen_key(a.as_ref()), "\u{7}2:k0,k2");
+        // a viewport with no list, an empty one, or one that is not a list shows everything, as the model itself does
+        for v in [json!({}), json!({ "hid": [] }), json!({ "hid": "k0" })] {
+            let b = frozen_set(&vp(v.clone()));
+            assert_eq!(b, None, "{v}");
+            assert_eq!((drawn(&d, b.as_ref()), frozen_key(b.as_ref())), (vec![0.0, 1.0, 2.0, 3.0], String::new()), "{v}");
+        }
+        assert_eq!(drawn(&d, None), [0.0, 1.0, 2.0, 3.0]);
+        // with frozen layers: both in the cache key; a key no object has hides nothing, one given twice counts once
+        let c = frozen_set(&vp(json!({ "frz": ["x"], "hid": ["zz", "k0", "k0"] })));
+        assert_eq!((drawn(&d, c.as_ref()), frozen_key(c.as_ref())), (vec![1.0, 2.0, 3.0], "X\u{7}2:k0,zz".to_string()));
+        // an entry that is not text can match no key (the reference keeps it in its set and its cache key; here it is
+        // left out of both)
+        let m = frozen_set(&vp(json!({ "hid": [5, "k2"] })));
+        assert_eq!(drawn(&d, m.as_ref()), [0.0, 1.0, 3.0]);
+        assert_eq!(frozen_set(&vp(json!({ "hid": [5, null] }))), None);
     }
 }
