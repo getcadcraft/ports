@@ -52,4 +52,5 @@ pub mod pick;
 pub mod tx;
 pub mod units;
 pub mod walk;
+pub mod wipeout;
 pub mod xclip;
