@@ -57,8 +57,7 @@ pub fn t(cat: &Catalog, key: &str, vars: &[(&str, String)]) -> String {
     let n = vars.iter().find(|(k, _)| *k == "n").map(|(_, v)| v.as_str());
     // CadCraft's 0.12.1 additions are a second file laid over the frozen 0.5 one (see `cadcraft_merged`); without this
     // the interface printed their keys ("layerstate.pick", "layerfilter.all") where the engine printed their words
-    let found =
-        cat.get(key).or_else(|| if std::ptr::eq(cat, &CADCRAFT) { cadcraft_later(key) } else { None });
+    let found = cat.get(key).or_else(|| if std::ptr::eq(cat, &CADCRAFT) { cadcraft_later(key) } else { None });
     let text = match found {
         Some(Value::String(s)) => s.as_str(),
         Some(Value::Object(forms)) => cc_lang::plural(forms, n).unwrap_or(key),
