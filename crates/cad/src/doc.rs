@@ -932,6 +932,13 @@ impl Doc {
         {
             result = Err(e);
         }
+        // copies of a selection set's members do not join the set (selsets.js `setCopyHook`)
+        if result.is_ok()
+            && !self.solving
+            && let Err(e) = self.sel_set_copy_hook()
+        {
+            result = Err(e);
+        }
         // constrained geometry moved: the rest follows, or the whole change is refused (gcons.js afterEdit)
         if result.is_ok()
             && !self.constraints.is_empty()
@@ -1016,6 +1023,18 @@ impl Doc {
             return Ok(());
         }
         h(self, &keys)
+    }
+    /// selsets.js `setCopyHook`, inside the change before it is recorded: an object added with set names loses them,
+    /// except as many as the same change took away ([`crate::selsets::copy_plan`]).
+    fn sel_set_copy_hook(&mut self) -> Result<(), DocError> {
+        let plan = match self.pending.as_ref() {
+            Some(step) => crate::selsets::copy_plan(self, &step.ops),
+            None => return Ok(()),
+        };
+        for (space, id, e) in plan {
+            self.replace_in(id, e, space)?;
+        }
+        Ok(())
     }
     /// dims-assoc.js `dimAssocHook`: the objects this change touched, with the object each had before the change
     /// (None = added), one space at a time. The updates go into the same step ([`crate::dimassoc::sync_map`]).
@@ -1667,6 +1686,8 @@ impl Doc {
             let _ = crate::blockparams::apply_payload(self, &v);
             self.meta.remove("blockParams");
         }
+        // saved Quick select filters and selection set names (selsets-file.js `applySelsetsData`; untrusted)
+        crate::selsets::apply_data(self, input.get(crate::selsets::DATA_KEY));
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.version = self.version.saturating_add(1);

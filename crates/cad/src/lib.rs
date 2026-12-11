@@ -45,6 +45,7 @@ pub mod layerstates;
 pub mod omap;
 pub mod pictures;
 pub mod script;
+pub mod selsets;
 pub mod spacetoggle;
 pub mod vphide;
 pub mod xdata;
