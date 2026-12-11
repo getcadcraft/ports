@@ -1,7 +1,9 @@
 # Forward-porting to CadCraft 0.14.0
 
-Status: **in progress.** Started 2026-12-11, the day 0.14.0 was published. The table under "Slice plan" says what has
-landed; a slice counts only with its ported tests. Until the plan is done the workspace version stays what it was.
+Status: **the chosen slices have landed, each with ported tests; the workspace version is 0.14.0 since 2026-12-11
+(FP14.90).** The table under "Slice plan" says what is in. This is a forward-port of chosen slices, as the 0.12.1 one
+was: the commands ask on the command line, none of 0.14.0's new dialogs and panels is built, and what each slice leaves
+open is in `docs/gaps.md` ("Against 0.14.0").
 
 ## What 0.14.0 is, and where it lives
 
@@ -30,9 +32,10 @@ A command of 0.13 or 0.14 that needs a part of 0.12.1 this tree never got is lis
 ## The words
 
 `assets/lang/cadcraft/0.14.0/en.json` holds every key 0.14.0's English catalog adds to 0.12.1's (2,384, texts
-unchanged), laid over the 0.5 and 0.12.1 files at run time (`cc_ui_egui::lang::CADCRAFT_0140`, the SerenityOS host's
-`serenity_lang`). It holds new keys only: a text that changed between the releases changes here when the command it
-belongs to is brought forward, so a prompt never offers an option the command does not have.
+unchanged), and the few older keys the commands brought forward need in 0.14.0's wording, laid over the 0.5 and 0.12.1 files at run time (`cc_ui_egui::lang::CADCRAFT_0140`, the SerenityOS host's
+`serenity_lang`). A text that changed between the releases is taken only when the command it belongs to is brought forward, so a
+prompt never offers an option the command does not have. Taken so far: `cmd.polygon.regular_polygon`,
+`cmd.vplayer.help`, and four keys of 0.12's COPY Array that the 0.12.1 file did not carry (`editdepth.copy.*`).
 
 ## Slice plan
 
@@ -44,7 +47,7 @@ command with the reference's prompts, ported tests, then its row here and in `do
 | T1 | **Drawing tools**: ready outlines, QR code, frames round text, chamfer note, box with finger joints | `outlines*.js`, `qr-*.js`, `tcircle-cmd.js`, `chamfernote*.js`, `boxjoint*.js` | **landed** (FP14.10–14): READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE, BOXJOINT; 45 unit and 21 end-to-end tests |
 | T2 | **Layers**: translate layers, layer walk, layers by kind of object, linetype files and `-LINETYPE`, filters inside filters | `laytrans*.js`, `laywalk.js`, `kind-layers.js`, `lin-file.js`, `layerfilters.js` | **landed** (FP14.20–25): LAYTRANS, LAYWALK / LAYWALKSEL, KINDLAYER, `.lin` files and -LINETYPE, filters inside filters; 47 tests |
 | T3 | **Selection sets and clean-up**: named selection sets, `-QSELECT`, geometry clean-up | `selsets*.js`, `geomclean*.js` | **landed** (FP14.30–34): SELECTIONSET, -QSELECT and Q at Select objects, CLEANUP, the sets kept in DXF and DWG; 56 tests |
-| T4 | **Dimensions**: rebuild dimensions from loose lines, DIMBREAK Auto at text and leaders | `dim-rebuild*.js`, `dims-ors.js` | planned |
+| T4 | **Dimensions**: rebuild dimensions from loose lines, DIMBREAK Auto at text and leaders | `dim-rebuild*.js`, `dims-ors.js` | **landed** (FP14.40–43): DIMBREAK Auto at text, DIMREBUILD (the finder and the command line); 21 unit and 11 end-to-end tests |
 | T5 | **Layouts and viewports**: hide in viewport, per-viewport layer overrides, MODEL, NEWLAYOUT, wipeouts | `vphide*.js`, `vplayer-ovr.js`, `space-toggle.js`, `wipeout*.js` | **landed** (FP14.50–59) as far as the model, the commands and the plot: WIPEOUT, VPHIDE / VPSHOW, VPLAYER overrides, MODEL, NEWLAYOUT, the model / paper switch rule; 40 tests. A wipeout is not painted yet |
 | T6 | **Files**: SVG import, HTML page out, backup files, compare with a file | `svgread.js`, `svgin*.js`, `htmlpage.js`, `backup*.js`, `compare-file.js` | planned |
 | T7 | **Changed commands**: POLYGON by edge and as a star, COPY at a typed spacing, point filters, deferred perpendicular | `commands.js`, `geom.js` | **landed in part** (FP14.70): POLYGON Edge and Star with the level bottom side, COPY Array / Measure / Divide. Open: point filters, TT and TRACKING, the deferred perpendicular, OFFSET Both |

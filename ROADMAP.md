@@ -130,6 +130,14 @@ orbit frame is one uniform write (instances uploaded once per scene).
 
 ## Progress log
 
+- 2026-12-11 FP14: the 0.14.0 forward-port. CadCraft 0.14.0 was published that day; measured against 0.12.1 its
+`app/` has 108 new top-level modules and 183 changed ones, and 2,384 new catalog strings (`docs/forward-port-0.14.0.md`).
+Brought forward as slices with ported tests: drawing tools (READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE, BOXJOINT), layers
+(LAYTRANS, LAYWALK, KINDLAYER, linetype files and -LINETYPE, filters inside filters), selection sets and CLEANUP,
+dimensions (DIMBREAK at text, DIMREBUILD), layouts and viewports (WIPEOUT, VPHIDE / VPSHOW, VPLAYER overrides, MODEL,
+NEWLAYOUT), POLYGON Edge and Star, COPY Array / Measure / Divide, and their places on the toolbar, menus and ribbons.
+The commands ask on the command line; no new dialog or panel is built; the other seven apps are as they were. The
+workspace version is 0.14.0. Open items: `docs/gaps.md`, "Against 0.14.0".
 - 2026-12-08 SER250: the pages after the merge. Richard merged the port (`c3e90d07`, PR #2 at `84315eb`) and put
 eight commits on top of it: the software-OpenGL spike (`softgl/`, Mesa 25.0.7 llvmpipe/softpipe, `cadcraft-egui` in a
 LibGUI window), `RELEASE.md` and `release.sh`, the PRO-cad1 ribbon work, and `f0a33d07`, which replaced the product's

@@ -40,6 +40,17 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   are the hooks). The `CADCRAFT_SELECTION` block is written one piece per POINT numbered from 0, where the reference
   writes 40 per POINT numbered from 1; each app reads the other's files. CLEANUP's own gap comes from this tree's
   extents, so a drawing with text may get a slightly different default than 0.14.0, whose text metrics changed.
+- **T4, dimensions (FP14.40–43).** DIMBREAK Auto now opens a gap where a dimension's line runs through text (texts and
+  paragraphs, other dimensions' text, multileader notes, texts and attribute values in block references), and
+  DIMREBUILD (DIMRB) turns the loose lines, arrow heads and numbers of an imported PDF or an exploded drawing back
+  into linear, aligned, radius and diameter dimensions from the command line; the finder matched the 0.14.0 module bit
+  for bit on 459 test sheets (1,766 finds). Open: the DIMREBUILD window (ticking finds one by one, choosing style,
+  layer and scale, moving the pieces to a layer that is off; the engine functions for it are there), a dimension style
+  by name for the new dimensions (they take the current settings; their layer is the drawing's layer for dimensions,
+  FP14.43), texts inside parametric blocks as one reference shows them (the block's own objects are read), QDIM on
+  block references (QDIM is not ported), and angular and ordinate dimensions, tolerances and numbers drawn as
+  outlines, which the reference does not find either. Kept from the reference: DIMREBUILD's question ends "[All]
+  [All]", because its text carries a one-word list that the dropping rule (a list with a "/") leaves in.
 - **T5, layouts, viewports, wipeouts (FP14.50–59).** WIPEOUT (WIPE) makes the object (a closed polyline marked
   `wipeout`, by corners or from a closed polyline) and keeps the frame setting in `meta.wipeframe`, but the drawing
   code does not paint it: on screen and on paper a wipeout is its outline and hides nothing, the frame setting changes
