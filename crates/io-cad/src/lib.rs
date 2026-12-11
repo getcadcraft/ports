@@ -31,6 +31,7 @@
 #![allow(clippy::redundant_guards)]
 
 pub mod attrs;
+pub mod backupfile;
 pub mod dwg_import;
 pub mod dwg_save;
 pub mod dxf2000;
