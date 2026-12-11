@@ -134,7 +134,7 @@ orbit frame is one uniform write (instances uploaded once per scene).
 `app/` has 108 new top-level modules and 183 changed ones, and 2,384 new catalog strings (`docs/forward-port-0.14.0.md`).
 Brought forward as slices with ported tests: drawing tools (READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE, BOXJOINT), layers
 (LAYTRANS, LAYWALK, KINDLAYER, linetype files and -LINETYPE, filters inside filters), selection sets and CLEANUP,
-dimensions (DIMBREAK at text, DIMREBUILD), layouts and viewports (WIPEOUT, VPHIDE / VPSHOW, VPLAYER overrides, MODEL,
+dimensions (DIMBREAK at text, DIMREBUILD), files (the SVG reader and SVGIN, backup files), layouts and viewports (WIPEOUT, VPHIDE / VPSHOW, VPLAYER overrides, MODEL,
 NEWLAYOUT), POLYGON Edge and Star, COPY Array / Measure / Divide, and their places on the toolbar, menus and ribbons.
 The commands ask on the command line; no new dialog or panel is built; the other seven apps are as they were. The
 workspace version is 0.14.0. Open items: `docs/gaps.md`, "Against 0.14.0".

@@ -27,7 +27,7 @@ CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `
   number names the release the latest forward-port was made from, not full parity with it: what was brought forward is
   the list below, and what was not is in `docs/gaps.md`. About's source line names `cadcraft-v0.14.0`.
 
-## 2026-12-11 — 0.14.0 forward-port: drawing tools, layers, selection sets, dimensions, viewports, changed commands
+## 2026-12-11 — 0.14.0 forward-port: drawing tools, layers, selection sets, dimensions, viewports, files, changed commands
 
 The plan and the measured gap are in `docs/forward-port-0.14.0.md`; what each item leaves open is in `docs/gaps.md`
 ("Against 0.14.0"). Task ids `FP14.<n>`.
@@ -58,6 +58,12 @@ The plan and the measured gap are in `docs/forward-port-0.14.0.md`; what each it
   counted once; DIMREBUILD (DIMRB) finds dimensions lying in the drawing as loose lines, arrow heads and numbers (from a
   PDF import or EXPLODE), lists them with any doubt, and with All makes those without a doubt into real dimensions in one
   undo step, on the drawing's layer for dimensions when it has one.
+- **Files** (FP14.60–FP14.64): SVGIN (SVGIMPORT) brings an SVG or .svgz file in as lines, arcs, circles, ellipses,
+  polylines and solid fills at a click, in one undo step, through a reader bounded against hostile files; Bezier curves
+  are left out and counted until the drawing has splines, and no window hands the command a file yet. Backup (.bak) and
+  autosave (.sv$) files are recognised by their content and read as the drawings they are, and the rules for keeping a
+  backup on save are in the engine for a desktop host. The one-page web export has its model (snap points, scale, the
+  page's assembly); HTMLOUT itself waits for the plot's SVG writer and the viewer.
 - **Changed commands** (FP14.70): POLYGON keeps its bottom side level whatever the radius point, and takes Edge (the two
   ends of one side) and Star (centre, outer radius, inner radius); COPY takes Array (a row of n items, with Fit),
   Measure (a copy every typed distance toward a point) and Divide (copies at equal parts, with or without one on the

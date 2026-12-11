@@ -16,7 +16,7 @@ chrome are all this repository's Rust, and `std` is built for `x86_64-unknown-se
 - **0.14.0 forward-port, 2026-12-11 (after this note's review date; added by the merge session).** The slices of
   [`docs/forward-port-0.14.0.md`](../../docs/forward-port-0.14.0.md) marked landed are in the shared engine, so both
   SerenityOS programs take the new commands at the command line (READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE, BOXJOINT,
-  LAYTRANS, LAYWALK, KINDLAYER, -LINETYPE, SELECTIONSET, -QSELECT, CLEANUP, WIPEOUT, VPHIDE / VPSHOW, MODEL, NEWLAYOUT,
+  LAYTRANS, LAYWALK, KINDLAYER, -LINETYPE, SELECTIONSET, -QSELECT, CLEANUP, DIMREBUILD, WIPEOUT, VPHIDE / VPSHOW, MODEL, NEWLAYOUT,
   POLYGON Edge and Star, COPY Array / Measure / Divide). Run in a guest in the all-apps window: READYOUTLINE and QRCODE.
   Not run in a guest: the others, and any of them in the CadCraft-only window. Open items are in
   [`docs/gaps.md`](../../docs/gaps.md), "Against 0.14.0".

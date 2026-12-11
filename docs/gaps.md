@@ -65,6 +65,20 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   sheet at once (0.14.0 asks -LAYOUT's options first, which need `layout-ops.js` and the `cmd.layouts.*` /
   `layoutops.*` words, absent here). The MODEL / PAPER switch exists as a rule (`cc_cad::spacetoggle`) that no window
   shows yet.
+- **T6, files (FP14.60–64).** SVGIN reads an SVG (or .svgz) with the reference's reader, ported function for function
+  and compared with it on 144 texts, and places lines, arcs, circles, ellipses, polylines and solid fills in one undo
+  step. Open: Bezier curves are left out and counted (the reference makes splines; this tree has no spline object);
+  the dialog (width or scale, one block, groups as layers: the model has them, the command places loose objects at the
+  file's size); SVG from Open and drag and drop; no host implements `pick_text_file` yet. Backups: `.bak` and `.sv$`
+  open by content (`cc_io_cad::backupfile::open_backup`), and the keep-a-backup rules are `cc_engine::backup_save` for
+  a desktop host; open are the wiring into the window's Open and Save, the Settings row, CBOR backups (no `dxf-cbor`
+  reader) and the browser's folder handles. HTMLOUT: `cc_io_cad::htmlpage` has the snap points, the scale and the
+  page's assembly; open are the plot's SVG writer (`toSvg` by layer), the viewer script, the Plot dialog's button and
+  the command itself. Kept from the reference, and wrong: a circular arc that sits in a run with other kinds of curves
+  is placed with start and end angle 0 (`svgin.js`). The port's own bounds on an SVG file, beyond the reference's 20
+  MiB, 50,000 curves and 8 levels of `<use>`: 1,000,000 elements, 1,024 levels of nesting, a scan budget for tags that
+  never close, a walk budget for chains of `<use>`, and a refusal of coordinates that are not finite numbers. Not
+  started from this slice's row of the plan: compare with a file, templates (.dwt).
 - **T7, changed commands (FP14.70).** POLYGON has 0.14.0's level bottom side, Edge and Star, and COPY has Array,
   Measure and Divide, with the reference's own corner and offset values in the tests. Open: a typed star radius reads
   one length, where the reference's `readLength` also takes arithmetic (`2*30`); the radius question's `radial` hint
