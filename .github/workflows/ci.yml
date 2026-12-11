@@ -11,6 +11,11 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
+# The Rust workspace is in serenity/; every step runs there.
+defaults:
+  run:
+    working-directory: serenity
+
 jobs:
   gate:
     runs-on: ubuntu-24.04
@@ -26,8 +31,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cargo/bin
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+            serenity/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('serenity/Cargo.lock', 'serenity/rust-toolchain.toml') }}
       - name: Tools
         run: |
           command -v cargo-deny || cargo install --locked cargo-deny

@@ -30,7 +30,7 @@ pkg_dist() {
 pkg_tag() { printf 'v%s\n' "$1"; }
 
 # The GitHub repository the release assets are published to.
-pkg_repo() { printf '%s\n' 'getcadcraft/cadcraft-rust'; }
+pkg_repo() { printf '%s\n' 'getcadcraft/ports'; }
 
 # The URL of an artifact's release asset, for scripts and the port template.
 pkg_url() {
