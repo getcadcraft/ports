@@ -1,4 +1,5 @@
-//! Sheets and viewports (commands.js, sheets.js): LAYOUT MVIEW VPORTS MSPACE PSPACE VPLAYER VIEWLABEL, and NAMEDVIEW.
+//! Sheets and viewports (commands.js, sheets.js): LAYOUT NEWLAYOUT MVIEW VPORTS MSPACE PSPACE VPLAYER VIEWLABEL,
+//! and NAMEDVIEW.
 //! VPLAYER is 0.14.0's: besides Freeze, Thaw, Reset and Vpvisdflt it gives layers a colour, linetype, lineweight or
 //! transparency of their own in some viewports (MW.198, cc-cad-geom's `vplayerovr`), lists them under `?`, and Reset
 //! takes them back.
@@ -191,6 +192,8 @@ pub fn sheet_contents(doc: &Doc, paper: &Obj, title: &str, sheet_no: usize, date
     out
 }
 
+/// NEWLAYOUT (0.14.0; LAYOUT in 0.12.1 and here): a new sheet at once, with a title block and a viewport onto the
+/// model, opened.
 pub async fn layout(c: Ctx) -> R {
     let now = c.sh().host.borrow().now_ms();
     let lang = c.sh().lang.clone();

@@ -253,7 +253,10 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("LTSCALE", &["LTS"], |c| Box::pin(layers::ltscale(c)))),
     quiet(def("LWEIGHT", &["LW", "LINEWEIGHT"], |c| Box::pin(layers::lweight(c)))),
     quiet(def("PURGE", &["PU"], |c| Box::pin(inquiry::purge(c)))),
-    CmdDef { no_repeat: true, ..def("LAYOUT", &["LO", "NEWLAYOUT"], |c| Box::pin(layout::layout(c))) },
+    // 0.14.0: NEWLAYOUT is a command of its own (a new sheet at once: the New sheet buttons); there LAYOUT asks
+    // -LAYOUT's options first, which this tree does not have, so here LAYOUT still makes the sheet at once
+    CmdDef { no_repeat: true, ..def("NEWLAYOUT", &[], |c| Box::pin(layout::layout(c))) },
+    CmdDef { no_repeat: true, ..def("LAYOUT", &["LO"], |c| Box::pin(layout::layout(c))) },
     def("MVIEW", &["MV"], |c| Box::pin(layout::mview(c))),
     quiet(def("VPORTS", &["VIEWPORTS"], |c| Box::pin(layout::vports(c)))),
     def("VIEWBASE", &["FLATSHOT"], |c| Box::pin(flatview::viewbase(c))),
