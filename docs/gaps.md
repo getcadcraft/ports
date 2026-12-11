@@ -92,6 +92,18 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   catalog file here: `objhide.*`, `sel.help.poly`, `sel.opt.wpolygon`, `sel.opt.cpolygon`, `cmd.layouts.*`,
   `layoutops.*`. `CmdDef` has no help text and no hidden flag, so the new commands' help lines are unused and
   LAYWALKSEL is listed like any command.
+- **From the review of the new code.** An independent read of the SVG importer and of the document core's new passes
+  (2026-12-11) found three defects that are fixed (FP14.93: white space a failed tag attempt read was not charged to
+  the reader's budget, so a small `.svgz` could cost minutes; a copy of n selection-set members cost n² compares;
+  every chamfer note was written again when one changed) and these that are open. The chamfer-note pass collects its
+  notes from the model but looks its chamfers up in the open space, so a change to a keyed model object made while a
+  sheet is open leaves the notes as they were. New object keys for chamfer notes come from a counter of the running
+  program, so a replay of the same commands in another session gives other keys (the reference draws random ones). An
+  SVG of 50,000 small filled circles (under 1 MB) builds a 49-point hatch each, about 150 MB while it is placed, and
+  the objects are built twice (once for the outline at the cursor, once to place). The 20 MiB limit on an SVG is on
+  its bytes: text that is not valid UTF-8 grows up to three times when read, and the limit is applied after the host
+  has read the file. Renaming a layer to a name that already has an override record in a viewport merges the two
+  records (the older `frz` list has the same shape).
 - **Not started.** The add-ons, the 22 foreign 2D converters (`app/cvt2d/`), R10 and R12 DWG reading, templates
   (.dwt), Content from a drawing, linked drawings as overlays with the repair panel, compare with a file and the
   review rules, standards checking (STANDARDS, CHECKSTANDARDS), tool palettes, the marking menu, the color dialog and

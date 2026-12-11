@@ -463,7 +463,7 @@ fn with_text(e: &Entity, s: String) -> Entity {
 }
 
 /// The note follows its chamfer (`chamfernote-cmd.js`'s edit hook): when a change touched an object whose key a note
-/// names, every note of the model is written again from its chamfer, inside the change, so the new words are part of
+/// names, each note that names one is written again from its chamfer, inside the change, so the new words are part of
 /// its undo step. `touched` = the keys of the model objects the change touched, as they were before and as they are.
 pub fn follow(doc: &mut Doc, touched: &[String]) -> Result<(), DocError> {
     let notes: Vec<(Entity, Note)> = doc
@@ -474,10 +474,14 @@ pub fn follow(doc: &mut Doc, touched: &[String]) -> Result<(), DocError> {
     if notes.is_empty() {
         return Ok(());
     }
-    let watched: BTreeSet<&str> = notes.iter().flat_map(|(_, r)| r.keys.iter().map(String::as_str)).collect();
-    if !touched.iter().any(|k| watched.contains(k.as_str())) {
+    // only the notes that name a touched object: the others' chamfers are as they were (the reference writes every
+    // note again, to the same words; with many notes that made each edit cost notes × objects)
+    let hit: BTreeSet<&str> = touched.iter().map(String::as_str).collect();
+    let notes: Vec<(Entity, Note)> = notes.into_iter().filter(|(_, r)| r.keys.iter().any(|k| hit.contains(k.as_str()))).collect();
+    if notes.is_empty() {
         return Ok(());
     }
+    let watched: BTreeSet<&str> = notes.iter().flat_map(|(_, r)| r.keys.iter().map(String::as_str)).collect();
     // key → the object that has it (the last one, when a copy shares a key)
     let mut by_key: BTreeMap<String, (u64, bool)> = BTreeMap::new();
     for e in doc.model() {

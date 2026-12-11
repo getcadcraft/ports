@@ -659,6 +659,8 @@ pub(crate) fn copy_plan(doc: &Doc, ops: &[Op]) -> Vec<(SpaceId, u64, Entity)> {
         }
     }
     let mut plan: Vec<(SpaceId, u64, Entity)> = Vec::new();
+    // where an object's latest entry of the plan is (a scan of the plan per candidate made a copy of n members cost n²)
+    let mut planned: HashMap<(SpaceId, u64), usize> = HashMap::new();
     for i in cands {
         let Some(Op::Ent { space, id, .. }) = ops.get(i) else { continue };
         // as it was added: with set names?
@@ -670,7 +672,7 @@ pub(crate) fn copy_plan(doc: &Doc, ops: &[Op]) -> Vec<(SpaceId, u64, Entity)> {
             continue;
         }
         // as it is now (an earlier add of the same id in this plan counts)
-        let now = plan.iter().rev().find(|(s, k, _)| s == space && k == id).map(|(_, _, e)| e).or_else(|| current(*space, *id));
+        let now = planned.get(&(*space, *id)).and_then(|at| plan.get(*at)).map(|(_, _, e)| e).or_else(|| current(*space, *id));
         let Some(e) = now else { continue };
         let have = sets_of(e);
         let keep: Vec<String> = have
@@ -686,6 +688,7 @@ pub(crate) fn copy_plan(doc: &Doc, ops: &[Op]) -> Vec<(SpaceId, u64, Entity)> {
             .collect();
         if keep.len() != have.len() {
             let stripped = with_sets(e, &keep);
+            planned.insert((*space, *id), plan.len());
             plan.push((*space, *id, stripped));
         }
     }

@@ -70,6 +70,9 @@ The plan and the measured gap are in `docs/forward-port-0.14.0.md`; what each it
   end), each one undo step.
 - **Prompts** (FP14.2): a question that shows options drops an option list written into its own text, as the app has
   done since 0.8; eight prompts of the 0.5 catalog showed their list twice before.
+- **After review** (FP14.93): the SVG reader charges a failed tag attempt for everything it read (a crafted file could
+  cost minutes of scanning); a copy of many selection-set members no longer costs the square of their number; only the
+  chamfer notes that name a changed object are written again.
 - **Interface** (FP14.80–FP14.82): the new commands are on the classic toolbar, in the menus and on both ribbon styles
   where 0.14.0's tables put them, with drawings for three new icons. Their dialogs and panels are not built: each
   command asks on the command line.

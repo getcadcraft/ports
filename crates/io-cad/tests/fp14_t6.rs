@@ -303,6 +303,12 @@ fn hostile_files_end_in_an_error() {
     // tags that never close: "<a <a <a …" costs the reference's pattern the square of the length
     let open = format!("<svg>{}", "<a ".repeat(400_000));
     assert_eq!(read_svg(&open).err(), Some(SvgError("read")));
+    // the same with white space that every attempt reads and gives back: after an attribute's name, and after its "="
+    // where no quote follows (found by review; each attempt is charged for all it looked at)
+    for tail in [format!("x{}", " ".repeat(2_000_000)), format!("x={}", " ".repeat(2_000_000))] {
+        let text = format!("<svg>{}{tail}", "<a ".repeat(5_000));
+        assert_eq!(read_svg(&text).err(), Some(SvgError("read")), "{}", tail.get(..2).unwrap_or(""));
+    }
     // closing tags of elements that are not open, under deep nesting
     let stray = format!("<svg>{}{}", "<g>".repeat(1000), "</x>".repeat(400_000));
     assert_eq!(read_svg(&stray).err(), Some(SvgError("read")));

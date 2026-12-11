@@ -519,8 +519,12 @@ fn tag_at(b: &[u8], p: usize, sc: &mut Scan) -> Result<Option<RawTag>, SvgError>
     }
     let name = (name_start, i);
     let mut attrs = Vec::new();
+    // the farthest byte this attempt looked at: a failed attempt is charged up to it, so white space that is read and
+    // then given back (after a name, after "=") cannot be read again for nothing by every "<" before it
+    let mut far = i;
     let found = loop {
         let k = skip_ws(b, i);
+        far = far.max(k);
         let attr_start = |j: usize| b.get(j).is_some_and(|&c| !matches!(c, b'=' | b'/' | b'>')) && ws_at(b, j) == 0;
         if k > i && attr_start(k) {
             let mut e = k;
@@ -530,8 +534,10 @@ fn tag_at(b: &[u8], p: usize, sc: &mut Scan) -> Result<Option<RawTag>, SvgError>
             // the value, when "=" and a quoted text follow
             let mut after = e;
             let eq = skip_ws(b, e);
+            far = far.max(eq);
             if b.get(eq) == Some(&b'=') {
                 let q = skip_ws(b, eq.saturating_add(1));
+                far = far.max(q);
                 let quote = b.get(q).copied();
                 let gone = match quote {
                     Some(b'"') => sc.no_dq,
@@ -567,7 +573,7 @@ fn tag_at(b: &[u8], p: usize, sc: &mut Scan) -> Result<Option<RawTag>, SvgError>
         Some((selfc, end)) => Ok(Some(RawTag { close, name, attrs, selfc, end })),
         None => {
             // read for nothing: the reference's pattern costs the same, without a limit
-            sc.budget = sc.budget.checked_sub(i.saturating_sub(p)).ok_or(READ)?;
+            sc.budget = sc.budget.checked_sub(far.max(i).saturating_sub(p)).ok_or(READ)?;
             Ok(None)
         }
     }
