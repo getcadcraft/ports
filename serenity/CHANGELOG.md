@@ -21,6 +21,17 @@ expected values in this repository's tests come from running the release's modul
 The rest of the port follows CadCraft 0.5 (the build this fork started from), and the applications, names and marks are
 CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `ASSETS.md` respectively.
 
+## 2026-12-11 — the tree moves to the ports repository
+
+- The tree moved from `getcadcraft/cadcraft-rust` to `getcadcraft/ports`, under `serenity/`, with its whole history:
+  the same commits, authors and dates. `REPO.1` is the move itself (renames only).
+- `ports/serenity` is now `tools/port` (same depth, so relative paths inside it are unchanged). The Mesa patch keeps
+  two comment lines with the old path so it stays the file that was built.
+- New pages: the repository's front page, `studio/`, `apps/` (state of each app, with what was and was not seen
+  running in a guest) and `addons/`.
+- CI runs in `serenity/`; the manifest, the Windows installer script and the packaging helper name the new repository.
+  Names used in stored data (the settings folder, the browser's recovery store) are unchanged.
+
 ## 2026-12-11 — the version a person sees is 0.14.0
 
 - `Cargo.toml` is `0.14.0`, and with it the status row, About and the report diagnostics (FP14.90). As with 0.12.1, the

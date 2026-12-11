@@ -1,6 +1,6 @@
 # CadCraft on SerenityOS
 
-The Rust suite — `cadcraft-rust` — ported to [SerenityOS](https://serenityos.org). This directory holds the
+The Rust suite (this workspace, `getcadcraft/cadcraft-rust` until 2026-12-11) ported to [SerenityOS](https://serenityos.org). This directory holds the
 port's infrastructure: the target, the missing libc bindings, the conversion tool, and the OS layer.
 
 **Scope, measured:** the eight CadCraft apps ship as *one* frontend. `cc-ui-egui` holds every app's view
