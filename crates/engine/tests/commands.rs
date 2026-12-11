@@ -130,6 +130,15 @@ impl Host for Stub {
 fn lang() -> Lang {
     Lang::new(&json!({
         "cmd.echo": "Command: {name}",
+        "cmd.polygon.edge_zero": "An edge needs two different points.",
+        "copyspaced.done": {"one": "{n} copy placed.", "other": "{n} copies placed."},
+        "copyspaced.err.parts": "Give a whole number of parts from 2 to {max}.",
+        "copyspaced.err.spacing": "Give a distance greater than zero.",
+        "copyspaced.err.short": "The line is shorter than the distance, so no copy fits: pick a point farther away.",
+        "copyspaced.err.line": "The end point is on the base point: pick another one.",
+        "editdepth.copy.count_range": "Give a whole number from 2 to {max}.",
+        "cmd.polygon.star_range": "A star takes 3 to 512 points.",
+        "cmd.polygon.star_zero": "A star needs a radius greater than zero.",
         "cmd.unknown": "Unknown command \"{name}\". Type HELP for the list.",
         "layerfilter.edit": "Layer filters: make, change or delete a filter",
         "layerfilter.name": "Filter name",
@@ -571,9 +580,14 @@ fn draw_commands() {
         matches!(&r.geo, Geo::Poly(p) if p.is_closed() && p.pts.len() == 4 && near(p.pts[2].x, 20.0) && near(p.pts[2].y, 10.0)),
         "RECTANG"
     );
+    // 0.14 (FX.529): the bottom side is level whatever the radius point's direction; 0.5 turned the polygon to it
     h.ty(&["POL", "6", "0,0", "I", "10,0"]);
     let p = h.all().pop().unwrap();
-    assert!(matches!(&p.geo, Geo::Poly(p) if p.pts.len() == 6 && near(p.pts[0].x, 10.0) && near(p.pts[0].y, 0.0)), "POLYGON inscribed");
+    assert!(
+        matches!(&p.geo, Geo::Poly(p) if p.pts.len() == 6 && near(p.pts[0].x, -5.0) && near(p.pts[0].y, -75f64.sqrt())
+            && near(p.pts[1].x, 5.0) && near(p.pts[1].y, p.pts[0].y) && near(p.pts[2].x, 10.0) && near(p.pts[2].y, 0.0)),
+        "POLYGON inscribed"
+    );
     h.ty(&["PL", "0,0", "10,0", "A", "10,10", "L", "0,10", "C"]);
     let pl = h.all().pop().unwrap();
     assert!(
@@ -1091,6 +1105,156 @@ fn typed_points_and_text_follow_the_ucs() {
 }
 
 // ---------------------------------------------------------------------------------------------------- engine edges
+
+/// POLYGON Edge and Star (0.14 `commands.js` `edgeCommand`, `starCommand`). The corners are the reference's own:
+/// its `edgePolygon`, `starInnerRadius` and `starShape` run under node on the same points.
+#[test]
+fn polygon_by_edge_and_as_a_star() {
+    fn corners(e: &Entity) -> Vec<(f64, f64)> {
+        match &e.geo {
+            Geo::Poly(p) if p.is_closed() => p.pts.iter().map(|v| (v.x, v.y)).collect(),
+            _ => Vec::new(),
+        }
+    }
+    fn same(got: &[(f64, f64)], want: &[(f64, f64)]) -> bool {
+        got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g.0 - w.0).abs() < 1e-5 && (g.1 - w.1).abs() < 1e-5)
+    }
+    let mut h = H::new();
+    // Edge: the side given, the polygon to its left
+    h.ty(&["POL", "4", "E", "0,0", "10,0"]);
+    assert!(same(&corners(&h.all()[0]), &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]), "{:?}", h.all());
+    h.ty(&["POL", "6", "E", "1,2", "4,6"]);
+    let want = [(1.0, 2.0), (4.0, 6.0), (2.035898, 10.598076), (-2.928203, 11.196152), (-5.928203, 7.196152), (-3.964102, 2.598076)];
+    assert!(same(&corners(&h.all()[1]), &want), "{:?}", h.all()[1]);
+    // both ends on one point: the reference's line, nothing drawn, and Undo has nothing of it
+    h.ty(&["POL", "4", "E", "3,3", "3,3"]);
+    assert!(h.said("An edge needs two different points.") && h.count() == 2, "{:?}", h.printed());
+    // Star, a typed outer radius: a tip straight up, the inner radius offered is the regular star's (Enter takes it)
+    h.ty(&["POL", "5", "S", "0,0", "10", ""]);
+    let want = [
+        (0.0, 10.0),
+        (-2.24514, 3.09017),
+        (-9.510565, 3.09017),
+        (-3.632713, -1.18034),
+        (-5.877853, -8.09017),
+        (0.0, -3.81966),
+        (5.877853, -8.09017),
+        (3.632713, -1.18034),
+        (9.510565, 3.09017),
+        (2.24514, 3.09017),
+    ];
+    assert!(same(&corners(&h.all()[2]), &want), "{:?}", h.all()[2]);
+    // Star, a picked outer point: a tip on it; a typed inner radius
+    h.ty(&["POL", "5", "S", "0,0", "10,0", "4"]);
+    let want = [
+        (10.0, 0.0),
+        (3.236068, 2.351141),
+        (3.09017, 9.510565),
+        (-1.236068, 3.804226),
+        (-8.09017, 5.877853),
+        (-4.0, 0.0),
+        (-8.09017, -5.877853),
+        (-1.236068, -3.804226),
+        (3.09017, -9.510565),
+        (3.236068, -2.351141),
+    ];
+    assert!(same(&corners(&h.all()[3]), &want), "{:?}", h.all()[3]);
+    // each is one undo step
+    h.ty(&["U"]);
+    assert_eq!(h.count(), 3);
+    // more points than a star takes, and a radius of zero
+    h.ty(&["POL", "600", "S"]);
+    assert!(h.said("A star takes 3 to 512 points.") && !h.eng.busy() && h.count() == 3, "{:?}", h.printed());
+    h.ty(&["POL", "5", "S", "0,0", "0,0"]);
+    assert!(h.said("A star needs a radius greater than zero.") && !h.eng.busy() && h.count() == 3, "{:?}", h.printed());
+}
+
+/// COPY's Array (0.12 `copyArrayOffsets`), Measure and Divide (0.13 `copyMeasureOffsets`, `copyDivideOffsets`, all in
+/// edit-depth.js): the places are the reference's own, from the three functions run under node on the same points.
+#[test]
+fn copy_offsets_match_the_reference() {
+    use cc_engine::cmd::modify::{SpacedError, copy_array_offsets, copy_divide_offsets, copy_measure_offsets};
+    let o = P2::new(0.0, 0.0);
+    let xy = |v: Vec<P2>| v.iter().map(|p| ((p.x * 1e6).round() / 1e6, (p.y * 1e6).round() / 1e6)).collect::<Vec<_>>();
+    assert_eq!(xy(copy_measure_offsets(o, P2::new(9000.0, 0.0), 3000.0).unwrap()), [(3000.0, 0.0), (6000.0, 0.0), (9000.0, 0.0)]);
+    assert_eq!(xy(copy_measure_offsets(P2::new(1.0, 1.0), P2::new(7.0, 9.0), 3.0).unwrap()), [(1.8, 2.4), (3.6, 4.8), (5.4, 7.2)]);
+    assert_eq!(copy_measure_offsets(o, P2::new(2.0, 0.0), 3.0), Err(SpacedError::Short));
+    assert_eq!(copy_measure_offsets(o, o, 3.0), Err(SpacedError::Line));
+    assert_eq!(copy_measure_offsets(o, P2::new(2.0, 0.0), 0.0), Err(SpacedError::Value));
+    assert_eq!(copy_measure_offsets(o, P2::new(2.0, 0.0), f64::NAN), Err(SpacedError::Value));
+    assert_eq!(copy_measure_offsets(o, P2::new(1e6, 0.0), 1.0), Err(SpacedError::Max));
+    assert_eq!(xy(copy_divide_offsets(o, P2::new(8.0, 4.0), 4.0, true).unwrap()), [(2.0, 1.0), (4.0, 2.0), (6.0, 3.0), (8.0, 4.0)]);
+    assert_eq!(xy(copy_divide_offsets(o, P2::new(8.0, 4.0), 4.0, false).unwrap()), [(2.0, 1.0), (4.0, 2.0), (6.0, 3.0)]);
+    for parts in [1.0, 2.5, 10000.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(copy_divide_offsets(o, P2::new(8.0, 4.0), parts, true), Err(SpacedError::Value), "{parts}");
+    }
+    assert_eq!(copy_divide_offsets(o, o, 3.0, true), Err(SpacedError::Line));
+    assert_eq!(xy(copy_array_offsets(o, P2::new(5.0, 0.0), 4.0, false)), [(5.0, 0.0), (10.0, 0.0), (15.0, 0.0)]);
+    assert_eq!(xy(copy_array_offsets(o, P2::new(9.0, 3.0), 4.0, true)), [(3.0, 1.0), (6.0, 2.0), (9.0, 3.0)]);
+    for n in [1.0, 2.5, 10001.0, f64::NAN, 1e300] {
+        assert!(copy_array_offsets(o, P2::new(5.0, 0.0), n, false).is_empty(), "{n}");
+    }
+}
+
+/// COPY at the command line: Measure, Divide (with and without a copy on the end) and Array, each one undo step, and
+/// the reference's refusals (commands.js `copySpaced`, the Array branch of `moveLike`).
+#[test]
+fn copy_measures_divides_and_makes_a_row() {
+    let mut h = H::load(json!({
+        "layers": [{"name": "0"}],
+        "entities": [{"id": 1, "type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 0, "y2": 1}]
+    }));
+    let xs = |h: &H| {
+        let mut v: Vec<f64> = lines(h).iter().map(|l| (l.0 * 1e6).round() / 1e6).collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    // Measure: a copy every 3 toward 10,0; three fit
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "M", "3", "10,0", ""]);
+    assert_eq!(xs(&h), [0.0, 3.0, 6.0, 9.0], "{:?}", h.printed());
+    assert!(h.said("3 copies placed."), "{:?}", h.printed());
+    let depth = h.undo_depth();
+    h.ty(&["U"]);
+    assert_eq!((xs(&h), h.undo_depth()), (vec![0.0], depth - 1), "the three copies are one undo step");
+    // a line shorter than the spacing is refused and the end point asked again
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "M", "3", "2,0"]);
+    assert!(h.said("The line is shorter than the distance, so no copy fits: pick a point farther away.") && h.eng.busy());
+    h.ty(&["3,0", ""]);
+    assert_eq!(xs(&h), [0.0, 3.0]);
+    h.ty(&["U"]);
+    // Divide into 4: copies at the cuts and on the end; with End answered No, only the cuts
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "D", "4", "8,0", ""]);
+    assert_eq!(xs(&h), [0.0, 2.0, 4.0, 6.0, 8.0]);
+    assert!(h.said("4 copies placed."));
+    h.ty(&["U"]);
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "D", "4", "E", "N", "8,0", ""]);
+    assert_eq!(xs(&h), [0.0, 2.0, 4.0, 6.0]);
+    h.ty(&["U"]);
+    // refusals: parts out of range, a spacing of zero
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "D", "1"]);
+    assert!(h.said("Give a whole number of parts from 2 to 9999."), "{:?}", h.printed());
+    h.ty(&["M", "0"]);
+    assert!(h.said("Give a distance greater than zero."), "{:?}", h.printed());
+    // Array: a row of 4, the point is the first copy's place; with Fit it is the last one's
+    h.ty(&["A", "4", "5,0", ""]);
+    assert_eq!(xs(&h), [0.0, 5.0, 10.0, 15.0]);
+    h.ty(&["U"]);
+    assert_eq!(xs(&h), [0.0], "the row is one undo step");
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "A", "4", "F", "9,0", ""]);
+    assert_eq!(xs(&h), [0.0, 3.0, 6.0, 9.0]);
+    h.ty(&["U"]);
+    h.set_sel(&[1]);
+    h.ty(&["CO", "0,0", "A", "1"]);
+    assert!(h.said("Give a whole number from 2 to 10000.") && h.eng.busy(), "{:?}", h.printed());
+    h.eng.escape();
+    assert_eq!(xs(&h), [0.0]);
+}
 
 #[test]
 fn polygon_sides_are_capped_and_hostile_input_is_refused() {

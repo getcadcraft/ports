@@ -89,6 +89,211 @@ fn tx_all(sh: &crate::engine::Shared, src: &[u64], m: &M) -> Vec<Entity> {
     src.iter().filter_map(|id| d.get(*id)).map(|e| tx_entity_sim(e, m, &sim)).collect()
 }
 
+/// Most items COPY's Array, Measure and Divide make in one go, the original included (`COPY_ARRAY_MAX`).
+pub const COPY_ARRAY_MAX: f64 = 10000.0;
+
+/// Most copies a COPY preview draws.
+const COPY_PREVIEW_MAX: usize = 2000;
+
+/// Why COPY's Measure or Divide gives no copies (`copyspaced.err.<key>`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpacedError {
+    Value,
+    Line,
+    Short,
+    Max,
+}
+
+impl SpacedError {
+    pub fn key(self) -> &'static str {
+        match self {
+            SpacedError::Value => "value",
+            SpacedError::Line => "line",
+            SpacedError::Short => "short",
+            SpacedError::Max => "max",
+        }
+    }
+}
+
+/// A whole number of items as a count; the callers have checked the range (at most [`COPY_ARRAY_MAX`]).
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn count_of(n: f64) -> usize {
+    if n.is_finite() && (0.0..=COPY_ARRAY_MAX).contains(&n) { n as usize } else { 0 }
+}
+
+/// edit-depth.js `copyArrayOffsets(base, p, n, fit)`: where the copies of a row of `n` items go (the original is the
+/// first item); `p` is the first copy's place, or with `fit` the last one's. Empty for a count out of range.
+pub fn copy_array_offsets(base: P2, p: P2, n: f64, fit: bool) -> Vec<P2> {
+    if n.fract() != 0.0 || !(2.0..=COPY_ARRAY_MAX).contains(&n) {
+        return Vec::new();
+    }
+    let (dx, dy) = (p.x - base.x, p.y - base.y);
+    let k = if fit { 1.0 / (n - 1.0) } else { 1.0 };
+    (1..count_of(n)).map(|i| P2::new(dx * k * cc_cad_geom::geom::f(i), dy * k * cc_cad_geom::geom::f(i))).collect()
+}
+
+/// edit-depth.js `copyMeasureOffsets(base, p, step)` (0.13): a copy at every multiple of `step` from `base` toward
+/// `p`, while it fits (one on `p` itself when `p` is a multiple).
+pub fn copy_measure_offsets(base: P2, p: P2, step: f64) -> Result<Vec<P2>, SpacedError> {
+    if !(step > 0.0) || !step.is_finite() {
+        return Err(SpacedError::Value);
+    }
+    let (dx, dy) = (p.x - base.x, p.y - base.y);
+    let len = js::hypot(dx, dy);
+    if !(len > 0.0) {
+        return Err(SpacedError::Line);
+    }
+    // 9000 / 3000 stays 3 when the last bit rounds down
+    let n = ((len / step) * (1.0 + 1e-12)).floor();
+    if n < 1.0 {
+        return Err(SpacedError::Short);
+    }
+    // NaN (an infinite length) lands here too
+    if !(n <= COPY_ARRAY_MAX - 1.0) {
+        return Err(SpacedError::Max);
+    }
+    Ok((1..=count_of(n))
+        .map(|i| {
+            let d = cc_cad_geom::geom::f(i) * step;
+            P2::new((dx * d) / len, (dy * d) / len)
+        })
+        .collect())
+}
+
+/// edit-depth.js `copyDivideOffsets(base, p, parts, onEnd)` (0.13): copies at the points that cut `base`-`p` into
+/// `parts` equal parts; `on_end` puts the last one on `p` itself.
+pub fn copy_divide_offsets(base: P2, p: P2, parts: f64, on_end: bool) -> Result<Vec<P2>, SpacedError> {
+    if parts.fract() != 0.0 || !(2.0..=COPY_ARRAY_MAX - 1.0).contains(&parts) {
+        return Err(SpacedError::Value);
+    }
+    let (dx, dy) = (p.x - base.x, p.y - base.y);
+    if !(js::hypot(dx, dy) > 0.0) {
+        return Err(SpacedError::Line);
+    }
+    let last = if on_end { count_of(parts) + 1 } else { count_of(parts) };
+    Ok((1..last).map(|i| P2::new((dx * cc_cad_geom::geom::f(i)) / parts, (dy * cc_cad_geom::geom::f(i)) / parts)).collect())
+}
+
+/// One undo step that puts a copy of the objects at every offset.
+fn apply_copies(c: &Ctx, src: &[u64], offsets: &[P2]) -> R {
+    c.change("COPY", |d| {
+        for o in offsets {
+            let m = m_translate(o.x, o.y);
+            let sim = tx_sim(&m);
+            for &id in src {
+                let Some(e) = d.get(id) else { continue };
+                let mut t = tx_entity_sim(e, &m, &sim);
+                t.id = None;
+                t.extra.remove("id");
+                d.add(t)?;
+            }
+        }
+        Ok(())
+    })
+}
+
+/// The copies a preview shows for a list of offsets, capped.
+fn tx_offsets(sh: &crate::engine::Shared, src: &[u64], offsets: &[P2]) -> Vec<Entity> {
+    let mut out = Vec::new();
+    for o in offsets.iter().take(COPY_PREVIEW_MAX) {
+        out.extend(tx_all(sh, src, &m_translate(o.x, o.y)));
+        if out.len() >= COPY_PREVIEW_MAX {
+            out.truncate(COPY_PREVIEW_MAX);
+            break;
+        }
+    }
+    out
+}
+
+/// A keyword's answer: the option typed, or `default` on Enter.
+fn yes_no(r: &Reply, default: bool) -> bool {
+    match r {
+        Reply::Opt(k) | Reply::Str(k) if !k.is_empty() => k == "Y",
+        _ => default,
+    }
+}
+
+/// COPY's Array option (0.12 ORS.30): a row of n items (the original is the first); the point is the first copy's
+/// place, or with Fit the last one's. One undo step.
+async fn copy_array(c: &Ctx, src: &Rc<Vec<u64>>, base: P2) -> R {
+    let n = match c.number(c.t("editdepth.copy.count"), Opts::default()).await? {
+        Reply::Num(n) => n,
+        _ => f64::NAN,
+    };
+    if n.fract() != 0.0 || !(2.0..=COPY_ARRAY_MAX).contains(&n) {
+        c.print(&c.tv("editdepth.copy.count_range", &[("max", js::num_to_string(COPY_ARRAY_MAX))]));
+        return Ok(());
+    }
+    let mut fit = false;
+    let q = loop {
+        let s = Rc::clone(src);
+        c.preview(Some(Rc::new(move |sh, cur| tx_offsets(sh, &s, &copy_array_offsets(base, cur, n, fit)))));
+        let (key, options) =
+            if fit { ("editdepth.copy.fit_point", Vec::new()) } else { ("editdepth.copy.second", vec![c.opt("F", "Fit")]) };
+        let q = c.point(c.t(key), Opts { base: Some(base), options, ..Opts::default() }).await?;
+        if q.option() == Some("F") {
+            fit = true;
+            continue;
+        }
+        break q;
+    };
+    let Some(q) = q.point() else { return Ok(()) };
+    apply_copies(c, src, &copy_array_offsets(base, q, n, fit))
+}
+
+/// COPY's Measure (a typed spacing) and Divide (a number of equal parts), both toward an end point (0.13 MW.179).
+/// One undo step; a refusal asks for the end point again.
+async fn copy_spaced(c: &Ctx, src: &Rc<Vec<u64>>, base: P2, divide: bool) -> R {
+    let max = COPY_ARRAY_MAX - 1.0;
+    let asked = if divide {
+        c.number(c.t("copyspaced.parts"), Opts::default()).await?
+    } else {
+        c.distance(c.t("copyspaced.spacing"), Opts::default()).await?
+    };
+    let v = match asked {
+        Reply::Num(n) => n,
+        _ => f64::NAN,
+    };
+    let bad = if divide { v.fract() != 0.0 || !(2.0..=max).contains(&v) } else { !(v > 0.0) };
+    if bad {
+        let key = if divide { "copyspaced.err.parts" } else { "copyspaced.err.spacing" };
+        c.print(&c.tv(key, &[("max", js::num_to_string(max))]));
+        return Ok(());
+    }
+    let mut on_end = true;
+    loop {
+        let places =
+            move |p: P2, on_end: bool| if divide { copy_divide_offsets(base, p, v, on_end) } else { copy_measure_offsets(base, p, v) };
+        let s = Rc::clone(src);
+        c.preview(Some(Rc::new(move |sh, cur| tx_offsets(sh, &s, &places(cur, on_end).unwrap_or_default()))));
+        let (prompt, options) = if divide {
+            let yn = c.t(if on_end { "opt.yes" } else { "opt.no" });
+            (c.tv("copyspaced.end_divide", &[("yn", yn)]), vec![c.opt("E", "End")])
+        } else {
+            (c.t("copyspaced.end"), Vec::new())
+        };
+        let q = c.point(prompt, Opts { base: Some(base), options, ..Opts::default() }).await?;
+        if q.option() == Some("E") {
+            let default = Def::Str(if on_end { "Y" } else { "N" }.into());
+            let options = vec![c.opt("Y", "Yes"), c.opt("N", "No")];
+            let k = c.keyword(c.t("copyspaced.onend"), Opts { options, default: Some(default), ..Opts::default() }).await?;
+            on_end = yes_no(&k, on_end);
+            continue;
+        }
+        let Some(q) = q.point() else { return Ok(()) };
+        match places(q, on_end) {
+            Err(e) => {
+                c.print(&c.tv(&format!("copyspaced.err.{}", e.key()), &[("max", js::num_to_string(max))]));
+            }
+            Ok(offsets) => {
+                apply_copies(c, src, &offsets)?;
+                c.print(&c.tv("copyspaced.done", &[("n", offsets.len().to_string())]));
+                return Ok(());
+            }
+        }
+    }
+}
+
 pub async fn move_like(c: Ctx, copy: bool) -> R {
     let ids = c.select(None, false).await?;
     if ids.is_empty() {
@@ -104,12 +309,22 @@ pub async fn move_like(c: Ctx, copy: bool) -> R {
     loop {
         let s = Rc::clone(&src);
         c.preview(Some(Rc::new(move |sh, cur| tx_all(sh, &s, &m_translate(cur.x - base.x, cur.y - base.y)))));
-        let options = if copy { vec![c.opt("U", "Undo")] } else { Vec::new() };
+        // 0.12 ORS.30: Array; 0.13 MW.179: Measure, Divide
+        let options =
+            if copy { vec![c.opt("A", "Array"), c.opt("M", "Measure"), c.opt("D", "Divide"), c.opt("U", "Undo")] } else { Vec::new() };
         let p = c.point(c.t("cmd.mea.p2"), Opts { base: Some(base), none: true, options, ..Opts::default() }).await?;
         match p {
             Reply::Null => return Ok(()),
             Reply::Opt(k) if k == "U" => {
                 undo_inside(&c);
+                continue;
+            }
+            Reply::Opt(k) if k == "M" || k == "D" => {
+                copy_spaced(&c, &src, base, k == "D").await?;
+                continue;
+            }
+            Reply::Opt(k) if k == "A" => {
+                copy_array(&c, &src, base).await?;
                 continue;
             }
             Reply::Point(p, _) => {

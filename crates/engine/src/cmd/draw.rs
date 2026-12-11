@@ -455,12 +455,13 @@ pub async fn rectang(c: Ctx) -> R {
 /// Most sides POLYGON draws (input-derived count, capped as the JS caps it).
 pub const MAX_SIDES: f64 = 1024.0;
 
+/// The polygon about a centre. Its bottom side is always level (0.14's FX.529: the radius point only sets the size; the
+/// polygon used to turn to follow it, so a clicked radius gave a tilted polygon).
 fn polygon_g(center: P2, cur: P2, sides: usize, circumscribed: bool) -> Geo {
     let n = cc_cad_geom::geom::f(sides);
     let r = dist(center, cur);
-    let a = angle_of(center, cur);
     let rr = if circumscribed { r / (PI / n).jcos() } else { r };
-    let a0 = if circumscribed { a + PI / n } else { a };
+    let a0 = -PI / 2.0 - PI / n;
     let pts = (0..sides)
         .map(|i| {
             let q = polar(center, a0 + cc_cad_geom::geom::f(i) * TAU / n, rr);
@@ -468,6 +469,133 @@ fn polygon_g(center: P2, cur: P2, sides: usize, circumscribed: bool) -> Geo {
         })
         .collect();
     Geo::Poly(Poly { pts, closed: Some(true) })
+}
+
+/// `edgePolygon(a, b, sides)`: the polygon with `a`-`b` as one side, drawn to the left of the way from `a` to `b`;
+/// None when the two ends are one point.
+fn edge_polygon(a: P2, b: P2, sides: usize) -> Option<Geo> {
+    let len = dist(a, b);
+    // NaN (a non-finite point) fails this too
+    if !(len > 1e-12) {
+        return None;
+    }
+    let n = cc_cad_geom::geom::f(sides);
+    let (dx, dy) = ((b.x - a.x) / len, (b.y - a.y) / len);
+    let apothem = len / 2.0 / (PI / n).jtan();
+    let rr = len / 2.0 / (PI / n).jsin();
+    let o = P2::new(f64::midpoint(a.x, b.x) - dy * apothem, f64::midpoint(a.y, b.y) + dx * apothem);
+    let a0 = (a.y - o.y).jatan2(a.x - o.x);
+    let pts = (0..sides)
+        .map(|i| {
+            let q = match i {
+                0 => a,
+                1 => b,
+                _ => polar(o, a0 + cc_cad_geom::geom::f(i) * TAU / n, rr),
+            };
+            Vertex::new(q.x, q.y, 0.0)
+        })
+        .collect();
+    Some(Geo::Poly(Poly { pts, closed: Some(true) }))
+}
+
+/// `starInnerRadius(n, outer)`: where the sides of the regular star polygon {n/2} cross (n of 5 or more), else half
+/// the outer radius.
+fn star_inner_radius(points: usize, outer: f64) -> f64 {
+    let n = cc_cad_geom::geom::f(points);
+    if points >= 5 { outer * (2.0 * PI / n).jcos() / (PI / n).jcos() } else { outer / 2.0 }
+}
+
+/// `starShape(center, n, outer, inner, tip)`: a star of n points as one closed polyline of 2n corners, a tip at the
+/// angle `tip`.
+fn star_shape(center: P2, points: usize, outer: f64, inner: f64, tip: f64) -> Geo {
+    let n = cc_cad_geom::geom::f(points);
+    let pts = (0..2 * points)
+        .map(|i| {
+            let q = polar(center, tip + cc_cad_geom::geom::f(i) * PI / n, if i % 2 == 1 { inner } else { outer });
+            Vertex::new(q.x, q.y, 0.0)
+        })
+        .collect();
+    Geo::Poly(Poly { pts, closed: Some(true) })
+}
+
+/// Most points POLYGON Star draws (twice as many corners).
+const MAX_STAR_POINTS: usize = 512;
+
+/// A typed outer radius at the star's "outer radius" point question: a length above zero in the drawing's format
+/// (`L` is the format code, 1 to 5). The reference reads it with `readLength`, arithmetic included; this reads one
+/// length.
+fn star_radius<const L: u8>(typed: &str) -> Option<f64> {
+    cc_cad_geom::units::parse_length(typed, f64::from(L)).filter(|v| *v > 0.0)
+}
+
+fn star_radius_reader(c: &Ctx) -> fn(&str) -> Option<f64> {
+    let lunits = c.doc().meta.get("lunits").map_or(2.0, js::to_number);
+    match cc_cad_geom::units::lunit_code(lunits) {
+        1 => star_radius::<1>,
+        3 => star_radius::<3>,
+        4 => star_radius::<4>,
+        5 => star_radius::<5>,
+        _ => star_radius::<2>,
+    }
+}
+
+/// POLYGON Edge (0.14): the two ends of one side.
+async fn polygon_edge(c: &Ctx, sides: usize) -> R {
+    let a = c.must_point(c.t("cmd.polygon.edge_first"), Opts::default()).await?;
+    c.preview(Some(Rc::new(move |_, cur| edge_polygon(a, cur, sides).map(Entity::new).into_iter().collect())));
+    let b = c.must_point(c.t("cmd.polygon.edge_second"), based(a)).await?;
+    let Some(shape) = edge_polygon(a, b, sides) else {
+        c.print(&c.t("cmd.polygon.edge_zero"));
+        return Ok(());
+    };
+    c.add(ent(c, shape))?;
+    Ok(())
+}
+
+/// POLYGON Star (0.14): the centre, the outer radius (a point also says where one tip is; a typed radius alone puts
+/// a tip straight up in the UCS), then the inner radius, which starts at the regular star's.
+async fn polygon_star(c: &Ctx, points: usize) -> R {
+    if points > MAX_STAR_POINTS {
+        c.print(&c.t("cmd.polygon.star_range"));
+        return Ok(());
+    }
+    let center = c.must_point(c.t("cmd.polygon.star_center"), Opts::default()).await?;
+    c.preview(Some(Rc::new(move |_, cur| {
+        let r = dist(center, cur);
+        if r > 1e-12 {
+            vec![Entity::new(star_shape(center, points, r, star_inner_radius(points, r), angle_of(center, cur)))]
+        } else {
+            vec![]
+        }
+    })));
+    let reader = star_radius_reader(c);
+    let p = c.point(c.t("cmd.polygon.star_outer"), Opts { accept: Some(reader), ..based(center) }).await?;
+    let (outer, tip) = match p {
+        Reply::Typed(v) => (v, PI / 2.0 + ang_of(active_ucs(&c.doc()))),
+        other => match other.point() {
+            Some(q) => (dist(center, q), angle_of(center, q)),
+            None => return Ok(()),
+        },
+    };
+    if !(outer > 1e-12) {
+        c.print(&c.t("cmd.polygon.star_zero"));
+        return Ok(());
+    }
+    c.preview(Some(Rc::new(move |_, cur| {
+        let r = dist(center, cur);
+        if r > 1e-12 { vec![Entity::new(star_shape(center, points, outer, r, tip))] } else { vec![] }
+    })));
+    let default = Def::Num(star_inner_radius(points, outer));
+    let inner = match c.distance(c.t("cmd.polygon.star_inner"), Opts { default: Some(default), ..based(center) }).await? {
+        Reply::Num(n) | Reply::Typed(n) => n,
+        _ => f64::NAN,
+    };
+    if !(inner > 1e-12) {
+        c.print(&c.t("cmd.polygon.star_zero"));
+        return Ok(());
+    }
+    c.add(ent(c, star_shape(center, points, outer, inner, tip)))?;
+    Ok(())
 }
 
 pub async fn polygon(c: Ctx) -> R {
@@ -485,7 +613,15 @@ pub async fn polygon(c: Ctx) -> R {
     // 3..=1024 and integral
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let count = sides as usize;
-    let center = c.must_point(c.t("cmd.polygon.specify_center_polygon"), Opts::default()).await?;
+    let first = c
+        .point(c.t("cmd.polygon.specify_center_polygon"), Opts { options: vec![c.opt("E", "Edge"), c.opt("S", "Star")], ..Opts::default() })
+        .await?;
+    match first.option() {
+        Some("E") => return polygon_edge(&c, count).await,
+        Some("S") => return polygon_star(&c, count).await,
+        _ => {}
+    }
+    let Some(center) = first.point() else { return Ok(()) };
     let options = vec![c.opt("I", &c.t("cmd.polygon.inscribed_circle")), c.opt("C", &c.t("cmd.polygon.circumscribed_about_circle"))];
     let mode0 = c.st().last_poly_mode.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| "I".into());
     let k = c.keyword(c.t("cmd.mea.option"), Opts { options, default: Some(Def::Str(mode0)), ..Opts::default() }).await?;

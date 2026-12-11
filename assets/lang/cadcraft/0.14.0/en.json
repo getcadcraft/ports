@@ -194,6 +194,7 @@
   "cmd.polygon.edge_first": "Specify first endpoint of edge",
   "cmd.polygon.edge_second": "Specify second endpoint of edge",
   "cmd.polygon.edge_zero": "An edge needs two different points.",
+  "cmd.polygon.regular_polygon": "A regular polygon from its center or one edge, or a star",
   "cmd.polygon.star_center": "Specify center of star",
   "cmd.polygon.star_inner": "Specify inner radius of star",
   "cmd.polygon.star_outer": "Specify outer radius of star",
@@ -441,6 +442,10 @@
     "one": "{n} wipeout was saved as its frame, a closed polyline: DXF R12 has no wipeout. Save as DXF 2000 or DWG to keep it.",
     "other": "{n} wipeouts were saved as their frames, closed polylines: DXF R12 has no wipeout. Save as DXF 2000 or DWG to keep them."
   },
+  "editdepth.copy.count": "Number of items in the row (the original counts as one)",
+  "editdepth.copy.count_range": "Give a whole number from 2 to {max}.",
+  "editdepth.copy.fit_point": "Second point: where the last copy goes",
+  "editdepth.copy.second": "Second point: where the first copy goes (or [Fit])",
   "etransmit.linked": "{n} linked drawings are saved as links in the packed copy, and their files are packed beside it with the paths made relative.",
   "files.type.backup": "Backup and autosave files",
   "files.type.cvt2d": "Plot, vector and electronics files",
