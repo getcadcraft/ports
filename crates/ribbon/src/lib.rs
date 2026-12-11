@@ -62,6 +62,7 @@ pub const COMMANDS: &[Cmd] = &[
     k("file.save", "file", "download", "SAVE", &["Ctrl+S"]),
     k("file.saveas", "file", "file-earmark-arrow-down", "SAVEAS", &["Ctrl+Shift+S"]),
     k("file.plot", "file", "printer", "PLOT", &["Ctrl+P"]),
+    tb("file.boxjoint", "file", "box", "BOXJOINT"),
     tb("draw.line", "draw", "slash-lg", "LINE"),
     tb("draw.pline", "draw", "vector-pen", "PLINE"),
     tb("draw.circle", "draw", "circle", "CIRCLE"),
@@ -77,6 +78,8 @@ pub const COMMANDS: &[Cmd] = &[
     tb("draw.circle-ttt", "draw", "circle", "CIRCLE TTT"),
     tb("draw.xline", "draw", "arrows", "XLINE"),
     tb("draw.ray", "draw", "arrow-up-right", "RAY"),
+    tb("draw.readyoutline", "draw", "star", "READYOUTLINE"),
+    tb("draw.qr", "draw", "qr-code", "QRCODE"),
     tb("modify.move", "modify", "arrows-move", "MOVE"),
     tb("modify.copy", "modify", "copy", "COPY"),
     tb("modify.rotate", "modify", "arrow-repeat", "ROTATE"),
@@ -95,6 +98,7 @@ pub const COMMANDS: &[Cmd] = &[
     tb("modify.matchprop", "modify", "brush", "MATCHPROP"),
     tb("modify.break", "modify", "scissors", "BREAK"),
     tb("modify.lengthen", "modify", "arrows", "LENGTHEN"),
+    tb("modify.geomclean", "modify", "bullseye", "CLEANUP"),
     tb("annotate.dimlinear", "annotate", "arrow-left-right", "DIMLINEAR"),
     tb("annotate.dimaligned", "annotate", "arrows-angle-contract", "DIMALIGNED"),
     tb("annotate.dimangular", "annotate", "triangle", "DIMANGULAR"),
@@ -104,6 +108,7 @@ pub const COMMANDS: &[Cmd] = &[
     tb("annotate.dimcontinue", "annotate", "arrow-left-right", "DIMCONTINUE"),
     tb("annotate.dimbaseline", "annotate", "arrow-left-right", "DIMBASELINE"),
     tb("annotate.revcloud", "annotate", "cloud", "REVCLOUD"),
+    tb("annotate.chamfernote", "annotate", "triangle-half", "CHAMFERNOTE"),
     tb("param.auto", "parametric", "magic", "AUTOCONSTRAIN"),
     tb("param.geom", "parametric", "bounding-box", "GEOMCONSTRAINT"),
     tb("param.dim", "parametric", "bounding-box-circles", "DIMCONSTRAINT"),
@@ -151,6 +156,8 @@ pub const COMMANDS: &[Cmd] = &[
     tb("layers.rename", "layers", "input-cursor-text", "RENAME"),
     tb("sheets.layout", "sheets", "layout-text-window", "LAYOUT"),
     tb("sheets.mview", "sheets", "window", "MVIEW"),
+    tb("sheets.vphide", "sheets", "eye-slash", "VPHIDE"),
+    tb("sheets.vpshow", "sheets", "eye", "VPSHOW"),
     k("edit.undo", "edit", "arrow-counterclockwise", "UNDO", &["Ctrl+Z"]),
     k("edit.redo", "edit", "arrow-clockwise", "REDO", &["Ctrl+Y", "Ctrl+Shift+Z"]),
     k("edit.copy", "edit", "clipboard", "COPYCLIP", &["Ctrl+C"]),
@@ -164,6 +171,7 @@ pub const COMMANDS: &[Cmd] = &[
     tb("edit.qselect", "edit", "funnel", "QSELECT"),
     tb("edit.similar", "edit", "ui-checks", "SELECTSIMILAR"),
     tb("edit.find", "edit", "search", "FIND"),
+    tb("edit.selection-sets", "edit", "bookmarks", "SELECTIONSET"),
     tb("view.extents", "view", "arrows-fullscreen", "ZOOM E"),
     tb("view.window", "view", "zoom-in", "ZOOM W"),
     tb("view.previous", "view", "skip-backward", "ZOOM P"),
@@ -286,8 +294,10 @@ pub const TOOLBAR: &[Group] = &[
             ("RECTANG", "square", "ui.rectangle", "ui.rectangle_rec"),
             ("POLYGON", "hexagon", "ui.polygon", "ui.polygon_pol"),
             ("ELLIPSE", "egg", "ui.ellipse", "ui.ellipse_el"),
+            ("READYOUTLINE", "star", "toolbar.readyoutline", "outline.help"),
             ("TEXT", "type", "ui.text", "toolbar.text.title"),
             ("MTEXT", "text-paragraph", "toolbar.mtext", "toolbar.mtext.title"),
+            ("QRCODE", "qr-code", "toolbar.qr", "toolbar.qr.title"),
             ("HATCH", "grid-3x3", "toolbar.hatch", "toolbar.hatch.title"),
         ],
         more: &[
@@ -322,6 +332,7 @@ pub const TOOLBAR: &[Group] = &[
             ("MATCHPROP", "toolbar.matchprop.long", "MA"),
             ("BREAK", "toolbar.break", "BR"),
             ("LENGTHEN", "toolbar.lengthen", "LEN"),
+            ("CLEANUP", "toolbar.geomclean", "CLEANUP"),
         ],
         menu: None,
     },
@@ -334,6 +345,7 @@ pub const TOOLBAR: &[Group] = &[
             ("DIMRADIUS", "record-circle", "ui.radius", "ui.radius_dimension_dra"),
             ("DIMDIAMETER", "slash-circle", "ui.diameter", "ui.diameter_dimension_ddi"),
             ("MLEADER", "arrow-up-left", "toolbar.mleader", "toolbar.mleader.title"),
+            ("CHAMFERNOTE", "triangle-half", "toolbar.chamfernote", "chamfer.help"),
         ],
         more: &[
             ("DIMCONTINUE", "toolbar.dimcontinue", "DCO"),
@@ -376,7 +388,7 @@ pub const TOOLBAR: &[Group] = &[
             ("LAYOUT", "layout-text-window", "ui.new_sheet", "ui.new_layout_title_block"),
             ("MVIEW", "window", "ui.viewport", "ui.add_viewport_onto_model"),
         ],
-        more: &[],
+        more: &[("VPHIDE", "toolbar.vphide", "VPHIDE"), ("VPSHOW", "toolbar.vpshow", "VPSHOW")],
         menu: None,
     },
     Group {
@@ -398,6 +410,7 @@ pub const TOOLBAR: &[Group] = &[
             ("ZOOM P", "skip-backward", "toolbar.zoomprev", "toolbar.zoomprev.title"),
         ],
         more: &[
+            ("BOXJOINT", "toolbar.boxjoint", "BOXJOINT"),
             ("DIST", "toolbar.measure", "DI"),
             ("AREA", "toolbar.area", "AA"),
             ("MEASUREGEOM", "toolbar.measuregeom", "MEA"),
@@ -434,6 +447,7 @@ pub const EDIT_MENU: &[Item] = &[
     ("QSELECT", "toolbar.qselect", "QS"),
     ("SELECTSIMILAR", "toolbar.similar", "SIM"),
     ("FIND", "toolbar.find", "FIND"),
+    ("SELECTIONSET", "ui.selection_sets", "NAMEDSEL"),
 ];
 
 const PARAM_MENU: &[Item] = &[
@@ -487,8 +501,20 @@ pub struct Style {
     pub pan2d: &'static [&'static str],
 }
 
-pub const FILE_MENU: &[&str] =
-    &["file.new", "file.open", "-", "file.save", "file.saveas", "-", "file.plot", "-", "app.settings", "app.palette", "app.help"];
+pub const FILE_MENU: &[&str] = &[
+    "file.new",
+    "file.open",
+    "-",
+    "file.save",
+    "file.saveas",
+    "-",
+    "file.plot",
+    "file.boxjoint",
+    "-",
+    "app.settings",
+    "app.palette",
+    "app.help",
+];
 const LAYERS: &[&str] = &[
     "layers.iso",
     "layers.uniso",
@@ -582,6 +608,7 @@ pub const STYLES: &[Style] = &[
                             "draw.circle-ttt",
                             "draw.xline",
                             "draw.ray",
+                            "draw.readyoutline",
                         ],
                     ),
                     (
@@ -604,6 +631,7 @@ pub const STYLES: &[Style] = &[
                             "modify.join",
                             "modify.break",
                             "modify.lengthen",
+                            "modify.geomclean",
                         ],
                     ),
                     ("annotation", &["draw.mtext", "annotate.dimlinear", "annotate.mleader"]),
@@ -619,6 +647,7 @@ pub const STYLES: &[Style] = &[
                             "edit.qselect",
                             "edit.select-all",
                             "edit.similar",
+                            "edit.selection-sets",
                             "edit.select-none",
                         ],
                     ),
@@ -639,7 +668,7 @@ pub const STYLES: &[Style] = &[
             (
                 "annotate",
                 &[
-                    ("text", &["draw.text", "edit.find"]),
+                    ("text", &["draw.text", "draw.qr", "edit.find"]),
                     (
                         "dimensions",
                         &[
@@ -649,6 +678,7 @@ pub const STYLES: &[Style] = &[
                             "annotate.dimdiameter",
                             "annotate.dimcontinue",
                             "annotate.dimbaseline",
+                            "annotate.chamfernote",
                         ],
                     ),
                     ("markup", &["annotate.revcloud"]),
@@ -704,7 +734,7 @@ pub const STYLES: &[Style] = &[
                 ],
             ),
             ("manage", &[("customization", &["tools.appload", "tools.aliasedit", "tools.shortcuts"]), ("compare", &["tools.compare"])]),
-            ("output", &[("plot", &["file.plot"]), ("sheets", &["sheets.layout", "sheets.mview"])]),
+            ("output", &[("plot", &["file.plot"]), ("sheets", &["sheets.layout", "sheets.mview", "sheets.vphide", "sheets.vpshow"])]),
             TAB_3D,
         ],
         labels: &[
@@ -725,7 +755,7 @@ pub const STYLES: &[Style] = &[
             (
                 "draw",
                 &[
-                    ("lines", &["draw.line", "draw.pline", "draw.xline", "draw.ray", "draw.point"]),
+                    ("lines", &["draw.line", "draw.pline", "draw.xline", "draw.ray", "draw.point", "draw.readyoutline"]),
                     (
                         "shapes",
                         &["draw.circle", "draw.circle-ttr", "draw.circle-ttt", "draw.arc", "draw.rectang", "draw.polygon", "draw.ellipse"],
@@ -752,13 +782,17 @@ pub const STYLES: &[Style] = &[
                             "modify.chamfer",
                             "modify.break",
                             "modify.lengthen",
+                            "modify.geomclean",
                             "modify.join",
                             "modify.explode",
                             "modify.erase",
                             "modify.matchprop",
                         ],
                     ),
-                    ("select", &["edit.select-all", "edit.select-none", "edit.qselect", "edit.similar", "edit.find"]),
+                    (
+                        "select",
+                        &["edit.select-all", "edit.select-none", "edit.qselect", "edit.similar", "edit.selection-sets", "edit.find"],
+                    ),
                 ],
             ),
             (
@@ -776,7 +810,7 @@ pub const STYLES: &[Style] = &[
                             "annotate.dimbaseline",
                         ],
                     ),
-                    ("notes", &["annotate.mleader", "annotate.revcloud"]),
+                    ("notes", &["annotate.mleader", "annotate.revcloud", "annotate.chamfernote", "draw.qr"]),
                 ],
             ),
             (
@@ -807,7 +841,7 @@ pub const STYLES: &[Style] = &[
                     ("layers", LAYERS),
                 ],
             ),
-            ("sheets", &[("sheets", &["sheets.layout", "sheets.mview"]), ("plot", &["file.plot"])]),
+            ("sheets", &[("sheets", &["sheets.layout", "sheets.mview", "sheets.vphide", "sheets.vpshow"]), ("plot", &["file.plot"])]),
             (
                 "view",
                 &[
