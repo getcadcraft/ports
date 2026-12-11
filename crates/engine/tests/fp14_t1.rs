@@ -1,10 +1,11 @@
 //! The drawing tools CadCraft 0.14.0 added (forward-port slice T1), driven end to end through the command line with a
-//! stub host: READYOUTLINE / -READYOUTLINE.
+//! stub host: READYOUTLINE / -READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE and BOXJOINT / -BOXJOINT.
 //!
 //! The reference's own tests (`tests/bin/test-cadcraft*.mjs`) have no case for these commands, so the expected lines
 //! and objects here come from running the reference itself under Node: its `Engine` over its `Doc` with the stub host
 //! of `test-cadcraft.mjs` (`harness()`), the same lines typed, the printed lines and the drawing read back. Where a
-//! value was worked out another way the test says so.
+//! value was worked out another way the test says so. The CHAMFERNOTE runs were made with the reference's "keys on
+//! objects" setting off, which is the state of this port (see `cc_cad_geom::chamfernote`).
 //!
 //! The catalog is the real files, laid over each other as the app lays them: the 0.5 words, then 0.12.1's, then
 //! 0.14.0's.
@@ -1041,4 +1042,251 @@ fn chamfernote_reads_a_polylines_piece_and_follows_it() {
         d.change("grip", |d| d.update(1, p).map(|_| ())).expect("moved");
     }
     assert_eq!(words(&h, 2), "10 x 45°");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// BOXJOINT (FP14.14)
+
+/// What the reference run printed for each object: a polyline's layer, point count, the checksum Σ (i + 1)·(x + 2y)
+/// and first point; a text's layer, words, place and height.
+#[derive(Debug)]
+enum Brief {
+    Poly(&'static str, usize, f64, f64, f64),
+    Text(&'static str, &'static str, f64, f64, f64),
+}
+
+fn same_brief(got: &[Entity], want: &[Brief]) {
+    assert_eq!(got.len(), want.len());
+    for (e, w) in got.iter().zip(want) {
+        assert_eq!(e.color, Some(Color::Null), "ByLayer: {w:?}");
+        match (&e.geo, w) {
+            (Geo::Poly(p), Brief::Poly(layer, n, sum, x0, y0)) => {
+                assert_eq!((e.layer.as_deref(), p.closed, p.pts.len()), (Some(*layer), Some(true), *n), "{w:?}");
+                let got: f64 = p.pts.iter().enumerate().map(|(i, v)| (i as f64 + 1.0) * (v.x + 2.0 * v.y)).sum();
+                assert!((got - sum).abs() <= 1e-9 * sum.abs(), "{w:?}: checksum {got}");
+                assert!(near(p.pts[0].x, *x0) && near(p.pts[0].y, *y0) && p.pts.iter().all(|v| v.bulge() == 0.0), "{w:?}: {:?}", p.pts[0]);
+            }
+            (Geo::Text(t), Brief::Text(layer, s, x, y, h)) => {
+                assert_eq!((e.layer.as_deref(), t.s.as_str()), (Some(*layer), *s));
+                assert!(near(t.x, *x) && near(t.y, *y) && near(t.h, *h), "{w:?}: {t:?}");
+                assert_eq!((t.rot, t.ha.as_deref(), t.va.as_deref(), t.wf), (Some(0.0), Some("center"), Some("middle"), Some(1.0)));
+            }
+            (geo, w) => panic!("{geo:?} is not {w:?}"),
+        }
+    }
+}
+
+fn layer_list(h: &H) -> Vec<(String, Color, bool)> {
+    h.eng.doc().layers.values().map(|l| (l.name.clone(), l.color.clone(), l.on)).collect()
+}
+
+/// -BOXJOINT prints the fingers as fitted and asks the corner: six panels in a row as closed polylines on layer BOX,
+/// each panel's name on layer BOX-TEXT, both layers made, in one undo step.
+#[test]
+fn boxjoint_draws_the_six_panels_of_a_closed_box() {
+    let mut h = H::new();
+    h.ty(&["-BOXJOINT"]);
+    assert_eq!(h.prompt(), "Lower-left corner of the first panel [Width/Depth/Height/Measure/Thickness/Finger/Kerf/FIt/TYpe]:");
+    assert_eq!(
+        h.last(),
+        "Finger width as fitted: 8.5455 (11 fingers) along the width, 7.7143 (7 fingers) along the depth, 6.8 (5 fingers) up the corners."
+    );
+    h.ty(&["10,20"]);
+    assert!(!h.running());
+    assert_eq!(
+        h.printed(),
+        [
+            "Command: -BOXJOINT",
+            "Finger width as fitted: 8.5455 (11 fingers) along the width, 7.7143 (7 fingers) along the depth, 6.8 (5 fingers) up the corners.",
+            "Box with finger joints: 6 panels for a box 100 × 60 × 40 outside.",
+        ]
+    );
+    assert_eq!(
+        layer_list(&h),
+        [
+            ("0".to_string(), Color::Num(7.0), true),
+            ("BOX".to_string(), Color::Num(1.0), true),
+            ("BOX-TEXT".to_string(), Color::Num(3.0), true)
+        ]
+    );
+    same_brief(
+        &h.all(),
+        &[
+            Brief::Poly("BOX", 68, 390931.99999999994, 21.545454545454547, 20.0),
+            Brief::Text("BOX-TEXT", "Bottom", 60.0, 50.0, 5.0),
+            Brief::Poly("BOX", 68, 639608.0000000002, 127.54545454545455, 20.0),
+            Brief::Text("BOX-TEXT", "Top", 166.0, 50.0, 5.0),
+            Brief::Poly("BOX", 60, 651719.9999999999, 233.54545454545453, 23.0),
+            Brief::Text("BOX-TEXT", "Front", 272.0, 40.0, 5.0),
+            Brief::Poly("BOX", 60, 845700.0, 339.54545454545456, 23.0),
+            Brief::Text("BOX-TEXT", "Back", 378.0, 40.0, 5.0),
+            Brief::Poly("BOX", 44, 542124.0, 444.7142857142857, 23.0),
+            Brief::Text("BOX-TEXT", "Left", 464.0, 40.0, 5.0),
+            Brief::Poly("BOX", 44, 607464.0000000001, 510.7142857142857, 23.0),
+            Brief::Text("BOX-TEXT", "Right", 530.0, 40.0, 5.0),
+        ],
+    );
+    assert_eq!(h.undo_depth(), 1, "one undo step");
+    h.ty(&["U"]);
+    assert_eq!(h.count(), 0);
+}
+
+/// The options change the recipe with the reference's prompts, defaults and lines; a recipe that makes no box is told
+/// and a click then places nothing; a sliding-lid box with inside sizes, a kerf and a loose fit is drawn; and the
+/// recipe is the starting one the next time.
+#[test]
+fn boxjoint_options_make_a_sliding_lid_box_and_are_remembered() {
+    let mut h = H::new();
+    h.ty(&["-BOXJOINT", "10,20"]);
+    h.ty(&["BOXJOINT", "W"]);
+    assert_eq!(h.prompt(), "Width of the box <100>:");
+    h.ty(&["120"]);
+    assert_eq!(
+        h.last(),
+        "Finger width as fitted: 7.6 (15 fingers) along the width, 7.7143 (7 fingers) along the depth, 6.8 (5 fingers) up the corners."
+    );
+    h.ty(&["D", "80", "H", "50", "T"]);
+    assert_eq!(h.prompt(), "Material thickness <3>:");
+    h.ty(&["4", "F"]);
+    assert_eq!(h.prompt(), "Finger width wanted <8>:");
+    h.ty(&["10", "K"]);
+    assert_eq!(h.prompt(), "Kerf of the laser (0 for none) <0>:");
+    h.ty(&["0.2"]);
+    assert_eq!(
+        h.last(),
+        "Finger width as fitted: 10.1818 (11 fingers) along the width, 10.2857 (7 fingers) along the depth, 8.4 (5 fingers) up the corners."
+    );
+    h.ty(&["M"]);
+    let p = h.printed();
+    assert_eq!(
+        &p[p.len() - 2..],
+        [
+            "Sizes are now read as: Inside sizes",
+            "Finger width as fitted: 9.2308 (13 fingers) along the width, 8.8889 (9 fingers) along the depth, 10 (5 fingers) up the corners.",
+        ]
+    );
+    h.ty(&["FI"]);
+    assert_eq!(h.prompt(), "Fit of the joints [Loose/Snug/Tight] <S>:");
+    h.ty(&["L", "TY"]);
+    assert_eq!(h.prompt(), "Kind of box [Closed/Open top/Sliding lid] <C>:");
+    h.ty(&["S"]);
+    let sliding = "Finger width as fitted: 9.2308 (13 fingers) along the width, 8.8889 (9 fingers) along the depth, 9.2 (5 fingers) up the back corners, 10 (5 fingers) up the front corners.";
+    assert_eq!(h.last(), sliding);
+    // a kerf below zero and a width of zero are not taken
+    for bad in [["K", "-1"], ["W", "0"]] {
+        h.ty(&bad);
+        let p = h.printed();
+        assert_eq!(
+            &p[p.len() - 2..],
+            ["Each size, the thickness and the finger width must be a number above zero; the kerf zero or more.", sliding],
+            "{bad:?}"
+        );
+    }
+    // a finger thinner than half the sheet: told, and a click then places nothing
+    h.ty(&["F", "1"]);
+    assert_eq!(h.last(), "The finger is narrower than half the material thickness. Use 2 or more.");
+    h.click(5.0, 5.0);
+    assert!(h.running());
+    assert_eq!(h.count(), 12);
+    h.ty(&["F", "10", "500,0"]);
+    assert!(!h.running());
+    let p = h.printed();
+    assert_eq!(
+        &p[p.len() - 3..],
+        [
+            sliding,
+            "Box with finger joints: 6 panels for a box 128 × 88 × 62.2 outside.",
+            "The kerf of 0.2 is already in these outlines: leave Kerf at 0 for layer BOX in the Laser panel.",
+        ]
+    );
+    let all = h.all();
+    assert_eq!(all.len(), 25);
+    same_brief(
+        &all[12..],
+        &[
+            Brief::Poly("BOX", 84, 2366468.999999999, 513.3807692307693, 0.0),
+            Brief::Text("BOX-TEXT", "Bottom", 564.1, 44.099999999999994, 5.0),
+            Brief::Poly("BOX", 44, 733686.2000000002, 649.4807692307693, 4.0),
+            Brief::Text("BOX-TEXT", "Front", 700.3000000000001, 27.1, 5.0),
+            Brief::Poly("BOX", 48, 1037205.7999999998, 785.6807692307692, 4.0),
+            Brief::Poly("BOX", 4, 9505.0, 780.6, 54.2),
+            Brief::Text("BOX-TEXT", "Back", 836.5, 31.200000000000003, 5.0),
+            Brief::Poly("BOX", 42, 911779.233333333, 921.5388888888888, 4.0),
+            Brief::Text("BOX-TEXT", "Left", 952.6999999999999, 31.200000000000003, 5.0),
+            Brief::Poly("BOX", 42, 998647.8333333335, 1017.7388888888888, 4.0),
+            Brief::Text("BOX-TEXT", "Right", 1048.8999999999999, 31.200000000000003, 5.0),
+            Brief::Poly("BOX", 8, 47105.20000000001, 1101.0, 0.0),
+            Brief::Text("BOX-TEXT", "Lid", 1165.0, 44.099999999999994, 5.0),
+        ],
+    );
+    assert_eq!(h.undo_depth(), 2);
+    // the recipe is where the next box starts
+    h.ty(&["-BOXJOINT"]);
+    assert_eq!(h.last(), sliding);
+    h.ty(&["W"]);
+    assert_eq!(h.prompt(), "Width of the box <120>:");
+    h.ty(&["", ""]);
+    assert!(!h.running());
+    assert_eq!(h.last(), "*Cancel*");
+    assert_eq!(h.count(), 25);
+}
+
+/// The reference's refusals, word for word.
+#[test]
+fn boxjoint_says_why_a_recipe_makes_no_box() {
+    let mut h = H::new();
+    h.ty(&["-BOXJOINT", "T", "11"]);
+    assert_eq!(
+        h.last(),
+        "The material is thicker than a quarter of the smallest side (40). Use a thickness of 10 or less, or a bigger box."
+    );
+    h.ty(&["T", "3", "D", "26"]);
+    assert_eq!(h.last(), "The depth is too short for three fingers of that width. Use a finger of 6.666 or less, or a bigger box.");
+    h.ty(&["D", "60", "K", "9"]);
+    assert_eq!(h.last(), "The finger is narrower than the kerf. Choose a wider finger.");
+    h.ty(&["K", "0", "TY", "S", "W", "30", "D", "30", "H", "60", "F", "4", "T", "6"]);
+    assert_eq!(h.last(), "The box is too narrow for a sliding lid with this thickness. Make it wider.");
+    h.ty(&[""]);
+    assert!(!h.running());
+    assert_eq!(h.count(), 0);
+    assert_eq!(layer_list(&h).len(), 1, "no layer is made for a box that was not drawn");
+}
+
+/// A drawing in inches starts from round inch sizes; a BOX layer the drawing already has is kept as it is, and the
+/// command says when what it drew does not show.
+#[test]
+fn boxjoint_in_inches_keeps_an_existing_box_layer_and_says_when_it_is_off() {
+    let mut h = H::load(json!({ "layers": [{ "name": "0" }, { "name": "BOX", "color": 5, "on": false }], "meta": { "units": "inches" } }));
+    h.ty(&["-BOXJOINT"]);
+    assert_eq!(
+        h.last(),
+        "Finger width as fitted: 0.2885 (13 fingers) along the width, 0.3214 (7 fingers) along the depth, 0.25 (5 fingers) up the corners."
+    );
+    h.ty(&["TY", "O", "0,0"]);
+    let p = h.printed();
+    assert_eq!(
+        &p[p.len() - 3..],
+        [
+            "Finger width as fitted: 0.2885 (13 fingers) along the width, 0.3214 (7 fingers) along the depth, 0.275 (5 fingers) up the corners.",
+            "Box with finger joints: 5 panels for a box 4 × 2.5 × 1.5 outside.",
+            "Layer BOX is off or frozen, so what was drawn there does not show.",
+        ]
+    );
+    assert_eq!(
+        layer_list(&h),
+        [
+            ("0".to_string(), Color::Num(7.0), true),
+            ("BOX".to_string(), Color::Num(5.0), false),
+            ("BOX-TEXT".to_string(), Color::Num(3.0), true)
+        ]
+    );
+    let all = h.all();
+    assert_eq!(all.len(), 10);
+    same_brief(
+        &all[..2],
+        &[
+            Brief::Poly("BOX", 76, 14297.500000000004, 0.41346153846153844, 0.0),
+            Brief::Text("BOX-TEXT", "Bottom", 2.0, 1.25, 0.1968503937007874),
+        ],
+    );
 }

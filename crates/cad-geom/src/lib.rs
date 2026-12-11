@@ -31,6 +31,7 @@
 #[allow(unused_imports)]
 pub mod blockmatch;
 pub mod blockparams;
+pub mod boxjoint;
 pub mod chamfernote;
 pub mod corners;
 pub mod decimalcomma;
