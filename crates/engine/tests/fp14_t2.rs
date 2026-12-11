@@ -28,6 +28,9 @@ struct Log {
     lw_window: bool,
     lw_opened: u32,
     lw_marked: Vec<Vec<String>>,
+    /// the Linetype manager: has the host one, and how often it was opened
+    lt_manager: bool,
+    lt_manager_opened: u32,
     /// the drawing the file picker gives (None: the host opens no files)
     drawing: Option<(String, Value)>,
     /// the text file the picker gives (None: the host picks no text files)
@@ -84,6 +87,11 @@ impl Host for Stub {
     }
     fn layer_walk_mark(&mut self, layers: &[String]) {
         self.0.borrow_mut().lw_marked.push(layers.to_vec());
+    }
+    fn linetype_manager(&mut self) -> bool {
+        let mut l = self.0.borrow_mut();
+        l.lt_manager_opened += 1;
+        l.lt_manager
     }
     fn can_pick_files(&self) -> bool {
         self.0.borrow().drawing.is_some()
@@ -696,4 +704,51 @@ fn the_kind_table_travels_in_dxf_and_dwg() {
     assert!(!text.contains("CADCRAFT_KINDLAYERS"));
     assert!(!load(&cc_io_cad::dxf_read::read_dxf(&text).expect("reads back")).meta.contains_key("kindLayers"));
     assert!(!load(&dwg(&none, "2018")).meta.contains_key("kindLayers"));
+}
+
+// ------------------------------------------------------------------------------------------------- -LINETYPE (FP14.23)
+
+/// -LINETYPE (layertools.js `linetypePrompts`, read as source; test-cadcraft.mjs runs it as `LINETYPE`, `center`): the
+/// linetype new objects get, asked on the command line; LINETYPE itself is the Linetype manager's where the host has
+/// one (0.14.0, MW.316). The lines are the catalog's.
+#[test]
+fn linetype_asks_on_the_command_line_and_opens_the_manager_where_there_is_one() {
+    let mut h = H::load(json!({}));
+    h.ty(&["-LINETYPE"]);
+    assert_eq!(h.prompt(), "Enter linetype for new objects (ByLayer, ByBlock, a name, ? to list) <ByLayer>:");
+    assert_eq!(h.log.borrow().lt_manager_opened, 0, "-LINETYPE never asks for the manager");
+    let from = h.mark();
+    h.ty(&["?"]);
+    let list = h.since(from).join("");
+    assert!(
+        list.starts_with("ByLayer, ByBlock, Continuous, DASHED, DASHED2, DASHEDX2, HIDDEN, ")
+            && list.ends_with(", DIVIDE, DIVIDE2, DIVIDEX2"),
+        "{list}"
+    );
+    h.ty(&["nope"]);
+    assert!(h.said("There is no linetype called nope. Type ? for the list."), "{:?}", h.printed());
+    h.ty(&["center"]);
+    assert!(h.said("New objects get the linetype CENTER."), "{:?}", h.printed());
+    assert_eq!(h.eng.doc().current.linetype.as_deref(), Some("CENTER"));
+    assert!(h.eng.running().is_none());
+    h.ty(&["L", "0,0", "10,0", ""]);
+    assert_eq!(h.eng.doc().entities().last().and_then(|e| e.lt.clone()), Some(Some("CENTER".to_string())), "a new line takes it");
+    // LINETYPE: the typed prompts where there is no manager …
+    h.ty(&["LINETYPE"]);
+    assert_eq!(h.log.borrow().lt_manager_opened, 1);
+    assert_eq!(h.prompt(), "Enter linetype for new objects (ByLayer, ByBlock, a name, ? to list) <CENTER>:");
+    h.ty(&["bylayer"]);
+    assert!(h.said("New objects get the linetype ByLayer."), "{:?}", h.printed());
+    assert_eq!(h.eng.doc().current.linetype, None);
+    // … and the manager where there is one, while -LINETYPE still asks
+    h.log.borrow_mut().lt_manager = true;
+    let from = h.mark();
+    h.ty(&["LINETYPE"]);
+    assert!(h.eng.running().is_none() && h.since(from).is_empty(), "the manager does the work");
+    assert_eq!(h.log.borrow().lt_manager_opened, 2);
+    h.ty(&["-LINETYPE"]);
+    assert_eq!(h.eng.running(), Some("-LINETYPE"));
+    assert_eq!(h.log.borrow().lt_manager_opened, 2);
+    h.ty(&["byblock"]);
+    assert_eq!(h.eng.doc().current.linetype.as_deref(), Some("ByBlock"));
 }

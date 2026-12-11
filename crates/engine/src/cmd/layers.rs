@@ -491,7 +491,16 @@ pub fn lw_label(c: &Ctx, w: Option<f64>) -> String {
     }
 }
 
+/// LINETYPE (0.14.0, MW.316): the host's Linetype manager when it has one; else the typed prompts.
 pub async fn linetype(c: Ctx) -> R {
+    if c.sh().host.borrow_mut().linetype_manager() {
+        return Ok(());
+    }
+    linetype_line(c).await
+}
+
+/// -LINETYPE, and LINETYPE where there is no manager (layertools.js `linetypePrompts`): the linetype new objects get.
+pub async fn linetype_line(c: Ctx) -> R {
     let names = linetype_names(&c);
     loop {
         let cur = c.doc().current.linetype.clone();

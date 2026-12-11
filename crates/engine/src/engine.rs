@@ -367,6 +367,11 @@ pub trait Host {
     }
     /// `host.layerWalkMark(layers)` (LAYWALKSEL): mark these layers in the Layer walk window.
     fn layer_walk_mark(&mut self, _layers: &[String]) {}
+    /// `host.linetypeManager()` (LINETYPE, 0.14.0): open the Linetype manager → false when the host has none (the command
+    /// line asks, as -LINETYPE always does).
+    fn linetype_manager(&mut self) -> bool {
+        false
+    }
 }
 
 /// A window "Select objects" was given: a rectangle, or a lasso's outline (STRETCH stretches what they hold).

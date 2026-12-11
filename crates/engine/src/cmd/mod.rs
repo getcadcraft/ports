@@ -284,6 +284,8 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("LAYWALK", &[], |c| Box::pin(laywalk::laywalk(c)))),
     CmdDef { no_repeat: true, ..def("LAYWALKSEL", &[], |c| Box::pin(laywalk::laywalksel(c))) },
     quiet(def("LINETYPE", &["LT", "CELTYPE"], |c| Box::pin(layers::linetype(c)))),
+    // FP14.23 (0.14.0): LINETYPE is the manager's where the host has one; -LINETYPE keeps the typed prompts
+    quiet(def("-LINETYPE", &["-LT"], |c| Box::pin(layers::linetype_line(c)))),
     quiet(def("LTSCALE", &["LTS"], |c| Box::pin(layers::ltscale(c)))),
     quiet(def("LWEIGHT", &["LW", "LINEWEIGHT"], |c| Box::pin(layers::lweight(c)))),
     quiet(def("PURGE", &["PU"], |c| Box::pin(inquiry::purge(c)))),
