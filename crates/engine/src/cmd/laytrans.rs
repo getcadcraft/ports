@@ -26,6 +26,9 @@ use crate::prompt::Kind;
 /// What the window keeps while it is open: the pairs, and the standard (None = this drawing's own layers).
 struct Work {
     pairs: Vec<Pair>,
+    /// each pair's drawing layer in lower case, in step with `pairs` (a map file may bring 5000 pairs: a layer's pair
+    /// is found without lowering every name again)
+    keys: Vec<String>,
     standard: Option<Vec<StdLayer>>,
     std_name: String,
 }
@@ -44,8 +47,22 @@ fn row(p: &Pair) -> String {
 impl Work {
     /// `addPair(from, to)`: a layer has one pair; a new one takes the old one's place at the end.
     fn add(&mut self, from: &str, to: &str) {
-        self.pairs.retain(|p| low(&p.from) != low(from));
+        self.remove(from);
         self.pairs.push(Pair { from: from.to_string(), to: to.to_string() });
+        self.keys.push(low(from));
+    }
+    /// Take away the pair of a layer (its name in any capitals).
+    fn remove(&mut self, from: &str) {
+        let key = low(from);
+        if let Some(i) = self.keys.iter().position(|k| *k == key) {
+            self.keys.remove(i);
+            if i < self.pairs.len() {
+                self.pairs.remove(i);
+            }
+        }
+    }
+    fn has(&self, from: &str) -> bool {
+        self.keys.contains(&low(from))
     }
     /// The standard's layer names (`standardNames()`).
     fn names(&self, c: &Ctx) -> Vec<String> {
@@ -78,7 +95,7 @@ fn list(c: &Ctx, w: &Work) {
         let d = c.doc();
         let counts = count_by_layer(&d);
         for n in d.layers.keys() {
-            if is_fixed(n) || w.pairs.iter().any(|p| low(&p.from) == low(n)) {
+            if is_fixed(n) || w.has(n) {
                 continue;
             }
             let k = counts.get(n.as_str()).copied().unwrap_or(0);
@@ -140,7 +157,7 @@ fn pair_equal(c: &Ctx, w: &mut Work) {
 async fn unpair(c: &Ctx, w: &mut Work) -> R {
     let typed = text(&c.string(c.t("laytrans.from"), Opts { none: true, ..Opts::default() }).await?);
     if !typed.is_empty() {
-        w.pairs.retain(|p| low(&p.from) != low(&typed));
+        w.remove(&typed);
     }
     Ok(())
 }
@@ -184,10 +201,15 @@ fn apply_map(c: &Ctx, w: &mut Work, name: &str, bytes: &[u8]) {
         c.print(&c.t("laytrans.map.bad"));
         return;
     };
-    let have: Vec<String> = c.doc().layers.keys().cloned().collect();
+    // the drawing's own spelling of each layer, by its name in lower case (the first of two that differ in capitals
+    // only, as the reference's `find` takes it)
+    let mut have: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for n in c.doc().layers.keys() {
+        have.entry(low(n)).or_insert_with(|| n.clone());
+    }
     let mut skipped = 0usize;
     for p in &m.pairs {
-        match have.iter().find(|n| low(n) == low(&p.from)) {
+        match have.get(&low(&p.from)) {
             Some(n) => w.add(n, &p.to),
             None => skipped = skipped.saturating_add(1),
         }
@@ -230,6 +252,7 @@ fn run(c: &Ctx, w: &mut Work) {
         }
         Ok(done) => {
             w.pairs.clear();
+            w.keys.clear();
             let mut line = c.tv(
                 "laytrans.done",
                 &[("layers", done.layers.to_string()), ("moved", done.moved.to_string()), ("created", done.created.to_string())],
@@ -245,7 +268,7 @@ fn run(c: &Ctx, w: &mut Work) {
 
 /// The command line's form of the window: asked until Close (or Enter).
 async fn prompts(c: &Ctx) -> R {
-    let mut w = Work { pairs: Vec::new(), standard: None, std_name: c.t("laytrans.std.thisname") };
+    let mut w = Work { pairs: Vec::new(), keys: Vec::new(), standard: None, std_name: c.t("laytrans.std.thisname") };
     loop {
         let (files, text_files, blobs) = {
             let h = c.sh().host.borrow();

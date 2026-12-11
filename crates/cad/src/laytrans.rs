@@ -135,16 +135,14 @@ pub fn clean_map(v: &Value) -> Option<LayerMap> {
     if o.get("format").and_then(Value::as_str) != Some(MAP_FORMAT) || o.get("version").and_then(Value::as_f64) != Some(1.0) {
         return None;
     }
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut pairs = Vec::new();
     for p in o.get("pairs").and_then(Value::as_array).map(|a| a.iter().take(MAX)).into_iter().flatten() {
         let from = nm(p.get("from"));
         let to = nm(p.get("to"));
-        let key = low(&from);
-        if !good_name(&from) || !good_name(&to) || seen.contains(&key) {
+        if !good_name(&from) || !good_name(&to) || !seen.insert(low(&from)) {
             continue;
         }
-        seen.push(key);
         pairs.push(Pair { from, to });
     }
     Some(LayerMap { pairs, standard: standard_of(o.get("standard").unwrap_or(&Value::Null)) })
@@ -200,9 +198,10 @@ pub fn auto_pair(from_names: &[String], to_names: &[String], taken: &[String]) -
     for n in to_names {
         by_low.insert(low(n), n);
     }
+    let taken: std::collections::HashSet<&str> = taken.iter().map(String::as_str).collect();
     let mut out = Vec::new();
     for f in from_names {
-        if taken.contains(f) || is_fixed(f) {
+        if taken.contains(f.as_str()) || is_fixed(f) {
             continue;
         }
         if let Some(to) = by_low.get(&low(f)) {
