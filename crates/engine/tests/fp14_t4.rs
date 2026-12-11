@@ -9,13 +9,17 @@
 #![recursion_limit = "1024"]
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use cc_cad::Doc;
 use cc_cad::entity::{Entity, Geo};
-use cc_cad_geom::dims::dim_geometry;
+use cc_cad_geom::corners::explode_entity;
+use cc_cad_geom::dims::{dim_geometry, dim_text};
 use cc_cad_geom::geom::{Bounds, text_corners};
+use cc_cad_geom::jsmath::JsMath;
 use cc_cad_geom::pick::{dist_to_entity, in_window};
+use cc_engine::cmd::dimrebuild::{Applied, Apply, Pieces, apply_rebuild, keeps_text, pieces_layer, scan_loose};
 use cc_engine::{Engine, Host, Lang};
 use cc_geom::P2;
 use serde_json::{Value, json};
@@ -114,6 +118,12 @@ impl H {
     }
     fn all(&self) -> Vec<Entity> {
         self.eng.doc().all()
+    }
+    /// The lines printed since the last `Command: …` line.
+    fn since_command(&self) -> Vec<String> {
+        let p = self.log.borrow().printed.clone();
+        let from = p.iter().rposition(|l| l.starts_with("Command: ")).map_or(0, |i| i + 1);
+        p[from..].to_vec()
     }
     fn last(&self) -> String {
         self.log.borrow().printed.last().cloned().unwrap_or_default()
@@ -349,4 +359,457 @@ fn dimbreak_auto_counts_joined_gaps_and_reads_leaders_and_blocks() {
     // the note's gap runs into the gap at the block's text; the attribute's value is a gap of its own
     assert_eq!(h.last(), "Added 2 breaks to 1 dimensions.");
     assert_eq!(brk(&h.dims()[0]), Some(json!({ "auto": true, "au": [[2, 0.31625, 0.61875], [2, 0.62125, 0.69875]] })));
+}
+
+// ---------------------------------------------------------------------------------------------------- DIMREBUILD
+
+/// The reference's seed (`dim-rebuild.mjs` `fill`): linear dimensions of these lengths, 40 apart, exploded into the
+/// drawing as loose lines, heads and numbers; `wrong` makes the second one's number 999.
+fn seed(doc: &mut Doc, lfac: f64, wrong: bool, st: Value, lens: &[f64], layer: &str) {
+    doc.change("seed", |d| {
+        for (i, len) in lens.iter().enumerate() {
+            let y = i as f64 * 40.0;
+            let mut style = st.as_object().cloned().unwrap_or_default();
+            style.insert("lfac".into(), json!(lfac));
+            let dim = Entity::from_value(&json!({
+                "type": "dim", "kind": "linear", "layer": layer, "color": null, "text": "", "st": style,
+                "p1": { "x": 0, "y": y }, "p2": { "x": len, "y": y }, "loc": { "x": len / 2.0, "y": y + 12.0 }, "rot": 0
+            }));
+            for mut e in explode_entity(&dim, None).expect("a dimension explodes") {
+                if wrong
+                    && i == 1
+                    && let Geo::Text(t) = &mut e.geo
+                {
+                    t.s = "999".into();
+                }
+                e.id = None;
+                d.add(e)?;
+            }
+        }
+        Ok(())
+    })
+    .expect("seeded");
+}
+
+fn seeded(lfac: f64, wrong: bool) -> H {
+    let mut doc = Doc::new();
+    seed(&mut doc, lfac, wrong, json!({}), &[100.0, 60.0, 80.0], "0");
+    H::with(doc)
+}
+
+/// A hand-made dimension with no extension lines: a line, a head at each end, a number above its middle.
+fn hand_made(doc: &mut Doc, extra: &[Value]) {
+    doc.change("seed", |d| {
+        d.add(Entity::from_value(&json!({ "type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 40, "y2": 0 })))?;
+        for (x, ang) in [(0.0f64, std::f64::consts::PI), (40.0, 0.0)] {
+            let s = 2.5;
+            let b = (x - ang.cos() * s, -ang.sin() * s);
+            let n = (-ang.sin() * s / 6.0, ang.cos() * s / 6.0);
+            d.add(Entity::from_value(&json!({ "type": "hatch", "layer": "0", "solid": true,
+                "loops": [[x, 0, b.0 + n.0, b.1 + n.1, b.0 - n.0, b.1 - n.1, x, 0]] })))?;
+        }
+        d.add(Entity::from_value(
+            &json!({ "type": "text", "layer": "0", "s": "40", "x": 20, "y": 2, "h": 2.5, "rot": 0, "ha": "center", "va": "middle" }),
+        ))?;
+        for v in extra {
+            d.add(Entity::from_value(v))?;
+        }
+        Ok(())
+    })
+    .expect("seeded");
+}
+
+/// (id, type, layer) of everything that is not a dimension.
+fn others(h: &H) -> Vec<(u64, String, String)> {
+    h.all()
+        .iter()
+        .filter(|e| !matches!(e.geo, Geo::Dim(_)))
+        .map(|e| {
+            let v = e.to_value();
+            (e.id.unwrap_or(0), v["type"].as_str().unwrap_or("").to_string(), e.layer.clone().unwrap_or_default())
+        })
+        .collect()
+}
+fn other_ids(h: &H) -> Vec<u64> {
+    others(h).into_iter().map(|o| o.0).collect()
+}
+fn layers(h: &H) -> Vec<(String, bool)> {
+    h.eng.doc().layers.values().map(|l| (l.name.clone(), l.on)).collect()
+}
+fn dim_values(h: &H) -> Vec<Value> {
+    h.dims().iter().map(Entity::to_value).collect()
+}
+
+/// The prompt, as the reference prints it under node too: the catalog's text ends in "[All]" and the option list is
+/// added after it (a list written into a text is dropped only when it has a "/" in it, and this one has one option).
+const ASK: &str = "All without doubts, or Enter to leave the drawing as it is [All] [All]:";
+/// The current dimension settings of a new drawing, as the reference's new dimensions carry them.
+fn default_st() -> Value {
+    json!({ "txt": 2.5, "asz": 2.5, "exe": 1.25, "exo": 0.625, "gap": 0.625, "dli": 3.75, "dec": 2, "adec": 0, "scale": 1, "tad": 1, "zin": 8 })
+}
+
+/// DIMREBUILD, then A: one wrong number of three (the reference's command check, `dim-rebuild.mjs`). The lines, the
+/// dimensions made and what is left are 0.14.0's `dim-rebuild-cmd.js` run under node with the reference's stub host
+/// on the same seed.
+#[test]
+fn dimrebuild_lists_the_finds_and_all_takes_those_without_a_doubt() {
+    let mut h = seeded(1.0, true);
+    assert_eq!(h.all().len(), 18);
+    let cmd = h.eng.lookup("DIMRB").expect("DIMRB is a command");
+    assert_eq!((cmd.name, cmd.aliases, cmd.no_repeat, cmd.keep_selection), ("DIMREBUILD", &["DIMRB"][..], true, true));
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(
+        h.since_command(),
+        [
+            "3 found (3 linear), 1 doubtful.",
+            "  1. Linear \u{b7} 80 \u{b7} measured 80",
+            "  2. Linear \u{b7} 999 \u{b7} measured 60 \u{b7} the number does not fit the drawn size",
+            "  3. Linear \u{b7} 100 \u{b7} measured 100"
+        ]
+    );
+    assert_eq!(h.prompt(), ASK);
+    assert_eq!((h.undo_labels(), h.all().len()), (vec!["seed".to_string()], 18), "listing changes nothing");
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "2 dimensions made. 12 loose pieces deleted.");
+    assert!(h.eng.running().is_none());
+    assert_eq!(h.undo_labels(), ["seed", "DIMREBUILD"]);
+    // the dimensions measure again (no text of their own); the origin is where the extension line pointed
+    assert_eq!(
+        dim_values(&h),
+        vec![
+            json!({ "type": "dim", "id": 19, "kind": "linear", "layer": "0", "color": null, "st": default_st(), "text": "", "rot": 0,
+                "p1": { "x": 4.0372971400462194e-17, "y": 80 }, "p2": { "x": 80, "y": 80 }, "loc": { "x": 40, "y": 92 } }),
+            json!({ "type": "dim", "id": 20, "kind": "linear", "layer": "0", "color": null, "st": default_st(), "text": "", "rot": 0,
+                "p1": { "x": 4.0372971400462194e-17, "y": 0 }, "p2": { "x": 100, "y": 0 }, "loc": { "x": 50, "y": 12 } }),
+        ]
+    );
+    // the doubtful one keeps all its pieces
+    assert_eq!(other_ids(&h), [7, 8, 9, 10, 11, 12]);
+    // one Undo brings all the pieces back
+    h.eng.doc_mut().undo();
+    assert_eq!((h.all().len(), h.dims().len()), (18, 0));
+
+    // Enter leaves the drawing as it is
+    h.ty(&["DIMRB"]);
+    assert_eq!(h.prompt(), ASK);
+    h.ty(&[""]);
+    assert!(h.eng.running().is_none());
+    assert_eq!((h.undo_labels(), h.all().len(), h.since_command().len()), (vec!["seed".to_string()], 18, 4));
+    // a word that is not the option keeps the question open; Enter then leaves
+    h.ty(&["DIMRB", "x"]);
+    assert_eq!((h.prompt(), h.eng.running()), (ASK.to_string(), Some("DIMREBUILD")));
+    h.ty(&[""]);
+    assert!(h.eng.running().is_none());
+    assert_eq!(h.all().len(), 18);
+}
+
+/// Numbers ten times the lengths: said, and the new dimensions carry the factor so they read as before; a second
+/// run finds nothing (node, as above; the readings 1000, 600, 800 are the reference test's).
+#[test]
+fn dimrebuild_says_the_scale_and_the_new_dimensions_read_as_before() {
+    let mut h = seeded(10.0, false);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(
+        h.since_command(),
+        [
+            "3 found (3 linear), 0 doubtful.",
+            "The numbers are 10 \u{d7} the drawn lengths. The new dimensions carry that as their length factor, so they read as before; the drawing is not scaled.",
+            "  1. Linear \u{b7} 800 \u{b7} measured 80",
+            "  2. Linear \u{b7} 600 \u{b7} measured 60",
+            "  3. Linear \u{b7} 1000 \u{b7} measured 100"
+        ]
+    );
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "3 dimensions made. 18 loose pieces deleted.");
+    let mut st = default_st();
+    st["lfac"] = json!(10);
+    let dims = h.dims();
+    assert_eq!(dims.iter().map(|d| d.to_value()["st"].clone()).collect::<Vec<_>>(), vec![st.clone(), st.clone(), st]);
+    assert_eq!(dims.iter().map(dim_text).collect::<Vec<_>>(), ["800", "600", "1000"]);
+    assert_eq!((dims.iter().map(|d| d.id).collect::<Vec<_>>(), h.all().len()), (vec![Some(19), Some(20), Some(21)], 3));
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(h.since_command(), ["No dimensions found in loose pieces (3 objects looked at)."]);
+    assert!(h.eng.running().is_none(), "nothing found: no question");
+}
+
+/// With a selection only that is looked at (an id that is gone is passed over), and the selection is kept until the
+/// dimensions are made; a find with a piece on a locked layer is left alone and said (node, as above).
+#[test]
+fn dimrebuild_looks_at_the_selection_and_leaves_locked_pieces() {
+    let mut h = seeded(1.0, false);
+    h.set_sel(&[1, 2, 3, 4, 5, 6, 999]);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(h.since_command(), ["1 found (1 linear), 0 doubtful.", "  1. Linear \u{b7} 100 \u{b7} measured 100"]);
+    assert_eq!(h.sel(), [1, 2, 3, 4, 5, 6, 999], "the selection is kept while it asks");
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "1 dimensions made. 6 loose pieces deleted.");
+    assert_eq!((h.sel(), other_ids(&h)), (vec![], (7..=18).collect::<Vec<u64>>()));
+    assert_eq!(h.dims().iter().map(|d| d.id).collect::<Vec<_>>(), [Some(19)]);
+
+    let mut h = seeded(1.0, false);
+    {
+        let mut d = h.eng.doc_mut();
+        d.change("x", |d| {
+            d.add_layer(&json!({ "name": "LOCKED", "locked": true }));
+            let mut e = d.get(12).cloned().expect("the number 60");
+            e.layer = Some("LOCKED".into());
+            d.update(12, e)?;
+            Ok(())
+        })
+        .expect("moved to the locked layer");
+    }
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(
+        h.since_command(),
+        [
+            "3 found (3 linear), 0 doubtful.",
+            "  1. Linear \u{b7} 80 \u{b7} measured 80",
+            "  2. Linear \u{b7} 60 \u{b7} measured 60",
+            "  3. Linear \u{b7} 100 \u{b7} measured 100"
+        ]
+    );
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "2 dimensions made. 12 loose pieces deleted. 1 left alone: a piece is on a locked layer.");
+    assert_eq!(other_ids(&h), [7, 8, 9, 10, 11, 12]);
+    assert_eq!(h.undo_labels(), ["seed", "x", "DIMREBUILD"]);
+}
+
+/// Old numbers four times the style's height are said; a decimal comma goes into the new dimension's settings, and
+/// the decimals of the old number where the style would write another number (100,3 for a drawn 100.25) (node).
+#[test]
+fn dimrebuild_says_the_text_size_and_keeps_the_comma_and_the_decimals() {
+    let mut doc = Doc::new();
+    seed(&mut doc, 1.0, false, json!({ "txt": 10, "asz": 8, "dsep": ",", "dec": 1 }), &[100.25, 60.5, 80.0], "0");
+    let mut h = H::with(doc);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(
+        h.since_command(),
+        [
+            "3 found (3 linear), 0 doubtful.",
+            "The old numbers are 10 high; this style writes them 2.5 high. For the old size pick or make a style that fits.",
+            "  1. Linear \u{b7} 80 \u{b7} measured 80",
+            "  2. Linear \u{b7} 60,5 \u{b7} measured 60.5",
+            "  3. Linear \u{b7} 100,3 \u{b7} measured 100.25"
+        ]
+    );
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "3 dimensions made. 18 loose pieces deleted.");
+    let (plain, mut comma, mut one) = (default_st(), default_st(), default_st());
+    comma["dsep"] = json!(",");
+    one["dsep"] = json!(",");
+    one["dec"] = json!(1);
+    let dims = h.dims();
+    assert_eq!(dims.iter().map(|d| d.to_value()["st"].clone()).collect::<Vec<_>>(), vec![plain, comma, one]);
+    assert_eq!(dims.iter().map(dim_text).collect::<Vec<_>>(), ["80", "60,5", "100,3"], "they read as the old numbers did");
+}
+
+/// Only doubts: All makes nothing and there is no undo step. Nothing at all: one line, and no question (node).
+#[test]
+fn dimrebuild_makes_nothing_of_doubts_or_of_nothing() {
+    let mut doc = Doc::new();
+    hand_made(&mut doc, &[]);
+    let mut h = H::with(doc);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(
+        h.since_command(),
+        ["1 found (1 linear), 1 doubtful.", "  1. Linear \u{b7} 40 \u{b7} measured 40 \u{b7} no extension lines"]
+    );
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "0 dimensions made.");
+    assert_eq!((h.undo_labels(), h.all().len(), h.dims().len()), (vec!["seed".to_string()], 4, 0));
+
+    let mut doc = Doc::new();
+    doc.change("seed", |d| d.add(Entity::from_value(&json!({ "type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 40, "y2": 0 }))))
+        .expect("a line");
+    let mut h = H::with(doc);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(h.since_command(), ["No dimensions found in loose pieces (1 objects looked at)."]);
+    assert!(h.eng.running().is_none());
+    // what is on a layer that is off is not looked at
+    let mut doc = Doc::new();
+    hand_made(&mut doc, &[]);
+    doc.change("off", |d| {
+        d.add_layer(&json!({ "name": "0", "on": false }));
+        Ok(())
+    })
+    .expect("layer 0 off");
+    let mut h = H::with(doc);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(h.since_command(), ["No dimensions found in loose pieces (0 objects looked at)."]);
+}
+
+/// A circle with its radius and its diameter, exploded on layer PDF-TEXT, and a linear dimension whose number was
+/// given an R, exploded on `linear_layer` (the angles through `Math.cos` / `Math.sin`, as node made the same sheet).
+fn radial_sheet(linear_layer: &str) -> Doc {
+    let mut doc = Doc::new();
+    doc.change("seed", |d| {
+        let c = (40.0f64, 20.0f64);
+        d.add(Entity::from_value(&json!({ "type": "circle", "layer": "0", "cx": c.0, "cy": c.1, "r": 15 })))?;
+        for (kind, u) in [("radius", 0.5f64), ("diameter", 2.5f64)] {
+            let dim = Entity::from_value(&json!({
+                "type": "dim", "kind": kind, "layer": "PDF-TEXT", "color": null, "text": "", "c": { "x": c.0, "y": c.1 },
+                "p1": { "x": c.0 + 15.0 * u.jcos(), "y": c.1 + 15.0 * u.jsin() }, "loc": { "x": c.0 + 30.0 * u.jcos(), "y": c.1 + 30.0 * u.jsin() }
+            }));
+            for mut e in explode_entity(&dim, None).expect("a dimension explodes") {
+                e.id = None;
+                d.add(e)?;
+            }
+        }
+        let dim = Entity::from_value(&json!({
+            "type": "dim", "kind": "linear", "layer": linear_layer, "color": null, "text": "",
+            "p1": { "x": 0, "y": 100 }, "p2": { "x": 33.333, "y": 100 }, "loc": { "x": 15, "y": 112 }, "rot": 0
+        }));
+        for mut e in explode_entity(&dim, None).expect("a dimension explodes") {
+            if let Geo::Text(t) = &mut e.geo {
+                t.s = format!("R{}", t.s);
+            }
+            e.id = None;
+            d.add(e)?;
+        }
+        Ok(())
+    })
+    .expect("seeded");
+    doc
+}
+
+/// A sheet with a circle: its radius and diameter come back, and a linear one whose number has an R keeps the number
+/// as typed. The new dimensions take the current layer, colour, linetype and lineweight (node, as above).
+#[test]
+fn dimrebuild_makes_radius_and_diameter_and_takes_the_current_properties() {
+    let mut doc = radial_sheet("A-FILL");
+    doc.add_layer(&json!({ "name": "NOTES" }));
+    doc.current.layer = "NOTES".into();
+    doc.current.color = cc_cad::Color::Num(1.0);
+    doc.current.linetype = Some("DASHED".into());
+    doc.current.lineweight = Some(0.5);
+    let mut h = H::with(doc);
+    h.ty(&["DIMREBUILD"]);
+    assert_eq!(
+        h.since_command(),
+        [
+            "3 found (1 linear, 1 radius, 1 diameter), 0 doubtful.",
+            "  1. Linear \u{b7} R33.33 \u{b7} measured 33.333",
+            "  2. Diameter \u{b7} \u{2300}30 \u{b7} measured 30",
+            "  3. Radius \u{b7} R15 \u{b7} measured 15"
+        ]
+    );
+    h.ty(&["A"]);
+    assert_eq!(h.last(), "3 dimensions made. 18 loose pieces deleted.");
+    let own = json!({ "layer": "NOTES", "color": 1, "lt": "DASHED", "lw": 0.5, "st": default_st() });
+    let with = |v: Value| {
+        let mut o = own.as_object().cloned().expect("an object");
+        o.extend(v.as_object().cloned().expect("an object"));
+        Value::Object(o)
+    };
+    assert_eq!(
+        dim_values(&h),
+        vec![
+            with(json!({ "type": "dim", "id": 20, "kind": "linear", "text": "R33.33", "rot": 0,
+                "p1": { "x": 4.0372971400462194e-17, "y": 100 }, "p2": { "x": 33.333, "y": 100 }, "loc": { "x": 16.6665, "y": 112 } })),
+            with(json!({ "type": "dim", "id": 21, "kind": "diameter", "text": "", "c": { "x": 40, "y": 20 },
+                "p1": { "x": 27.982845766795997, "y": 28.977082161559345 }, "loc": { "x": 15.965691533591992, "y": 37.95416432311869 } })),
+            with(json!({ "type": "dim", "id": 22, "kind": "radius", "text": "", "c": { "x": 40, "y": 20 },
+                "p1": { "x": 53.16373842835559, "y": 27.191383079063044 }, "loc": { "x": 66.32747685671119, "y": 34.38276615812609 } })),
+        ]
+    );
+    assert_eq!(h.dims().iter().map(dim_text).collect::<Vec<_>>(), ["R33.33", "\u{2300}30", "R15"]);
+    assert_eq!(others(&h), [(1, "circle".to_string(), "0".to_string())], "the circle is not a piece");
+}
+
+fn apply(h: &H, picked: &[usize], layer: Option<&str>, pieces: Pieces) -> (cc_cad_geom::dimrebuild::Found, Applied) {
+    let found = scan_loose(&h.eng.doc(), None);
+    let opts = Apply { layer: layer.map(str::to_string), scale: found.scale, pieces, suffix: "pieces".into() };
+    let done = apply_rebuild(&mut h.eng.doc_mut(), &found, &picked.iter().copied().collect::<BTreeSet<_>>(), &opts).expect("applied");
+    (found, done)
+}
+/// (id, kind, layer, text, what it reads) of each dimension.
+fn dim_rows(h: &H) -> Vec<(u64, String, String, String, String)> {
+    h.dims()
+        .iter()
+        .map(|d| {
+            let v = d.to_value();
+            let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+            (d.id.unwrap_or(0), s("kind"), s("layer"), s("text"), dim_text(d))
+        })
+        .collect()
+}
+
+/// `applyRebuild`, as the window will call it (the reference's checks in `dim-rebuild.mjs`, and node on the same
+/// seeds): a ticked find with a wrong number keeps the number as its text; the pieces can move to a layer of their
+/// own that is off, named after their layer; an unticked find keeps what it is made of, even what it shares with a
+/// ticked one; Undo puts the pieces and the layers back.
+#[test]
+fn apply_rebuild_takes_the_ticked_finds_and_moves_or_deletes_their_pieces() {
+    let h = seeded(1.0, true);
+    let (found, done) = apply(&h, &[0, 1, 2], None, Pieces::Delete);
+    assert_eq!(found.finds.iter().position(|f| f.doubt.is_some()), Some(1), "one wrong number of three");
+    assert_eq!(done, Applied { made: vec![19, 20, 21], locked: 0, removed: 18, moved: 0 });
+    let row = |id: u64, text: &str, reads: &str| (id, "linear".to_string(), "0".to_string(), text.to_string(), reads.to_string());
+    assert_eq!(dim_rows(&h), [row(19, "", "80"), row(20, "999", "999"), row(21, "", "100")], "ticked, the wrong one keeps 999 as its text");
+    assert_eq!(h.all().len(), 3);
+
+    let h = seeded(10.0, false);
+    let (found, done) = apply(&h, &[0, 1, 2], None, Pieces::Move);
+    assert_eq!(found.scale, Some(10.0));
+    assert_eq!(done, Applied { made: vec![19, 20, 21], locked: 0, removed: 0, moved: 18 });
+    assert_eq!(dim_rows(&h), [row(19, "", "800"), row(20, "", "600"), row(21, "", "1000")]);
+    assert_eq!(layers(&h), [("0".to_string(), true), ("0 pieces".to_string(), false)], "the pieces are on a layer of their own, off");
+    assert!(others(&h).iter().all(|o| o.2 == "0 pieces") && others(&h).len() == 18);
+    assert_eq!(scan_loose(&h.eng.doc(), None).finds.len(), 0, "a second run finds nothing");
+    h.eng.doc_mut().undo();
+    assert_eq!(layers(&h), [("0".to_string(), true)]);
+    assert!(h.all().iter().all(|e| e.layer.as_deref() == Some("0")) && h.all().len() == 18, "Undo puts the pieces and the layers back");
+
+    // the linear one and the radius ticked, the diameter not: the centre cross both circles' dimensions share stays
+    let h = H::with(radial_sheet("A-fill"));
+    let found = scan_loose(&h.eng.doc(), None);
+    assert_eq!(
+        found.finds.iter().map(|f| (f.text.as_str(), pieces_layer(f, "pieces"), keeps_text(f, 1.0))).collect::<Vec<_>>(),
+        [
+            ("R33.33", "A pieces".to_string(), true),
+            ("\u{2300}30", "PDF pieces".to_string(), false),
+            ("R15", "PDF pieces".to_string(), false)
+        ]
+    );
+    let (_, done) = apply(&h, &[0, 2], Some("DIMS"), Pieces::Move);
+    assert_eq!(done, Applied { made: vec![20, 21], locked: 0, removed: 0, moved: 10 });
+    let on = |l: &str| (l.to_string(), true);
+    assert_eq!(
+        layers(&h),
+        [on("0"), on("PDF-TEXT"), on("A-fill"), on("DIMS"), ("A pieces".to_string(), false), ("PDF pieces".to_string(), false)]
+    );
+    assert_eq!(
+        dim_rows(&h),
+        [
+            (20, "linear".to_string(), "DIMS".to_string(), "R33.33".to_string(), "R33.33".to_string()),
+            (21, "radius".to_string(), "DIMS".to_string(), String::new(), "R15".to_string())
+        ]
+    );
+    let lay = |ids: std::ops::RangeInclusive<u64>, l: &str| ids.map(|i| (i, l.to_string())).collect::<Vec<_>>();
+    let mut want = vec![(1, "0".to_string())];
+    want.extend(lay(2..=3, "PDF-TEXT"));
+    want.extend(lay(4..=7, "PDF pieces"));
+    want.extend(lay(8..=13, "PDF-TEXT"));
+    want.extend(lay(14..=19, "A pieces"));
+    assert_eq!(others(&h).into_iter().map(|o| (o.0, o.2)).collect::<Vec<_>>(), want);
+    assert_eq!(scan_loose(&h.eng.doc(), None).finds.iter().map(|f| f.text.clone()).collect::<Vec<_>>(), ["\u{2300}30"]);
+    h.eng.doc_mut().undo();
+    // the layer made for the new dimensions is not part of the step, as in the reference
+    assert_eq!(layers(&h), [on("0"), on("PDF-TEXT"), on("A-fill"), on("DIMS")]);
+    assert_eq!((h.dims().len(), h.all().len()), (0, 19));
+
+    // a second number by the same line, not ticked, keeps just itself
+    let mut doc = Doc::new();
+    hand_made(
+        &mut doc,
+        &[json!({ "type": "text", "layer": "0", "s": "7", "x": 20.4, "y": 2.6, "h": 2.5, "rot": 0, "ha": "center", "va": "middle" })],
+    );
+    let h = H::with(doc);
+    let (found, done) = apply(&h, &[0], None, Pieces::Delete);
+    assert_eq!(
+        found.finds.iter().map(|f| (f.text.as_str(), f.pieces.clone())).collect::<Vec<_>>(),
+        [("40", [4, 1, 2, 3].map(Some).to_vec()), ("7", [5, 1, 2, 3].map(Some).to_vec())]
+    );
+    assert_eq!(done, Applied { made: vec![6], locked: 0, removed: 4, moved: 0 });
+    assert_eq!((dim_rows(&h).len(), other_ids(&h)), (1, vec![5]));
 }

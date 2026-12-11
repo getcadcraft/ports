@@ -11,6 +11,7 @@ pub mod cloud;
 pub mod corner;
 pub mod dim;
 pub mod dimassoc;
+pub mod dimrebuild;
 pub mod dimsors;
 pub mod draw;
 pub mod draw2;
@@ -184,6 +185,7 @@ pub static COMMANDS: &[CmdDef] = &[
     def("DIMSPACE", &[], |c| Box::pin(dimsors::dimspace(c))),
     def("DIMJOGGED", &["DJO", "JOG"], |c| Box::pin(dimsors::dimjogged(c))),
     def("DIMBREAK", &["DBREAK"], |c| Box::pin(dimsors::dimbreak(c))),
+    quiet(def("DIMREBUILD", &["DIMRB"], |c| Box::pin(dimrebuild::dimrebuild(c)))),
     quiet(def("DIMSCALE", &[], |c| Box::pin(dim::dimvar(c, "DIMSCALE")))),
     quiet(def("DIMTXT", &[], |c| Box::pin(dim::dimvar(c, "DIMTXT")))),
     quiet(def("DIMASZ", &[], |c| Box::pin(dim::dimvar(c, "DIMASZ")))),
