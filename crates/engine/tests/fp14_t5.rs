@@ -641,3 +641,230 @@ fn vphide_and_vpshow_say_why_they_cannot_work() {
         assert_eq!((d.name, d.no_repeat, d.keep_selection), (name, true, false));
     }
 }
+
+// ---------------------------------------------------------------------------------------------------- VPLAYER overrides
+
+/// The drawing of the reference's `test-vplayer-ovr.mjs`: FURN red continuous 0.5, A-WALL, DASHY dashed, two lines on
+/// FURN, and the sheet S1 open with two viewports (ids 3 and 4).
+fn two_viewports() -> H {
+    let h = H::load(json!({
+        "layers": [
+            {"name": "0"},
+            {"name": "FURN", "color": 1, "linetype": "Continuous", "lineweight": 0.5},
+            {"name": "A-WALL", "color": 3},
+            {"name": "DASHY", "color": 4, "linetype": "DASHED"}
+        ],
+        "entities": [
+            {"type": "line", "layer": "FURN", "x1": 0, "y1": 0, "x2": 100, "y2": 0},
+            {"type": "line", "layer": "FURN", "color": 5, "x1": 0, "y1": 10, "x2": 100, "y2": 10}
+        ],
+        "layouts": [{"name": "S1", "paper": {"x0": 0, "y0": 0, "w": 297, "h": 210}, "entities": [
+            {"type": "viewport", "layer": "0", "x": 20, "y": 40, "w": 100, "h": 80, "cx": 50, "cy": 5, "s": 0.8},
+            {"type": "viewport", "layer": "0", "x": 160, "y": 40, "w": 100, "h": 80, "cx": 50, "cy": 5, "s": 0.8}
+        ]}]
+    }));
+    h.open_sheet();
+    h
+}
+impl H {
+    /// Each viewport's overrides (`vp.lov`; null = none).
+    fn lov(&self) -> Vec<Value> {
+        self.vps().iter().map(|v| v.extra.get("lov").cloned().unwrap_or(Value::Null)).collect()
+    }
+    /// Each viewport's frozen layers (`vp.frz`; null = none).
+    fn frz(&self) -> Vec<Value> {
+        self.vps().iter().map(|v| v.extra.get("frz").cloned().unwrap_or(Value::Null)).collect()
+    }
+    /// VPLAYER with these viewports selected and these answers → the lines it printed (after the echo).
+    fn vplayer(&mut self, selected: &[u64], answers: &[&str]) -> Vec<String> {
+        self.log.borrow_mut().selection = selected.to_vec();
+        let n = self.printed().len();
+        self.ty(&["VPLAYER"]);
+        self.ty(answers);
+        if self.eng.running().is_some() {
+            self.eng.escape();
+        }
+        self.printed().split_off(n + 1)
+    }
+}
+
+/// VPLAYER Color, Linetype, LWeight, TRansparency, `?` and Reset: the cases of the reference's `test-vplayer-ovr.mjs`
+/// ("VPLAYER's options"), in its order, with its expected `lov`; the history lines and prompts are 0.14.0's
+/// `commands.js` run under node with the same answers.
+#[test]
+fn vplayer_gives_layers_a_look_of_their_own_in_some_viewports() {
+    let mut h = two_viewports();
+    assert_eq!(h.vps().iter().map(|v| v.id).collect::<Vec<_>>(), [Some(3), Some(4)]);
+    let u0 = h.undo_depth();
+    h.ty(&["VPLAYER"]);
+    assert_eq!(h.prompt(), "Enter an option [?/Freeze/Thaw/Reset/Vpvisdflt/Color/Linetype/LWeight/TRansparency]:");
+    h.ty(&["C"]);
+    assert_eq!(h.prompt(), "Enter the color in the viewports (1 to 255, a name, #rrggbb or r,g,b):");
+    h.ty(&["8"]);
+    assert_eq!(h.prompt(), "Enter layer name(s) to change (commas between, * and ? as wildcards):");
+    h.ty(&["FURN,A-*"]);
+    assert_eq!(h.prompt(), "Apply to viewports [All/Select/Current] <Current>:");
+    h.ty(&["A", ""]);
+    assert_eq!(h.last(), "2 layers changed in 2 viewports.");
+    let both = json!({"FURN": {"color": 8}, "A-WALL": {"color": 8}});
+    assert_eq!(h.lov(), [both.clone(), both.clone()], "VPLAYER C, wildcards, All: both viewports");
+    assert_eq!(h.undo_depth(), u0 + 1, "one undo step");
+
+    // Reset clears the current viewport only, and says how many
+    let said = h.vplayer(&[3], &["R", "FURN", "C", ""]);
+    assert_eq!(said, ["1 layers reset to their default in 1 viewports.", "Layer overrides cleared: 1."]);
+    assert_eq!(h.lov(), [json!({"A-WALL": {"color": 8}}), both.clone()]);
+    h.eng.doc_mut().undo();
+    assert_eq!(h.lov(), [both.clone(), both], "undo brings it back");
+    h.eng.doc_mut().undo();
+    assert_eq!(h.lov(), [Value::Null, Value::Null], "undo again: none");
+
+    // a linetype that is not loaded is refused, naming LINETYPE; ? lists the loaded ones
+    let said = h.vplayer(&[3], &["L", "nosuch", "", ""]);
+    assert_eq!(said, ["Linetype \"nosuch\" is not loaded. LINETYPE ? lists the loaded ones."]);
+    assert_eq!(h.lov(), [Value::Null, Value::Null]);
+    let said = h.vplayer(&[3], &["L", "?", "", ""]);
+    assert_eq!(
+        said,
+        [
+            "Continuous, DASHED, DASHED2, DASHEDX2, HIDDEN, HIDDEN2, HIDDENX2, CENTER, CENTER2, CENTERX2, PHANTOM, PHANTOM2, PHANTOMX2, DOT, \
+          DOT2, DOTX2, DASHDOT, DASHDOT2, DASHDOTX2, BORDER, BORDER2, BORDERX2, DIVIDE, DIVIDE2, DIVIDEX2"
+        ]
+    );
+
+    // Linetype, LWeight, TRansparency on the selected one
+    let said = h.vplayer(&[4], &["L", "dashed", "FURN", "C", "LW", "0.13", "FURN", "C", "TR", "50", "FURN", "C", ""]);
+    assert_eq!(said, ["1 layers changed in 1 viewports."; 3]);
+    assert_eq!(h.lov(), [Value::Null, json!({"FURN": {"lt": "DASHED", "lw": 0.13, "tr": 50}})]);
+    // ? lists them
+    let said = h.vplayer(&[4], &["?", ""]);
+    assert_eq!(
+        said,
+        [
+            "No layer is frozen in this viewport.",
+            "Layer overrides in this viewport:",
+            "  FURN: linetype DASHED, lineweight 0.13 mm, transparency 50 %"
+        ]
+    );
+    let said = h.vplayer(&[3], &["?", ""]);
+    assert_eq!(said, ["No layer is frozen in this viewport.", "No layer has an override in this viewport."]);
+    // transparency 0 takes it off
+    let said = h.vplayer(&[4], &["TR", "0", "FURN", "C", ""]);
+    assert_eq!(said, ["Override taken off 1 layers in 1 viewports."]);
+    assert_eq!(h.lov(), [Value::Null, json!({"FURN": {"lt": "DASHED", "lw": 0.13}})]);
+    // Reset thaws, clears and says how many
+    let said = h.vplayer(&[4], &["F", "FURN", "C", "R", "FURN", "C", ""]);
+    assert_eq!(said, ["1 layers frozen in 1 viewports.", "1 layers reset to their default in 1 viewports.", "Layer overrides cleared: 2."]);
+    assert_eq!((h.lov(), h.frz()), (vec![Value::Null, Value::Null], vec![Value::Null, Value::Null]));
+}
+
+/// What VPLAYER refuses, and how it lists: values that are not ones (each asked again, Enter goes back to the
+/// options), no layer by that name, no viewport to work on; a true colour, the options by their words, and the list
+/// in the order of layer names (node, as above).
+#[test]
+fn vplayer_refuses_what_is_not_a_value_and_lists_by_layer_name() {
+    let mut h = two_viewports();
+    let long = "x".repeat(70);
+    let said = h.vplayer(&[4], &["C", "bylayer", "300", "red", "FURN", "", "LW", "9", "", "TR", "91", &long, ""]);
+    assert_eq!(
+        said,
+        [
+            "\"bylayer\" is not a color: type 1 to 255, a color name, #rrggbb or r,g,b.".to_string(),
+            "\"300\" is not a color: type 1 to 255, a color name, #rrggbb or r,g,b.".to_string(),
+            "1 layers changed in 1 viewports.".to_string(),
+            "\"9\" is not a lineweight: type 0 to 2.11 (mm).".to_string(),
+            "\"91\" is not a transparency: type 0 to 90.".to_string(),
+            format!("\"{}\" is not a transparency: type 0 to 90.", "x".repeat(60)),
+            "*Cancel*".to_string(),
+        ]
+    );
+    assert_eq!(h.lov(), [Value::Null, json!({"FURN": {"color": 1}})]);
+    // no layer by that name; then no viewport selected and Current asked for
+    let said = h.vplayer(&[], &["C", "2", "zz*", "C", "2", "FURN", "C", ""]);
+    assert_eq!(said, ["No layer matches \"zz*\".", "No viewport to work on: select one, or pick All or Select."]);
+    assert_eq!(h.lov(), [Value::Null, json!({"FURN": {"color": 1}})]);
+    // the options by their words, a true colour on every layer, and the list
+    let mut h = two_viewports();
+    let said = h.vplayer(
+        &[3],
+        &[
+            "C",
+            "10,20,30",
+            "*",
+            "A",
+            "LWeight",
+            "0.2",
+            "furn",
+            "All",
+            "TRansparency",
+            "15",
+            "furn",
+            "All",
+            "Linetype",
+            "hidden",
+            "furn",
+            "A",
+            "?",
+            "",
+        ],
+    );
+    assert_eq!(
+        said,
+        [
+            "4 layers changed in 2 viewports.",
+            "1 layers changed in 2 viewports.",
+            "1 layers changed in 2 viewports.",
+            "1 layers changed in 2 viewports.",
+            "No layer is frozen in this viewport.",
+            "Layer overrides in this viewport:",
+            "  0: color #0a141e",
+            "  A-WALL: color #0a141e",
+            "  DASHY: color #0a141e",
+            "  FURN: color #0a141e, linetype HIDDEN, lineweight 0.20 mm, transparency 15 %"
+        ]
+    );
+    let all = json!({"0": {"color": "#0a141e"}, "FURN": {"color": "#0a141e", "lw": 0.2, "tr": 15, "lt": "HIDDEN"},
+        "A-WALL": {"color": "#0a141e"}, "DASHY": {"color": "#0a141e"}});
+    assert_eq!(h.lov(), [all.clone(), all]);
+    // Select: pick the viewports' borders, Enter when done
+    let mut h = two_viewports();
+    h.log.borrow_mut().selection.clear();
+    h.ty(&["VPLAYER", "C", "#10AAff", "dashy", "S"]);
+    assert_eq!(h.prompt(), "Select a viewport (Enter when done):");
+    h.click(210.0, 40.0); // the right edge of the second viewport
+    h.ty(&["", ""]);
+    assert_eq!(h.last(), "1 layers changed in 1 viewports.");
+    assert_eq!(h.lov(), [Value::Null, json!({"DASHY": {"color": "#10aaff"}})]);
+}
+
+/// A renamed layer keeps its override (doc.js `setLayer`, MW.198; the reference's `test-vplayer-ovr.mjs`), and the
+/// walk draws the model as that viewport shows it.
+#[test]
+fn a_renamed_layer_keeps_its_override() {
+    let mut h = two_viewports();
+    h.vplayer(&[3], &["C", "8", "FURN", "C", "L", "hidden", "A-WALL", "C", ""]);
+    assert_eq!(h.lov(), [json!({"FURN": {"color": 8}, "A-WALL": {"lt": "HIDDEN"}}), Value::Null]);
+    let patch = json!({"name": "FURNITURE"}).as_object().cloned().expect("a patch");
+    h.eng.doc_mut().set_layer("FURN", &patch, false).expect("renamed");
+    assert_eq!(h.lov(), [json!({"FURNITURE": {"color": 8}, "A-WALL": {"lt": "HIDDEN"}}), Value::Null]);
+    assert_eq!(
+        serde_json::to_string(&h.lov()[0]).expect("json"),
+        r#"{"FURNITURE":{"color":8},"A-WALL":{"lt":"HIDDEN"}}"#,
+        "the record stays in its place"
+    );
+    // through the first viewport the by-layer line on that layer draws in colour 8; through the second, in the layer's own
+    let colors = |vp: &Entity| {
+        let d = h.eng.doc();
+        let set = cc_cad_geom::walk::frozen_set(vp);
+        let mut rec = cc_cad_geom::walk::Recorder::default();
+        let model: Vec<&Entity> = d.model().collect();
+        cc_cad_geom::walk::walk(&d, &model, &mut rec, &cc_cad_geom::walk::WalkOpts { frozen: set.as_ref(), ..Default::default() });
+        rec.calls.iter().filter(|c| c["op"] == "stroke").map(|c| c["color"].clone()).collect::<Vec<_>>()
+    };
+    let vps = h.vps();
+    let (first, second) = (colors(&vps[0]), colors(&vps[1]));
+    assert_ne!(first[0], second[0], "the by-layer line: {first:?} {second:?}");
+    assert_eq!(first[1], second[1], "the line with a colour of its own: {first:?} {second:?}");
+    h.eng.doc_mut().undo();
+    assert_eq!(h.lov(), [json!({"FURN": {"color": 8}, "A-WALL": {"lt": "HIDDEN"}}), Value::Null], "undo: the old name");
+}

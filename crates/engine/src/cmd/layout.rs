@@ -1,4 +1,7 @@
 //! Sheets and viewports (commands.js, sheets.js): LAYOUT MVIEW VPORTS MSPACE PSPACE VPLAYER VIEWLABEL, and NAMEDVIEW.
+//! VPLAYER is 0.14.0's: besides Freeze, Thaw, Reset and Vpvisdflt it gives layers a colour, linetype, lineweight or
+//! transparency of their own in some viewports (MW.198, cc-cad-geom's `vplayerovr`), lists them under `?`, and Reset
+//! takes them back.
 //!
 //! Papers, units and scales are cc-io-cad's `plot` port of sheets.js; `sheet_contents` (the new sheet's border, title
 //! block and viewport) and `aim_viewport` are here. The browser keeps split panes and the viewport being worked in
@@ -11,7 +14,9 @@ use cc_cad::doc::{Layout, View};
 use cc_cad::entity::{Entity, Geo, Line, Obj, Poly, Text, Vertex, Viewport};
 use cc_cad::js;
 use cc_cad_geom::geom::Bounds;
+use cc_cad_geom::linetypes::linetype_names;
 use cc_cad_geom::pick::{empty_bounds, entity_bounds, grow_pt, valid_bounds};
+use cc_cad_geom::vplayerovr::{OverrideRow, clear_overrides, count_overrides, overrides_of, parse_override, set_override};
 use cc_geom::P2;
 use cc_io_cad::plot::{PAPERS, make_paper, paper_by_key, paper_label, s_of, scale_label, scale_list, unit_mm};
 use serde_json::{Value, json};
@@ -410,6 +415,78 @@ fn frz_of(e: &Entity) -> Vec<String> {
     e.extra.get("frz").and_then(Value::as_array).map(|a| a.iter().map(js::to_js_string).collect()).unwrap_or_default()
 }
 
+/// `VP_OVR`: the options that give layers a look of their own in some viewports (0.14.0 MW.198, vplayer-ovr.js).
+fn vp_ovr_key(option: &str) -> Option<&'static str> {
+    match option {
+        "C" => Some("color"),
+        "L" => Some("lt"),
+        "LW" => Some("lw"),
+        "TR" => Some("tr"),
+        _ => None,
+    }
+}
+
+/// `vpColorNames()`: the names of the first nine index colours in the app's language.
+fn vp_color_names(c: &Ctx) -> Vec<(u8, String)> {
+    [
+        "app.aci.red",
+        "app.aci.yellow",
+        "app.aci.green",
+        "app.aci.cyan",
+        "app.aci.blue",
+        "app.aci.magenta",
+        "app.ink_black_white",
+        "app.aci.gray",
+        "app.light_gray",
+    ]
+    .iter()
+    .zip(1u8..)
+    .map(|(k, n)| (n, c.t(k)))
+    .collect()
+}
+
+/// `vpOverrideValue(c, key)`: one value asked for until it is one that can be used. None = Enter, back to the option
+/// list; `Some(None)` = take the override off (transparency 0).
+async fn vp_override_value(c: &Ctx, key: &str) -> R<Option<Option<Value>>> {
+    loop {
+        let s = match c.string(c.t(&format!("cmd.vplayer.value_{key}")), Opts::default()).await? {
+            Reply::Str(s) => js::trim(&s).to_string(),
+            _ => String::new(),
+        };
+        if s.is_empty() {
+            return Ok(None);
+        }
+        if s == "?" && key == "lt" {
+            c.print(&linetype_names(&c.doc()).join(", "));
+            continue;
+        }
+        let v = parse_override(&c.doc(), key, &s, &vp_color_names(c));
+        if let Some(v) = v {
+            return Ok(Some(v));
+        }
+        c.print(&c.tv(&format!("cmd.vplayer.bad_{key}"), &[("text", js::slice16(&s, 60))]));
+    }
+}
+
+/// `vpOverrideLine(r)`: "FURN: color 8, linetype DASHED, lineweight 0.13 mm, transparency 50 %".
+fn vp_override_line(c: &Ctx, r: &OverrideRow) -> String {
+    let mut list: Vec<String> = Vec::new();
+    if let Some(v) = r.rec.get("color") {
+        list.push(c.tv("cmd.vplayer.ovr_color", &[("v", js::to_js_string(v))]));
+    }
+    if let Some(v) = r.rec.get("lt").filter(|v| js::truthy(Some(v))) {
+        let name = js::to_js_string(v);
+        list.push(c.tv("cmd.vplayer.ovr_lt", &[("v", crate::cmd::layers::lt_label(c, Some(&name)))]));
+    }
+    if let Some(w) = r.rec.get("lw").and_then(Value::as_f64).filter(|w| w.is_finite()) {
+        list.push(c.tv("cmd.vplayer.ovr_lw", &[("v", crate::cmd::layers::lw_label(c, Some(w)))]));
+    }
+    if let Some(t) = r.rec.get("tr").and_then(Value::as_f64).filter(|t| t.is_finite()) {
+        list.push(c.tv("cmd.vplayer.ovr_tr", &[("v", js::num_to_string(t))]));
+    }
+    c.tv("cmd.vplayer.ovr_line", &[("name", r.layer.clone()), ("list", list.join(", "))])
+}
+
 pub async fn vplayer(c: Ctx) -> R {
     let ev = c.sh().host.borrow().viewport_entered();
     let space = match ev {
@@ -436,7 +513,17 @@ pub async fn vplayer(c: Ctx) -> R {
         sel.into_iter().find(|id| in_map(c, *id).is_some_and(|e| matches!(e.geo, Geo::Viewport(_))))
     };
     loop {
-        let options = vec![c.opt("?", "?"), c.opt("F", "Freeze"), c.opt("T", "Thaw"), c.opt("R", "Reset"), c.opt("V", "Vpvisdflt")];
+        let options = vec![
+            c.opt("?", "?"),
+            c.opt("F", "Freeze"),
+            c.opt("T", "Thaw"),
+            c.opt("R", "Reset"),
+            c.opt("V", "Vpvisdflt"),
+            c.opt("C", "Color"),
+            c.opt("L", "Linetype"),
+            c.opt("LW", "LWeight"),
+            c.opt("TR", "TRansparency"),
+        ];
         let k = c.keyword(c.t("cmd.vplayer.ask"), Opts { options, none: true, ..Opts::default() }).await?;
         let Reply::Opt(key) = k else { return Ok(()) };
         if key == "?" {
@@ -447,12 +534,27 @@ pub async fn vplayer(c: Ctx) -> R {
             let frz = frz_of(&vp);
             let msg = if frz.is_empty() { c.t("cmd.vplayer.list_none") } else { c.tv("cmd.vplayer.list", &[("list", frz.join(", "))]) };
             c.print(&msg);
+            let rows = overrides_of(&vp, &crate::cmd::qselect::locale_cmp);
+            c.print(&c.t(if rows.is_empty() { "cmd.vplayer.ovr_none" } else { "cmd.vplayer.ovr_list" }));
+            for r in &rows {
+                c.print(&format!("  {}", vp_override_line(&c, r)));
+            }
             continue;
         }
-        let ask = match key.as_str() {
-            "F" => "cmd.vplayer.names_freeze",
-            "T" => "cmd.vplayer.names_thaw",
-            "R" => "cmd.vplayer.names_reset",
+        let ovr_key = vp_ovr_key(&key);
+        // the value first, then the layers; Enter at the value goes back to the option list
+        let value = match ovr_key {
+            Some(k) => match vp_override_value(&c, k).await? {
+                Some(v) => v,
+                None => continue,
+            },
+            None => None,
+        };
+        let ask = match (ovr_key, key.as_str()) {
+            (Some(_), _) => "cmd.vplayer.names_ovr",
+            (None, "F") => "cmd.vplayer.names_freeze",
+            (None, "T") => "cmd.vplayer.names_thaw",
+            (None, "R") => "cmd.vplayer.names_reset",
             _ => "cmd.vplayer.names_dflt",
         };
         let raw = match c.string(c.t(ask), Opts::default()).await? {
@@ -510,9 +612,15 @@ pub async fn vplayer(c: Ctx) -> R {
             c.print(&c.t("cmd.vplayer.none"));
             continue;
         }
+        let mut cleared = 0usize;
         c.change("VPLAYER", |d| {
             for id in &vps {
                 let Some(vp) = d.space_map(space).and_then(|m| m.get(id)).cloned() else { continue };
+                if let Some(k) = ovr_key {
+                    let next = names.iter().fold(vp, |v, name| set_override(&v, name, k, value.as_ref()));
+                    d.replace_in(*id, next, space)?;
+                    continue;
+                }
                 let upper: Vec<String> = names.iter().map(|x| x.to_uppercase()).collect();
                 let mut frz: Vec<String> = frz_of(&vp).into_iter().filter(|n| !upper.contains(&n.to_uppercase())).collect();
                 if key == "F" {
@@ -527,16 +635,26 @@ pub async fn vplayer(c: Ctx) -> R {
                 } else {
                     n.extra.insert("frz".into(), Value::Array(frz.into_iter().map(Value::String).collect()));
                 }
+                if key == "R" {
+                    // Reset takes the layers' overrides in that viewport too, and says how many
+                    cleared = cleared.saturating_add(count_overrides(&n, Some(&names)));
+                    n = clear_overrides(&n, Some(&names));
+                }
                 d.replace_in(*id, n, space)?;
             }
             Ok(())
         })?;
-        let what = match key.as_str() {
-            "F" => "freeze",
-            "T" => "thaw",
+        let what = match (ovr_key, key.as_str()) {
+            (Some(_), _) if value.is_none() => "ovr_off",
+            (Some(_), _) => "ovr",
+            (None, "F") => "freeze",
+            (None, "T") => "thaw",
             _ => "reset",
         };
         c.print(&c.tv(&format!("cmd.vplayer.done.{what}"), &[("n", names.len().to_string()), ("v", vps.len().to_string())]));
+        if cleared > 0 {
+            c.print(&c.tv("cmd.vplayer.ovr_cleared", &[("n", cleared.to_string())]));
+        }
     }
 }
 

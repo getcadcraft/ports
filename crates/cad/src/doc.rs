@@ -833,14 +833,25 @@ impl Doc {
                             )),
                             _ => None,
                         };
+                        // its overrides in a viewport (0.14.0 MW.198, vplayer-ovr.js): the record moves to the new name,
+                        // in its place
+                        let lov = match e.extra.get("lov") {
+                            Some(Value::Object(o)) if o.contains_key(name.as_str()) => Some(Value::Object(
+                                o.iter().map(|(n, v)| (if *n == name { rename.clone() } else { n.clone() }, v.clone())).collect(),
+                            )),
+                            _ => None,
+                        };
                         let on = e.layer.as_deref() == Some(name.as_str());
-                        if on || frz.is_some() {
+                        if on || frz.is_some() || lov.is_some() {
                             let mut n = e.clone();
                             if on {
                                 n.layer = Some(rename.clone());
                             }
                             if let Some(f) = frz {
                                 n.extra.insert("frz".into(), f);
+                            }
+                            if let Some(l) = lov {
+                                n.extra.insert("lov".into(), l);
                             }
                             if let Some(id) = e.id {
                                 d.replace_in(id, n, s)?;
