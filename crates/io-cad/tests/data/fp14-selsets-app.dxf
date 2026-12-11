@@ -1,0 +1,420 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1009
+  9
+$DWGCODEPAGE
+  3
+ANSI_1252
+  9
+$INSBASE
+ 10
+0.0
+ 20
+0.0
+ 30
+0.0
+  9
+$TEXTSIZE
+ 40
+2.5
+  9
+$DIMSCALE
+ 40
+1
+  9
+$DIMASZ
+ 40
+2.5
+  9
+$DIMEXO
+ 40
+0.625
+  9
+$DIMDLI
+ 40
+3.75
+  9
+$DIMEXE
+ 40
+1.25
+  9
+$DIMTXT
+ 40
+2.5
+  9
+$DIMGAP
+ 40
+0.625
+  9
+$DIMTAD
+ 70
+1
+  9
+$DIMZIN
+ 70
+8
+  9
+$TILEMODE
+ 70
+1
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LTYPE
+ 70
+1
+  0
+LTYPE
+  2
+CONTINUOUS
+ 70
+0
+  3
+Solid line
+ 72
+65
+ 73
+0
+ 40
+0.0
+  0
+ENDTAB
+  0
+TABLE
+  2
+LAYER
+ 70
+1
+  0
+LAYER
+  2
+0
+ 70
+0
+ 62
+7
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+TABLE
+  2
+STYLE
+ 70
+1
+  0
+STYLE
+  2
+STANDARD
+ 70
+0
+ 40
+0.0
+ 41
+1.0
+ 50
+0.0
+ 71
+0
+ 42
+2.5
+  3
+txt
+  4
+
+  0
+ENDTAB
+  0
+TABLE
+  2
+APPID
+ 70
+3
+  0
+APPID
+  2
+ACAD
+ 70
+0
+  0
+APPID
+  2
+CADCRAFT
+ 70
+0
+  0
+APPID
+  2
+CADCRAFT_SELSET
+ 70
+0
+  0
+ENDTAB
+  0
+TABLE
+  2
+DIMSTYLE
+ 70
+1
+  0
+DIMSTYLE
+  2
+STANDARD
+ 70
+0
+  3
+
+  4
+
+ 40
+1
+ 41
+2.5
+ 42
+0.625
+ 43
+3.75
+ 44
+1.25
+ 45
+0.0
+ 46
+0.0
+ 47
+0.0
+ 48
+0.0
+140
+2.5
+141
+1.25
+142
+0.0
+143
+25.4
+144
+1
+145
+0.0
+146
+1
+147
+0.625
+ 71
+0
+ 72
+0
+ 73
+0
+ 74
+0
+ 75
+0
+ 76
+0
+ 77
+1
+ 78
+8
+170
+0
+171
+2
+172
+0
+173
+0
+174
+0
+175
+0
+176
+0
+177
+0
+178
+0
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+BLOCK
+  8
+0
+  2
+CADCRAFT_SELECTION
+ 70
+0
+ 10
+0.0
+ 20
+0.0
+ 30
+0.0
+  3
+CADCRAFT_SELECTION
+  0
+POINT
+  8
+0
+ 10
+0.0
+ 20
+0.0
+ 30
+0.0
+1001
+CADCRAFT
+1000
+CCSEL:1:{"format":"cadcraft-selection","version":1,"filters":[{"name":"Long lines","apply":"all","type":"line","prop":"length","op":">","value":5,"exclude":false},{"name":"Notes text","apply":"sel","type":"te
+1000
+CCSEL:2:xt","prop":"contents","op":"*","value":"note\u0020\u0020xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+1000
+CCSEL:3:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \u00e9","exclude":true}],"sets":["Walls","D
+1000
+CCSEL:4:\u00f6rr 2","Empty"]}
+  0
+ENDBLK
+  8
+0
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LINE
+  8
+0
+ 10
+0.0
+ 20
+0.0
+ 30
+0.0
+ 11
+10
+ 21
+0.0
+ 31
+0.0
+1001
+CADCRAFT
+1000
+CCKEY:nl32zfyob0d
+1001
+CADCRAFT_SELSET
+1000
+Walls
+  0
+LINE
+  8
+0
+ 10
+0.0
+ 20
+1
+ 30
+0.0
+ 11
+10
+ 21
+1
+ 31
+0.0
+1001
+CADCRAFT
+1000
+CCKEY:nb6a4fcdv94
+1001
+CADCRAFT_SELSET
+1000
+Walls
+1000
+D\U+00F6rr 2
+  0
+LINE
+  8
+0
+ 10
+0.0
+ 20
+2
+ 30
+0.0
+ 11
+10
+ 21
+2
+ 31
+0.0
+1001
+CADCRAFT
+1000
+CCKEY:ne46nom8og9
+1001
+CADCRAFT_SELSET
+1000
+D\U+00F6rr 2
+  0
+LINE
+  8
+0
+ 10
+0.0
+ 20
+3
+ 30
+0.0
+ 11
+10
+ 21
+3
+ 31
+0.0
+1001
+CADCRAFT
+1000
+CCKEY:n9fjrfrypv4
+  0
+CIRCLE
+  8
+0
+ 10
+5
+ 20
+5
+ 30
+0.0
+ 40
+2
+1001
+CADCRAFT
+1000
+CCKEY:np04gc31lyg
+1001
+CADCRAFT_SELSET
+1000
+Walls
+  0
+ENDSEC
+  0
+EOF

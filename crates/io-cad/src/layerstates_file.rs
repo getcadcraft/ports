@@ -23,13 +23,21 @@ pub const PLOTSTYLES_BLOCK: &str = "CADCRAFT_PLOTSTYLES";
 /// The block a drawing's block parameters are kept in (0.12.1's own `CADCRAFT_BPARAMS`, `CCBPR:` pieces).
 pub const BPARAMS_BLOCK: &str = "CADCRAFT_BPARAMS";
 
+/// The block a drawing's saved Quick select filters and selection set names are kept in (0.14.0's own
+/// `CADCRAFT_SELECTION`, `CCSEL:` pieces; which objects are in a set rides on the objects as extended data).
+pub const SELSETS_BLOCK: &str = cc_cad::selsets::SELSETS_BLOCK;
+/// What a reader keeps the block's two lists under, for `Doc::load` to take (`selsetsData`).
+const SELSETS_KEY: &str = cc_cad::selsets::DATA_KEY;
+const SELSETS_PREFIX: &str = "CCSEL:";
+
 /// The `meta` records that travel this way: (block name, `meta` key, payload prefix).
-pub const META_BLOCKS: [(&str, &str, &str); 5] = [
+pub const META_BLOCKS: [(&str, &str, &str); 6] = [
     (BLOCK, "layerStates", "CCLAYERSTATES:"),
     (FILTERS_BLOCK, "layerFilters", "CCLAYERFILTERS:"),
     (PAGESETUPS_BLOCK, "pageSetups", "CCPAGESETUPS:"),
     (PLOTSTYLES_BLOCK, "plotStyles", "CCPLOT:"),
     (BPARAMS_BLOCK, "blockParams", "CCBPR:"),
+    (SELSETS_BLOCK, SELSETS_KEY, SELSETS_PREFIX),
 ];
 
 /// Is `name` one of the blocks above?
@@ -54,6 +62,14 @@ pub fn chunks_of(doc: &Doc, key: &str, prefix: &str) -> Vec<String> {
     // `bparamsPayload(doc)`), so a block edit can never leave a stale copy behind
     if key == "blockParams" {
         return match cc_cad::blockparams::payload_text(doc) {
+            Some(text) => cut(&text, prefix),
+            None => Vec::new(),
+        };
+    }
+    // saved filters and selection set names are two `meta` lists in one text, written as 0.14.0 writes it
+    // (`selsetsPayload(doc)`: ASCII only); the pieces are cut here as this crate cuts every such block
+    if key == SELSETS_KEY {
+        return match cc_cad::selsets::payload_text(doc) {
             Some(text) => cut(&text, prefix),
             None => Vec::new(),
         };
@@ -110,6 +126,12 @@ pub fn text(ents: &[V]) -> Option<String> {
 
 /// The payload text of any of the blocks above.
 pub fn text_of(ents: &[V], prefix: &str) -> Option<String> {
+    // 0.14.0 writes up to 40 pieces on one POINT for this block: every string of every point is a piece
+    if prefix == SELSETS_PREFIX {
+        let strings: Vec<String> =
+            ents.iter().flat_map(|e| jsv::arr(jsv::get(Some(e), "cc")).iter().map(|s| jsv::str_nn(Some(s)))).collect();
+        return cc_cad::selsets::join_parts(strings.iter().map(String::as_str));
+    }
     let parts = crate::small::payload(ents, prefix);
     if parts.is_empty() {
         return None;
@@ -161,6 +183,12 @@ pub fn parse(text: &str) -> Option<Value> {
 
 /// Read the payload into `meta.layerStates` (the DXF reader's own map).
 pub fn apply(meta: &mut Obj, key: &'static str, text: &str) {
+    if key == SELSETS_KEY {
+        if let Some(d) = cc_cad::selsets::data_from_text(text) {
+            meta.set(key, jsv::from_json(&d.to_value()));
+        }
+        return;
+    }
     if key == "blockParams" {
         if let Ok(v) = serde_json::from_str::<Value>(text) {
             apply_value(meta, key, &v);
@@ -180,6 +208,11 @@ pub fn apply(meta: &mut Obj, key: &'static str, text: &str) {
 
 /// Store one payload a block held, checked for its record: `false` when a hostile or empty one was refused.
 pub fn apply_value(meta: &mut Obj, key: &'static str, value: &Value) -> bool {
+    if key == SELSETS_KEY {
+        let Some(d) = cc_cad::selsets::data_from_value(value) else { return false };
+        meta.set(key, jsv::from_json(&d.to_value()));
+        return true;
+    }
     if key == "blockParams" {
         let ok = value.as_object().is_some_and(|o| {
             o.get("format").and_then(Value::as_str) == Some("cadcraft-bparams")

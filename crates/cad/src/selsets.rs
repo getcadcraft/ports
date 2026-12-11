@@ -823,6 +823,12 @@ pub fn payload(doc: &Doc) -> Option<Vec<Vec<String>>> {
 /// JSON, or it is not this format's version 1. (A number too large for a double is refused with the whole text here;
 /// `JSON.parse` reads it as Infinity and the reference then drops that one filter.)
 pub fn from_payload<'a>(strings: impl IntoIterator<Item = &'a str>) -> Option<Data> {
+    data_from_text(&join_parts(strings)?)
+}
+
+/// The text the parts make (`CCSEL:<n>:<part>`, any other string passed over), in the order their numbers give;
+/// `None` when there is no part or the text passes 2,000,000 characters.
+pub fn join_parts<'a>(strings: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let mut parts: Vec<(u32, &str)> = Vec::new();
     let mut total = 0usize;
     for s in strings {
@@ -842,8 +848,7 @@ pub fn from_payload<'a>(strings: impl IntoIterator<Item = &'a str>) -> Option<Da
         return None;
     }
     parts.sort_by_key(|p| p.0);
-    let json: String = parts.iter().map(|p| p.1).collect();
-    data_from_text(&json)
+    Some(parts.iter().map(|p| p.1).collect())
 }
 
 /// The block's JSON text, joined → the lists (see [`from_payload`]).
@@ -851,7 +856,11 @@ pub fn data_from_text(json: &str) -> Option<Data> {
     if json.encode_utf16().count() > MAX_TEXT {
         return None;
     }
-    let v: Value = serde_json::from_str(json).ok()?;
+    data_from_value(&serde_json::from_str(json).ok()?)
+}
+
+/// The block's JSON, read → the lists, cleaned; `None` when it is not this format's version 1.
+pub fn data_from_value(v: &Value) -> Option<Data> {
     let o = v.as_object()?;
     if o.get("format").and_then(Value::as_str) != Some(PAYLOAD) || o.get("version").and_then(Value::as_f64) != Some(1.0) {
         return None;
