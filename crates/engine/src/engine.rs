@@ -360,6 +360,13 @@ pub trait Host {
     fn lay_trans(&mut self) -> bool {
         false
     }
+    /// `host.layerWalk()` (LAYWALK): open the Layer walk window → false when the host has none (the command line lists
+    /// the layers and their object counts).
+    fn layer_walk(&mut self) -> bool {
+        false
+    }
+    /// `host.layerWalkMark(layers)` (LAYWALKSEL): mark these layers in the Layer walk window.
+    fn layer_walk_mark(&mut self, _layers: &[String]) {}
 }
 
 /// A window "Select objects" was given: a rectangle, or a lasso's outline (STRETCH stretches what they hold).

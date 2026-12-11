@@ -24,6 +24,10 @@ struct Log {
     /// the Translate layers window: has the host one, and how often it was opened
     lt_window: bool,
     lt_opened: u32,
+    /// the Layer walk window, and the layers LAYWALKSEL marked in it
+    lw_window: bool,
+    lw_opened: u32,
+    lw_marked: Vec<Vec<String>>,
     /// the drawing the file picker gives (None: the host opens no files)
     drawing: Option<(String, Value)>,
     /// the text file the picker gives (None: the host picks no text files)
@@ -72,6 +76,14 @@ impl Host for Stub {
         let mut l = self.0.borrow_mut();
         l.lt_opened += 1;
         l.lt_window
+    }
+    fn layer_walk(&mut self) -> bool {
+        let mut l = self.0.borrow_mut();
+        l.lw_opened += 1;
+        l.lw_window
+    }
+    fn layer_walk_mark(&mut self, layers: &[String]) {
+        self.0.borrow_mut().lw_marked.push(layers.to_vec());
     }
     fn can_pick_files(&self) -> bool {
         self.0.borrow().drawing.is_some()
@@ -162,7 +174,7 @@ impl H {
     }
 }
 
-// ------------------------------------------------------------------------------------------------ LAYTRANS (FP14.20-21)
+// --------------------------------------------------------------------------------------------------- LAYTRANS (FP14.20)
 
 fn line(layer: &str, y: i32) -> Value {
     json!({"type": "line", "layer": layer, "x1": 0, "y1": y, "x2": 10, "y2": y})
@@ -385,4 +397,76 @@ fn laytrans_opens_the_window_or_asks_on_the_command_line() {
     h.ty(&["-LAYTRANS"]);
     assert_eq!(h.log.borrow().lt_opened, 2, "only LAYTRANS and LTR asked for the window");
     assert_eq!(h.eng.running(), Some("-LAYTRANS"));
+}
+
+// ---------------------------------------------------------------------------------------- LAYWALK, LAYWALKSEL (FP14.21)
+
+/// The drawing the reference's test has when it reaches LAYWALK (test-cadcraft.mjs, "MW.24 LAYWALK"), with a sheet.
+fn laywalk_sample() -> Value {
+    json!({
+        "layers": [{"name": "Walls"}, {"name": "Doors"}, {"name": "Notes"}, {"name": "Empty1"}, {"name": "Used"}],
+        "entities": [
+            {"type": "line", "layer": "Walls", "x1": 0, "y1": 0, "x2": 10, "y2": 0},
+            {"type": "line", "layer": "Doors", "x1": 0, "y1": 5, "x2": 10, "y2": 5},
+            {"type": "line", "layer": "Notes", "x1": 0, "y1": 9, "x2": 10, "y2": 9}
+        ],
+        "blocks": [
+            {"name": "B", "base": {"x": 0, "y": 0}, "entities": [{"type": "line", "layer": "Walls", "x1": 0, "y1": 0, "x2": 1, "y2": 0}]},
+            {"name": "B2", "base": {"x": 0, "y": 0}, "entities": [{"type": "line", "layer": "Used", "x1": 0, "y1": 0, "x2": 1, "y2": 0}]}
+        ],
+        "layouts": [{"name": "S", "paper": {"w": 420, "h": 297, "unit": "mm"}, "entities": [{"type": "line", "layer": "Notes", "x1": 0, "y1": 0, "x2": 5, "y2": 5}]}]
+    })
+}
+
+/// test-cadcraft.mjs: "LAYWALK without a window prints the counts and changes nothing". The six lines are what
+/// 0.14.0's LAYWALK printed for this drawing under node (a stub host with no `layerWalk`).
+#[test]
+fn laywalk_without_a_window_lists_the_layers_and_changes_nothing() {
+    let mut h = H::load(laywalk_sample());
+    let depth = h.undo_depth();
+    let from = h.mark();
+    h.ty(&["LAYWALK"]);
+    assert_eq!(
+        h.since(from),
+        [
+            "  0  0 objects \u{b7} 0 in blocks \u{b7} 0 on sheets",
+            "  Walls  1 objects \u{b7} 1 in blocks \u{b7} 0 on sheets",
+            "  Doors  1 objects \u{b7} 0 in blocks \u{b7} 0 on sheets",
+            "  Notes  1 objects \u{b7} 0 in blocks \u{b7} 1 on sheets",
+            "  Empty1  0 objects \u{b7} 0 in blocks \u{b7} 0 on sheets  empty",
+            "  Used  0 objects \u{b7} 1 in blocks \u{b7} 0 on sheets",
+        ]
+    );
+    assert_eq!(h.undo_depth(), depth);
+    assert!(h.eng.running().is_none());
+    assert_eq!(h.log.borrow().lw_opened, 1, "the host was asked for its window first");
+    // with a window the command only opens it
+    h.log.borrow_mut().lw_window = true;
+    let from = h.mark();
+    h.ty(&["LAYWALK"]);
+    assert!(h.since(from).is_empty(), "{:?}", h.since(from));
+    assert_eq!(h.log.borrow().lw_opened, 2);
+}
+
+/// LAYWALKSEL (laywalk.js read as source): the layers of the picked objects, each once, are marked in the window, and
+/// the catalog's line counts them. Nothing picked: nothing said.
+#[test]
+fn laywalksel_marks_the_layers_of_the_picked_objects() {
+    let mut h = H::load(laywalk_sample());
+    h.ty(&["LAYWALKSEL"]);
+    assert_eq!(h.prompt(), "Select objects: their layers are marked in the Layer walk window:");
+    assert!(h.eng.click(P2::new(5.0, 0.0), None, P2::new(5.0, 0.0)), "the line on Walls");
+    assert!(h.eng.click(P2::new(5.0, 5.0), None, P2::new(5.0, 5.0)), "the line on Doors");
+    h.ty(&[""]);
+    assert_eq!(h.log.borrow().lw_marked, vec![vec!["Walls".to_string(), "Doors".to_string()]]);
+    assert!(h.said("2 layers marked in the Layer walk window."), "{:?}", h.printed());
+    // nothing picked
+    let from = h.mark();
+    h.ty(&["LAYWALKSEL", ""]);
+    assert!(h.since(from).is_empty(), "{:?}", h.since(from));
+    assert_eq!(h.log.borrow().lw_marked.len(), 1);
+    // objects selected beforehand are taken as they are
+    h.log.borrow_mut().selection = vec![1, 3];
+    h.ty(&["LAYWALKSEL"]);
+    assert_eq!(h.log.borrow().lw_marked.last(), Some(&vec!["Walls".to_string(), "Notes".to_string()]));
 }

@@ -44,6 +44,7 @@ pub mod layerfilters;
 pub mod layerstates;
 pub mod layertools;
 pub mod laytrans;
+pub mod laywalk;
 pub mod omap;
 pub mod pictures;
 pub mod script;
