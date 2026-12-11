@@ -613,3 +613,168 @@ fn qrcode_gives_a_shared_code_its_own_block_and_refuses_a_locked_one() {
     assert!(!h.running());
     assert_eq!(h.last(), "That code is on a locked layer.");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// TCIRCLE (FP14.12)
+
+fn tcircle_drawing() -> H {
+    H::load(json!({
+        "layers": [{ "name": "0" }, { "name": "A", "color": 1 }],
+        "blocks": [{ "name": "B", "base": { "x": 0, "y": 0 }, "entities": [{ "type": "text", "layer": "0", "x": 0, "y": 0, "h": 1, "s": "in" }] }],
+        "entities": [
+            { "id": 1, "type": "text", "layer": "A", "x": 0, "y": 0, "h": 2.5, "s": "ABC" },
+            { "id": 2, "type": "text", "layer": "0", "x": 10, "y": 5, "h": 3, "s": "Hello world", "rot": std::f64::consts::PI / 6.0 },
+            { "id": 3, "type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 1, "y2": 1 },
+            { "id": 4, "type": "text", "layer": "0", "x": 30, "y": 0, "h": 2.5, "s": "  " },
+            { "id": 5, "type": "insert", "layer": "0", "block": "B", "x": 40, "y": 40, "sx": 1, "sy": 1, "rot": 0 }
+        ]
+    }))
+}
+
+fn circle_of(e: &Entity) -> (f64, f64, f64) {
+    match &e.geo {
+        Geo::Circle(c) => (c.cx, c.cy, c.r),
+        other => panic!("not a circle: {other:?}"),
+    }
+}
+
+/// TCIRCLE frames each chosen text with a circle on the text's layer, says what it skipped, and refuses an offset
+/// factor outside 0 to 5 by asking again.
+#[test]
+fn tcircle_draws_a_circle_round_each_text_and_says_what_it_skipped() {
+    let mut h = tcircle_drawing();
+    h.ty(&["TCIRCLE"]);
+    assert_eq!(h.prompt(), "Select texts to frame:");
+    h.ty(&["ALL", ""]);
+    assert_eq!(h.prompt(), "Offset factor (0 to 5: the gap round the text as a share of its height) <0.35>:");
+    h.ty(&["9"]);
+    assert_eq!(h.last(), "An offset factor is 0 to 5.");
+    assert_eq!(h.prompt(), "Offset factor (0 to 5: the gap round the text as a share of its height) <0.35>:");
+    h.ty(&[""]);
+    assert_eq!(h.prompt(), "Frame shape [Circles/Slots/Rectangles] <C>:");
+    h.ty(&[""]);
+    assert_eq!(h.prompt(), "Frame size [Variable/Constant] <V>:");
+    h.ty(&[""]);
+    assert!(!h.running());
+    assert_eq!(
+        h.printed(),
+        [
+            "Command: TCIRCLE",
+            "5 found",
+            "An offset factor is 0 to 5.",
+            "2 frames made.",
+            "2 picked objects were not text.",
+            "Text inside a block is not framed.",
+            "1 text with no height or no words was skipped.",
+        ]
+    );
+    let all = h.all();
+    assert_eq!(all.len(), 7);
+    let (a, b) = (circle_of(&all[5]), circle_of(&all[6]));
+    assert!(near(a.0, 3.579387186629527) && near(a.1, 1.25) && near(a.2, 4.93530041724), "{a:?}");
+    assert!(near(b.0, 18.196717872661665) && near(b.1, 11.464428077821506) && near(b.2, 11.662960693595197), "{b:?}");
+    assert_eq!((all[5].layer.as_deref(), all[5].color.clone()), (Some("A"), Some(Color::Null)), "its text's layer, ByLayer");
+    assert_eq!((all[6].layer.as_deref(), all[6].color.clone()), (Some("0"), Some(Color::Null)));
+    assert_eq!(h.undo_depth(), 1, "one undo step");
+    h.ty(&["U"]);
+    assert_eq!(h.count(), 5);
+}
+
+/// Slots of one size holding the width, then rectangles; the offset factor typed is the default the next time.
+#[test]
+fn tcircle_draws_slots_of_one_width_and_rectangles() {
+    let mut h = tcircle_drawing();
+    h.ty(&["TCIRCLE", "ALL", "", "0.5", "S", "C"]);
+    assert_eq!(h.prompt(), "Keep constant [Width/Height/Both] <B>:");
+    h.ty(&["W"]);
+    let p = h.printed();
+    assert_eq!(
+        &p[p.len() - 4..],
+        [
+            "2 frames made.",
+            "2 picked objects were not text.",
+            "Text inside a block is not framed.",
+            "1 text with no height or no words was skipped."
+        ]
+    );
+    let all = h.all();
+    assert_eq!(all.len(), 7);
+    let (s1, c1) = poly(&all[5]);
+    let (s2, c2) = poly(&all[6]);
+    assert!(c1 && c2);
+    same_pts(
+        &s1,
+        &[
+            (-8.251392757660168, -1.25, 0.0),
+            (15.410167130919222, -1.25, 1.0),
+            (15.410167130919222, 3.75, 0.0),
+            (-8.251392757660168, 3.75, 1.0),
+        ],
+    );
+    same_pts(
+        &s2,
+        &[
+            (9.450961894323342, 2.950961894323343, 0.0),
+            (29.94247385099999, 14.781741838613037, 1.0),
+            (26.94247385099999, 19.97789426131967, 0.0),
+            (6.450961894323342, 8.147114317029974, 1.0),
+        ],
+    );
+    h.ty(&["TCIRCLE", "ALL", ""]);
+    assert_eq!(h.prompt(), "Offset factor (0 to 5: the gap round the text as a share of its height) <0.5>:");
+    h.ty(&["", "R", "V"]);
+    assert!(!h.running(), "variable rectangles ask nothing more");
+    let p = h.printed();
+    assert_eq!(&p[p.len() - 4..p.len() - 2], ["2 frames made.", "4 picked objects were not text."], "the two slots are not text either");
+    let all = h.all();
+    assert_eq!(all.len(), 9);
+    let (r1, _) = poly(&all[7]);
+    same_pts(
+        &r1,
+        &[
+            (-1.2499999999999996, -1.25, 0.0),
+            (8.408774373259053, -1.25, 0.0),
+            (8.408774373259053, 3.75, 0.0),
+            (-1.2499999999999996, 3.75, 0.0),
+        ],
+    );
+    let (r2, _) = poly(&all[8]);
+    same_pts(
+        &r2,
+        &[
+            (9.450961894323342, 2.950961894323343, 0.0),
+            (29.94247385099999, 14.781741838613037, 0.0),
+            (26.94247385099999, 19.97789426131967, 0.0),
+            (6.450961894323342, 8.147114317029974, 0.0),
+        ],
+    );
+}
+
+/// Nothing chosen, or nothing that can be framed: the reference's lines, and nothing is asked or drawn.
+#[test]
+fn tcircle_with_no_text_to_frame_says_so() {
+    let mut h = H::load(json!({
+        "layers": [{ "name": "0" }],
+        "entities": [
+            { "id": 1, "type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 1, "y2": 1 },
+            { "id": 2, "type": "text", "layer": "0", "x": 30, "y": 0, "h": 2.5, "s": "  " }
+        ]
+    }));
+    h.ty(&["TCIRCLE", ""]);
+    assert_eq!(h.printed(), ["Command: TCIRCLE", "No texts to frame."]);
+    h.ty(&["TCIRCLE", "ALL", ""]);
+    assert!(!h.running());
+    let p = h.printed();
+    assert_eq!(
+        &p[2..],
+        [
+            "Command: TCIRCLE",
+            "2 found",
+            "1 picked object was not text.",
+            "1 text with no height or no words was skipped.",
+            "No texts to frame."
+        ]
+    );
+    assert_eq!(h.count(), 2);
+    assert_eq!(h.undo_depth(), 0);
+}
