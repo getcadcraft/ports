@@ -96,9 +96,9 @@ The SerenityOS side (kernel, `Root/`, the C++ runtime the shim links against) is
 ## How it is put together (the short version)
 
 The port does not wait for an upstream SerenityOS target: `tools/port/targets/` holds the JSON spec, `-Zbuild-std`
-compiles `std` for it from the tree, and `crates/serenity-gui` is the frontend — a CPU raster (`raster.rs`,
+compiles `std` for it from the tree, and `studio/serenity-gui` is the frontend — a CPU raster (`raster.rs`,
 `chrome.rs`, `text.rs`, `icons.rs`) plus a C ABI (`ffi.rs`) to the LibGUI shim in `tools/port/gui-shim/`, which
-blits the frame and draws the recorded text runs in the system font. `apps/cadcraft-serenity` is the binary: the
+blits the frame and draws the recorded text runs in the system font. `apps/cadcraft/cadcraft-serenity` is the binary: the
 engine's `Session`, a display list, and the same `--shot` path on a host for screenshots and tests.
 
 ABI facts that differ from Linux, pinned by tests and worth knowing before touching the shim: `O_RDONLY` is **1**, not

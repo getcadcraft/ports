@@ -16,11 +16,11 @@ egui interface (cc-ui-egui)  ->  wgpu (OpenGL backend)  ->  Mesa 25.0.7 OSMesa: 
 
 | Path | What |
 |---|---|
-| `apps/cadcraft-egui-serenity` | the window: shim events in, frames out (binary `cadcraft-egui`; SerenityOS only) |
-| `crates/osmesa` | an OSMesa context handed to wgpu (`Adapter::new_external`), a reuse allocator for large blocks, call probes (`CC_GLDEBUG`, `CC_GLPROF`) |
-| `apps/cadcraft-shot` | the headless tool also runs on SerenityOS now (`--model`, `demo3d`, …) |
-| `crates/render` | 3D target without multisampling as a run-time choice; a lighter face shader (`set_lite`, off by default); the picture array has at least two layers |
-| `crates/live`, `crates/recovery` | network and recovery-folder modules switched on for SerenityOS; a stand-in for LAN discovery |
+| `studio/cadcraft-egui-serenity` | the window: shim events in, frames out (binary `cadcraft-egui`; SerenityOS only) |
+| `studio/osmesa` | an OSMesa context handed to wgpu (`Adapter::new_external`), a reuse allocator for large blocks, call probes (`CC_GLDEBUG`, `CC_GLPROF`) |
+| `studio/cadcraft-shot` | the headless tool also runs on SerenityOS now (`--model`, `demo3d`, …) |
+| `lib/render` | 3D target without multisampling as a run-time choice; a lighter face shader (`set_lite`, off by default); the picture array has at least two layers |
+| `studio/live`, `studio/recovery` | network and recovery-folder modules switched on for SerenityOS; a stand-in for LAN discovery |
 | `tools/port/vendor/{wgpu,wgpu-core,wgpu-core-deps-windows-linux-android,libloading}` | published crates with SerenityOS added to their platform lists (4 lines) and `RTLD_*` values; `getrandom` now calls `arc4random_buf` (LibC has no `getentropy`) |
 | `mesa-25.0.7-serenity.patch` | Mesa 25.0.7 for SerenityOS: 10 files (OS detection, thread and memstream fallbacks, the code-memory mapper for llvmpipe, a reuse pool in the aligned allocator, one include in `drm.h`) |
 | `llvm-21.1.8-serenity.patch` | LLVM 21.1.8 as built here: SerenityOS's own `Toolchain/Patches/llvm/0002` and `0005`, the latter adapted to this version (three hunks placed by hand, eight functions added to its locale header) |
@@ -60,7 +60,7 @@ Mesa picks llvmpipe; `GALLIUM_DRIVER=softpipe` selects the other. `LP_NUM_THREAD
 
 - **Executable memory** (`tests/execmem.c`, default mounts): anonymous memory cannot be made executable (EINVAL), but a file or an anonymous file (`anon_create`) that was written and is then mapped read+execute runs, also at a chosen address. llvmpipe's generated code therefore goes through an anonymous file (the mapper in the Mesa patch); no `axallowed` mount is needed.
 - **Fresh memory is expensive** (`tests/alloctime.c`): a fresh 4 MB block, touched and freed, cost 20.6 ms in the guest against 0.13 ms on the Linux host; refilling a mapped block 0.02 ms. Whether that is SerenityOS or the nested virtual machine used here is not measured. Hence the two reuse pools (`cc_osmesa::ReuseLarge`, and `os_serenity_malloc_aligned` in the Mesa patch).
-- **wgpu 30.0.1 on OpenGL 3.3 drivers that offer `GL_ARB_compute_shader`** (softpipe): no texture units are assigned and every multi-texture draw is refused ("active samplers with a different type refer to the same texture image unit"). `crates/osmesa` hides that extension from wgpu below OpenGL 4.3.
+- **wgpu 30.0.1 on OpenGL 3.3 drivers that offer `GL_ARB_compute_shader`** (softpipe): no texture units are assigned and every multi-texture draw is refused ("active samplers with a different type refer to the same texture image unit"). `studio/osmesa` hides that extension from wgpu below OpenGL 4.3.
 - softpipe has no multisampling and needs `GL_FRAMEBUFFER_SRGB` switched on by whoever hands wgpu the context.
 - OSMesa was removed in Mesa 25.1.0; 25.0.x is the last series that has it.
 

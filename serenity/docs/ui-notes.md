@@ -207,7 +207,7 @@ of a **1408×887 window** on a 1525×954 desktop.
 
 ### What the fork's window does with these numbers
 
-`crates/serenity-gui/src/chrome.rs` — `Metrics::default()` (bands 26/32/35/22/34/24, docks 200/190 at 1100 wide, scaled
+`studio/serenity-gui/src/chrome.rs` — `Metrics::default()` (bands 26/32/35/22/34/24, docks 200/190 at 1100 wide, scaled
 from the mockup's 275/262) and `ChromeTheme::default()` (the palette above). The two known fidelity gaps, both
 deliberate:
 

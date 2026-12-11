@@ -2,7 +2,7 @@
  *
  * This file only knows how to be a window: create the application, host one widget, keep one
  * Gfx::Bitmap, hand Rust a pixel buffer per paint, forward input, and quit. Every decision about
- * what a frame contains lives in Rust (see crates/serenity-gui).
+ * what a frame contains lives in Rust (see studio/serenity-gui).
  */
 
 #include "ccgui.h"
@@ -206,7 +206,7 @@ public:
                 key = 0x7f;
                 break;
             // The command line's suggestion list needs the arrows; the Rust side names these two codes
-            // (`KEY_UP`/`KEY_DOWN` in apps/cadcraft-serenity/src/session.rs), because SerenityOS's KeyCode ordinals
+            // (`KEY_UP`/`KEY_DOWN` in apps/cadcraft/cadcraft-serenity/src/session.rs), because SerenityOS's KeyCode ordinals
             // mean nothing across a process boundary and are not ASCII either.
             case Key_Up:
                 key = 0x10;
@@ -374,7 +374,7 @@ extern "C" float ccgui_text_width(char const* text, unsigned long len, float siz
     return static_cast<float>(font->width(StringView { text, len }));
 }
 
-/* Implemented in Rust (crates/serenity-gui/src/ffi.rs): the runs its last paint recorded, and dropping them. */
+/* Implemented in Rust (studio/serenity-gui/src/ffi.rs): the runs its last paint recorded, and dropping them. */
 #ifndef CCGUI_NO_TEXT_RUNS
 extern "C" unsigned long ccgui_text_runs(CcTextRun* out, unsigned long cap);
 extern "C" void ccgui_text_runs_clear(void);

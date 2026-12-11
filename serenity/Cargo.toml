@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "xtask", "tools/port/serenity-sys"]
+members = ["studio/*", "apps/*/*", "lib/*", "xtask", "tools/port/serenity-sys"]
 exclude = ["fuzz", "vendor"]
 
 [workspace.package]
@@ -25,46 +25,46 @@ dbg_macro = "deny"
 print_stderr = "allow"
 
 [workspace.dependencies]
-cc-geom = { path = "crates/geom" }
-cc-drawing = { path = "crates/drawing" }
-cc-cad = { path = "crates/cad" }
-cc-cad-geom = { path = "crates/cad-geom" }
-cc-gcons = { path = "crates/gcons" }
-cc-m3d = { path = "crates/m3d" }
-cc-m3d-tools = { path = "crates/m3d-tools" }
-cc-io-dwg = { path = "crates/io-dwg" }
-cc-io-skp = { path = "crates/io-skp" }
-cc-io-ifc = { path = "crates/io-ifc" }
-cc-io-m3d = { path = "crates/io-m3d" }
-cc-m3d-files = { path = "crates/m3d-files" }
-cc-io-cad = { path = "crates/io-cad" }
-cc-render = { path = "crates/render" }
-cc-tools = { path = "crates/tools" }
-cc-platform = { path = "crates/platform" }
-cc-engine = { path = "crates/engine" }
-cc-ui-egui = { path = "crates/ui-egui" }
-cc-serenity-gui = { path = "crates/serenity-gui", default-features = false }
-cc-mcp = { path = "crates/mcp" }
-cc-live = { path = "crates/live" }
-cc-manifold = { path = "crates/manifold" }
-cc-takeoff = { path = "crates/takeoff" }
-cc-io-takeoff = { path = "crates/io-takeoff" }
-cc-markup = { path = "crates/markup" }
-cc-io-markup = { path = "crates/io-markup" }
-cc-bim = { path = "crates/bim" }
-cc-civil = { path = "crates/civil" }
-cc-io-civil = { path = "crates/io-civil" }
-cc-proj = { path = "crates/proj" }
-cc-detail = { path = "crates/detail" }
-cc-io-detail = { path = "crates/io-detail" }
-cc-part = { path = "crates/part" }
-cc-clock = { path = "crates/clock" }
-cc-lisp = { path = "crates/lisp" }
-cc-recovery = { path = "crates/recovery" }
-cc-lang = { path = "crates/lang" }
-cc-ribbon = { path = "crates/ribbon" }
-cc-dwgview = { path = "crates/dwgview" }
-cc-video = { path = "crates/video" }
+cc-geom = { path = "lib/geom" }
+cc-drawing = { path = "lib/drawing" }
+cc-cad = { path = "apps/cadcraft/cad" }
+cc-cad-geom = { path = "apps/cadcraft/cad-geom" }
+cc-gcons = { path = "apps/cadcraft/gcons" }
+cc-m3d = { path = "apps/modelcraft/m3d" }
+cc-m3d-tools = { path = "apps/modelcraft/m3d-tools" }
+cc-io-dwg = { path = "lib/io-dwg" }
+cc-io-skp = { path = "lib/io-skp" }
+cc-io-ifc = { path = "lib/io-ifc" }
+cc-io-m3d = { path = "apps/modelcraft/io-m3d" }
+cc-m3d-files = { path = "apps/modelcraft/m3d-files" }
+cc-io-cad = { path = "apps/cadcraft/io-cad" }
+cc-render = { path = "lib/render" }
+cc-tools = { path = "lib/tools" }
+cc-platform = { path = "lib/platform" }
+cc-engine = { path = "apps/cadcraft/engine" }
+cc-ui-egui = { path = "studio/ui-egui" }
+cc-serenity-gui = { path = "studio/serenity-gui", default-features = false }
+cc-mcp = { path = "studio/mcp" }
+cc-live = { path = "studio/live" }
+cc-manifold = { path = "lib/manifold" }
+cc-takeoff = { path = "apps/takeoffcraft/takeoff" }
+cc-io-takeoff = { path = "apps/takeoffcraft/io-takeoff" }
+cc-markup = { path = "apps/markupcraft/markup" }
+cc-io-markup = { path = "apps/markupcraft/io-markup" }
+cc-bim = { path = "apps/bimcraft/bim" }
+cc-civil = { path = "apps/civilcraft/civil" }
+cc-io-civil = { path = "apps/civilcraft/io-civil" }
+cc-proj = { path = "lib/proj" }
+cc-detail = { path = "apps/detailcraft/detail" }
+cc-io-detail = { path = "apps/detailcraft/io-detail" }
+cc-part = { path = "apps/partcraft/part" }
+cc-clock = { path = "lib/clock" }
+cc-lisp = { path = "apps/cadcraft/lisp" }
+cc-recovery = { path = "studio/recovery" }
+cc-lang = { path = "lib/lang" }
+cc-ribbon = { path = "studio/ribbon" }
+cc-dwgview = { path = "apps/bimcraft/dwgview" }
+cc-video = { path = "studio/video" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 thiserror = "2"

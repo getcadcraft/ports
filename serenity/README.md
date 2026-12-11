@@ -6,10 +6,10 @@ this is a port, and it does not have everything the apps have.
 
 | | |
 |---|---|
-| [`studio/`](studio/) | the start screen: what it has and what it leaves out |
-| [`apps/`](apps/) | the eight apps, their state, and the programs that carry them |
+| [`studio/`](studio/) | CadCraft Studio: the start screen, the interface of every app, and the programs you run |
+| [`apps/`](apps/) | the eight apps, one directory each: their engines and their files |
+| [`lib/`](lib/) | what the apps share: math, the display model, the DWG, IFC and SketchUp readers |
 | [`addons/`](addons/) | add-ons (none ported yet) |
-| [`crates/`](crates/) | the shared code: engines, file readers and writers, the interface |
 | [`tools/port/`](tools/port/) | building for SerenityOS: the target, the toolchain, the OS build, software OpenGL, the release script |
 | [`packaging/serenity/`](packaging/serenity/) | the package, its installers and the SerenityOS port recipe |
 | [`docs/`](docs/) | plans, gaps and progress; start with [`docs/gaps.md`](docs/gaps.md) |
@@ -22,6 +22,32 @@ The same workspace also builds for Linux, Windows, macOS and the browser (WebAss
 quality gate run there. Browser preview: https://rust.getcadcraft.com (unlisted).
 
 Status of the Rust version as a whole: [ROADMAP.md](ROADMAP.md) and [docs/roadmap.md](docs/roadmap.md).
+
+## Clone and run
+
+```sh
+git clone https://github.com/getcadcraft/ports
+cd ports/serenity
+```
+
+**On Linux, Windows or macOS** (needs Rust; the version is pinned in `rust-toolchain.toml`):
+
+```sh
+cargo run --release -p cadcraft            # CadCraft Studio: the start screen and all eight apps
+cargo run --release -p cadcraft -- plan.dwg   # open a file
+```
+
+**For SerenityOS** the programs are built on Linux for the SerenityOS target, packaged, and installed into a
+SerenityOS disk image. SerenityOS cannot build them itself. A machine is set up once (the Rust toolchain for the
+target, a SerenityOS build, software OpenGL: [`tools/port/RELEASE.md`](tools/port/RELEASE.md)), and then:
+
+```sh
+tools/port/release.sh 0.14.0     # build both programs, package them, start them in the test images
+packaging/serenity/install-into-image.sh --image disk.ext2 --tarball dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+```
+
+Inside SerenityOS: `cadcraft-egui` (Studio and all the apps) or `cadcraft-serenity` (CadCraft alone), or the Start
+menu under Graphics.
 
 ## Install
 

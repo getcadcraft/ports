@@ -10,34 +10,34 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-cc-io-dwg = { path = "../crates/io-dwg" }
-cc-cad = { path = "../crates/cad" }
-cc-cad-geom = { path = "../crates/cad-geom" }
+cc-io-dwg = { path = "../lib/io-dwg" }
+cc-cad = { path = "../apps/cadcraft/cad" }
+cc-cad-geom = { path = "../apps/cadcraft/cad-geom" }
 serde_json = "1"
-cc-io-cad = { path = "../crates/io-cad" }
-cc-io-skp = { path = "../crates/io-skp" }
-cc-io-ifc = { path = "../crates/io-ifc" }
-cc-manifold = { path = "../crates/manifold" }
-cc-m3d = { path = "../crates/m3d" }
-cc-m3d-tools = { path = "../crates/m3d-tools" }
-cc-io-m3d = { path = "../crates/io-m3d" }
-cc-takeoff = { path = "../crates/takeoff" }
-cc-io-takeoff = { path = "../crates/io-takeoff" }
-cc-markup = { path = "../crates/markup" }
-cc-clock = { path = "../crates/clock" }
-cc-io-markup = { path = "../crates/io-markup" }
-cc-bim = { path = "../crates/bim" }
-cc-civil = { path = "../crates/civil" }
-cc-io-civil = { path = "../crates/io-civil" }
-cc-detail = { path = "../crates/detail", features = ["reference"] }
-cc-io-detail = { path = "../crates/io-detail" }
-cc-part = { path = "../crates/part" }
-cc-mcp = { path = "../crates/mcp" }
-cc-live = { path = "../crates/live" }
-cc-engine = { path = "../crates/engine" }
-cc-gcons = { path = "../crates/gcons" }
-cc-lisp = { path = "../crates/lisp" }
-cc-geom = { path = "../crates/geom" }
+cc-io-cad = { path = "../apps/cadcraft/io-cad" }
+cc-io-skp = { path = "../lib/io-skp" }
+cc-io-ifc = { path = "../lib/io-ifc" }
+cc-manifold = { path = "../lib/manifold" }
+cc-m3d = { path = "../apps/modelcraft/m3d" }
+cc-m3d-tools = { path = "../apps/modelcraft/m3d-tools" }
+cc-io-m3d = { path = "../apps/modelcraft/io-m3d" }
+cc-takeoff = { path = "../apps/takeoffcraft/takeoff" }
+cc-io-takeoff = { path = "../apps/takeoffcraft/io-takeoff" }
+cc-markup = { path = "../apps/markupcraft/markup" }
+cc-clock = { path = "../lib/clock" }
+cc-io-markup = { path = "../apps/markupcraft/io-markup" }
+cc-bim = { path = "../apps/bimcraft/bim" }
+cc-civil = { path = "../apps/civilcraft/civil" }
+cc-io-civil = { path = "../apps/civilcraft/io-civil" }
+cc-detail = { path = "../apps/detailcraft/detail", features = ["reference"] }
+cc-io-detail = { path = "../apps/detailcraft/io-detail" }
+cc-part = { path = "../apps/partcraft/part" }
+cc-mcp = { path = "../studio/mcp" }
+cc-live = { path = "../studio/live" }
+cc-engine = { path = "../apps/cadcraft/engine" }
+cc-gcons = { path = "../apps/cadcraft/gcons" }
+cc-lisp = { path = "../apps/cadcraft/lisp" }
+cc-geom = { path = "../lib/geom" }
 
 [[bin]]
 name = "dwg_read"

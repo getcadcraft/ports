@@ -116,8 +116,8 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   | grid24x12x5 | 40.6 | 24.4 | 47 / 38 / 33–36 | 1.9 / 1.6 / 1.4 |
 
   With marks and the bending schedule (dcuibench's total) 1.8–4.5× the JS at every count (grid24 44 vs 112 ms). The
-  engine alone (crates/detail/examples/dcbench.rs) is faster still: frames13 0.96, grid24 18.2 ms. Edits did not get
-  slower (crates/detail/examples/dcedits.rs, a member moved, undo, redo, the old model against the new in one
+  engine alone (apps/detailcraft/detail/examples/dcbench.rs) is faster still: frames13 0.96, grid24 18.2 ms. Edits did not get
+  slower (apps/detailcraft/detail/examples/dcedits.rs, a member moved, undo, redo, the old model against the new in one
   process): frames13 0.24 / 0.71 / 0.72 → 0.21 / 0.42 / 0.43 ms, grid24 10.1 / 20.4 / 24.8 → 4.5 / 7.5 / 8.5 ms.
 - Parity (0 differences): dcuidiff and dcuidiff-detailfin, 15 runs (sample, frames13, grid10x6x4, every step file,
   en and es-MX), 1,312 / 1,312 identical; dcdiff seeds 1–8 exact, 44,589 calls; dclive-interop (live-studiofin,
@@ -126,11 +126,11 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   a running window); open on frames13 is still a little under V8 (0.55 vs 0.50 ms), the build wins it back.
 ## 2026-11-05 — M6.38 ModelCraft numpad with Num Lock on (desktop), the loupe's marks cut at the disc (agent, work/closea)
 
-- apps/cadcraft numpad.rs: the window runs eframe on the app's own winit event loop (`eframe::create_native`,
+- studio/cadcraft numpad.rs: the window runs eframe on the app's own winit event loop (`eframe::create_native`,
   `EventLoop::run_app`) and every event goes on to it unchanged; a key press whose `KeyEvent::location` is
   `KeyLocation::Numpad` is reported first by its code (winit's `KeyCode` names are the W3C `KeyboardEvent.code`
   ones: "Numpad7", "NumpadDecimal") to cc_ui_egui::keycode, which pairs it with egui's press as on the web. winit
-  is now a direct dependency of apps/cadcraft only (desktop only, `=0.30.13`, the version and features already in
+  is now a direct dependency of studio/cadcraft only (desktop only, `=0.30.13`, the version and features already in
   the tree through eframe: nothing new built; THIRD_PARTY.md row; cargo deny green). Checked: the window starts and
   runs on the new loop; no key-injection tool on this machine, so the numpad itself was pressed only through the
   tests (`numpad::tests`, keycode's).
@@ -158,7 +158,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   pixels; new scenarios `gizmo` (41 ops: every arrow, a square, the middle, the rings, misses, Esc, undo / redo) and
   `gizmo-explode` (33 ops); every scenario 995 steps + 79 files, 0 differences, en and es-MX — each drag's matrix
   bit for bit.
-- M6.37 (keycode.rs; apps/cadcraft-web keydown listener): egui names the numpad's digits as the row's; the host now
+- M6.37 (keycode.rs; studio/cadcraft-web keydown listener): egui names the numpad's digits as the row's; the host now
   reports each press's `KeyboardEvent.code` (the web: a capture listener) and `UiApp::raw_input_hook` pairs them with
   the frame's key presses; with Num Lock off a navigation key whose physical key is a digit is the numpad's (the
   desktop, no host code needed). The modeler keys' numpad views (1 / 3 / 7, Ctrl for the opposite, 5, .) from the
@@ -529,7 +529,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-11-04 — M13.12 PartCraft assembly tools: part properties, BOM, exploded views, exports (agent, work/partfin)
 
-- `crates/ui-egui/src/partasmui.rs`: asm-ui.js — a part's number, description, material (bom.js presets, custom,
+- `studio/ui-egui/src/partasmui.rs`: asm-ui.js — a part's number, description, material (bom.js presets, custom,
   density) and mass; moving and turning a part no joint holds by typed values; the BOM table and its CSV; exploded
   views (automatic radial / along joints, new, steps with ticked parts, ±X/Y/Z or a picked face's normal, distance,
   remove, rename, delete, the slider, drawn exploded); the assembly's exports from Export (STL, 3MF, IFC4, BOM CSV;
@@ -541,7 +541,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-11-04 — M13.11 PartCraft assemblies (agent, work/partfin)
 
-- `crates/ui-egui/src/partasm.rs`, `partasmui.rs`: partcraft.js assembly mode on the mesh kernel — New assembly (the
+- `studio/ui-egui/src/partasm.rs`, `partasmui.rs`: partcraft.js assembly mode on the mesh kernel — New assembly (the
   part grounded), the copies drawn at their placements (assembly.rs `place_all`, one mesh per part, Z-up instances),
   Add copy, Insert a part file (part.js readPart on the file's text), Joint (a flat face on each of two parts, picked
   in the view; two revolve faces make a revolute joint), a joint's type, values (number + slider), centres on axes,
@@ -559,7 +559,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-11-04 — M13.10 PartCraft surface analyses: draft, zebra, curvature (agent, work/partfin)
 
-- `crates/ui-egui/src/partanalysis.rs`: draft-ui.js — Views › Draft analysis / Zebra stripes / Curvature, one card over
+- `studio/ui-egui/src/partanalysis.rs`: draft-ui.js — Views › Draft analysis / Zebra stripes / Curvature, one card over
   the view (Show, pull ±X ±Y ±Z or square to a picked flat face, Reverse, minimum draft with each class's share of
   the area; stripes; the curvature bar and its limit), the part coloured per triangle corner (analysis.rs), zebra
   redrawn when the view stops turning, colours from the theme's layer colours, a rebuild recolours, a sketch or the
@@ -569,7 +569,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-11-04 — M13.9 PartCraft drawings (PDF) (agent, work/partfin)
 
-- `crates/ui-egui/src/partdraw.rs`: partcraft.js drawing mode on the mesh kernel — the toolbar's Drawing group
+- `studio/ui-egui/src/partdraw.rs`: partcraft.js drawing mode on the mesh kernel — the toolbar's Drawing group
   (Drawing, then Datum / Frame / Finish / Detail / PDF / Back; Sketch and Features hidden while the sheet is open),
   the sheet drawn as sheetview.js draws it (fit, wheel zoom, middle / right drag pan, notes dragged, hover boxes), the
   views and section A-A from kernel_section.rs, GD&T notes placed with a click (snapped to the nearest line within
@@ -585,7 +585,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-10-22 — M13.8 PartCraft DXF of a sketch or face, design-table import (agent, work/part)
 
-- `crates/ui-egui/src/partfiles.rs`: partcraft.js `exportDxf` — Export › DXF takes the open sketch, else the selected
+- `studio/ui-egui/src/partfiles.rs`: partcraft.js `exportDxf` — Export › DXF takes the open sketch, else the selected
   sketch, else the flat face picked in the view (faces.js `faceLoops2D` → export.js `dxfLoops`); a sketch panel's
   Export DXF button; 0.5's file names and status lines. params-panel.js `importTable`: Configurations › Import reads a
   CSV design table (configs.js `rowsFromTable`, first 4 MB) through the platform's picker, every row saved as a
@@ -596,7 +596,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-10-21 — M13.7 PartCraft Edit menu (copy / paste between parts), sketch Project (agent, work/part)
 
-- `crates/ui-egui/src/partedit.rs`: partcraft.js `editState` / `editAct` over clipboard.rs — Cut, Copy, Paste, Paste
+- `studio/ui-egui/src/partedit.rs`: partcraft.js `editState` / `editAct` over clipboard.rs — Cut, Copy, Paste, Paste
   in place, Duplicate, Delete, Select all / none on sketch geometry (with the relations among it; Paste and Duplicate
   follow the pointer) and on sketch-based features (with their sketch); each item enabled with 0.5's reason when not.
   The clip lives in the window (`UiApp::part_clip`), so features and geometry go from one part to the next (a new or
@@ -611,7 +611,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-10-21 — M13.6 PartCraft More menu, reference geometry, draft, thread, design extras (agent, work/part)
 
-- `crates/ui-egui/src/partdesign.rs`: the More menu with 0.5's headings and every entry, run as 0.5's mesh build runs
+- `studio/ui-egui/src/partdesign.rs`: the More menu with 0.5's headings and every entry, run as 0.5's mesh build runs
   them: reference plane / axis / point made from the selection (design-ui.js `create`), draft and thread picked on the
   mesh, sweep / loft / surfaces / body tools say "not built yet" (kernel.not_built), sheet metal and rib say 0.5's
   "needs the exact kernel". design-ui.js's panels: plane (8 modes), axis (5), point (6) with their plane / direction
@@ -635,7 +635,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-10-21 — M13.5 PartCraft Measure, Mass properties, Section view (agent, work/part)
 
-- `crates/ui-egui/src/partmeasure.rs`: measure-ui.js and section-ui.js over cc-part's measure.rs / analysis.rs. The tool
+- `studio/ui-egui/src/partmeasure.rs`: measure-ui.js and section-ui.js over cc-part's measure.rs / analysis.rs. The tool
   bar's Views menu (Measure `M`, Mass properties, Section view `X`). Measure: a click snaps to a vertex, edge midpoint or
   circle centre within 10 px, else an edge within 6 px, else the face under the pointer (Shift+click: the body); two
   picks give the distance (facets), ΔXYZ, closest points, angle, plane gap, axis gap; a third starts again; Esc clears,
@@ -725,7 +725,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 
 ## 2026-11-04 — M16.9 Studio Live's network side: the session server, handshake and sealed frames on the LAN (agent, work/detailfin)
 
-- `crates/live`: `crypto.rs` (the SPAKE2 handshake on Ed25519, ChaCha20-Poly1305 frames, rekeys, exporters, short codes
+- `studio/live`: `crypto.rs` (the SPAKE2 handshake on Ed25519, ChaCha20-Poly1305 frames, rekeys, exporters, short codes
   and link secrets: 0.5's desktop crypto.rs; the shared crypto vectors of the 0.5 site pass byte for byte, so a 0.5
   joiner or host and a fork one interoperate), `server.rs` (the whole session server core of Studio 0.5's
   `live/session.rs` v0.5.0 ported to our MessagePack: codes, wrong-try rotation, rejoin tickets, approval, catch-up from
@@ -822,7 +822,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 - Commits: M6.27 cc-video, M6.28 cc-render (lamps, glows, glass, 64 layers), M6.29 cc-m3d-tools (entourage, finish),
   M6.30 pictures as textures, M6.31 terrain + starter + keys + Views menu + switches, M6.32 the film, M6.33 view marks
   and the page's default switches + these docs (the bullets below keep their feature names).
-- Terrain (`crates/ui-egui/src/mcterrain.rs`): Edit › More › Terrain from selected contours (terrainFromSelection:
+- Terrain (`studio/ui-egui/src/mcterrain.rs`): Edit › More › Terrain from selected contours (terrainFromSelection:
   the selected edges' points triangulated in plan into one group placed where they are; "Select the contour lines
   first…" under three points, "…all lie on one line…" when flat), Terrain grid… (the dialog: width, depth, cell size
   in the model's units, 20 m / 1 m or 60′ / 2′, "Type a width…" when one is not a length over 0; then the Place tool
@@ -852,7 +852,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   texture array's 256² layers (flipped as three.js uploads an Image), UVs from the paint's own map (imageUV). The array
   has 64 layers now: the 30 library materials, then up to 34 pictures a scene (more show their average colour, as
   before). Screenshot `forks/lead/shots/model2/m630-picture-texture.png`.
-- The scenes' film (`mcrecord.rs`, new crate `crates/video` = cc-video, L3, pure Rust): Scenes › Export animation
+- The scenes' film (`mcrecord.rs`, new crate `studio/video` = cc-video, L3, pure Rust): Scenes › Export animation
   plays the scenes as 0.5 records them (the first held 1.5 s, each next reached in 2 s and held 1.5 s) and saves
   `<model>.webm` through the host's save (a save dialog on the desktop, a download on the web); again or Esc stops it
   (nothing saved); fewer than two scenes: 0.5's words. Each frame is placed exactly at 30 a second, rendered by the
@@ -1094,7 +1094,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   becomes a PNG with the same pixels, its zlib bytes this build's own). A 151 KB CUIx with 1,900 buttons and 300 BMP
   icons reads in 74 ms (JS 720 ms). An SVG icon is kept and exported but drawn as the star: the window renders no
   SVG that comes from a file.
-- M4.60 (sheetsetdlg.rs, apps/cadcraft-web folder.rs): SHEETSET in the web build — Open and New ask the browser for
+- M4.60 (sheetsetdlg.rs, studio/cadcraft-web folder.rs): SHEETSET in the web build — Open and New ask the browser for
   the folder: the directory picker (the set file and drawings written back in place) or 0.5's fallback, an
   `<input webkitdirectory>` (read only, said so); a folder with several sets asks which. The folder's files are read
   when it is picked (6 folders deep, at most 1 GB / 20,000 files). The web build loads in Chromium (3 runs); the
@@ -1127,7 +1127,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
 - M11.29 (civildrape.rs): the 3D view's surface colour (bands, one colour, map layers); the map layers painted over the
   surfaces' box are cut into 4 × 4 texture layers (1024 px across) and each triangle clipped at the tiles; Scene3D
   carries its own texture layers.
-- M11.30 (apps/cadcraft control.rs): civil-agent.js's tools in the control channel / MCP (site_describe, points_list,
+- M11.30 (studio/cadcraft control.rs): civil-agent.js's tools in the control channel / MCP (site_describe, points_list,
   surface_elevation, alignment_station, points_select) while Settings › CivilCraft › Assistants is on, for its groups.
 - M11.31: touch's long press (500 ms still: Enter while drawing, Shift+click in Select; `civil.longpress`); a web GIS ›
   Import picker's files now open (they were never consumed); docs.
@@ -1309,7 +1309,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   looked up as the page's catalog is built (es-MX over English). Every engine's words follow it (cc-civil, cc-detail,
   cc-part, cc-bim, cc-takeoff, cc-markup, cc-m3d / m3d-tools / io-m3d, cc-io-cad `Catalog::current`, the command line's
   `Lang`); MarkupCraft's and the shell's catalogs added unchanged. `CADCRAFT_LANG` (CLI, shot) and `--lang` (shot).
-  The § 7 test (`crates/ui-egui/tests/lang_keys.rs`): 5,700+ literal-key calls checked, none missing from English;
+  The § 7 test (`studio/ui-egui/tests/lang_keys.rs`): 5,700+ literal-key calls checked, none missing from English;
   es-MX lacks only `@context` (and the shell's `@server`) in every catalog.
 - M3.7 the viewer (BimCraft 0.5's DWG view): print view (P; black on white, never-printing layers hidden, line
   weights: the shader reads each batch's weight from the vertex colour's alpha byte, true width on sheets), layers
@@ -1318,7 +1318,7 @@ Newest first. One entry per working session: what was done, numbers, what is nex
   dropped picture or missing link is added to the drawing shown), Find (Ctrl+F; match case / whole words; a hit is
   ringed as `focusModelPoint` does), F fits, two-finger pinch / pan. Shell: Settings (language, theme, panel text size;
   `settings.json` on the desktop, browser storage on the web, `?lang=` / the browser's language), recent files in the
-  bar, the 0.5 Markdown help (426 topics of the 8 apps + basics, `crates/ui-egui/help`; F1, sections, search as
+  bar, the 0.5 Markdown help (426 topics of the 8 apps + basics, `studio/ui-egui/help`; F1, sections, search as
   help-core.js, variants, keys, links). Plain-English labels replaced by catalog words across the views.
 - M3.8 es-MX parity fixes: the params messages CadCraft shows come from CadCraft's catalog (`cc_part::i18n::with_host`,
   they differ from PartCraft's in es-MX); TakeoffCraft titles open sheets as pdfset.js does (", page n" in every
@@ -1566,7 +1566,7 @@ The last two pieces of CadCraft 0.5's command table.
   inside: the host passes `now`. Storage is `Services::recovery` (`RecoveryOp` → bytes): desktop `dir::DirKv`, a
   `recovery/` folder in the config dir (0700 on Unix, hex file names, atomic writes, one OS-locked file per running
   window: a window whose lock can be taken has stopped); web IndexedDB "cadcraft-rust-recovery" read into a mirror at
-  start (apps/cadcraft-web/src/recovery.rs, web-sys); tests and the harness `memory()`. Damaged / oversized records
+  start (studio/cadcraft-web/src/recovery.rs, web-sys); tests and the harness `memory()`. Damaged / oversized records
   are skipped and reported, never opened.
 - ui-egui `recover.rs` (dwg-autosave.js + cadcraft.js openLocal(recovered)): the drawing open for editing is "tab1",
   "tab2" …; its copy is DWG 2018 through the ported writer with meta name / source / saveFormat / dwgVersion /
@@ -1589,7 +1589,7 @@ The last two pieces of CadCraft 0.5's command table.
   English only; "CadCraft" as the lede's app name (0.5 reads the shell's data-app-name).
 ## 2026-10-21 — M4.45 CadCraft's ribbon, toolbar and menus (cadlisp ribbon fork, workstation11a)
 
-- `crates/ui-egui/src/ribbon.rs`: 0.5's input styles as data — the registry of `input-cadcraft.js` (174 commands, 14
+- `studio/ui-egui/src/ribbon.rs`: 0.5's input styles as data — the registry of `input-cadcraft.js` (174 commands, 14
   groups, ids unchanged), `ui.inc`'s toolbar (9 groups, their More menus, the Edit and Parametric menus) and the three
   styles (CadCraft = the toolbar; Drafting classic = File menu, 7 quick buttons, 8 tabs; Ribbon = File menu, 4 quick
   buttons, 9 tabs; the per-style label overrides). Labels are the 0.5 catalog's keys (`input.cmd.*`, `input.m.*`,
@@ -1830,7 +1830,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-21 — M6.25 ModelCraft Render a picture… (Fast and High quality) (agent, work/model621)
 
-- `crates/ui-egui/src/mcrender.rs`: render-ui.js's dialog with render-mc.js's adapter — Mode (Fast / High quality,
+- `studio/ui-egui/src/mcrender.rs`: render-ui.js's dialog with render-mc.js's adapter — Mode (Fast / High quality,
   its note and time limit), Size (the view's, twice the view's, Full HD, 4K, Square, with their pixels), Quality
   (16 / 64 / 256 passes or samples), Sky (clear, overcast, dusk, white studio; night when the sun is down), the sun
   (the model's date and time from Style, or this picture's own month, day and time), Brightness (−3…+3 stops), Ground
@@ -1876,7 +1876,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-21 — M6.24 ModelCraft Lights panel and lamp editor (agent, work/model621)
 
-- `crates/ui-egui/src/mclights.rs`: modelcraft.js "Lights" — Lamp, Spotlight and Light panel start the Light tool
+- `studio/ui-egui/src/mclights.rs`: modelcraft.js "Lights" — Lamp, Spotlight and Light panel start the Light tool
   (cc-m3d-tools' tools.js port: a click places it off the face toward the eye; a spotlight's second click aims it),
   and the page's lightPlaced picks it ("Added Lamp 1."); the list switches each lamp on or off and picks one; the
   editor changes the picked lamp — brightness (Number() of the text, so not a number gives cleanLight's default),
@@ -1902,7 +1902,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-21 — M6.23 ModelCraft material textures drawn by code (agent, work/model621)
 
-- `crates/m3d-tools/src/matlib.rs`: 0.5's `render/textures.js` (mulberry32, the hashed tileable value noise, fbm /
+- `apps/modelcraft/m3d-tools/src/matlib.rs`: 0.5's `render/textures.js` (mulberry32, the hashed tileable value noise, fbm /
   fbm2, the twelve generators: brick, block, planks, siding, shingles, stone, ashlar, tile, concrete, grass, stucco,
   seam, gravel), materials.js's `tex` specs and `planarUV`, and three-mats.js `swatchPixels` — numbers as the JS has
   them (fdlibm `Math.sin`, V8's `Math.hypot`, `Uint8ClampedArray` rounding half to even, `Float32Array` height and
@@ -1984,7 +1984,7 @@ The last two pieces of CadCraft 0.5's command table.
   pasted definition from its JSON (~45 ms, as `defOf(JSON.parse)` in the JS; not timed there); MOVE on ar1all 1.3×.
 ## 2026-10-21 — M6.22 ModelCraft sun shadows in the 3D view (agent, work/model621)
 
-- `crates/render/src/mesh3d.rs` + `shader3d.wgsl`: with Style › Shadows on, the view lights the model as view3d.js
+- `lib/render/src/mesh3d.rs` + `shader3d.wgsl`: with Style › Shadows on, the view lights the model as view3d.js
   `updateLights` does: the sun of the style's date, time and place (`cc-m3d-tools::sun`, already at parity) lights the
   faces (sun 1.9 / sky 1.5 against the plain light's 1.4 / 1.9; down: sky 1.2, no sun) and casts shadows through a
   2048² shadow map (the sun's orthographic box of ±2R around the model's box, near 0.1R, far 7R; back faces into the
@@ -2008,7 +2008,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-21 — M6.21 ModelCraft components that stretch (agent, work/m3dfix → work/model621)
 
-- `crates/ui-egui/src/mcstretch.rs`: Entity info's Stretch this copy… (the dialog with the copy's width, depth and
+- `studio/ui-egui/src/mcstretch.rs`: Entity info's Stretch this copy… (the dialog with the copy's width, depth and
   height; a new stretched definition for that copy, `dyn` kept so it stretches again from the original), and inside
   an open component a part's rule per axis (auto shows the rule it works out; stretch, start, end, move, scale,
   repeat) with a repeated part's spacing (`mcpanels.rs` part_rules).
@@ -2123,7 +2123,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M6.20 ModelCraft solids, intersect faces, IFC storeys, drawing axes (agent, work/m3dfix)
 
-- `crates/ui-egui/src/mcsolids.rs`: the Solids menu as modelcraft.js runs it (Union and Intersect on the selected
+- `studio/ui-egui/src/mcsolids.rs`: the Solids menu as modelcraft.js runs it (Union and Intersect on the selected
   closed groups and components; Subtract by two clicks — the piece to take away, then the piece to cut — through the
   Pick tool, or `solid-subtract-pick` at once) on cc-io-m3d's solids.js port (cc-manifold), with the page's status
   words and volumes; Intersect with model / with selection; IFC storeys (the dialog: rows of name and elevation, Add
@@ -2136,7 +2136,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M6.19 ModelCraft copy / paste, duplicate, flip, 3D text (agent, work/m3dfix)
 
-- `crates/ui-egui/src/mcedit.rs`: modelcraft.js's Edit actions in the app, each one undo step through the cc-m3d
+- `studio/ui-egui/src/mcedit.rs`: modelcraft.js's Edit actions in the app, each one undo step through the cc-m3d
   functions the page calls, with its undo labels and status words: Copy, Cut, Paste (the Paste tool: the copy follows
   the pointer, a click puts it down), Paste in place, Duplicate and move (a move of a copy from the pointer at once;
   click or type a distance), Flip along red / green / blue and Flipped copy (beside the original, mirrored across the
@@ -2144,7 +2144,7 @@ The last two pieces of CadCraft 0.5's command table.
   then the text as a component and the Place tool laying it on the face clicked. Ctrl+C / Ctrl+X / Ctrl+V /
   Ctrl+Shift+V / Ctrl+D; the palette has Copy, Paste, More (the Edit menu) and 3D Text. The clipboard lives in memory
   while the app runs (0.5 also keeps it in the browser's storage for other tabs).
-- Engines: text3d.js ported (`crates/io-m3d/src/text3d.rs`). It needs `CrossSection::Simplify` and `Decompose`, which
+- Engines: text3d.js ported (`apps/modelcraft/io-m3d/src/text3d.rs`). It needs `CrossSection::Simplify` and `Decompose`, which
   need Clipper2's polytree: ported in cc-manifold (`clipper/engine.rs`: owners, splits, CheckBounds,
   RecursiveCheckOwners, PointInOpPolygon, Path2ContainsPath1; `clipper/mod.rs`: BooleanOp into a PolyTreeD,
   SimplifyPaths; `cross_section.rs`: Simplify, Decompose). The plain path output is unchanged.
@@ -2159,7 +2159,7 @@ The last two pieces of CadCraft 0.5's command table.
   another unit (the page reads model.units; `after_history` now copies it to the tools); the Place tool no longer
   places a definition a purge dropped meanwhile (0.5 does, and its file then names a missing definition that cannot
   be opened again — a 0.5 bug, avoided here; the walk counts it: 3 times in 7,040 steps).
-- Rust tests: `crates/manifold/tests/cross_section_tree.rs`, `crates/io-m3d/tests/text3d.rs` (the frozen
+- Rust tests: `lib/manifold/tests/cross_section_tree.rs`, `apps/modelcraft/io-m3d/tests/text3d.rs` (the frozen
   test-modelcraft.mjs "3D text" section), `mcedit::tests`.
 
 ## 2026-10-20 — M6.18 ModelCraft kernel: the m3d_tools fuzz timeout in add_edge (agent, work/m3dfix)
@@ -2168,19 +2168,19 @@ The last two pieces of CadCraft 0.5's command table.
   it through with 0/0, as the JS does (the kernel's spec gap, kept). The two halves then have a NaN end, and every
   later addEdge splits each NaN edge again at another NaN point, so each edge drawn doubles them: on the fuzz input one
   step took 9.5 s (40 → 254 → 17,758 vertices) and the next would have run for hours.
-- Fix (`crates/m3d/src/edges.rs`): addEdge does what the JS does until a definition holds more than
+- Fix (`apps/modelcraft/m3d/src/edges.rs`): addEdge does what the JS does until a definition holds more than
   `MAX_NAN_EDGES` (1,024) edges with a NaN end; past that it no longer crosses them. Ordinary modelling does make such
   edges for a moment (mdiff seeds 4, 5, 6 and 9 do: a first version that never crossed them changed those results),
   so the cap keeps every result the JS reaches in reasonable time: mdiff `--exact` seeds 1–10 640/640 records +
   1,247/1,247 cases each, tdiff `--exact` the 19 sections and seeds 1–10 identical, mfdiff seeds 1–20 identical.
 - The frozen 0.5 JS has the same behaviour (noted only; the JS stays frozen): a zero-length edge, then three
   rectangles drawn: 27 → 2,184 → 176,871 NaN corners, the third rectangle 12.4 s, the fourth never finishes.
-- Regression tests: `crates/m3d/tests/hostile.rs` `nan_split_edges_do_not_multiply` (hung before the fix, now 2 s in
+- Regression tests: `apps/modelcraft/m3d/tests/hostile.rs` `nan_split_edges_do_not_multiply` (hung before the fix, now 2 s in
   a debug build) and `fuzzdrive::tests::add_edge_timeout` (the fuzz input); the input is in
   `fuzz/seeds/m3d_tools/timeout-add-edge.bin`.
 ## 2026-10-20 — M9.23 TakeoffCraft's 3D view; timings of M9.20–M9.23 (agent, work/takeoff2)
 
-- `crates/ui-egui/src/takeoff3d.rs`: the 3D check view of takeoffcraft.js in place of the sheet (3D button): the sheet
+- `studio/ui-egui/src/takeoff3d.rs`: the 3D check view of takeoffcraft.js in place of the sheet (3D button): the sheet
   on screen's takeoff (cc-takeoff `build_scene`: walls from runs with a height, slabs / plates, flat runs, count posts)
   or the sheets that have a level stacked (`build_stack`, Stack), drawn by the shared 3D viewport (orbit / pan / zoom,
   Zoom extents) on a plain ground (0.5 lays the sheet's picture there: not done), rebuilt after every change, the
@@ -2188,7 +2188,7 @@ The last two pieces of CadCraft 0.5's command table.
   object's mark (Shift adds or takes out) with 0.5's line of its measures (d3.pick.*); GLB (cc-io-takeoff `scene_to_glb`,
   named "<takeoff> - <sheet>.glb", or "<takeoff>.glb" stacked); Levels (`takeoff.view3d=levels:…`). Opening it needs
   a scale (d3.err.noscale) and switches to Select. Command `takeoff.view3d`.
-- `crates/ui-egui/src/tkbench.rs` + `cadcraft-shot tkactbench`, and `forks/tools/tkactbench.mjs` (the frozen 0.5 modules
+- `studio/ui-egui/src/tkbench.rs` + `cadcraft-shot tkactbench`, and `forks/tools/tkactbench.mjs` (the frozen 0.5 modules
   in Node, pdf.js + @napi-rs/canvas for the rasters). Copy keeps the clip as read back (no second read on paste).
 - Parity (tkopsdiff `view3d`, 67 ops: opened without a scale, walls / runs / slab with a cut-out / plate / posts, every
   kind of pick and Shift-picks, GLB, Stack with one sheet, a second PDF with a level, Stack and its GLB, back, toggle,
@@ -2215,7 +2215,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.22 TakeoffCraft revisions: compare sheets, move the takeoff, flagged marks (agent, work/takeoff2)
 
-- `crates/ui-egui/src/takeoffrev.rs`, the revision overlay (T13) of takeoffcraft.js: Compare picks the older sheet (any
+- `studio/ui-egui/src/takeoffrev.rs`, the revision overlay (T13) of takeoffcraft.js: Compare picks the older sheet (any
   other sheet of the plan set; "open the older PDF too" with one sheet, "pick another sheet" for the same one), draws its
   ink red and see-through over the sheet on screen through the alignment (a textured quad, so turned / scaled sheets line
   up), Align by two points (four clicks old / new / old / new, the old ones taken back through the current alignment;
@@ -2232,7 +2232,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.21 TakeoffCraft typical groups, notes, clouds and highlights (agent, work/takeoff2)
 
-- `crates/ui-egui/src/takeoffnotes.rs`, ports of takeoffcraft.js: typical groups (T16) — the group field of the selected
+- `studio/ui-egui/src/takeoffnotes.rs`, ports of takeoffcraft.js: typical groups (T16) — the group field of the selected
   marks (one or several: "—" when they differ; Not typical; each group "Name (×n)"; New typical group… opens the window
   with "Typical n" and ×2, readRepeat's "x3" / "×3", the name and repeat checks staying in the window), the groups list
   (rename, repeats, how many marks, select its marks — on this sheet if it has some, else the first sheet that has —
@@ -2250,7 +2250,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.20 TakeoffCraft arcs and circles, dragging corners, several marks selected, the clipboard (agent, work/takeoff2)
 
-- `crates/ui-egui/src/takeoffedit.rs` (new) and `takeofftools.rs`, ports of takeoffcraft.js: arc mode (R: after a point,
+- `studio/ui-egui/src/takeoffedit.rs` (new) and `takeofftools.rs`, ports of takeoffcraft.js: arc mode (R: after a point,
   a point on the curve, then the arc's end; closing an outline on an arc; Backspace drops the pending curve point, then
   the last point and the arc that led to it; Esc the curve point first), the Circle tool and round cut-outs (two
   half-circle arcs, "too small" under 3 screen px), arcs in runs, outlines and cut-outs (a run's last point starts no
@@ -2271,7 +2271,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.19 MarkupCraft BCF export / import, compare picture overlay, line-up, whole-set compare (agent, work/markup2)
 
-- `crates/ui-egui/src/markupbcf.rs`: BCF 2.1 export of the Markups list as filtered (cc-markup `build_bcf`; one topic per
+- `studio/ui-egui/src/markupbcf.rs`: BCF 2.1 export of the Markups list as filtered (cc-markup `build_bcf`; one topic per
   markup with a snapshot: the markup flattened into its page by the PDF writer, the page drawn by hayro and cropped as
   view.js `snapshot` crops, PNG) and import (`read_bcf` + `plan_import`: replies and statuses back onto exported
   markups, other topics as notes, one undo step), with 0.5's status lines. Commands `markup.export=bcf`, `markup.bcf`.
@@ -2287,7 +2287,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.18 MarkupCraft cut-outs, spaces, legends, sheet links, punch list (agent, work/markup2)
 
-- `crates/ui-egui/src/markupplus.rs`: Add a cut-out to the selected area (holes.js checks: inside, not crossing, not
+- `studio/ui-egui/src/markupplus.rs`: Add a cut-out to the selected area (holes.js checks: inside, not crossing, not
   overlapping; the area's new value in the status line) and remove them; Spaces (New space: an outline, then its name;
   markups are in the space holding the middle of their bounds; the Spaces list under the sheets, the list's space
   filter, the space row in Properties and the CSV / XLSX space column; rename in Properties); the legend (placed at the
@@ -2316,7 +2316,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.17 MarkupCraft picture and signature stamps, tool chest (agent, work/markup2)
 
-- `crates/ui-egui/src/markupchest.rs`: the tool chest (the six stock tools, Save as a tool from a markup, use, remove,
+- `studio/ui-egui/src/markupchest.rs`: the tool chest (the six stock tools, Save as a tool from a markup, use, remove,
   import / export the chest file — chest.js), a chest tool in use as the drawing tool's preset (its style, subject,
   stamp or count label and starting text on every markup it draws; its style, label and stamp edited in Properties; a
   toolbar tool drops it), the stamp list's Picture… and My signature… (placed at 3 in / 2 in on a click, fitted in a
@@ -2335,7 +2335,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-20 — M9.16 MarkupCraft clipboard, Markups list, replies, sheet names, Pages menu (agent, work/markup2)
 
-- `crates/ui-egui/src/markupedit.rs`, ports of markupcraft.js: Copy / Cut / Paste (beside the copy, a step further each
+- `studio/ui-egui/src/markupedit.rs`, ports of markupcraft.js: Copy / Cut / Paste (beside the copy, a step further each
   time; in place; at the pointer with Ctrl+V; the middle of the view when "beside" is off screen) / Duplicate / Select
   all on clip.js, each one undo step with the 0.5 labels and status lines; Undo / Redo say "Undid …" (afterHistory).
   Replies on the selected markup's thread (Properties: the thread, Reply; a reply does not touch the markup's date).
@@ -2591,7 +2591,7 @@ The last two pieces of CadCraft 0.5's command table.
   rubber band draw borrowed objects (SELECT ALL drew a copy of the whole drawing every frame); a selection window when
   idle is linear (it scanned the selection per picked id). `cc-cad-geom`: `walk` / `walk_batches` take `&[E: Borrow<Entity>]`,
   so the display build groups references instead of copying every object.
-- Undo stays op-based with O(1) shares per object. Tests: `crates/cad/tests/doc_tests.rs`
+- Undo stays op-based with O(1) shares per object. Tests: `apps/cadcraft/cad/tests/doc_tests.rs`
   `extra_keys_shared_through_edits_and_undo`, `omap` `replace_keeps_place_and_ids_hash_fast`.
 - Parity on this build: kdiff (seed 1, 22 scenarios + 8 scripts) 2478/2506, report identical line for line to the
   build before the change (the 28 are one random script where the JS harness itself throws `RangeError: Invalid string
@@ -2634,7 +2634,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M4.12 Plot to PDF and `drawing_plot` (agent, work/drafting)
 
-- `crates/io-cad/src/plot.rs`: plot.js — papers (ISO / ANSI / ARCH), layout sheets and the model (extents or a window),
+- `apps/cadcraft/io-cad/src/plot.rs`: plot.js — papers (ISO / ANSI / ARCH), layout sheets and the model (extents or a window),
   fitted or typed scales (`1:50`, `2:1`, `1/4" = 1'-0"`), monochrome or colour, pen width, linetypes, hatches, texts
   (WinAnsi, missing characters counted), viewports clipped; PDF 1.4 with deflated streams (miniz) and agents.js
   `plotPdf`'s report. `cadcraft-cli plot`, the Plot dialog in the window (PLOT / PRINT / EXPORTPDF, Ctrl+P: area,
@@ -2642,17 +2642,17 @@ The last two pieces of CadCraft 0.5's command table.
   MCP tool `drawing_plot` headless and in the window (it said "not ported").
 - Parity (`forks/tools/plotdiff.mjs`, plain streams byte for byte + the deflated stream inflates to them, report
   compared): 32/32 plots identical on the default set; the kit corpus (78 drawings, every layout and the model, mono and
-  colour): 1128/1128 identical. The sheet report rounds as agents.js does (`num`, 1e-9). Rust tests: `crates/io-cad/tests/plot.rs`. `mcpdiff.mjs` (now calling `drawing_plot`, its known plot difference removed): 297 messages, 295 the same, 0 different, 2 known (LISP).
+  colour): 1128/1128 identical. The sheet report rounds as agents.js does (`num`, 1e-9). Rust tests: `apps/cadcraft/io-cad/tests/plot.rs`. `mcpdiff.mjs` (now calling `drawing_plot`, its known plot difference removed): 297 messages, 295 the same, 0 different, 2 known (LISP).
 
 ## 2026-10-18 — M4.11 Properties panel (agent, work/drafting)
 
-- `crates/engine/src/props.rs`: propdefs.js / propexpr.js — groups (All + one per type), General / Geometry / Text /
+- `apps/cadcraft/engine/src/props.rs`: propdefs.js / propexpr.js — groups (All + one per type), General / Geometry / Text /
   Pattern / dimension / Misc sections per type, *Varies*, each change one `PROPERTIES` undo step (objects on locked
   layers left as they were), the number reader (units, feet and inches, `45d30'`, `0.5r`, `=2*45` through cc-part's
   expr.js port). PROPERTIES (PR, PROPS, CH, MO, DDMODIFY), PROPERTIESCLOSE, QPMODE; the panel on the right (Ctrl+1),
   commands `props.open/close/group/vertex/set`; `cadcraft-cli props` for the harness.
 - Parity (`forks/tools/propsdiff.mjs`, groups, defs, values, applied result, document, undo): 720/720 records
-  identical (12 scripts × 60 steps). Rust tests: `crates/engine/tests/props.rs`. Not ported: the dynamic-block Custom section, Attributes, Library, sheet / view
+  identical (12 scripts × 60 steps). Rust tests: `apps/cadcraft/engine/tests/props.rs`. Not ported: the dynamic-block Custom section, Attributes, Library, sheet / view
   sections, Quick Properties' pop-up, the point pick buttons.
 
 ## 2026-10-18 — M4.10 Drafting commands past the M4 set (agent, work/drafting)
@@ -2668,7 +2668,7 @@ The last two pieces of CadCraft 0.5's command table.
 - `IdSet` (the selection set) had a linear `has`: ALL on 21,000 objects took 200 ms+ per call; now hashed.
 - Parity (`forks/tools/kdiff.mjs`, every record: drawing, printed lines, prompts, previews, selection, undo):
   22 scenarios 1386/1386 identical; random scripts over every ported command, seeds 1–7: 5600 + 3000 / 8600
-  identical. Rust tests: `crates/engine/tests/drafting.rs` (14 cases from bin/test-cadcraft.mjs).
+  identical. Rust tests: `apps/cadcraft/engine/tests/drafting.rs` (14 cases from bin/test-cadcraft.mjs).
 - Timings (`forks/tools/drafttime.mjs`, frozen JS engine vs `cadcraft-cli cmds`, best of 3, machine at load 30–50):
 
   | Drawing | Command | 0.5 JS ms | Rust ms | × |
@@ -2696,7 +2696,7 @@ The last two pieces of CadCraft 0.5's command table.
 ## 2026-10-18 — M13.4 PartCraft rebuilds on a thread, configurations (agent, work/partsketch)
 
 - Rebuilds of parts whose last rebuild took over 60 ms go to a thread in the desktop window (`BACKGROUND_REBUILDS`, set
-  by apps/cadcraft): the build chip says "Rebuilding…", the window keeps drawing, and as in partcraft.js's exact-kernel
+  by studio/cadcraft): the build chip says "Rebuilding…", the window keeps drawing, and as in partcraft.js's exact-kernel
   path the newest part wins (an edit during a rebuild sends the part again when the thread returns; a stale result is
   dropped). Headless runs, the web build and sketch / pick modes rebuild in place. Test: two edits during one thread
   rebuild end with the newest part built.
@@ -2707,7 +2707,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M13.3 PartCraft sketcher and feature tools (agent, work/partsketch)
 
-- `crates/ui-egui/src/partsketch.rs`: sketchview.js in Rust — the sketch editor over the part view with 0.5's tools and
+- `studio/ui-egui/src/partsketch.rs`: sketchview.js in Rust — the sketch editor over the part view with 0.5's tools and
   gestures: select (click, Shift+click, window, drag a point / curve / circle edge / dimension label with the solver live),
   line (chains, snaps to points and curves, 3° horizontal / vertical), centerline, rectangle, circle, arc (follows the turn),
   point, polygon, slot, spline / control spline (click the first point to close), trim, extend, offset (B: both sides),
@@ -2732,7 +2732,7 @@ The last two pieces of CadCraft 0.5's command table.
   style command errors.
 ## 2026-10-18 — M14.3 DetailCraft's modelling tools (agent, work/detailtools)
 
-- M14.3: `crates/ui-egui/src/detailtools.rs` (tool state and detailcraft.js's actions on the engine) and
+- M14.3: `studio/ui-egui/src/detailtools.rs` (tool state and detailcraft.js's actions on the engine) and
   `detailprops.rs` (the panels), hooks in `detailview.rs` / `detailpanel.rs` / `detail3d.rs`, `View3::lock_orbit`.
   Placing beams, columns (up to the next level or a chosen one), braces, plates, footings and stairs by clicking grid
   intersections (snap within 18 points, marker, rubber band, the intersection's name) or with the tool options' "Add by
@@ -2767,7 +2767,7 @@ The last two pieces of CadCraft 0.5's command table.
   the drawings dialog's preview and issue log, es-MX.
 ## 2026-10-18 — M6.17 ModelCraft's panels (agent, work/modelpanels)
 
-- `crates/ui-egui/src/mcact.rs` (actions), `mcpanels.rs` (the side panel), `mcprint.rs`, `mcmats.rs`: 0.5's panels in the
+- `studio/ui-egui/src/mcact.rs` (actions), `mcpanels.rs` (the side panel), `mcprint.rs`, `mcmats.rs`: 0.5's panels in the
   app, each edit one undo step through the cc-m3d functions modelcraft.js calls, with its undo labels and status words:
   Entity info (renderInfo: model counts and size, face / edge / curve / group or component / dimension / section /
   guide / several, typed lengths for edges, radii, dimensions and sizes, name, tag picker, solid yes / no and volume,
@@ -2803,7 +2803,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M16.5 CadCraft Studio's start screen (agent, work/studio)
 
-- `crates/ui-egui/src/hub.rs`: with nothing open the window shows Studio's hub: the eight apps as tiles in their layer
+- `studio/ui-egui/src/hub.rs`: with nothing open the window shows Studio's hub: the eight apps as tiles in their layer
   colours with role and short text from the 0.5 site catalog (`assets/lang/catalog`), an Open button that opens each
   app's sample (CadCraft also "New drawing"), SuperCadCraft as "coming later", recent files with app filter chips and
   relative times, the Open-a-file card and the Help topics from Studio 0.5's hub catalog (`assets/lang/studio`, en and
@@ -2814,13 +2814,13 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M16.4 Studio Live protocol core (agent, work/studio)
 
-- `crates/live` (cc-live, L3): LIVE-PROTOCOL.md version 1 — our own bounded MessagePack (live-client.js's encoding rules),
+- `studio/live` (cc-live, L3): LIVE-PROTOCOL.md version 1 — our own bounded MessagePack (live-client.js's encoding rules),
   the `{t, s, c, n, q, b}` envelope, the session core deciding edits from `touched` (roles, locks, holds, property /
   structural / create / delete / read rules, delete wins, guarded reads, refusal `by`) as Studio's session server does, and a
   headless client (numbered pending edits as op records `{command, params, base_revision, result_revision}`, commits in
   order, key versions, refusals, `hello {resume}`).
 - The shared vectors pass: 54 envelopes encode to the same bytes and decode back, 4 other encodings read, 6 bad inputs
-  refused, all 11 scenarios decide as expected; a copy in `crates/live/tests/vectors.json` is checked against the site's.
+  refused, all 11 scenarios decide as expected; a copy in `studio/live/tests/vectors.json` is checked against the site's.
   Fuzz target `live_frame` (60 s clean). Not built: the WebSocket transport, the PAKE handshake and sealed frames, snapshots.
 
 ## 2026-10-18 — M16.3 the window's live tools (agent, work/studio)
@@ -2830,7 +2830,7 @@ The last two pieces of CadCraft 0.5's command table.
   command_run as one `Assistant:` step with the `[Assistant]` history line, undo, save in place), TakeoffCraft, MarkupCraft
   (markup_add), ModelCraft (box / cylinder / move / erase / undo on cc-m3d); DetailCraft lists its tools with app_info
   only. Not yet: drawing_plot, view_screenshot, DetailCraft's other 11. `cc_mcp::{cad,takeoff,markups,modelcraft}::live_run`
-  hold the logic; apps/cadcraft/src/control.rs only maps the window's state to them.
+  hold the logic; studio/cadcraft/src/control.rs only maps the window's state to them.
 
 ## 2026-10-18 — M16.2 the headless MCP server (agent, work/studio)
 
@@ -2848,7 +2848,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M16.1 the control channel (agent, work/studio)
 
-- `crates/mcp`: the dispatcher (0.5 tools/mcp/core.mjs, answer for answer: MCP + control-channel methods, the JSON
+- `studio/mcp`: the dispatcher (0.5 tools/mcp/core.mjs, answer for answer: MCP + control-channel methods, the JSON
   Schema subset with 0.5's messages, permission groups, the call log), JS-exact JSON text, the local HTTP control
   channel with desktop-shell control.rs's rules on our own HTTP reader (127.0.0.1, token 0600 in the config folder,
   constant-time compare, Host check, Origin refused, JSON only, 4 MB, Mcp-Session-Id), file confinement (paths.mjs +
@@ -2868,7 +2868,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M11.10 CivilCraft survey points: selection, copy / cut / paste / duplicate, Delete (agent, work/civiltools)
 
-- M11.10: `crates/ui-egui/src/civilpoints.rs`: several survey points selected (Shift+click, Shift+drag a box, Ctrl+A,
+- M11.10: `studio/ui-egui/src/civilpoints.rs`: several survey points selected (Shift+click, Shift+drag a box, Ctrl+A,
   Esc clears; one picked point is the selected point with its Properties and grip), Copy (Ctrl+C: the copy in the app
   and P,N,E,Z,D rows on the system clipboard), Cut (Ctrl+X), Paste (Ctrl+V: point rows copied elsewhere paste too) and
   Duplicate (Ctrl+D) carry the points under the pointer — crosses where they would land and a line from where they are —
@@ -2887,7 +2887,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M11.9 CivilCraft section panel and sample lines (agent, work/civiltools)
 
-- M11.9: `crates/ui-egui/src/civilsections.rs`: the section view under the plan (X, an alignment's Section view
+- M11.9: `studio/ui-egui/src/civilsections.rs`: the section view under the plan (X, an alignment's Section view
   button), as sections-ui.js and section-view.js show it: alignment, ‹ station › (← → Home End), exaggeration (fit, 1×,
   2×, 5×, 10×), the end-area volumes, CSV; one section drawn with its grid, centreline, ground, design, cut and fill
   shaded, corridor points (labels stepped up when they would touch), station, areas and exaggeration; the current
@@ -2905,7 +2905,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M11.8 CivilCraft profile panel (agent, work/civiltools)
 
-- M11.8: `crates/ui-egui/src/civilprofile.rs`: the profile under the plan (R, an alignment's Profile view button), as
+- M11.8: `studio/ui-egui/src/civilprofile.rs`: the profile under the plan (R, an alignment's Profile view button), as
   civilcraft.js `renderProfile` and profile-view.js draw it: the existing ground, the tangents through the PVIs, the
   design profile, the station and elevation grid with its exaggeration, grades on the tangents, each vertical curve's
   L / K with BVC / EVC ticks and its high or low point, the PVIs and their labels; the reading under the pointer
@@ -2926,7 +2926,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M11.7 CivilCraft drawing tools, typed dialogs and grips (agent, work/civiltools)
 
-- M11.7: `crates/ui-egui/src/civiltools.rs`: the plan's tools as 0.5 CivilCraft has them — Select, Alignment, Pad,
+- M11.7: `studio/ui-egui/src/civiltools.rs`: the plan's tools as 0.5 CivilCraft has them — Select, Alignment, Pad,
   Pipes, Breakline, Boundary, Feature line, Parcel — toolbar buttons and keys (V A G P B O L), a click per point, Enter or
   a double click finishes, Backspace drops the last point, Esc cancels; the hint over the plan, the rubber band, the
   Breakline snap square, the alignment's length and bearing at the pointer. Each finish is civilcraft.js `finishDraft`
@@ -2955,7 +2955,7 @@ The last two pieces of CadCraft 0.5's command table.
 - Next: profile and section panels (PVI editing), point add (0.5 has paste/duplicate), multi-point selection.
 ## 2026-10-18 — M7.13 BimCraft's IFC editing, plan view and Draw tools in the app (agent, work/bimdraw)
 
-- M7.13 (crates/ui-egui `bimedit.rs`, `bimplan.rs`; cc-bim `draw::schedule`): the IFC view edits and saves. Properties
+- M7.13 (studio/ui-egui `bimedit.rs`, `bimplan.rs`; cc-bim `draw::schedule`): the IFC view edits and saves. Properties
   edits names, attributes and property values (one undo step each), Undo / Redo (Ctrl+Z / Ctrl+Y), **Save as IFC**
   through the host ("<name> (edited).ifc", the 0.5 status line), **New building** (dialog + `bim.new`). **Draw**
   opens the storey plan beside / instead of the 3D view: cut walls with their pieces, door and window swings, rooms
@@ -3030,7 +3030,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M9.14 MarkupCraft's tools and Properties panel as 0.5 has them (agent, work/markuptools)
 
-- M9.14: `crates/ui-egui/src/markuptools.rs` rewritten as a port of markupcraft.js's pointer handlers (onDown /
+- M9.14: `studio/ui-egui/src/markuptools.rs` rewritten as a port of markupcraft.js's pointer handlers (onDown /
   pointermove / pointerup / dblclick and `KIND`): all 0.5 drawing tools in toolbar order — pen, highlight, line, arrow,
   arc (three clicks), rectangle, ellipse, polyline, polygon, revision cloud (box) and free cloud (by outline), callout,
   text, note, stamp, calibrate, length, angle (three clicks), area, count (click adds to the selected group, Shift+click
@@ -3069,7 +3069,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M9.13 TakeoffCraft's panels: assemblies, bid areas, alternates, deducts, slopes (agent, work/markuptools)
 
-- M9.13: `crates/ui-egui/src/takeoffprops.rs` + `pdfcmd.rs`: the current item's settings as 0.5's buildItemProps has
+- M9.13: `studio/ui-egui/src/takeoffprops.rs` + `pdfcmd.rs`: the current item's settings as 0.5's buildItemProps has
   them (name, type, colour, unit, Also measure (second conditions + their unit), height / depth, back-out and what it
   takes area out of, slope + pitch, wall thickness / opening head / base height, waste, material, labour, labour by crew
   with its sum line, CSI number), its measured values and its assembly (components: name, unit, quantity formula with
@@ -3104,7 +3104,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-18 — M13.1 PartCraft in the app (agent, work/partapp)
 
-- M13.1: `crates/ui-egui/src/partview.rs` + `partpanel.rs`: a PartCraft view. Opens what 0.5 PartCraft opens — its
+- M13.1: `studio/ui-egui/src/partview.rs` + `partpanel.rs`: a PartCraft view. Opens what 0.5 PartCraft opens — its
   `.partcraft.json` (part.js `readPart`) and `.pcscript` (script.js `scriptToPart`); assemblies say "not yet" — and a
   built-in sample (`assets/samples/partcraft-bracket.pcscript`, our own bracket: 6 parameters, fillet, chamfers, a hole
   pattern, a slot; `part.sample`, app bar "Part sample", `cadcraft-shot --part`). Rebuilt through `kernel::regenerate`
@@ -3133,7 +3133,7 @@ The last two pieces of CadCraft 0.5's command table.
   the window while they rebuild (the JS does too).
 ## 2026-10-18 — M14.1 DetailCraft in the app (agent, work/detailapp)
 
-- M14.1: `crates/ui-egui/src/detail{view,3d,panel,export}.rs`: DetailCraft's view. Opens 0.5's own model file
+- M14.1: `studio/ui-egui/src/detail{view,3d,panel,export}.rs`: DetailCraft's view. Opens 0.5's own model file
   (`<name>.detailcraft.json`, `Model.load`: readModel checks it), the sample (sample.js) and, while a DetailCraft model is
   open, an IFC (ifc-import.js; the import report in a window), as detailcraft.js does; after every change `recompute()`
   (build → markParts → markFootings → bendingSchedule) and the 3D scene as view3d.js builds it: each part its profile
@@ -3178,7 +3178,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-17 — M11.5 CivilCraft exports in the app (agent, work/civilexp)
 
-- M11.5: `crates/ui-egui/src/civilexport.rs`: civilcraft.js `saveProject`, `exportLandXml`, `exportDxf`, `exportDwg`
+- M11.5: `studio/ui-egui/src/civilexport.rs`: civilcraft.js `saveProject`, `exportLandXml`, `exportDxf`, `exportDwg`
   and `plotDialog`, site-view3d.js `exportGLB`, composed from the engine's writers as 0.5 composes them. DXF / DWG / PDF
   draw civilcraft.js `buildScene(mm)` in full (io-civil `plan_scene` over every point and the shown surface's contours,
   plus sample lines, feature lines with z, parcels, line-code figures, daylighted feature lines), not the plan view's
@@ -3200,7 +3200,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-17 — M8.7 TakeoffCraft Auto count in the app
 
-- M8.7: `crates/ui-egui/src/autocount.rs`: takeoffcraft.js `runAutoCount` on the open sheet: box one symbol (drag with
+- M8.7: `studio/ui-egui/src/autocount.rs`: takeoffcraft.js `runAutoCount` on the open sheet: box one symbol (drag with
   Auto count on), render at the work scale, cut and trim the template, search with cc-takeoff's matcher (right angles,
   or every 15° with "Any angle"), review (`suppress` at the slider's threshold, 75 % to start; a click rejects or restores
   a match; matches over the item's own marks start rejected), then "Add n marks" as one undo step ("Auto count: n item").
@@ -3233,7 +3233,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-17 — M11 CivilCraft in the app (agent, work/civilapp)
 
-- M11.1–M11.2: `crates/ui-egui/src/civil{view,plan,panel,3d}.rs`. Opens what 0.5 opens: `.civilcraft.json` (through
+- M11.1–M11.2: `studio/ui-egui/src/civil{view,plan,panel,3d}.rs`. Opens what 0.5 opens: `.civilcraft.json` (through
   `Project::from_json`), LandXML (civilcraft.js `openLandXml`: first surface as TIN, alignments + first profile, first
   pipe network, the rest in notes) and point files (CSV / text, format detected). Plan = io-civil `plan_scene` + the
   screen's own items (sample lines, feature lines, parcels, line-code figures, daylighted feature lines) at the zoom
@@ -3432,7 +3432,7 @@ The last two pieces of CadCraft 0.5's command table.
 
 ## 2026-10-16 — M2 done
 
-- **cc-dwg in Rust** (`crates/io-dwg`): a line-by-line port of CadCraft's own `lib/dwg` reader (≈6,500 lines of JS →
+- **cc-dwg in Rust** (`lib/io-dwg`): a line-by-line port of CadCraft's own `lib/dwg` reader (≈6,500 lines of JS →
   ≈12,900 lines of Rust incl. tests): R13–R2018 containers (R2004 LZ, R2007 Reed-Solomon + R21 LZ), bit reader, header variables,
   classes, object map, every object decoder (entities, tables, objects, ACAD_TABLE family, ACIS solids + data storage,
   surfaces, multileaders, dynamic blocks), and the model assembly of `read.js`.

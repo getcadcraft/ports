@@ -13,7 +13,7 @@ name = "cadcraft_engine"
 crate-type = ["staticlib"]
 
 [dependencies]
-cc-io-dwg = { path = "../../../crates/io-dwg" }
-cc-platform = { path = "../../../crates/platform" }
-cc-geom = { path = "../../../crates/geom" }
+cc-io-dwg = { path = "../../../lib/io-dwg" }
+cc-platform = { path = "../../../lib/platform" }
+cc-geom = { path = "../../../lib/geom" }
 serde_json = { version = "1", default-features = false, features = ["alloc", "float_roundtrip", "preserve_order"] }

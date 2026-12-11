@@ -10,7 +10,7 @@ for the public fixtures, in the parity kit's canonical form, made with the kit:
 `fixtures/electrical`, `fixtures/folder`, `fixtures/showcase`; Apache-2.0 like the rest of CadCraft). `base-plan.dwg`
 and `kitchen-equipment.dwg` are read from `assets/samples/`.
 
-The test `apps/cadcraft-cli/tests/golden.rs` runs `cadcraft-cli parity <engine> <fixture>` and compares with the kit's
+The test `studio/cadcraft-cli/tests/golden.rs` runs `cadcraft-cli parity <engine> <fixture>` and compares with the kit's
 rule (keys in any order, numbers within the engine's tolerance: dwg abs 1e-9 + rel 1e-12, ifc-step exact, ifc-geom
 1e-6). Engines not ported yet are skipped. The private corpus never enters this repo; the full check is the kit's
 `run.mjs` on the build server.

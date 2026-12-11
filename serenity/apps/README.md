@@ -1,6 +1,6 @@
 # The apps on SerenityOS
 
-All eight CadCraft apps run on SerenityOS inside one program, `cadcraft-egui`. A second program,
+All eight CadCraft apps run on SerenityOS inside one program, `cadcraft-egui` (in [`../studio/`](../studio/)). A second program,
 `cadcraft-serenity`, is CadCraft alone as a plain `LibGUI` window drawn on the CPU.
 
 State on 2026-12-11. "Seen running" means started in a QEMU guest and looked at; it is not a test of every tool.
@@ -36,16 +36,20 @@ cadcraft-egui --model    # ModelCraft on its sample
 cadcraft-serenity        # the CadCraft-only window
 ```
 
-## The programs in this directory
+## The code in this directory
 
-| Directory | Program | What it is |
-|---|---|---|
-| `cadcraft-egui-serenity/` | `cadcraft-egui` | SerenityOS: the start screen and all eight apps, 2D and 3D, in a `LibGUI` window on software OpenGL (Mesa) |
-| `cadcraft-serenity/` | `cadcraft-serenity` | SerenityOS: CadCraft alone, drawn on the CPU. Needs a SerenityOS with the LibGfx rotated-text patch ([`tools/port/RELEASE.md`](../tools/port/RELEASE.md)) |
-| `cadcraft/` | `cadcraft` | the same interface on Linux, Windows and macOS, where the tests and the checks run |
-| `cadcraft-web/` | | the same interface in the browser (WebGPU) |
-| `cadcraft-cli/` | `cadcraft-cli` | reads, converts and measures files without a window |
-| `cadcraft-shot/` | `cadcraft-shot` | screenshots and frame times of the interface without a display |
+One directory per app, holding that app's engine and its files:
 
-The apps' own code is shared and lives in [`../crates/`](../crates/): the interface of every app is in `ui-egui`,
-and each app has its engine crate (`cad`, `bim`, `m3d`, `civil`, `detail`, `part`, `markup`, `takeoff`).
+| Directory | App |
+|---|---|
+| [`cadcraft/`](cadcraft/) | CadCraft, and the CadCraft-only SerenityOS program `cadcraft-serenity` (needs a SerenityOS with the LibGfx rotated-text patch: [`tools/port/RELEASE.md`](../tools/port/RELEASE.md)) |
+| [`modelcraft/`](modelcraft/) | ModelCraft |
+| [`bimcraft/`](bimcraft/) | BimCraft |
+| [`civilcraft/`](civilcraft/) | CivilCraft |
+| [`detailcraft/`](detailcraft/) | DetailCraft |
+| [`partcraft/`](partcraft/) | PartCraft |
+| [`markupcraft/`](markupcraft/) | MarkupCraft |
+| [`takeoffcraft/`](takeoffcraft/) | TakeoffCraft |
+
+The apps do not have a window each. Their interface is one crate, [`studio/ui-egui`](../studio/ui-egui/), and the
+program that shows it is in [`../studio/`](../studio/). Code that more than one app uses is in [`../lib/`](../lib/).

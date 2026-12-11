@@ -25,7 +25,7 @@ open is in `docs/gaps.md` ("Against 0.14.0").
 Some new commands register through `commandRegistry` without a literal `def('NAME')` (TCIRCLE, WIPEOUT, STANDARDS,
 CHECKSTANDARDS), so the count of names understates the new commands.
 
-Where this tree stood before the work: `crates/engine` registers 209 command names, 170 of which are among 0.12.1's
+Where this tree stood before the work: `apps/cadcraft/engine` registers 209 command names, 170 of which are among 0.12.1's
 400. The 0.12.1 forward-port brought ten chosen slices forward, not the whole release; this one does the same for 0.14.0.
 A command of 0.13 or 0.14 that needs a part of 0.12.1 this tree never got is listed as open, with the part it waits for.
 

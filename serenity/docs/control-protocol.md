@@ -17,9 +17,9 @@ descriptions and argument schemas are 0.5's, so an assistant set up for CadCraft
 
 | Surface | Command | Transport | Code |
 |---|---|---|---|
-| Headless MCP | `cadcraft-cli mcp [--root DIR]… [--automation-read-root DIR]… [--automation-write-root DIR]… [--allow …] [--log f.jsonl] [--verbose]` (or `CADCRAFT_MCP_ROOTS` / `CADCRAFT_MCP_ALLOW`) | MCP over stdio (newline-delimited JSON-RPC 2.0; stdout is protocol only; lines ≤ 4 MB) | `cc_mcp::headless`, `cc_mcp::{cad, takeoff, markups, ifc, defs}`, `apps/cadcraft-cli/src/mcp.rs` |
-| Relay to a window | `cadcraft-cli mcp --connect PORT --token-file control.token` | stdio → the window's `/mcp` | `apps/cadcraft-cli/src/mcp.rs` |
-| Live control (the open window) | `cadcraft --control [PORT] [--allow read,edit,save,export]` (or `CADCRAFT_CONTROL_PORT` / `APP_CONTROL_PORT`) | MCP over Streamable HTTP (`POST /mcp`) and the JSON control channel (`POST /control`) on 127.0.0.1 | `cc_mcp::http`, `cc_mcp::live`, `apps/cadcraft/src/control.rs` |
+| Headless MCP | `cadcraft-cli mcp [--root DIR]… [--automation-read-root DIR]… [--automation-write-root DIR]… [--allow …] [--log f.jsonl] [--verbose]` (or `CADCRAFT_MCP_ROOTS` / `CADCRAFT_MCP_ALLOW`) | MCP over stdio (newline-delimited JSON-RPC 2.0; stdout is protocol only; lines ≤ 4 MB) | `cc_mcp::headless`, `cc_mcp::{cad, takeoff, markups, ifc, defs}`, `studio/cadcraft-cli/src/mcp.rs` |
+| Relay to a window | `cadcraft-cli mcp --connect PORT --token-file control.token` | stdio → the window's `/mcp` | `studio/cadcraft-cli/src/mcp.rs` |
+| Live control (the open window) | `cadcraft --control [PORT] [--allow read,edit,save,export]` (or `CADCRAFT_CONTROL_PORT` / `APP_CONTROL_PORT`) | MCP over Streamable HTTP (`POST /mcp`) and the JSON control channel (`POST /control`) on 127.0.0.1 | `cc_mcp::http`, `cc_mcp::live`, `studio/cadcraft/src/control.rs` |
 
 ## The headless tools (0.5 `tools/cli/headless/tools.mjs`, AGENTS-SPEC § 5.1)
 

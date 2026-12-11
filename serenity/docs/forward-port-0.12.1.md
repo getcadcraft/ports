@@ -34,7 +34,7 @@ in-guest suites are unchanged by it; the branch is now a fast-forward candidate 
 |---|---:|---:|
 | modules in `app/` | 254 | 511 (260 new) |
 | `def('NAME')` command names | 240 | 394 |
-| Rust engine commands (`def("NAME")` in `crates/engine`) | 189 | — |
+| Rust engine commands (`def("NAME")` in `apps/cadcraft/engine`) | 189 | — |
 
 2.1 M inserted lines in `app/` across 11 343 files, most of it bundled resources and vendored libraries; the modules
 that matter for the port are the new `blockparams*` (parametric blocks), `layerfilters*`, `dims-*` (associative
@@ -85,7 +85,7 @@ interface work S8a (behaviours) and S8b (the classic workspace), and S8c at the 
 ## S8 decisions (2026-12-04)
 
 - **The Serenity app defaults to the classic workspace** — docked toolbar rows, text menus, the bottom command line and
-  the status bar, built from the same command data the ribbon uses (`crates/ribbon`) — with the ribbon available as a
+  the status bar, built from the same command data the ribbon uses (`studio/ribbon`) — with the ribbon available as a
   setting. The desktop app keeps the ribbon-first presentation. Reason: the port's chrome is already R12/R14-dense,
   Serenity users expect fixed toolbars, and it is the cheaper half of the slice.
 - **Tear-off becomes an in-window draggable bar.** `GUI::Toolbar` has no tear-off or dock API, and a second LibGUI

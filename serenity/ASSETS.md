@@ -16,7 +16,7 @@ Prefer art generated in code.
 | assets/samples/bimcraft-house.ifc | CadCraft | CadCraft's own public showcase model (getcadcraft.com `fixtures/showcase/bimcraft-house.ifc`), the 3D IFC sample | Apache-2.0 |
 | assets/samples/civilcraft-sample-site.csv | CadCraft | CivilCraft 0.5's own sample site (`public_html/assets/apps/civilcraft/dev/sample-site.csv`, frozen at 594ab3e: 276 synthetic survey points at state-plane coordinates), unchanged | Apache-2.0 |
 | assets/samples/partcraft-bracket.pcscript | CadCraft | The PartCraft sample part, written for the Rust test version in PartCraft's own script form (.pcscript 1): a bracket with parameters, a fillet, chamfers, a bolt-hole pattern and a slot | Apache-2.0 |
-| apps/cadcraft-web/favicon.svg | CadCraft | drawn for this repo (a pick box on the brand blue) | Apache-2.0 |
+| studio/cadcraft-web/favicon.svg | CadCraft | drawn for this repo (a pick box on the brand blue) | Apache-2.0 |
 | assets/lang/bimcraft/en.json | CadCraft | BimCraft 0.5's own language catalog (`public_html/assets/apps/bimcraft/dev/lang/en.json`, frozen at 594ab3e), unchanged | Apache-2.0 |
 | assets/lang/bimcraft/es-MX.json | CadCraft | BimCraft 0.5's own language catalog (`…/lang/es-MX.json`, frozen at 594ab3e; ships as draft), unchanged | Apache-2.0 |
 | assets/lang/cadcraft/en.json | CadCraft | CadCraft 0.5's own language catalog (`public_html/assets/apps/cadcraft/dev/lang/en.json`, frozen at 594ab3e), unchanged | Apache-2.0 |
@@ -40,9 +40,9 @@ Test data and fuzz seeds (outside `assets/`, listed for the record):
 
 | File | Author | Source | Licence |
 |---|---|---|---|
-| crates/ui-egui/help/<app>/*.md, crates/ui-egui/help/common/*.md | CadCraft | the 0.5 Markdown help of the eight apps (`public_html/assets/apps/<app>/dev/help/*.md`) and the basics every app shares (`public_html/assets/help/common/*.md`), frozen at 594ab3e, unchanged; compiled into the help panel (help_files.rs) | Apache-2.0 |
-| crates/io-cad/tests/data/base-plan.dxf | CadCraft | CadCraft's own public test fixture (getcadcraft.com `fixtures/dwg/base-plan.dxf`); also the `cad_dxf_read` fuzz seed `fuzz/seeds/cad_dxf_read/base-plan.dxf` | Apache-2.0 |
-| crates/io-cad/tests/data/save-fixture.json | CadCraft | generated from the synthetic drawing in CadCraft's `tools/cadcraft-test/dwg-save-check.mjs` (no client data) | Apache-2.0 |
+| studio/ui-egui/help/<app>/*.md, studio/ui-egui/help/common/*.md | CadCraft | the 0.5 Markdown help of the eight apps (`public_html/assets/apps/<app>/dev/help/*.md`) and the basics every app shares (`public_html/assets/help/common/*.md`), frozen at 594ab3e, unchanged; compiled into the help panel (help_files.rs) | Apache-2.0 |
+| apps/cadcraft/io-cad/tests/data/base-plan.dxf | CadCraft | CadCraft's own public test fixture (getcadcraft.com `fixtures/dwg/base-plan.dxf`); also the `cad_dxf_read` fuzz seed `fuzz/seeds/cad_dxf_read/base-plan.dxf` | Apache-2.0 |
+| apps/cadcraft/io-cad/tests/data/save-fixture.json | CadCraft | generated from the synthetic drawing in CadCraft's `tools/cadcraft-test/dwg-save-check.mjs` (no client data) | Apache-2.0 |
 | fuzz/seeds/cad_dxf_read/save-fixture-2000.dxf | CadCraft | that fixture saved as DXF 2000 by cc-io-cad | Apache-2.0 |
 | fuzz/seeds/dwg_roundtrip/sink-AC10{15,21,32}.dwg | CadCraft | written by cc-io-dwg's writer from public fixture content | Apache-2.0 |
 | fuzz/seeds/cad_raster/{png4x4,png3x2}.png, jpeg-header.jpg | CadCraft | 4 × 4 and 3 × 2 RGBA PNGs and a 23-byte JPEG frame header, generated in code for the picture decoder | Apache-2.0 |
@@ -60,4 +60,4 @@ Test fixtures outside `assets/` that came from CadCraft's own repositories:
 
 | File | Author | Source | Licence |
 |---|---|---|---|
-| crates/live/tests/vectors.json | CadCraft | Studio Live's shared test vectors, getcadcraft.com `tools/live-test/vectors.json` (protocol 1, frozen at 594ab3e; 40 KB), unchanged; `the_copy_is_the_sites` checks it against the site's file when present | Apache-2.0 |
+| studio/live/tests/vectors.json | CadCraft | Studio Live's shared test vectors, getcadcraft.com `tools/live-test/vectors.json` (protocol 1, frozen at 594ab3e; 40 KB), unchanged; `the_copy_is_the_sites` checks it against the site's file when present | Apache-2.0 |

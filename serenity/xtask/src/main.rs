@@ -6,7 +6,7 @@
 //!   assets        every file under assets/ has a row in ASSETS.md
 //!   deny          `cargo deny check`
 //!   fuzz [--smoke] [--secs N]   each fuzz target over its corpus (needs the nightly toolchain + cargo-fuzz)
-//!   web           trunk build --release of apps/cadcraft-web into dist/web, then the inline init script moves into
+//!   web           trunk build --release of studio/cadcraft-web into dist/web, then the inline init script moves into
 //!                 its own hashed file (the host's CSP is script-src 'self' 'wasm-unsafe-eval': no inline script);
 //!                 fails when wasm-opt broke the module (binaryen 108 points wasm-bindgen's externref export at the
 //!                 function table: the page then dies at start with "WebAssembly.Table.grow(): failed to grow table")
@@ -280,7 +280,7 @@ fn fuzz(args: &[String]) -> R {
 }
 
 fn web() -> R {
-    let app = root().join("apps").join("cadcraft-web");
+    let app = root().join("studio").join("cadcraft-web");
     let mut c = Command::new("trunk");
     c.current_dir(&app);
     c.args(["build", "--release"]);

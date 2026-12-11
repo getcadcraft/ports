@@ -29,7 +29,7 @@ Last reviewed 2026-10-27 · Change: web build allocator, wasm-opt pin, V8 trig i
 `cargo xtask layers` enforces "strictly lower layers only" and "no UI toolkit below L6" from
 `[package.metadata.layer]`.
 
-## cc-dwg (`crates/io-dwg`, L3)
+## cc-dwg (`lib/io-dwg`, L3)
 
 Port of CadCraft's clean-room `lib/dwg` reader (ODA spec v5.4.1). One module per JS file: `bits` (bit codes),
 `container` / `lz2004` / `r2007` (sections), `header_vars`, `objects` (framing, EED, common data, the `Record`),

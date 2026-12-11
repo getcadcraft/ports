@@ -41,7 +41,7 @@ echo "== $N segments (full-screen lines) =="
 
 echo
 echo "== sample plan (535 segments) =="
-"$BIN" "$ROOT/apps/cadcraft-serenity/sample/plan.dxf" --shot "$WORK/plan.ppm" --size 1200x800 --timing 2>&1 | grep timing
+"$BIN" "$ROOT/apps/cadcraft/cadcraft-serenity/sample/plan.dxf" --shot "$WORK/plan.ppm" --size 1200x800 --timing 2>&1 | grep timing
 
 echo
 echo "== kitchen-equipment.dwg (174 KB, real file) =="

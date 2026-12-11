@@ -12,7 +12,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
 - **T1, drawing tools (FP14.10–14).** READYOUTLINE / -READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE and BOXJOINT /
   -BOXJOINT are in the engine with the reference's prompts, options, defaults and lines, each one undo step, their
   models in `cc_cad_geom` (`outlines`, `qrencode`, `tcircle`, `chamfernote`, `boxjoint`) checked against the reference
-  run under Node (45 unit tests, 21 end-to-end tests in `crates/engine/tests/fp14_t1.rs`). Open: the READYOUTLINE and
+  run under Node (45 unit tests, 21 end-to-end tests in `apps/cadcraft/engine/tests/fp14_t1.rs`). Open: the READYOUTLINE and
   BOXJOINT dialogs with their previews (both names ask on the command line), sizes kept between visits, lengths typed
   with a unit or arithmetic at these prompts (the 0.5 length reader), TCIRCLE's measure of text with inline format
   codes, right-to-left runs or 8-bit fonts (framed by its plain layout), and for CHAMFERNOTE the keys on every object
@@ -126,7 +126,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
 
 ## Against 0.12.1
 - **S8c the "I'm new…" guided tour: the five-step card, its ring, the first-run offer and the shared "Don't show this
-  again" memory are in `crates/ui-egui`.** `tour.rs` is the devshell's `app-newhere.js` (0.12.1's shell tour; see the
+  again" memory are in `studio/ui-egui`.** `tour.rs` is the devshell's `app-newhere.js` (0.12.1's shell tour; see the
   spec gap below): Welcome, The eight apps, Settings, Help and information, You're set, with the task picker's suggested
   app, the 1-based progress and the reference's 3.5 s one-time offer. `start` / `open_at` / `advance` / `back` /
   `finish` / `skip` / `close`, `resume` after a dialog and the `offer_due` / `offer_visible` pair are pure; finishing,
@@ -155,11 +155,11 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   (`devshell/site/assets/js/app-newhere.js` + `core/components/app-newhere.inc`), not `app/tour.js`; the hidden list's
   `newhere` row and the Help › I'm new… link name that shell tour, so that is the one ported here.
 - **S8b the classic workspace: a persisted ribbon / classic presentation, the classic bar over the ribbon's own command
-  data, and an in-window tear-off are in `crates/ui-egui`; the SerenityOS window opens in the classic workspace with
-  the ribbon one setting away.** The command data every presentation draws moved to the pure `crates/ribbon`
+  data, and an in-window tear-off are in `studio/ui-egui`; the SerenityOS window opens in the classic workspace with
+  the ribbon one setting away.** The command data every presentation draws moved to the pure `studio/ribbon`
   (`cc-ribbon`: `COMMANDS`, `TOOLBAR`, `STYLES`, the File and Edit lists, the aids; labels stay keys), and
   `cc-ui-egui::ribbon` re-exports it, so no caller changed and the desktop window and
-  `apps/cadcraft-serenity` cannot drift apart. The mode is `CadSet::presentation`
+  `apps/cadcraft/cadcraft-serenity` cannot drift apart. The mode is `CadSet::presentation`
   (`settings.set {name: "cad.presentation=classic|ribbon"}`, kept in `settings.json` with the other prefs; Reset the
   app's settings leaves it, as it leaves the interface style), and Settings › Layout has the two radios in 0.12.1's own
   style words (`input.style.cadcraft` / `input.style.ribbon`): no new string. In the classic mode `ribbon::bar` draws
@@ -183,7 +183,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
 - **S8a the 0.12.1 interface behaviours: typing anywhere, pop-ups kept on screen, two-stage tooltips, the full crosshair,
   the "they do not fit" question, units once on import, layout scope / Toolbar rows / Settings order / the hardware
   report, the one "Don't show this again" list, Problems v2, About › Report a problem, the selection-cycling list, the
-  BPARAMS manager and the angular-text property row are in `crates/ui-egui`; S8c (the tour) is the next bullet.** `typing.rs` is the reference's focus rule (`cadcraft.js`'s document keydown and `app-input-ui.js`'s
+  BPARAMS manager and the angular-text property row are in `studio/ui-egui`; S8c (the tour) is the next bullet.** `typing.rs` is the reference's focus rule (`cadcraft.js`'s document keydown and `app-input-ui.js`'s
   capture): a printable key with no dialog and no other text field goes into the command line wherever the pointer is
   (drawing, button, status bar); a dialog's own field keeps its text; a dialog with no field focused blocks the line
   behind it; Enter and Space with the page focused submit and Escape cancels (the `one_enter_per_frame` test still
@@ -277,7 +277,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   version); behaviour was pinned by running `blockparams.js`, `paramblock.js` and `blockmatch.js` under node on small
   fixtures (the cleaning edge cases and caps, kind and value-set refusals, the state fallbacks, every action's output,
   the grip arithmetic, the table row match, the exact payload bytes, and the matching rule's matches/work counts).
-  **Not done:** the PBLOCK grip handles on the canvas and the Properties › Custom rows (`crates/ui-egui`, the UI slice);
+  **Not done:** the PBLOCK grip handles on the canvas and the Properties › Custom rows (`studio/ui-egui`, the UI slice);
   the BPARAMS manager and its `block_params` host hook landed in S8a (`blockparams_ui.rs`), though it does not edit a
   reference's own values yet; `PBEXPORT`
   and the Library item format; `blockmatch`'s `planConvert`, `suggestPlacements` and `shapeSignature`, and with them
@@ -288,7 +288,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   fdlibm kernels; here `cc_cad`'s parser and `cc_cad_geom`'s turns use the crate's fdlibm `jsin`/`jcos`, the same
   approximation but not promised bit-for-bit against V8 at non-multiples of 90°.
 - **S6b the plotting window: the Plot dialog, the page setup manager, the preview and a multi-sheet plot are done; the
-  plot style table editor and the other programs' plot settings are next.** `crates/ui-egui/src/plotdlg.rs` is
+  plot style table editor and the other programs' plot settings are next.** `studio/ui-egui/src/plotdlg.rs` is
   `plot-ui.js` + `pagesetup-ui.js`: the Plot dialog has the reference's fields in its order — the sheet note, the page
   setup row (the named picker, Update, Manage… and the Save as new name), area and Pick, paper (the standard papers and
   the drawing's own sizes with their margins), orientation, scale, plot style table, line weight, pictures, and the
@@ -326,7 +326,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   other programs' plot settings (PLOTSETTINGS objects and LAYOUT plot-settings groups) on the file side, and the
   reference's per-sheet `layout.pageSetup` shape (this port keeps the sheet map inside one record, as S6a says).
 - **S6a plotting round 2: named page setups, plot style tables and a PDF that carries layers — model, files and the PDF
-  writer done; the Plot and Plot-styles dialogs and the page-setup UI are next.** `crates/io-cad/src/pagesetup.rs` is
+  writer done; the Plot and Plot-styles dialogs and the page-setup UI are next.** `apps/cadcraft/io-cad/src/pagesetup.rs` is
   `pagesetup.js`: the setup record field for field (paper key or its own size, the long side first; orientation; area and
   window; 1:n or fit; centre and offset; style; pen; `fromFile`), its cleaning and caps (200 setups, 100 papers, the
   64-character name rule, a custom paper 10–20 000 mm a side with margins below half the short side, a window with no
@@ -340,7 +340,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   reads them back), which also repairs layer-state and layer-filter names with spaces. Difference from 0.12.1: the
   reference keeps each sheet's choice on the layout (`layout.pageSetup`) and the whole record inside the plot style
   block's `CCPLOT` payload; here the sheet map is part of the record so it rides one block, with the same semantics.
-  `crates/io-cad/src/plotstyle.rs` is `plotstyle.js` + `stb.js` + `ctb.js`: colour tables (255 ACI pens) and named
+  `apps/cadcraft/io-cad/src/plotstyle.rs` is `plotstyle.js` + `stb.js` + `ctb.js`: colour tables (255 ACI pens) and named
   tables (styles, `Normal` first), their cleaning and caps (50 tables, 255 styles, 40 lineweights, reserved built-ins),
   `aci_of` (the smallest ACI wins, as the reference's 255→1 map overwrites: 1 and 10 are both `#ff0000`), `apply_pen`
   (an explicit colour, gray, screen blend, a pen's lineweight snapped to the table's own list, cap and join),
@@ -373,13 +373,13 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   underlay has no reader here); shared-block forms (`plotblocks.js`); embedded fonts for non-WinAnsi text; and the point
   cloud.
 - **S10 files round 2: pack, GIS import, the saved view and the `.dwl`/`.dwl2` pair — model and files done; the
-  dialogs and the window are next.** `crates/io-cad/src/etransmit.rs` is `etransmit.js`: the drawing and, in turn, the
+  dialogs and the window are next.** `apps/cadcraft/io-cad/src/etransmit.rs` is `etransmit.js`: the drawing and, in turn, the
   drawings it links, its pictures (IMAGEDEF), PDF/DWF/DGN underlays, the fonts its text styles name and the plot style
   tables its layouts name, with paths made relative inside the copies and a report text; a drawing whose paths already fit
   is copied byte for byte, and the drawing on disk is never touched. The path rules are the reference's
   (`normPath`, `relativeRef` = `".\sub\a.dwg"` / `"..\a.dwg"`, the `XRefs`/`Images`/`Underlays`/`Fonts`/`Plot
   Styles` folders, a picked file under its kind) and the report's sections are its keys. A missing file is listed as hard
-  (an xref, picture or underlay) or soft (a bare font name) and never silently dropped. `crates/io-cad/src/zip.rs` is the
+  (an xref, picture or underlay) or soft (a bare font name) and never silently dropped. `apps/cadcraft/io-cad/src/zip.rs` is the
   reader/writer: the writer is `sheetset-archive.js`'s (UTF-8 names, CRC-32, stored or raw-deflated whichever is smaller)
   and the reader is the port's own hardening — 10 000 entries, 200 MB an entry, 512 MB together, a 1000× expansion
   cap, and a name refused before use when it is empty, absolute, a drive letter, has a backslash or a `.`/`..` component,
@@ -387,7 +387,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   `CompressionStream('deflate-raw')` while the contents, CRC and sizes are the same. Tests: 5 zip unit, 2 etransmit unit
   and 6 integration (a picture + xref pack → unzip → reopen with the same references and the original untouched; a
   missing file reported; a picked file; a no-op second pack; zip-slip and size/ratio bombs refused). **GIS import:**
-  `crates/io-cad/src/geojson.rs` is `geojson.js`'s reader (FeatureCollection / Feature / bare geometry /
+  `apps/cadcraft/io-cad/src/geojson.rs` is `geojson.js`'s reader (FeatureCollection / Feature / bare geometry /
   GeometryCollection, one layer per kind, the old `crs` member, field types from the values, the notes and caps),
   `shapefile.rs` is `shapefile.js`'s reader plus `dbf.js` (Point/MultiPoint/PolyLine/Polygon and Z/M variants, M dropped,
   MultiPatch refused, the shapefile ring rule, a `.dbf` through encoding_rs), and `gis_import.rs` is `gis-import.js`
@@ -395,7 +395,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   ring; `CCGIS` xdata `layer=…`/`name=value`; attribute blocks; the 500-layer, 250-character and `CCGIS` rules; one
   `Doc::change`). Tests: 2 geojson + 2 shapefile unit and 6 integration (a small GeoJSON of points/lines/polygons to the
   right entities, a hand-written point shapefile with two records and a `.dbf`, malformed short/header/cut/MultiPatch
-  input refused, a geographic file without a target not imported). **Saved view:** `crates/io-cad/src/viewstate.rs` is
+  input refused, a geographic file without a target not imported). **Saved view:** `apps/cadcraft/io-cad/src/viewstate.rs` is
   the record (`clean`, `toValue`, `SHEETVIEW:cx|cy|h|name` strings, `viewStateFromRecords` of the first `*Active`
   record); `dxf_read`/`dwg_import` put it in `doc.meta.viewState` and `dxf_write`/`dwg_save` write it as the *Active
   record's centre 12/22 and height 40 plus CADCRAFT xdata, through R12, 2000 and every DWG version; `cc_engine::savedview`
@@ -421,7 +421,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   `gis-import.js` itself needs `proj4`, which the worktree does not carry, so its plan was pinned from the source and the
   reader tests.
 - **S4a associative dimensions and the text grip: model, commands and tests done; the file side and the panels are
-  next.** `crates/cad/src/dimassoc.rs` is `dims-assoc.js`: the token an object carries in `e.xd.CADCRAFT_DSRC`
+  next.** `apps/cadcraft/cad/src/dimassoc.rs` is `dims-assoc.js`: the token an object carries in `e.xd.CADCRAFT_DSRC`
   (`[[1000, tok]]`), a dimension's `assoc` record (`{ p1|p2|c: { t, g }, o: { t } }`), the named features an object
   offers (a line's `p1`/`p2`/`m`, a polyline's `v<i>`, an arc's `c`/`a0`/`a1`/`m`, a circle's `c`, a
   point/insert/text's `p`), `host_at` with the reference's hair (`1e-6 * max(1, |x|, |y|)`, ten times at a snap) and
@@ -442,7 +442,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   `cc-cad-geom`: `dim_line_points` (with the reference's oblique branch), a finite `tp` puts the drawn text centred on
   it and leaves the dimension line whole, `grips` shows `loc` away from the text (the end of a linear/aligned
   dimension line, a fifth of the way along an angular arc) and appends the `tp` grip, and `grip_move` stores a dragged
-  `tp`. Tests: 14 in `cc-cad`, 4 in `cc-cad-geom` and 5 end to end in `crates/engine/tests/commands.rs` (a tie plus
+  `tp`. Tests: 14 in `cc-cad`, 4 in `cc-cad-geom` and 5 end to end in `apps/cadcraft/engine/tests/commands.rs` (a tie plus
   MOVE plus UNDO; DIMTEDIT's five options over a `tp`/`just` a file brought; DIMDISASSOCIATE then MOVE; a radius
   dimension's curve path and its "not linear or aligned" message); `cc-cad` 49, `cc-cad-geom` 21 and `cc-engine`
   142 (47 unit and 95 integration), 212 in all, green. **Spec gap:** 0.12.1 has no `DIMASSOC` command — `$DIMASSOC` is only a
@@ -451,8 +451,8 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   nothing); DIMBREAK's automatic gaps (`brk.auto` of the same hook) and DIMSPACE / DIMJOGGED / angular text placement
   / the decimal comma, which are S4b; carrying `assoc` and `tp` through files (0.12.1's `CCDIMX:` xdata in
   `dims-file.js`, `io-cad` is out of this slice), so they live in the drawing for the session until the writers carry
-  them; and the Properties panel's Associative switch (`propdefs.js`, `crates/ui-egui`).
-- **S5 DXF versions: done.** `crates/io-cad/src/dxfver.rs` is `dxfver.js` (the 2000–2018 table with AC1015–AC1032, the
+  them; and the Properties panel's Associative switch (`propdefs.js`, `studio/ui-egui`).
+- **S5 DXF versions: done.** `apps/cadcraft/io-cad/src/dxfver.rs` is `dxfver.js` (the 2000–2018 table with AC1015–AC1032, the
   Save-as ids, UTF-8 text from 2007, gradient hatches from 2004, BLOCK_RECORD 280/281 from 2007, and the header
   variables each release adds — with `$XCLIPFRAME` changing from a 290 true/false group to a 280 0–2 group in 2010 and
   `headerMinVersion`). `dxf-binary.rs` is `dxf-binary.js`: the 22-byte signature, the wide and 1-byte-code group
@@ -481,7 +481,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   only in the Layers panel's filter bar, and the command says so — and the rules travel with the drawing through block
   `CADCRAFT_LAYERFILTERS` (the payload module is now a table of 0.12.1's own records, so DXF and DWG carry each one).
   Tests: 6 in `cc-cad`, 1 unit + 1 end to end in `cc-engine`, 1 round-trip over DXF R12/2000 and every DWG version in
-  `cc-io-cad`. The Layers-panel bar is there too (`crates/ui-egui/src/layerfilters_ui.rs`): the drop-down (All layers or
+  `cc-io-cad`. The Layers-panel bar is there too (`studio/ui-egui/src/layerfilters_ui.rs`): the drop-down (All layers or
   a saved filter, which narrows the layer list through `visibleByFilter`), the funnel that opens the rule form (name,
   names, colour, linetype, and the four Any/Yes/No switches; Save/Delete/Close typing the `LAYERFILTER` prompts, so each
   is one undo step) and 0.12.1's "n of total layers match" count; 2 tests. The filter in use is window state, as in the
@@ -551,7 +551,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   objects cross [Auto/Manual/Remove]", "Added {n} breaks to {d} dimensions.", "Removed the breaks from {n} dimensions.",
   "Manual breaks work on one dimension at a time. Select one dimension.", "The two points are at the same place on the
   dimension."). Tests: 17 unit in `cc-cad-geom` (spacing 4, jog 3, break 7, comma 3) and 7 end to end in
-  `crates/engine/tests/commands.rs` (spacing, its refusals, the jogged radius, auto break/remove, manual break, the
+  `apps/cadcraft/engine/tests/commands.rs` (spacing, its refusals, the jogged radius, auto break/remove, manual break, the
   automatic gaps following a MOVE, the comma rule). **Not done:** `brk` (and `jogf`/`insp`) do not travel through
   `io-cad` yet — 0.12.1 keeps them in `CCDIMX:` xdata (`dims-file.js`), which is S5b — so they live in the drawing for
   the session; the reference's break refresh runs on `Doc::change` only once the engine (or a caller) installs the
@@ -565,7 +565,7 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   the window's dialog when the host has one (`Host::layer_states`). The states travel in the file: block
   `CADCRAFT_LAYERSTATES` (chunked `CCLAYERSTATES:<n>:` xdata), round-tripped by DXF R12, DXF 2000 and every DWG version
   (0.12.1 uses its classes block; ours is an unreferenced block, as `CADCRAFT_PARAMETRIC` and `CADCRAFT_3D` already are).
-  The window has the Layers-panel drop-down and the dialog (`crates/ui-egui/src/layerstates_ui.rs`, built from the
+  The window has the Layers-panel drop-down and the dialog (`studio/ui-egui/src/layerstates_ui.rs`, built from the
   engine's own prompts so each action is one undo step), and 0.12.1's words come from
   `assets/lang/cadcraft/0.12.1/en.json` laid over the frozen 0.5 catalog (the Serenity app embeds the same pair).
   Tests: 8 in `cc-cad`, 3 end to end in `cc-engine` (prompts, dialog hand-off, list/delete/missing name), 1 file

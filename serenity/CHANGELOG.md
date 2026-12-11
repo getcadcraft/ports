@@ -29,6 +29,12 @@ CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `
   two comment lines with the old path so it stays the file that was built.
 - New pages: the repository's front page, `studio/`, `apps/` (state of each app, with what was and was not seen
   running in a guest) and `addons/`.
+- `REPO.5`: the crates are sorted by what they belong to. `studio/` holds the programs (was `apps/`) and the
+  interface crates; `apps/<app>/` holds each app's engine and file crates, and CadCraft's also the CadCraft-only
+  SerenityOS program; `lib/` holds what more than one app uses. `crates/` is gone. Package names are unchanged, so
+  every `cargo -p <name>` command is as before. Paths out of a crate to the workspace root gained one `../` where the
+  crate is now one level deeper, and the test that reads every crate's sources for catalogue keys now walks the three
+  folders and fails if it sees fewer than 40 crates.
 - CI runs in `serenity/`; the manifest, the Windows installer script and the packaging helper name the new repository.
   Names used in stored data (the settings folder, the browser's recovery store) are unchanged.
 

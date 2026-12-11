@@ -104,7 +104,7 @@ The general lesson: when text comes out spaced or clipped, check who owns the it
 
 ## How the port keeps this honest meanwhile
 
-`crates/serenity-gui/src/text.rs` records rotated runs only when `text::set_recording_rotated(true)` - off by default,
+`studio/serenity-gui/src/text.rs` records rotated runs only when `text::set_recording_rotated(true)` - off by default,
 with `--rotated-text` to turn it on. With it off, rotated labels stay on the bitmap face, which gets them right;
 unrotated text goes through the window's font either way. A test asserts both sides of that gate.
 

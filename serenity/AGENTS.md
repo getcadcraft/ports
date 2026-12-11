@@ -147,21 +147,25 @@ repo/
   ASSETS.md  THIRD_PARTY.md  LICENSE-*  NOTICE  SECURITY.md
   clippy.toml  rustfmt.toml
   assets/               # fonts, icons, app icon, only attributed files
-  crates/
-    geom/               # L0  math, units, transforms, hit testing, tolerances
-    <domain>/           # L1  the document model (pure data + serde)
-    ...                 # L2  algorithms (layout, geometry kernels, solvers, text)
-    render/             # L3  document -> pixels / GPU scene description
-    io-*/               # L3  every import/export, one crate per format family
-    format/             # L3  the native file format (versioned)
-    tools/              # L4  tool state machines (pointer events -> commands)
-    engine/             # L5  Session, command registry, history, recovery, scripts
-    ui-egui/            # L6  the whole egui frontend
+  studio/               # CadCraft Studio: the programs and the interface (was apps/ and part of crates/)
+    cadcraft/           # L7  desktop binary (eframe)
+    cadcraft-cli/       # L7  headless CLI
+    cadcraft-web/       # L7  WASM entry (trunk)
+    cadcraft-egui-serenity/  cadcraft-shot/
+    ui-egui/            # L6  the whole egui frontend, the start screen included
     mcp/                # L6  MCP server
-  apps/
-    <name>/             # L7  desktop binary (eframe)
-    <name>-cli/         # L7  headless CLI
-    <name>-web/         # L7  WASM entry (trunk)
+    ribbon/  serenity-gui/  osmesa/  live/  recovery/  video/
+  apps/                 # one folder per app: its engine and its files (was part of crates/)
+    cadcraft/           #     cad (L1), cad-geom (L2), lisp, gcons, io-cad, engine (L5), cadcraft-serenity (L7)
+    modelcraft/         #     m3d, m3d-tools, m3d-files, io-m3d
+    bimcraft/  civilcraft/  detailcraft/  partcraft/  markupcraft/  takeoffcraft/
+  lib/                  # what more than one app uses (was part of crates/)
+    geom/               # L0  math, units, transforms, hit testing, tolerances
+    render/             # L3  document -> pixels / GPU scene description
+    io-dwg/ io-ifc/ io-skp/   # L3  readers of other programs' files
+    tools/              # L4  tool state machines (pointer events -> commands)
+    clock/ lang/ platform/ drawing/ manifold/ proj/
+  addons/               # a page: no add-on is ported yet
   fuzz/                 # cargo-fuzz targets, one per reader
   xtask/                # ci, layers, wasm, assets, deny, parity, corpus, fuzz
   docs/                 # architecture.md, control-protocol.md, gaps.md, roadmap.md, ui-notes.md
@@ -562,7 +566,7 @@ This section is what makes the generic file above the CadCraft fork's file. It w
 - **Licence:** Apache-2.0 for our code; every dependency on the section 3 allowlist. No server code, secrets, `.env` values or site-only code in the fork's repo.
 - **Identity:** commits and tags are made as `CadCraft <ddgconsultant@getcadcraft.com>` with no assistant co-author trailers or "Generated with" lines anywhere (commits, PRs, READMEs, release notes, app copy). Install the commit-msg hook used by the other CadCraft repos that refuses those names.
 - **Repo and test site (owner, 2026-10-15).** The fork lives in its own public repo **`github.com/getcadcraft/cadcraft-rust`** (approved), and its web build goes on **`rust.getcadcraft.com`** (section 10, Hosting). Pushing to that repo and deploying to that subdomain are fine.
-- **Repo, moved (owner, 2026-12-11).** The tree moved to **`github.com/getcadcraft/ports`**, under `serenity/`, with its whole history (same commits, same authors). `cadcraft-rust` is the repository it came from. Paths in this file are relative to `serenity/`; the port's build directory `ports/serenity` became `tools/port`.
+- **Repo, moved (owner, 2026-12-11).** The tree moved to **`github.com/getcadcraft/ports`**, under `serenity/`, with its whole history (same commits, same authors). `cadcraft-rust` is the repository it came from. Paths in this file are relative to `serenity/`; the port's build directory `ports/serenity` became `tools/port`. The same day the crates were sorted into `studio/`, `apps/<app>/` and `lib/` (section 5); a folder under `studio/`, `lib/` or `apps/<app>/` must be a crate, because those are the workspace's member lists. The layer of a crate is in its `Cargo.toml`, not in its folder.
 - **Everything else waits for the owner:** releases, moving any `current` symlink on getcadcraft.com, links from the main site, Discord posts, store uploads, signing with release keys. Report "ready" and ask.
 - **SketchUp files:** port our own cc-skp (`lib/skp/`), not OpenSKP. Measured 2026-10-15: OpenSKP's C++ parser was 0.5–2.7× the speed of cc-skp's JavaScript (slower on the big files), so it brings no speed. OpenSKP stays a black-box oracle and the speed baseline to beat.
 - **Copy.** Do not market the fork as "native" or "no browser engine" on the site, in the apps or in posts. Call it a test version of CadCraft; describe it factually in the repo README.
