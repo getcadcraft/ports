@@ -42,6 +42,7 @@ pub mod qselect;
 pub mod selsets;
 pub mod solid3d;
 pub mod tcircle;
+pub mod svgin;
 pub mod trim;
 pub mod ucscmd;
 pub mod units;
@@ -370,6 +371,8 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("_LISPEVAL", &[], |c| Box::pin(crate::lisp::lispeval(c)))),
     quiet(def("ETRANSMIT", &["ARCHIVE", "ETR"], |c| Box::pin(pack::etransmit(c)))),
     quiet(def("GISIMPORT", &["GIS", "SHPIN"], |c| Box::pin(gisimport::gisimport(c)))),
+    // 0.14.0 svgin-cmd.js: an SVG drawing as objects (`{ noRepeat: true }`)
+    CmdDef { no_repeat: true, ..def("SVGIN", &["SVGIMPORT"], |c| Box::pin(svgin::svgin(c))) },
     quiet(def("ALIASEDIT", &[], |c| Box::pin(crate::lisp::aliasedit(c)))),
     quiet(def("REINIT", &[], |c| Box::pin(crate::lisp::reinit(c)))),
     def("DELBLOCKS", &[], |c| Box::pin(crate::lisp::delblocks::delblocks(c))),
