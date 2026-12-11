@@ -42,6 +42,8 @@ pub mod i18n;
 pub mod js;
 pub mod layerfilters;
 pub mod layerstates;
+pub mod layertools;
+pub mod laytrans;
 pub mod omap;
 pub mod pictures;
 pub mod script;

@@ -1,0 +1,388 @@
+//! The 0.14.0 forward-port, slice T2 (layers), driven end to end the way `commands.rs` drives the 0.5 commands: a stub
+//! host, typed lines, the real catalog (`assets/lang/cadcraft/en.json`, then `0.12.1/en.json`, then `0.14.0/en.json`).
+//! Where a case comes from is said at each test: the reference's own tests (`tests/bin/test-cadcraft.mjs`,
+//! `tests/tools/cadcraft-test/laytrans.mjs`) or the 0.14.0 module run under node on the same drawing.
+
+#![recursion_limit = "1024"]
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use cc_cad::Doc;
+use cc_cad::entity::Entity;
+use cc_cad_geom::geom::Bounds;
+use cc_cad_geom::pick::{dist_to_entity, in_window};
+use cc_engine::{Engine, Host, Lang, Pick, PickedDrawing, PickedFile};
+use cc_geom::P2;
+use serde_json::{Value, json};
+
+#[derive(Default)]
+struct Log {
+    printed: Vec<String>,
+    last_prompt: String,
+    selection: Vec<u64>,
+    /// the Translate layers window: has the host one, and how often it was opened
+    lt_window: bool,
+    lt_opened: u32,
+    /// the drawing the file picker gives (None: the host opens no files)
+    drawing: Option<(String, Value)>,
+    /// the text file the picker gives (None: the host picks no text files)
+    text_file: Option<(String, Vec<u8>)>,
+    /// the files handed to the person (None: the host cannot)
+    blobs: Option<Vec<(String, Vec<u8>, String)>>,
+}
+
+struct Stub(Rc<RefCell<Log>>);
+
+impl Host for Stub {
+    fn print(&mut self, s: &str) {
+        self.0.borrow_mut().printed.push(s.into());
+    }
+    fn prompt(&mut self, s: &str) {
+        self.0.borrow_mut().last_prompt = s.into();
+    }
+    fn cursor(&self) -> Option<P2> {
+        Some(P2::new(0.0, 0.0))
+    }
+    fn selection(&self) -> Vec<u64> {
+        self.0.borrow().selection.clone()
+    }
+    fn set_selection(&mut self, ids: &[u64]) {
+        self.0.borrow_mut().selection = ids.to_vec();
+    }
+    fn pick_at(&self, doc: &Doc, p: P2) -> Option<u64> {
+        let mut best = None;
+        let mut bd = 0.5;
+        for e in doc.entities() {
+            let d = dist_to_entity(e, p, Some(&doc.blocks));
+            if d < bd {
+                bd = d;
+                best = e.id;
+            }
+        }
+        best
+    }
+    fn pick_window(&self, doc: &Doc, w: &Bounds, crossing: bool) -> Vec<u64> {
+        doc.entities().filter(|e| in_window(e, w, crossing, Some(&doc.blocks))).filter_map(|e| e.id).collect()
+    }
+    fn preview(&mut self, _ents: Vec<Entity>) {}
+    fn zoom_extents(&mut self) {}
+    fn zoom_window(&mut self, _a: P2, _b: P2, _exact: bool) {}
+    fn lay_trans(&mut self) -> bool {
+        let mut l = self.0.borrow_mut();
+        l.lt_opened += 1;
+        l.lt_window
+    }
+    fn can_pick_files(&self) -> bool {
+        self.0.borrow().drawing.is_some()
+    }
+    fn pick_drawing(&mut self) -> Pick<Option<PickedDrawing>> {
+        match &self.0.borrow().drawing {
+            Some((name, v)) => Pick::Now(Some(PickedDrawing::from_value(name, v))),
+            None => Pick::Unsupported,
+        }
+    }
+    fn has_getfiled(&self) -> bool {
+        self.0.borrow().text_file.is_some()
+    }
+    fn pick_text_file(&mut self, _title: &str, _accept: &str) -> Pick<Option<PickedFile>> {
+        match &self.0.borrow().text_file {
+            Some((name, bytes)) => Pick::Now(Some(PickedFile { name: name.clone(), bytes: bytes.clone() })),
+            None => Pick::Unsupported,
+        }
+    }
+    fn can_save_blob(&self) -> bool {
+        self.0.borrow().blobs.is_some()
+    }
+    fn save_blob(&mut self, name: &str, data: &[u8], mime: &str) {
+        if let Some(b) = self.0.borrow_mut().blobs.as_mut() {
+            b.push((name.to_string(), data.to_vec(), mime.to_string()));
+        }
+    }
+}
+
+/// The real catalog: the 0.5 file, then what 0.12.1 added, then what 0.14.0 added.
+fn lang() -> Lang {
+    let mut all = serde_json::Map::new();
+    for text in [
+        include_str!("../../../assets/lang/cadcraft/en.json"),
+        include_str!("../../../assets/lang/cadcraft/0.12.1/en.json"),
+        include_str!("../../../assets/lang/cadcraft/0.14.0/en.json"),
+    ] {
+        let v: Value = serde_json::from_str(text).expect("a catalog");
+        for (k, s) in v.as_object().expect("a catalog is an object") {
+            all.insert(k.clone(), s.clone());
+        }
+    }
+    Lang::new(&Value::Object(all))
+}
+
+struct H {
+    eng: Engine,
+    log: Rc<RefCell<Log>>,
+}
+
+impl H {
+    fn load(v: Value) -> H {
+        let mut d = Doc::new();
+        d.load(&v);
+        let log = Rc::new(RefCell::new(Log::default()));
+        let eng = Engine::new(d, Box::new(Stub(Rc::clone(&log))), lang());
+        H { eng, log }
+    }
+    fn ty(&mut self, lines: &[&str]) {
+        for l in lines {
+            self.eng.text(l);
+        }
+    }
+    fn printed(&self) -> Vec<String> {
+        self.log.borrow().printed.clone()
+    }
+    fn said(&self, s: &str) -> bool {
+        self.log.borrow().printed.iter().any(|p| p == s)
+    }
+    /// What was printed since `from` (an index into the log), without the "Command: NAME" echoes.
+    fn since(&self, from: usize) -> Vec<String> {
+        self.log.borrow().printed.iter().skip(from).filter(|l| !l.starts_with("Command: ")).cloned().collect()
+    }
+    fn mark(&self) -> usize {
+        self.log.borrow().printed.len()
+    }
+    fn prompt(&self) -> String {
+        self.log.borrow().last_prompt.clone()
+    }
+    fn undo_depth(&self) -> usize {
+        self.eng.doc().undo_stack.len()
+    }
+    fn layer_names(&self) -> Vec<String> {
+        self.eng.doc().layers.keys().cloned().collect()
+    }
+    fn layer_of(&self, id: u64) -> String {
+        self.eng.doc().space_map(cc_cad::MODEL).and_then(|m| m.get(&id)).and_then(|e| e.layer.clone()).unwrap_or_default()
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ LAYTRANS (FP14.20-21)
+
+fn line(layer: &str, y: i32) -> Value {
+    json!({"type": "line", "layer": layer, "x1": 0, "y1": y, "x2": 10, "y2": y})
+}
+
+/// The drawing of the reference's own LAYTRANS test (`tests/tools/cadcraft-test/laytrans.mjs`, `sample()`); the ids are
+/// the ones `load` gives: model 1..=7 (the lines on WALLS, S-WALL, DIMS, FURN, KEEP and 0, then the insert), sheet 8, 9.
+fn laytrans_sample() -> Value {
+    json!({
+        "layers": [
+            {"name": "WALLS", "color": 1, "linetype": "Continuous"},
+            {"name": "S-WALL", "color": 2, "linetype": "Continuous"},
+            {"name": "DIMS", "color": 3, "linetype": "DASHED"},
+            {"name": "FURN", "color": 4, "linetype": "Continuous"},
+            {"name": "KEEP", "color": 5, "linetype": "Continuous"}
+        ],
+        "entities": [
+            line("WALLS", 0), line("S-WALL", 1), line("DIMS", 2), line("FURN", 3), line("KEEP", 4), line("0", 5),
+            {"type": "insert", "layer": "FURN", "block": "B", "x": 0, "y": 0, "sx": 1, "sy": 1, "rot": 0}
+        ],
+        "blocks": [{"name": "B", "base": {"x": 0, "y": 0}, "entities": [line("WALLS", 0), line("0", 1)]}],
+        "layouts": [{"name": "A-1", "paper": {"w": 420, "h": 297, "unit": "mm", "x0": 0, "y0": 0}, "entities": [
+            line("DIMS", 9),
+            {"type": "viewport", "layer": "0", "x": 100, "y": 100, "w": 100, "h": 100, "cx": 0, "cy": 0, "s": 1,
+             "frz": ["WALLS", "KEEP"], "lov": {"WALLS": {"color": 2}, "FURN": {"color": 3}}}
+        ]}]
+    })
+}
+
+/// A standard as a drawing the person picks: three layers, and the two that are never part of a standard.
+fn standard_drawing() -> Value {
+    json!({"layers": [
+        {"name": "A-WALL", "color": 30, "linetype": "DASHED", "lineweight": 0.35},
+        {"name": "A-ANNO-DIMS", "color": "#00ff00", "linetype": "Continuous", "lineweight": 0.18},
+        {"name": "furn", "color": 8},
+        {"name": "0"}, {"name": "Defpoints"}
+    ]})
+}
+
+/// The map file the reference's `mapFile` writes for the four pairs and that standard (run under node).
+const MAP_TEXT: &str = "{\n \"format\": \"cadcraft-laytrans\",\n \"version\": 1,\n \"pairs\": [\n  {\n   \"from\": \"FURN\",\n   \"to\": \"furn\"\n  },\n  {\n   \"from\": \"WALLS\",\n   \"to\": \"A-WALL\"\n  },\n  {\n   \"from\": \"S-WALL\",\n   \"to\": \"A-WALL\"\n  },\n  {\n   \"from\": \"DIMS\",\n   \"to\": \"A-ANNO-DIMS\"\n  }\n ],\n \"standard\": [\n  {\n   \"name\": \"A-WALL\",\n   \"color\": 30,\n   \"linetype\": \"DASHED\",\n   \"lineweight\": 0.35\n  },\n  {\n   \"name\": \"A-ANNO-DIMS\",\n   \"color\": \"#00ff00\",\n   \"linetype\": \"Continuous\",\n   \"lineweight\": 0.18\n  },\n  {\n   \"name\": \"furn\",\n   \"color\": 8,\n   \"linetype\": \"Continuous\",\n   \"lineweight\": -3\n  }\n ]\n}";
+
+/// -LAYTRANS with a standard from a drawing: equal names pair by themselves, the rest by hand, the map is saved, and
+/// Translate is one undo step. The pairs, the counts in the "Translated" line, the map's text and the layer table
+/// afterwards are what 0.14.0's `autoPair`, `mapFile` and `translate` give for this drawing under node; the lines'
+/// words are the catalog's.
+#[test]
+fn laytrans_pairs_saves_the_map_and_translates_in_one_undo_step() {
+    let mut h = H::load(laytrans_sample());
+    {
+        let mut l = h.log.borrow_mut();
+        l.drawing = Some(("std.dwg".into(), standard_drawing()));
+        l.blobs = Some(Vec::new());
+    }
+    let depth = h.undo_depth();
+    h.ty(&["-LAYTRANS"]);
+    let menu = h.prompt();
+    for word in
+        ["Translate layers", "Pair", "Pair equal names (E)", "Unpair", "Standard from a drawing…", "Save map… (M)", "Translate", "Close"]
+    {
+        assert!(menu.contains(word), "{word:?} is not in {menu:?}");
+    }
+    assert!(!menu.contains("Load map"), "this host picks no text file, so the option is not offered: {menu:?}");
+    h.ty(&["S"]);
+    assert!(h.said("Standard from std.dwg: 3 layers."), "{:?}", h.printed());
+    h.ty(&["E"]);
+    assert!(h.said("  FURN  \u{2192}  furn"), "{:?}", h.printed());
+    h.ty(&["P", "walls", "A-WALL", "P", "S-WALL", "A-WALL", "P", "DIMS", " A-ANNO-DIMS "]);
+    assert_eq!(h.prompt().split(" [").next(), Some("Translate layers"), "back at the menu after a pair");
+    let from = h.mark();
+    h.ty(&["?"]);
+    assert_eq!(
+        h.since(from),
+        [
+            "Standard: std.dwg",
+            "Layers in this drawing",
+            "  KEEP  (1 object)",
+            "Layers of your standard",
+            "  A-WALL",
+            "  A-ANNO-DIMS",
+            "  furn",
+            "Pairs (drawing layer to standard layer)",
+            "  FURN  \u{2192}  furn",
+            "  WALLS  \u{2192}  A-WALL",
+            "  S-WALL  \u{2192}  A-WALL",
+            "  DIMS  \u{2192}  A-ANNO-DIMS",
+        ]
+    );
+    h.ty(&["M"]);
+    assert!(h.said("Map saved: 4 pairs."), "{:?}", h.printed());
+    {
+        let l = h.log.borrow();
+        let blobs = l.blobs.as_ref().expect("the host takes files");
+        assert_eq!(blobs.len(), 1);
+        assert_eq!((blobs[0].0.as_str(), blobs[0].2.as_str()), ("layer-map.laymap.json", "application/json"));
+        assert_eq!(String::from_utf8_lossy(&blobs[0].1), MAP_TEXT);
+    }
+    h.ty(&["T"]);
+    assert!(h.said("Translated 4 layers: 5 objects moved, 2 new layers made from the standard."), "{:?}", h.printed());
+    assert_eq!(h.layer_names(), ["0", "furn", "KEEP", "A-WALL", "A-ANNO-DIMS"]);
+    assert_eq!(
+        (h.layer_of(1), h.layer_of(2), h.layer_of(3), h.layer_of(4)),
+        ("A-WALL".into(), "A-WALL".into(), "A-ANNO-DIMS".into(), "furn".into())
+    );
+    {
+        let d = h.eng.doc();
+        let a = d.layers.get("A-WALL").expect("made from the standard");
+        assert_eq!((a.color.to_value(), a.linetype.as_deref(), a.lineweight), (json!(30), Some("DASHED"), Some(0.35)));
+        assert_eq!(d.layers.get("furn").expect("renamed").color.to_value(), json!(4), "a renamed layer keeps its own look");
+        let vp = d.space_map(d.layouts[0].space).and_then(|m| m.get(&9)).cloned().expect("the viewport");
+        assert_eq!(vp.extra.get("frz"), Some(&json!(["A-WALL", "KEEP"])));
+        assert_eq!(vp.extra.get("lov"), Some(&json!({"A-WALL": {"color": 2}, "furn": {"color": 3}})));
+    }
+    // the pairs are used up: Translate again has nothing to do, and Enter closes
+    h.ty(&["T"]);
+    assert!(h.said("Nothing to translate yet: pair at least one layer."), "{:?}", h.printed());
+    h.ty(&[""]);
+    assert!(h.eng.running().is_none(), "Enter at the menu closes");
+    assert_eq!(h.undo_depth(), depth + 1, "one undo step");
+    h.ty(&["U"]);
+    assert_eq!(h.layer_names(), ["0", "WALLS", "S-WALL", "DIMS", "FURN", "KEEP"], "undo puts every layer back");
+    assert_eq!(h.layer_of(1), "WALLS");
+}
+
+/// A saved map is loaded for the next drawing: pairs for layers the drawing has, the rest counted, the map's
+/// standard taken; another file is refused. The lines are the catalog's, the numbers the reference's rule (a pair is
+/// left out when the drawing has no such layer in any capitals).
+#[test]
+fn laytrans_loads_a_saved_map_and_refuses_another_file() {
+    let mut h = H::load(json!({
+        "layers": [{"name": "walls", "color": 1}, {"name": "DIMS", "color": 3}, {"name": "Other", "color": 6}],
+        "entities": [line("walls", 0), line("DIMS", 1), line("Other", 2)]
+    }));
+    h.log.borrow_mut().text_file = Some(("office.laymap.json".into(), format!("\u{feff}{MAP_TEXT}").into_bytes()));
+    h.ty(&["-LAYTRANS"]);
+    assert!(h.prompt().contains("Load map…"), "{:?}", h.prompt());
+    assert!(!h.prompt().contains("Save map") && !h.prompt().contains("Standard from"), "{:?}", h.prompt());
+    h.ty(&["L"]);
+    assert!(h.said("Map loaded: 2 pairs, 2 left out for layers this drawing does not have."), "{:?}", h.printed());
+    let from = h.mark();
+    h.ty(&["?"]);
+    let listed = h.since(from);
+    assert_eq!(listed[0], "Standard: office.laymap.json");
+    assert!(listed.contains(&"  walls  \u{2192}  A-WALL".to_string()), "the drawing's own spelling of the layer: {listed:?}");
+    h.ty(&["T", ""]);
+    assert!(h.said("Translated 2 layers: 2 objects moved, 2 new layers made from the standard."), "{:?}", h.printed());
+    assert_eq!(h.layer_names(), ["0", "Other", "A-WALL", "A-ANNO-DIMS"]);
+    assert_eq!(h.eng.doc().layers.get("A-WALL").expect("made").linetype.as_deref(), Some("DASHED"));
+
+    // not a map: a JSON of another shape, and bytes that are no JSON at all
+    for bytes in [b"{\"format\":\"other\",\"version\":1}".to_vec(), vec![0xff, 0xfe, 0x00, b'{'], Vec::new()] {
+        h.log.borrow_mut().text_file = Some(("x.json".into(), bytes));
+        let from = h.mark();
+        h.ty(&["-LAYTRANS", "L", ""]);
+        assert_eq!(h.since(from), ["That is not a layer map file."]);
+    }
+}
+
+/// What Translate refuses or leaves out, with the catalog's lines (the cases of laytrans.mjs "what is refused or
+/// skipped"; the counts are the reference's `translate` under node).
+#[test]
+fn laytrans_says_what_it_refuses_and_what_it_leaves_out() {
+    let mut h = H::load(laytrans_sample());
+    let depth = h.undo_depth();
+    // a layer that is a target and is also translated
+    h.ty(&["-LAYTRANS", "P", "WALLS", "S-WALL", "P", "S-WALL", "FURN", "T"]);
+    assert!(h.said("Layer FURN is a target of one pair and is also translated by another. Pair each layer once."), "{:?}", h.printed());
+    assert_eq!(h.undo_depth(), depth, "nothing changed");
+    // a second pair for a layer takes the first one's place; Unpair takes a pair away
+    h.ty(&["P", "walls", "A-WALL", "U", "s-wall"]);
+    let from = h.mark();
+    h.ty(&["?"]);
+    let listed = h.since(from);
+    assert_eq!(listed.last().map(String::as_str), Some("  WALLS  \u{2192}  A-WALL"), "{listed:?}");
+    assert!(!listed.iter().any(|l| l.contains("S-WALL  \u{2192}")), "{listed:?}");
+    // a layer the drawing does not have is not paired
+    h.ty(&["P", "NOPE"]);
+    assert!(h.said("There is no layer called NOPE."), "{:?}", h.printed());
+    h.ty(&["U", "WALLS", "P", "KEEP", "K2", "P", "0", "Z", "T", "C"]);
+    assert!(
+        h.said(
+            "Translated 1 layers: 1 objects moved, 1 new layers made from the standard. 1 pairs were left out: layer 0 and Defpoints cannot be translated, and a layer paired with itself, repeated or missing is skipped."
+        ),
+        "{:?}",
+        h.printed()
+    );
+    assert!(h.eng.running().is_none(), "Close ends the command");
+    let d = h.eng.doc();
+    let k2 = d.layers.get("K2").expect("made");
+    assert_eq!((k2.color.to_value(), k2.linetype.as_deref()), (json!(5), Some("Continuous")), "the source layer's look");
+    assert_eq!(d.undo_stack.len(), depth + 1);
+}
+
+/// LAYTRANS itself (alias LTR): the host's window when it has one; without one the reference prints its help line,
+/// and here the prompts follow it.
+#[test]
+fn laytrans_opens_the_window_or_asks_on_the_command_line() {
+    let mut h = H::load(laytrans_sample());
+    h.log.borrow_mut().lt_window = true;
+    let from = h.mark();
+    h.ty(&["LAYTRANS"]);
+    assert_eq!(h.log.borrow().lt_opened, 1);
+    assert!(h.since(from).is_empty() && h.eng.running().is_none(), "the window does the work: {:?}", h.printed());
+    h.log.borrow_mut().lt_window = false;
+    let from = h.mark();
+    h.ty(&["LTR"]);
+    assert_eq!(
+        h.since(from),
+        ["Translate the layers of a drawing to a standard: pair them, or load a saved map; objects move, emptied layers go"]
+    );
+    assert_eq!(h.eng.running(), Some("LAYTRANS"));
+    assert!(h.prompt().starts_with("Translate layers ["), "{:?}", h.prompt());
+    // with this drawing's own layers as the standard, equal names are the layers themselves: nothing to translate
+    h.ty(&["D"]);
+    assert!(h.said("Standard: the layers of this drawing"), "{:?}", h.printed());
+    h.ty(&["E", "T", ""]);
+    assert!(h.said("Nothing to translate yet: pair at least one layer."), "{:?}", h.printed());
+    // -LAYTRANS never opens the window
+    h.log.borrow_mut().lt_window = true;
+    h.ty(&["-LAYTRANS"]);
+    assert_eq!(h.log.borrow().lt_opened, 2, "only LAYTRANS and LTR asked for the window");
+    assert_eq!(h.eng.running(), Some("-LAYTRANS"));
+}

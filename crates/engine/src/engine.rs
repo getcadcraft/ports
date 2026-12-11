@@ -355,6 +355,11 @@ pub trait Host {
     }
     /// `host.zoomCloud()`: fit the view to the cloud's box (drawing units).
     fn zoom_cloud(&mut self, _b: Bounds) {}
+    /// LAYTRANS (0.14.0 `openLayTrans`): open the Translate layers window → false when the host has none (the command
+    /// line pairs and translates).
+    fn lay_trans(&mut self) -> bool {
+        false
+    }
 }
 
 /// A window "Select objects" was given: a rectangle, or a lasso's outline (STRETCH stretches what they hold).

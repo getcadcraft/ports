@@ -23,6 +23,7 @@ mod layerfilters;
 pub mod layers;
 mod layerstates;
 pub mod layout;
+mod laytrans;
 pub mod libplace;
 pub mod livecmd;
 pub mod modify;
@@ -272,6 +273,9 @@ pub static COMMANDS: &[CmdDef] = &[
     def("LAYMRG", &[], |c| Box::pin(layers::laymrg(c))),
     def("LAYDEL", &[], |c| Box::pin(layers::laydel(c))),
     def("RENAME", &["-RENAME", "REN"], |c| Box::pin(layers::rename(c))),
+    // FP14.20-21 (0.14.0): translate layers to a standard; -LAYTRANS is the command line's form of the window
+    CmdDef { no_repeat: true, ..def("LAYTRANS", &["LTR"], |c| Box::pin(laytrans::laytrans(c))) },
+    CmdDef { no_repeat: true, ..def("-LAYTRANS", &[], |c| Box::pin(laytrans::laytrans_line(c))) },
     quiet(def("LINETYPE", &["LT", "CELTYPE"], |c| Box::pin(layers::linetype(c)))),
     quiet(def("LTSCALE", &["LTS"], |c| Box::pin(layers::ltscale(c)))),
     quiet(def("LWEIGHT", &["LW", "LINEWEIGHT"], |c| Box::pin(layers::lweight(c)))),
