@@ -1,7 +1,13 @@
-//! CadCraft Studio's start screen (the 0.5 hub: studio/hub/hub.js + index.html), shown while no document is open:
-//! the eight apps as tiles with their layer colours, role and short line (the site catalog's words) and their sample,
-//! new-document presets, recent files from every app, help, and the footer line. Words come from the hub's own
-//! language file (`assets/lang/studio/en.json`) and the catalog (`assets/lang/catalog/en.json`), both 0.5's.
+//! CadCraft Studio's start screen (the hub: studio/hub/hub.js + index.html, laid out as Studio 0.14.0's page since
+//! 2026-12-11), shown while no document is open: the bar with the version, the eight apps as tiles with their layer
+//! colours, role and short line (the site catalog's words), recent files from every app, the Open a file card, What's
+//! new with the update status ([`crate::hubupdates`]), help, and the footer line. Words come from the hub's own language
+//! file (`assets/lang/studio/en.json`, 0.5's, with 0.14.0's additions in `assets/lang/studio/0.14.0/en.json`) and the
+//! catalog (`assets/lang/catalog/en.json`).
+//!
+//! Not here from 0.14.0's hub, because this build has no account, no network client and no shell behind it: the add-ons
+//! line and its download dialog, sign-in, cloud files, the live-session card, the windows list, offline copies, the
+//! site's news posts, Connect your AI and the Settings › Studio cards.
 //!
 //! Every button is a command (`hub.open`, `hub.sample`, `hub.recent`, `file.new`, `file.open`), so the screen works
 //! headless too.
@@ -225,110 +231,132 @@ fn layer(slug: &str, dark: bool) -> Color32 {
 /// grid behind a 1200 px column, the eyebrow and the wide heading, then "Your apps" between dimension ticks, a card
 /// per app (sheet-2, 1 px ink edge, 4 px app colour at the left, the swatch, the wide name™, the role, the short line,
 /// a drawing of its work, the action button), SuperCadCraft, recent files and help.
+/// The words of a hub key: 0.5's file, then what Studio 0.14.0's adds (English when the locale lacks it).
+fn t14(locale: &str, key: &str) -> String {
+    match crate::lang::STUDIO.get_in(lang_of(locale), key).and_then(Value::as_str) {
+        Some(s) => s.to_string(),
+        None => crate::lang::STUDIO_0140.get(key).and_then(Value::as_str).map_or_else(|| key.to_string(), str::to_string),
+    }
+}
+
+/// The least width of a tile (hub.css `.studio-tiles`: `minmax(15.5rem, 1fr)`) and the gap between tiles.
+const TILE_MIN: f32 = 248.0;
+const TILE_GAP: f32 = 16.0;
+/// The side column's width (hub.css `.studio-main`: 22rem) and the width under which it goes below the main one.
+const SIDE_W: f32 = 352.0;
+const ONE_COLUMN_BELOW: f32 = 1100.0;
+
+/// How many tiles go in a row of this width (hub.css `repeat(auto-fill, minmax(15.5rem, 1fr))`), at least one.
+pub fn tiles_per_row(width: f32) -> usize {
+    if !width.is_finite() || width < TILE_MIN {
+        return 1;
+    }
+    // a small whole number: the width is a window's
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = ((width + TILE_GAP) / (TILE_MIN + TILE_GAP)).floor() as usize;
+    n.clamp(1, APPS.len())
+}
+
+/// A section heading (hub.css `.studio-h`).
+fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    ui.label(RichText::new(text).font(crate::theme::bold(17.0)).color(t.text_strong));
+}
+
+/// A small bordered word in the bar (hub.css `.studio-bar-tag`).
+fn bar_tag(ui: &mut egui::Ui, t: &Tokens, text: &str) -> egui::Response {
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, t.line))
+        .corner_radius(t.radius)
+        .inner_margin(egui::Margin { left: 6, right: 6, top: 0, bottom: 0 })
+        .show(ui, |ui| ui.label(RichText::new(text).size(14.0).color(t.text_dim)))
+        .response
+}
+
+/// Studio's start screen as 0.14.0's hub page lays it out (`hub/index.html`, `hub.css`): the apps as tiles and the
+/// recent files in the main column; the Open a file card, Help and What's new with the update status beside them
+/// (below them in a window under 1100 px); the footer line. The page's own bar is not drawn: the window's bar above it
+/// already has the name, the test-version tag, Open, Help and Settings.
 pub fn ui(app: &mut UiApp, ui: &mut egui::Ui) {
     use crate::shell;
-    use crate::theme::{bold, semi, wide};
+    use crate::theme::{bold, semi};
     let t0: Tokens = app.tokens;
     let dark = app.preset.is_dark();
     let loc = app.hub.loc().to_string();
     let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
     let zone = app.zone;
+    let version = t14(&loc, "tile.version").replace("{v}", env!("CARGO_PKG_VERSION"));
     let act: std::cell::RefCell<Option<(String, Params)>> = std::cell::RefCell::new(None);
     let set = |id: &str, p: Params| *act.borrow_mut() = Some((id.to_string(), p));
     egui::CentralPanel::default().frame(egui::Frame::new().fill(t0.panel_darker)).show(ui, |ui| {
         paper_grid(ui.painter(), ui.max_rect(), &t0, dark);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let full = ui.available_width();
-            let col = full.min(1200.0 + 48.0);
-            let side = ((full - col) / 2.0).max(0.0);
+            // hub.css .studio-main: at most 96rem wide, 1.25rem at the sides, 1.5rem above
+            let col = full.min(1536.0);
+            let pad = 20.0;
+            let w = (col - 2.0 * pad).max(TILE_MIN);
+            let two = col >= ONE_COLUMN_BELOW;
+            let main_w = if two { w - SIDE_W - 24.0 } else { w };
+            let side_w = if two { SIDE_W } else { w };
             ui.horizontal_top(|ui| {
-                ui.add_space(side);
+                ui.add_space(((full - col) / 2.0).max(0.0) + pad);
                 ui.vertical(|ui| {
-                    egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 24, top: 48, bottom: 48 }).show(ui, |ui| {
-                        let w = col - 48.0;
-                        ui.set_width(w);
-                        ui.spacing_mut().item_spacing.y = 12.0;
-                        // the eyebrow, the heading, the lead line (site.css .eyebrow / h1 / .lead)
-                        ui.label(RichText::new("Rust test version").font(semi(17.0)).color(t0.text_dim));
-                        ui.label(
-                            RichText::new(t(&loc, "studio.name")).font(wide(if w > 700.0 { 52.0 } else { 36.0 })).color(t0.text_strong),
-                        );
-                        ui.label(RichText::new(t(&loc, "foot.line")).size(20.0).line_height(Some(31.0)).color(t0.text_dim));
-                        ui.add_space(4.0);
+                    ui.add_space(24.0);
+                    let main = |ui: &mut egui::Ui| {
+                        ui.set_width(main_w);
+                        ui.spacing_mut().item_spacing.y = 8.0;
+                        // the reference's bar carries the version; here the window's own bar is above this page, so the
+                        // version tag sits on the heading's line
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 12.0;
-                            if shell::action_button(ui, &t0, "folder2-open", &t(&loc, "open.button"), true)
-                                .on_hover_text(t(&loc, "open.title"))
-                                .clicked()
-                            {
-                                set("file.open", Params::default());
-                            }
-                            if shell::action_button(ui, &t0, "", &crate::lang::t0(&crate::lang::CADCRAFT, "app.new_drawing"), false)
-                                .on_hover_text(crate::lang::t0(&crate::lang::CADCRAFT, "input.cmd.file.new"))
-                                .clicked()
-                            {
-                                set("file.new", Params::default());
-                            }
-                            if shell::action_button(ui, &t0, "gear", &t(&loc, "settings.button"), false)
-                                .on_hover_text(t(&loc, "settings.title"))
-                                .clicked()
-                            {
-                                set("settings.open", Params::default());
-                            }
-                            if shell::action_button(ui, &t0, "question-circle", &crate::edit::lang_text("shell.newhere.title", &[]), false)
-                                .on_hover_text(crate::edit::lang_text("shell.newhere.offer", &[("app", "CadCraft Studio".into())]))
-                                .clicked()
-                            {
-                                set("app.newhere", Params::default());
-                            }
+                            heading(ui, &t0, &t14(&loc, "apps.title"));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                bar_tag(ui, &t0, &version).on_hover_text(t14(&loc, "tile.version.title"));
+                            });
                         });
-                        ui.label(RichText::new(t(&loc, "drop.body")).size(15.0).color(t0.text_dim));
-                        ui.add_space(28.0);
-                        dim_divider(ui, &t0, w, &t(&loc, "apps.title"));
-                        ui.add_space(20.0);
-                        // the cards: two columns as the site (one on a narrow window)
-                        let cols = if w >= 760.0 { 2 } else { 1 };
-                        let gap = 20.0;
-                        let cw = (w - gap * (cols as f32 - 1.0)) / cols as f32;
+                        ui.add_space(4.0);
+                        let cols = tiles_per_row(main_w);
+                        let cw = (main_w - TILE_GAP * (cols.saturating_sub(1)) as f32) / cols as f32;
+                        // tiles of a row are as tall as the tallest (hub.css: the grid stretches them)
+                        let text_w = cw - 38.0;
+                        let lines_of = |ui: &egui::Ui, text: &str| {
+                            ui.painter().layout(text.to_string(), egui::FontId::proportional(14.0), t0.text_dim, text_w).rows.len().max(1)
+                        };
                         for row in APPS.chunks(cols) {
+                            let most = row.iter().map(|(slug, ..)| lines_of(ui, &word(&loc, slug, "short"))).max().unwrap_or(1);
                             ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = gap;
+                                ui.spacing_mut().item_spacing.x = TILE_GAP;
                                 for (slug, name, _, _) in row {
                                     let c = layer(slug, dark);
                                     ui.vertical(|ui| {
                                         ui.set_width(cw);
-                                        card(ui, &t0, c, cw, |ui| {
-                                            ui.spacing_mut().item_spacing.y = 10.0;
-                                            shell::swatch(ui, &t0, 28.0, c);
+                                        card(ui, &t0, Some(c), cw, |ui| {
+                                            ui.spacing_mut().item_spacing.y = 4.0;
                                             ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 2.0;
-                                                ui.label(RichText::new(*name).font(wide(26.0)).color(t0.text_strong));
-                                                ui.label(RichText::new("™").font(semi(12.0)).color(t0.text_strong));
+                                                ui.spacing_mut().item_spacing.x = 8.0;
+                                                shell::swatch(ui, &t0, 12.0, c);
+                                                ui.label(RichText::new(*name).font(bold(17.0)).color(c));
+                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                    ui.label(RichText::new(&version).size(14.0).color(t0.text_dim))
+                                                        .on_hover_text(t14(&loc, "tile.version.title"));
+                                                });
                                             });
-                                            ui.label(RichText::new(word(&loc, slug, "role")).font(semi(17.0)).color(t0.text_dim));
-                                            ui.label(
-                                                RichText::new(word(&loc, slug, "short")).size(15.0).line_height(Some(24.0)).color(t0.text),
-                                            );
-                                            thumb(ui, &t0, slug, c, cw - 48.0);
+                                            ui.label(RichText::new(word(&loc, slug, "role")).font(semi(14.0)).color(t0.text));
+                                            let short = word(&loc, slug, "short");
+                                            let fewer = most.saturating_sub(lines_of(ui, &short));
+                                            ui.label(RichText::new(short).size(14.0).line_height(Some(21.0)).color(t0.text_dim));
+                                            ui.add_space(6.0 + 21.0 * fewer as f32);
                                             ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 12.0;
-                                                let use_it = format!("{} {name}", t(&loc, "tile.open"));
-                                                match sample_command(slug) {
-                                                    Some(_) => {
-                                                        if shell::action_button(ui, &t0, "play-fill", &use_it, true)
-                                                            .on_hover_text(word(&loc, slug, "tagline"))
-                                                            .clicked()
-                                                        {
-                                                            set("hub.sample", Params { name: Some((*slug).into()), ..Default::default() });
+                                                ui.spacing_mut().item_spacing.x = 8.0;
+                                                // the tile's Open: this build opens an app on its sample, or asks for a file
+                                                // where the app has none
+                                                let open = shell::action_button(ui, &t0, "", &t14(&loc, "tile.open"), true)
+                                                    .on_hover_text(format!("{} {name}", t14(&loc, "tile.open")));
+                                                if open.clicked() {
+                                                    match sample_command(slug) {
+                                                        Some(_) => {
+                                                            set("hub.sample", Params { name: Some((*slug).into()), ..Default::default() })
                                                         }
-                                                    }
-                                                    None => {
-                                                        if shell::action_button(ui, &t0, "folder2-open", &t(&loc, "open.button"), true)
-                                                            .on_hover_text(t(&loc, "open.title"))
-                                                            .clicked()
-                                                        {
-                                                            set("file.open", Params::default());
-                                                        }
+                                                        None => set("file.open", Params::default()),
                                                     }
                                                 }
                                                 if *slug == "cadcraft"
@@ -349,32 +377,22 @@ pub fn ui(app: &mut UiApp, ui: &mut egui::Ui) {
                                     });
                                 }
                             });
-                            ui.add_space(gap - 12.0);
+                            ui.add_space(TILE_GAP - 8.0);
                         }
-                        // SuperCadCraft, still to come (site.css .app-wide, in the ink colour)
-                        card(ui, &t0, t0.line, w, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new("SuperCadCraft").font(wide(26.0)).color(t0.text_dim));
-                                ui.label(RichText::new(t(&loc, "upcoming.tag")).font(semi(13.0)).italics().color(t0.text_dim));
-                            });
-                            ui.label(RichText::new(t(&loc, "upcoming.role")).font(semi(17.0)).color(t0.text_dim));
-                            ui.label(RichText::new(word(&loc, "supercadcraft", "short")).size(15.0).color(t0.text_dim));
-                        });
-                        ui.add_space(28.0);
-                        dim_divider(ui, &t0, w, &t(&loc, "recent.title"));
-                        ui.add_space(12.0);
+                        ui.add_space(16.0);
+                        heading(ui, &t0, &t14(&loc, "recent.title"));
                         let recent = app.hub.recent.clone();
                         if recent.is_empty() {
-                            ui.label(RichText::new(t(&loc, "recent.empty")).size(15.0).color(t0.text_dim));
+                            ui.label(RichText::new(t14(&loc, "recent.empty")).size(14.0).color(t0.text_dim));
                         } else {
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(t(&loc, "recent.filter")).font(semi(14.0)).color(t0.text_dim));
+                                ui.label(RichText::new(t14(&loc, "recent.filter")).font(semi(14.0)).color(t0.text_dim));
                                 let chip = |ui: &mut egui::Ui, key: &str, label: String| {
                                     if shell::toggle(ui, &t0, &label, app.hub.filter == key).clicked() {
                                         set("hub.filter", Params { name: Some(key.into()), ..Default::default() });
                                     }
                                 };
-                                chip(ui, "", t(&loc, "recent.all"));
+                                chip(ui, "", t14(&loc, "recent.all"));
                                 for (slug, name, _, _) in APPS {
                                     if recent.iter().any(|r| r.app == slug) {
                                         chip(ui, slug, name.to_string());
@@ -383,7 +401,7 @@ pub fn ui(app: &mut UiApp, ui: &mut egui::Ui) {
                             });
                             for (i, r) in recent.iter().enumerate().filter(|(_, r)| app.hub.filter.is_empty() || r.app == app.hub.filter) {
                                 ui.horizontal(|ui| {
-                                    shell::swatch(ui, &t0, 14.0, layer(r.app, dark));
+                                    shell::swatch(ui, &t0, 12.0, layer(r.app, dark));
                                     let can = r.dir.is_some();
                                     let resp = ui.add_enabled(
                                         can,
@@ -393,36 +411,103 @@ pub fn ui(app: &mut UiApp, ui: &mut egui::Ui) {
                                         set("hub.recent", Params { index: Some(i), ..Default::default() });
                                     }
                                     if !can {
-                                        resp.on_disabled_hover_text(t(&loc, "recent.noreopen"));
+                                        resp.on_disabled_hover_text(t14(&loc, "recent.noreopen"));
                                     }
                                     ui.label(
-                                        RichText::new(t(&loc, "recent.opened").replace("{when}", &when_text(r.when, now, zone)))
+                                        RichText::new(t14(&loc, "recent.opened").replace("{when}", &when_text(r.when, now, zone)))
                                             .size(14.0)
                                             .color(t0.text_dim),
                                     );
                                 });
                             }
                         }
-                        ui.add_space(28.0);
-                        dim_divider(ui, &t0, w, &t(&loc, "help.title"));
-                        ui.add_space(12.0);
-                        for k in ["start", "open", "recent", "assistants"] {
-                            egui::CollapsingHeader::new(
-                                RichText::new(t(&loc, &format!("help.{k}.title"))).font(bold(15.0)).color(t0.text_strong),
-                            )
-                            .id_salt(("hub-help", k))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(t(&loc, &format!("help.{k}.body"))).size(15.0).line_height(Some(24.0)).color(t0.text_dim),
+                    };
+                    let side = |ui: &mut egui::Ui| {
+                        ui.set_width(side_w);
+                        ui.spacing_mut().item_spacing.y = 16.0;
+                        // Open a file (hub.css .studio-drop)
+                        card(ui, &t0, None, side_w, |ui| {
+                            ui.spacing_mut().item_spacing.y = 8.0;
+                            heading(ui, &t0, &t14(&loc, "drop.title"));
+                            ui.label(RichText::new(t14(&loc, "drop.body")).size(14.0).line_height(Some(21.0)).color(t0.text));
+                            if shell::action_button(ui, &t0, "folder2-open", &t14(&loc, "open.button"), true)
+                                .on_hover_text(t14(&loc, "open.title"))
+                                .clicked()
+                            {
+                                set("file.open", Params::default());
+                            }
+                        });
+                        // Help, where the reference opens a dialog: the same four topics, folded, in a card
+                        card(ui, &t0, None, side_w, |ui| {
+                            ui.spacing_mut().item_spacing.y = 6.0;
+                            heading(ui, &t0, &t14(&loc, "help.title"));
+                            for k in ["start", "open", "recent", "assistants"] {
+                                egui::CollapsingHeader::new(
+                                    RichText::new(t14(&loc, &format!("help.{k}.title"))).font(bold(14.0)).color(t0.text_strong),
+                                )
+                                .id_salt(("hub-help", k))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(t14(&loc, &format!("help.{k}.body")))
+                                            .size(14.0)
+                                            .line_height(Some(21.0))
+                                            .color(t0.text_dim),
+                                    );
+                                });
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 12.0;
+                                if shell::action_button(
+                                    ui,
+                                    &t0,
+                                    "question-circle",
+                                    &crate::edit::lang_text("shell.newhere.title", &[]),
+                                    false,
+                                )
+                                .on_hover_text(crate::edit::lang_text("shell.newhere.offer", &[("app", "CadCraft Studio".into())]))
+                                .clicked()
+                                {
+                                    set("app.newhere", Params::default());
+                                }
+                                ui.hyperlink_to(
+                                    RichText::new("getcadcraft.com/tutorials").font(semi(14.0)),
+                                    "https://getcadcraft.com/tutorials",
                                 );
                             });
-                        }
-                        ui.hyperlink_to(RichText::new("getcadcraft.com/tutorials").font(semi(15.0)), "https://getcadcraft.com/tutorials");
-                        ui.add_space(28.0);
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(w, 1.0), egui::Sense::hover());
-                        ui.painter().line_segment([r.left_center(), r.right_center()], egui::Stroke::new(1.0, t0.rule));
-                        ui.label(RichText::new(t(&loc, "foot.line")).size(14.0).color(t0.text_dim));
-                    });
+                        });
+                        // What's new, with the update status (hub.js renderNews)
+                        card(ui, &t0, None, side_w, |ui| {
+                            ui.spacing_mut().item_spacing.y = 6.0;
+                            heading(ui, &t0, &t14(&loc, "news.title"));
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(RichText::new(t14(&loc, "studio.name")).font(bold(14.0)).color(t0.text_strong));
+                                ui.label(RichText::new(&version).size(14.0).color(t0.text_dim));
+                            });
+                            ui.label(RichText::new(t14(&loc, "news.none")).size(14.0).color(t0.text_dim));
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(t14(&loc, "updates.title")).font(bold(14.0)).color(t0.text_strong));
+                            let view = crate::hubupdates::updates_view(&crate::hubupdates::this_build());
+                            ui.label(RichText::new(t14(&loc, "updates.one")).size(14.0).line_height(Some(21.0)).color(t0.text));
+                            if let Some(why) = view.check_why {
+                                ui.label(RichText::new(t14(&loc, why)).size(14.0).line_height(Some(21.0)).color(t0.text_dim));
+                            }
+                        });
+                    };
+                    if two {
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 24.0;
+                            ui.vertical(main);
+                            ui.vertical(side);
+                        });
+                    } else {
+                        ui.vertical(main);
+                        ui.add_space(24.0);
+                        ui.vertical(side);
+                    }
+                    ui.add_space(24.0);
+                    ui.label(RichText::new(t14(&loc, "foot.line")).size(14.0).color(t0.text_dim));
+                    ui.add_space(32.0);
                 });
             });
         });
@@ -477,162 +562,22 @@ fn paper_grid(p: &egui::Painter, r: egui::Rect, t: &Tokens, dark: bool) {
 
 /// The website's dimension-line divider (site.css .dim-divider): a 1 px ink line with ticks at both ends, the label
 /// (20 px bold, 112 % wide) in the middle.
-fn dim_divider(ui: &mut egui::Ui, t: &Tokens, w: f32, label: &str) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(w, 30.0), egui::Sense::hover());
-    let p = ui.painter();
-    let g = p.layout_no_wrap(label.to_string(), crate::theme::bold(20.0), t.text_strong);
-    let (cx, cy) = (r.center().x, r.center().y);
-    let half = g.size().x / 2.0 + 16.0;
-    let s = egui::Stroke::new(1.0, t.rule);
-    p.line_segment([egui::pos2(r.left(), cy), egui::pos2(cx - half, cy)], s);
-    p.line_segment([egui::pos2(cx + half, cy), egui::pos2(r.right(), cy)], s);
-    for x in [r.left() + 0.5, r.right() - 0.5] {
-        p.line_segment([egui::pos2(x, cy - 8.5), egui::pos2(x, cy + 8.5)], s);
-        p.line_segment([egui::pos2(x - 4.0, cy + 4.0), egui::pos2(x + 4.0, cy - 4.0)], egui::Stroke::new(2.0, t.rule));
-    }
-    p.galley(egui::pos2(cx - g.size().x / 2.0, cy - g.size().y / 2.0), g, t.text_strong);
-}
-
-/// One card (site.css .app-card): sheet-2, a 1 px ink edge, 4 px of the app's colour at the left, 20 px inside.
-fn card(ui: &mut egui::Ui, t: &Tokens, c: Color32, w: f32, add: impl FnOnce(&mut egui::Ui)) {
+/// One card (hub.css `.studio-tile`, `.studio-card`): sheet-2, a 1 px line, 16 px inside; a tile has 5 px of its
+/// app's colour at the left.
+fn card(ui: &mut egui::Ui, t: &Tokens, c: Option<Color32>, w: f32, add: impl FnOnce(&mut egui::Ui)) {
+    let left = if c.is_some() { 20 } else { 16 };
     let r = egui::Frame::new()
         .fill(t.panel)
-        .stroke(egui::Stroke::new(1.0, t.rule))
+        .stroke(egui::Stroke::new(1.0, t.line))
         .corner_radius(t.radius)
-        .inner_margin(egui::Margin { left: 24, right: 20, top: 20, bottom: 20 })
+        .inner_margin(egui::Margin { left, right: 16, top: 14, bottom: 14 })
         .show(ui, |ui| {
-            ui.set_width(w - 46.0);
+            ui.set_width(w - f32::from(left) - 18.0);
             add(ui);
         });
-    let rr = r.response.rect;
-    ui.painter().rect_filled(egui::Rect::from_min_max(rr.min, egui::pos2(rr.left() + 4.0, rr.bottom())), 0.0, c);
-}
-
-/// A small drawing of each app's work in its card (the site's thumbnails, drawn here in code): sheet fill, a 1 px grid
-/// edge, line art in the app's colour.
-fn thumb(ui: &mut egui::Ui, t: &Tokens, slug: &str, c: Color32, w: f32) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(w, 132.0), egui::Sense::hover());
-    let p = ui.painter();
-    p.rect(r, 2.0, t.panel_darker, egui::Stroke::new(1.0, t.divider), egui::StrokeKind::Inside);
-    // a 200 × 100 design box in the middle
-    let s = ((r.height() - 24.0) / 100.0).min((r.width() - 24.0) / 200.0);
-    let o = egui::pos2(r.center().x - 100.0 * s, r.center().y - 50.0 * s);
-    let at = |x: f32, y: f32| egui::pos2(o.x + x * s, o.y + y * s);
-    let st = egui::Stroke::new(1.5, c);
-    let thin = egui::Stroke::new(1.0, c);
-    let line = |pts: &[(f32, f32)], k: egui::Stroke| p.add(egui::Shape::line(pts.iter().map(|(x, y)| at(*x, *y)).collect(), k));
-    let rect = |x0: f32, y0: f32, x1: f32, y1: f32, k: egui::Stroke| {
-        p.rect_stroke(egui::Rect::from_min_max(at(x0, y0), at(x1, y1)), 0.0, k, egui::StrokeKind::Middle);
-    };
-    match slug {
-        "cadcraft" => {
-            // a bracket in elevation with a hole, its centre lines and a dimension
-            line(&[(20.0, 90.0), (20.0, 10.0), (40.0, 10.0), (40.0, 70.0), (120.0, 70.0), (120.0, 90.0), (20.0, 90.0)], st);
-            p.circle_stroke(at(150.0, 45.0), 18.0 * s, st);
-            line(&[(150.0, 20.0), (150.0, 70.0)], thin);
-            line(&[(125.0, 45.0), (175.0, 45.0)], thin);
-            line(&[(20.0, 98.0), (120.0, 98.0)], thin);
-            line(&[(20.0, 94.0), (20.0, 100.0)], thin);
-            line(&[(120.0, 94.0), (120.0, 100.0)], thin);
-        }
-        "bimcraft" => {
-            // a house in section: roof, walls, a floor, a stair
-            line(&[(20.0, 40.0), (100.0, 5.0), (180.0, 40.0)], egui::Stroke::new(3.0, c));
-            rect(35.0, 35.0, 165.0, 95.0, st);
-            line(&[(35.0, 65.0), (165.0, 65.0)], egui::Stroke::new(3.0, c));
-            for i in 0..6 {
-                let x = 120.0 + i as f32 * 7.0;
-                let y = 95.0 - i as f32 * 5.0;
-                line(&[(x, y), (x, y - 5.0), (x + 7.0, y - 5.0)], thin);
-            }
-            rect(60.0, 75.0, 75.0, 95.0, thin);
-        }
-        "modelcraft" => {
-            // a box pushed up from a rectangle, in isometric
-            let iso = |x: f32, y: f32, z: f32| (100.0 + (x - y) * 0.866, 70.0 + (x + y) * 0.5 - z);
-            let pts = |v: &[(f32, f32, f32)]| v.iter().map(|(x, y, z)| iso(*x, *y, *z)).collect::<Vec<_>>();
-            line(&pts(&[(0.0, 0.0, 0.0), (60.0, 0.0, 0.0), (60.0, 40.0, 0.0), (0.0, 40.0, 0.0), (0.0, 0.0, 0.0)]), thin);
-            line(&pts(&[(0.0, 0.0, 50.0), (60.0, 0.0, 50.0), (60.0, 40.0, 50.0), (0.0, 40.0, 50.0), (0.0, 0.0, 50.0)]), st);
-            for (x, y) in [(60.0, 0.0), (60.0, 40.0), (0.0, 40.0)] {
-                line(&pts(&[(x, y, 0.0), (x, y, 50.0)]), st);
-            }
-        }
-        "markupcraft" => {
-            // a sheet with a revision cloud and a callout
-            rect(30.0, 5.0, 170.0, 95.0, thin);
-            let mut v = Vec::new();
-            for i in 0..=24 {
-                let a = i as f32 / 24.0 * std::f32::consts::TAU;
-                let rr = 22.0 + 3.0 * (a * 8.0).sin().abs();
-                v.push((90.0 + rr * 1.6 * a.cos(), 50.0 + rr * a.sin()));
-            }
-            line(&v, st);
-            line(&[(126.0, 40.0), (150.0, 22.0), (165.0, 22.0)], st);
-        }
-        "takeoffcraft" => {
-            // a plan with one room measured (hatched) and counted points
-            rect(20.0, 10.0, 180.0, 90.0, st);
-            line(&[(100.0, 10.0), (100.0, 90.0)], st);
-            for i in 0..8 {
-                let x = 20.0 + i as f32 * 10.0;
-                line(&[(x, 90.0), (x + 10.0, 80.0)], thin);
-            }
-            for (x, y) in [(130.0, 30.0), (160.0, 30.0), (130.0, 70.0), (160.0, 70.0)] {
-                p.circle_filled(at(x, y), 3.0 * s.max(0.6), c);
-            }
-        }
-        "civilcraft" => {
-            // contours and a road alignment with its stations
-            for k in 0..4 {
-                let off = k as f32 * 12.0;
-                let v: Vec<(f32, f32)> = (0..=20)
-                    .map(|i| {
-                        let x = 10.0 + i as f32 * 9.0;
-                        (x, 20.0 + off + 8.0 * ((x / 30.0).sin()))
-                    })
-                    .collect();
-                line(&v, thin);
-            }
-            line(&[(10.0, 92.0), (80.0, 75.0), (140.0, 80.0), (190.0, 60.0)], egui::Stroke::new(3.0, c));
-            for (x, y) in [(45.0, 83.5), (110.0, 77.5), (165.0, 70.0)] {
-                p.circle_stroke(at(x, y), 3.0 * s.max(0.6), thin);
-            }
-        }
-        "detailcraft" => {
-            // a steel I-section beside a beam in elevation with bolts
-            line(
-                &[
-                    (20.0, 10.0),
-                    (70.0, 10.0),
-                    (70.0, 18.0),
-                    (49.0, 18.0),
-                    (49.0, 82.0),
-                    (70.0, 82.0),
-                    (70.0, 90.0),
-                    (20.0, 90.0),
-                    (20.0, 82.0),
-                    (41.0, 82.0),
-                    (41.0, 18.0),
-                    (20.0, 18.0),
-                    (20.0, 10.0),
-                ],
-                st,
-            );
-            rect(90.0, 30.0, 185.0, 70.0, st);
-            line(&[(90.0, 36.0), (185.0, 36.0)], thin);
-            line(&[(90.0, 64.0), (185.0, 64.0)], thin);
-            for x in [100.0, 112.0, 163.0, 175.0] {
-                p.circle_stroke(at(x, 50.0), 3.0 * s.max(0.6), thin);
-            }
-        }
-        _ => {
-            // PartCraft: a plate with a slot and a bolt pattern, rounded corners
-            p.rect_stroke(egui::Rect::from_min_max(at(30.0, 10.0), at(170.0, 90.0)), 10.0 * s, st, egui::StrokeKind::Middle);
-            for (x, y) in [(50.0, 30.0), (150.0, 30.0), (50.0, 70.0), (150.0, 70.0)] {
-                p.circle_stroke(at(x, y), 6.0 * s, st);
-            }
-            p.rect_stroke(egui::Rect::from_min_max(at(80.0, 44.0), at(120.0, 56.0)), 6.0 * s, st, egui::StrokeKind::Middle);
-        }
+    if let Some(c) = c {
+        let rr = r.response.rect;
+        ui.painter().rect_filled(egui::Rect::from_min_max(rr.min, egui::pos2(rr.left() + 5.0, rr.bottom())), 0.0, c);
     }
 }
 
@@ -753,6 +698,27 @@ mod tests {
         assert_ne!(t("es-MX", "recent.title"), t("en", "recent.title"));
         for (slug, ..) in APPS {
             assert!(!word("en", slug, "role").is_empty(), "{slug}");
+        }
+    }
+
+    /// The 0.14.0 page: its words come from 0.5's file or 0.14.0's additions, the tiles fill a row as hub.css's grid
+    /// does (`repeat(auto-fill, minmax(15.5rem, 1fr))` with a 1rem gap).
+    #[test]
+    fn the_start_screen_is_the_0140_page() {
+        for k in ["studio.name", "tile.version", "tile.version.title", "tile.open", "apps.title", "recent.title", "drop.title", "drop.body"]
+        {
+            assert_ne!(t14("en", k), k, "{k}");
+        }
+        for k in ["news.title", "news.none", "updates.title", "updates.one", "updates.why.none", "help.title", "foot.line"] {
+            assert_ne!(t14("en", k), k, "{k}");
+        }
+        assert_eq!(t14("en", "updates.why.none"), "This build has no updater.");
+        assert_eq!(t14("en", "tile.version").replace("{v}", "0.14.0"), "Version 0.14.0");
+        assert_eq!(t14("en", "no.such.key"), "no.such.key");
+        for (w, n) in
+            [(0.0, 1), (247.0, 1), (248.0, 1), (511.0, 1), (512.0, 2), (776.0, 3), (960.0, 3), (1040.0, 4), (1e9, 8), (f32::NAN, 1)]
+        {
+            assert_eq!(tiles_per_row(w), n, "{w}");
         }
     }
 

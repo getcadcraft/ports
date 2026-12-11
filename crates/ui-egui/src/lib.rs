@@ -91,6 +91,7 @@ pub mod hardware;
 pub mod help;
 mod help_files;
 pub mod hub;
+pub mod hubupdates;
 pub mod ifc3d;
 pub mod importunits;
 pub mod lang;

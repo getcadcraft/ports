@@ -91,6 +91,7 @@ fn keys_used_in_code_are_in_english() {
     // the 0.12.1 and 0.14.0 additions live in their own catalogs and are laid over the 0.5 one at run time
     let in_en = |app: &str, key: &str| {
         lang::by_app(app).is_some_and(|c| c.en().contains_key(key))
+            || (app == "studio" && lang::STUDIO_0140.en().contains_key(key))
             || (app == "cadcraft"
                 && [&lang::CADCRAFT_0121, &lang::CADCRAFT_0140, &lang::CADCRAFT_WS].iter().any(|c| c.en().contains_key(key)))
     };

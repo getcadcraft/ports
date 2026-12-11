@@ -33,6 +33,9 @@ pub static SITE: Catalog =
     Catalog::new(include_str!("../../../assets/lang/catalog/en.json"), include_str!("../../../assets/lang/catalog/es-MX.json"));
 pub static STUDIO: Catalog =
     Catalog::new(include_str!("../../../assets/lang/studio/en.json"), include_str!("../../../assets/lang/studio/es-MX.json"));
+/// The words Studio 0.14.0's hub catalog adds to 0.5's (the start screen's update status and the rest of that release's
+/// hub); looked up after the 0.5 file.
+pub static STUDIO_0140: Catalog = Catalog::new(include_str!("../../../assets/lang/studio/0.14.0/en.json"), "{}");
 
 /// Every app catalog by the 0.5 app slug (the key checks walk these).
 pub fn by_app(slug: &str) -> Option<&'static Catalog> {

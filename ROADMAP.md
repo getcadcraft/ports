@@ -136,6 +136,7 @@ Brought forward as slices with ported tests: drawing tools (READYOUTLINE, QRCODE
 (LAYTRANS, LAYWALK, KINDLAYER, linetype files and -LINETYPE, filters inside filters), selection sets and CLEANUP,
 dimensions (DIMBREAK at text, DIMREBUILD), files (the SVG reader and SVGIN, backup files), layouts and viewports (WIPEOUT, VPHIDE / VPSHOW, VPLAYER overrides, MODEL,
 NEWLAYOUT), POLYGON Edge and Star, COPY Array / Measure / Divide, and their places on the toolbar, menus and ribbons.
+Studio's start screen follows the 0.14.0 hub page (tiles with the version, What's new with the update status).
 The commands ask on the command line; no new dialog or panel is built; the other seven apps are as they were. The
 workspace version is 0.14.0. Open items: `docs/gaps.md`, "Against 0.14.0".
 - 2026-12-08 SER250: the pages after the merge. Richard merged the port (`c3e90d07`, PR #2 at `84315eb`) and put

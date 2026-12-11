@@ -70,6 +70,13 @@ The plan and the measured gap are in `docs/forward-port-0.14.0.md`; what each it
   end), each one undo step.
 - **Prompts** (FP14.2): a question that shows options drops an option list written into its own text, as the app has
   done since 0.8; eight prompts of the 0.5 catalog showed their list twice before.
+- **Studio's start screen** (FP14.94): laid out as Studio 0.14.0's hub page (`getcadcraft/studio`, tag `studio-v0.14.0`):
+  the eight apps as tiles with the installed version and Open, recent files, an Open a file card, Help, and What's new
+  with the update status, in two columns that become one under 1100 px. The update status is the hub's `updates.js`
+  ported with its answers; this build has no updater and says so. The 382 strings that release added to the hub's
+  catalog are in `assets/lang/studio/0.14.0/en.json`. Not there, because this build has no account, network client or
+  shell behind it: the add-ons line and download, sign-in, cloud files, live sessions, the windows list, offline copies,
+  the site's news, Connect your AI and the Settings › Studio cards.
 - **After review** (FP14.93): the SVG reader charges a failed tag attempt for everything it read (a crafted file could
   cost minutes of scanning); a copy of many selection-set members no longer costs the square of their number; only the
   chamfer notes that name a changed object are written again.

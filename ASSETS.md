@@ -50,6 +50,7 @@ Test data and fuzz seeds (outside `assets/`, listed for the record):
 | assets/data/civilcraft/crs-wkt.json | CadCraft | CivilCraft 0.5's ESRI WKT per EPSG code for .prj files (`civilcraft/dev/crs-wkt.json`, frozen at 594ab3e), unchanged; generated from the EPSG registry through PROJ 9.5.1 — EPSG Geodetic Parameter Dataset terms of use | Apache-2.0 (our file) / EPSG terms (its data) |
 | assets/lang/studio/en.json | CadCraft | CadCraft Studio 0.5's hub language catalog (`studio` repo `hub/lang/en.json` at 57640c4), unchanged | Apache-2.0 |
 | assets/lang/studio/es-MX.json | CadCraft | CadCraft Studio 0.5's hub language catalog (`hub/lang/es-MX.json` at 57640c4; ships as draft), unchanged | Apache-2.0 |
+| assets/lang/studio/0.14.0/en.json | CadCraft | the 382 strings CadCraft Studio 0.14.0's hub catalog adds to 0.5's (`hub/lang/en.json` of `getcadcraft/studio` at `studio-v0.14.0`, 38a6a74), keys and texts unchanged, sorted by key; laid over the 0.5 file at run time | Apache-2.0 |
 | assets/lang/catalog/en.json | CadCraft | The site catalog's app words (`public_html/assets/lang/catalog/en.json`, frozen at 594ab3e: role, tagline, short), unchanged | Apache-2.0 |
 | assets/lang/catalog/es-MX.json | CadCraft | The site catalog's app words (`…/catalog/es-MX.json`, frozen at 594ab3e; draft), unchanged | Apache-2.0 |
 | assets/lang/shell/en.json | CadCraft | The 0.5 shell's language catalog (`public_html/assets/lang/shell/en.json`, frozen at 594ab3e: the recovery dialog's words), unchanged | Apache-2.0 |

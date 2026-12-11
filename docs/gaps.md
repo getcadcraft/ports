@@ -92,6 +92,20 @@ commands ask on the command line: none of 0.14.0's new dialogs and panels is bui
   catalog file here: `objhide.*`, `sel.help.poly`, `sel.opt.wpolygon`, `sel.opt.cpolygon`, `cmd.layouts.*`,
   `layoutops.*`. `CmdDef` has no help text and no hidden flag, so the new commands' help lines are unused and
   LAYWALKSEL is listed like any command.
+- **Studio's start screen (FP14.94).** The start screen is laid out as Studio 0.14.0's hub page: tiles with the
+  installed version and Open, recent files with the app filter, the Open a file card, Help and What's new with the
+  update status (`cc_ui_egui::hubupdates`, the hub's `updates.js` with its answers from node; this build's state is
+  "This build has no updater."). Differences kept on purpose: the page's own bar is not drawn, because the window's
+  bar above it already has the name, the test-version tag, Open, Help and Settings, so the version tag sits on the
+  "Your apps" line; a tile's Open opens the app on its sample (or asks for a file where the app has none), where the
+  reference opens the app empty; CadCraft's tile keeps New drawing; Help is a card with the four topics folded, where
+  the reference opens a dialog; What's new has one line for the build, where the reference lists each app's release
+  note. Every tile shows the workspace version (0.14.0), which is the install's version as the reference's tile title
+  says; it does not mean each app has that release's features: only CadCraft was brought forward. Open: everything of
+  0.14.0's hub that needs an account, the site or the desktop shell: the add-ons line and its download dialog
+  (`addons-studio.js`), sign-in and the account card, cloud files, joining a live session, the windows list and undo
+  across apps, offline copies, the site's news posts and "a newer version is out", Connect your AI, the machines and
+  firm standards cards, the tabbed Settings dialog of the hub, and `engineLabel`.
 - **From the review of the new code.** An independent read of the SVG importer and of the document core's new passes
   (2026-12-11) found three defects that are fixed (FP14.93: white space a failed tag attempt read was not charged to
   the reader's budget, so a small `.svgz` could cost minutes; a copy of n selection-set members cost n² compares;
