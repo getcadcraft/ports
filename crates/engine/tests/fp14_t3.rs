@@ -1,10 +1,11 @@
-//! The 0.14.0 forward-port, slice T3 (selection sets and clean-up), driven end to end through a stub host with the
-//! real catalog (the 0.5 words, then 0.12.1's, then 0.14.0's).
+//! The 0.14.0 forward-port, slice T3: named selection sets (`SELECTIONSET`, `-SELECTIONSET`), a saved Quick select
+//! filter by name (`-QSELECT`, and `Q` at "Select objects") and the geometry clean-up (`CLEANUP`), driven end to end
+//! through a stub host with the real catalog (the 0.5 words, then 0.12.1's, then 0.14.0's).
 //!
-//! CadCraft 0.14.0 ships no tests for these modules, so every expected line and number here was measured by running
-//! the reference's own modules under node on the same drawing and the same typed lines; each test says which. Where
-//! this port leaves an option out (see `cmd/selsets.rs`), the prompt differs by exactly those words and the test says
-//! so.
+//! CadCraft 0.14.0 ships no tests for these modules (`selsets*.js`, `geomclean*.js`), so every expected line and number
+//! here was measured by running the reference's own modules under node on the same drawing and the same typed lines;
+//! each test says which. Where this port leaves an option out (see `cmd/selsets.rs`), the prompt differs by exactly
+//! those words and the test says so.
 
 #![recursion_limit = "1024"]
 
@@ -461,4 +462,171 @@ fn a_copy_of_a_member_does_not_join_the_set() {
     let moved = h.eng.doc().get(1).and_then(|e| if let Geo::Line(l) = &e.geo { Some(l.y1) } else { None });
     assert_eq!(moved, Some(40.0));
     assert_eq!(h.undo_depth(), 3, "save, copy, move");
+}
+
+// ---------------------------------------------------------------------- -QSELECT and Q at "Select objects" (FP14.32)
+
+const FILTER_PROMPT: &str = "Name of the saved filter (? lists them):";
+
+/// Five lines of length 2, 4, 6, 8 and 10 (objects 1 to 5, the last on a locked layer), a circle (6) and a text on
+/// layer Notes (7); with `filters`, the five saved filters the reference was given (`saveFilter`).
+fn filters_drawing(filters: bool) -> H {
+    let mut ents: Vec<Value> = (0..5)
+        .map(|i| json!({"type": "line", "layer": if i == 4 { "Locked" } else { "0" }, "x1": 0, "y1": i, "x2": 2 + 2 * i, "y2": i}))
+        .collect();
+    ents.push(json!({"type": "circle", "layer": "0", "cx": 50, "cy": 50, "r": 2}));
+    ents.push(json!({"type": "text", "layer": "Notes", "x": 0, "y": 20, "h": 2.5, "s": "Kitchen", "rot": 0}));
+    let saved = json!([
+        {"name": "Long lines", "type": "line", "prop": "length", "op": ">", "value": 5},
+        {"name": "Notes", "type": "any", "prop": "layer", "op": "=", "value": "notes"},
+        {"name": "Short in selection", "apply": "sel", "type": "line", "prop": "length", "op": "<", "value": 5},
+        {"name": "Not lines", "type": "line", "op": "all", "exclude": true},
+        {"name": "K text", "type": "text", "prop": "contents", "op": "*", "value": "k*"}
+    ]);
+    H::load(json!({
+        "layers": [{"name": "0"}, {"name": "Notes"}, {"name": "Locked", "locked": true}],
+        "entities": ents,
+        "meta": if filters { json!({ "selFilters": saved }) } else { json!({}) }
+    }))
+}
+
+/// -QSELECT lists the saved filters, refuses a name it does not know and runs one; Enter ends it with the selection as
+/// it was. Measured with the reference.
+#[test]
+fn qselect_line_runs_a_saved_filter_by_name() {
+    let mut h = filters_drawing(true);
+    h.ty(&["-QSELECT"]);
+    assert_eq!(h.prompt(), FILTER_PROMPT);
+    h.ty(&["?"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "  Long lines", "  Notes", "  Short in selection", "  Not lines", "  K text"]);
+    h.ty(&["nope"]);
+    assert_eq!(h.take(), ["There is no saved filter called \"nope\"."]);
+    assert_eq!(h.prompt(), FILTER_PROMPT, "it asks again");
+    h.ty(&[" long LINES "]);
+    assert_eq!(h.take(), ["2 objects selected."]);
+    assert_eq!(h.sel(), [3, 4], "the locked line, longer still, cannot be selected");
+    assert!(!h.eng.busy());
+    assert_eq!(h.undo_depth(), 0, "selecting is not an edit");
+    // Enter ends it; so does Enter after a name it does not know: the selection stays
+    h.set_sel(&[1]);
+    h.ty(&["-QSELECT", ""]);
+    assert_eq!((h.take(), h.sel()), (vec!["Command: -QSELECT".to_string()], vec![1]));
+    h.set_sel(&[2]);
+    h.ty(&["-QSELECT", "zzz", ""]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "There is no saved filter called \"zzz\"."]);
+    assert_eq!(h.sel(), [2]);
+}
+
+/// The rule's own switches are honoured: a layer compared without case, "inside the selection", exclude, a wildcard.
+/// Measured with the reference.
+#[test]
+fn qselect_line_runs_the_rule_as_it_was_saved() {
+    let mut h = filters_drawing(true);
+    h.ty(&["-QSELECT", "notes"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "1 object selected."]);
+    assert_eq!(h.sel(), [7]);
+    // saved for "the selection": it looks only inside what is selected when the command starts
+    h.set_sel(&[1, 3, 6]);
+    h.ty(&["-QSELECT", "Short in selection"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "1 object selected."]);
+    assert_eq!(h.sel(), [1]);
+    h.set_sel(&[]);
+    h.ty(&["-QSELECT", "Short in selection"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "Nothing matches."]);
+    assert!(h.sel().is_empty());
+    h.ty(&["-QSELECT", "not lines"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "2 objects selected."]);
+    assert_eq!(h.sel(), [6, 7]);
+    h.ty(&["-QSELECT", "k text"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "1 object selected."]);
+    assert_eq!(h.sel(), [7]);
+}
+
+/// Without a saved filter -QSELECT says so and ends. `-QS` is QSELECT in the reference too (the dash goes before the
+/// aliases are tried), so it asks Quick select's own first question. Measured with the reference.
+#[test]
+fn qselect_line_needs_a_saved_filter_and_its_alias_is_quick_select() {
+    let mut h = filters_drawing(false);
+    h.ty(&["-QSELECT"]);
+    assert_eq!(h.take(), ["Command: -QSELECT", "This drawing has no saved filters yet. Save one in Quick select (QS)."]);
+    assert!(!h.eng.busy());
+    h.ty(&["-QS"]);
+    assert_eq!(h.take(), ["Command: QSELECT"]);
+    assert_eq!(h.prompt(), "Enter object type (Any, Line, Circle, Text) <Any>:");
+    h.eng.escape();
+}
+
+/// Q at "Select objects": the filter's matches join what the command is collecting, or leave it while removing.
+/// Measured with the reference (ERASE).
+#[test]
+fn q_at_select_objects_takes_a_saved_filter() {
+    let mut h = filters_drawing(true);
+    h.ty(&["ERASE", "Q"]);
+    assert_eq!(h.prompt(), FILTER_PROMPT);
+    h.ty(&["long lines"]);
+    assert_eq!(h.prompt(), "Select objects:", "back at the command's own prompt");
+    h.ty(&[""]);
+    assert_eq!(h.take(), ["Command: ERASE", "2 found", "2 erased"]);
+    assert_eq!(h.count(), 5);
+    assert_eq!(h.undo_depth(), 1);
+    // removing: ALL takes the six that can be selected, the filter's two leave again
+    let mut h = filters_drawing(true);
+    h.ty(&["ERASE", "ALL", "R", "Q", "long lines"]);
+    assert_eq!(h.prompt(), "Remove objects:");
+    h.ty(&[""]);
+    assert_eq!(h.take(), ["Command: ERASE", "6 found", "2 removed", "4 erased"]);
+    assert_eq!(h.count(), 3);
+    // the word in full, any case
+    let mut h = filters_drawing(true);
+    h.ty(&["ERASE", "qsel", "notes", ""]);
+    assert_eq!(h.take(), ["Command: ERASE", "1 found", "1 erased"]);
+    assert_eq!(h.count(), 6);
+}
+
+/// A filter saved for "the selection" looks inside what the prompt holds so far. Measured with the reference: lines 1
+/// and 3 picked, the filter finds line 1 (already there: 0 found), and removing takes it out.
+#[test]
+fn q_at_select_objects_looks_inside_what_the_prompt_holds() {
+    let mut h = filters_drawing(true);
+    h.ty(&["ERASE"]);
+    assert!(h.click(1.0, 0.0) && h.click(1.0, 2.0));
+    h.ty(&["Q", "Short in selection"]);
+    assert_eq!(h.take(), ["Command: ERASE", "0 found"]);
+    h.ty(&["R", "Q", "short in selection", ""]);
+    assert_eq!(h.take(), ["1 removed", "1 erased"]);
+    let left: Vec<u64> = h.eng.doc().entities().filter_map(|e| e.id).collect();
+    assert_eq!(left, [1, 2, 4, 5, 6, 7], "line 3 was erased, line 1 was taken out first");
+    // nothing collected yet: nothing to look inside
+    let mut h = filters_drawing(true);
+    h.ty(&["ERASE", "Q", "Short in selection"]);
+    assert_eq!(h.take(), ["Command: ERASE", "0 found"]);
+    h.eng.escape();
+}
+
+/// What Q says when it has nothing to do, and the line `?` adds for it. Measured with the reference, which prints
+/// one more line between the two (`sel.help.poly`: that key is in none of this tree's catalogs).
+#[test]
+fn q_at_select_objects_says_when_it_cannot_run() {
+    let mut h = filters_drawing(true);
+    h.ty(&["ERASE", "Q", "nope"]);
+    assert_eq!(h.take(), ["Command: ERASE", "There is no saved filter called \"nope\"."]);
+    assert_eq!(h.prompt(), "Select objects:");
+    h.ty(&["Q", ""]);
+    assert!(h.take().is_empty(), "Enter at the name: nothing taken, nothing said");
+    assert_eq!(h.prompt(), "Select objects:");
+    h.ty(&["?"]);
+    let help = h.take();
+    assert_eq!(help.len(), 2, "{help:?}");
+    assert!(help.first().is_some_and(|l| l.starts_with("Click objects or drag a window, then press Enter.")), "{help:?}");
+    assert_eq!(
+        help.get(1).map(String::as_str),
+        Some("Q: Quick select. Run a rule or a saved filter; the matches join what the command is collecting.")
+    );
+    h.eng.escape();
+    assert_eq!(h.count(), 7);
+    let mut h = filters_drawing(false);
+    h.ty(&["ERASE", "Q"]);
+    assert_eq!(h.take(), ["Command: ERASE", "This drawing has no saved filters yet. Save one in Quick select (QS)."]);
+    assert_eq!(h.prompt(), "Select objects:");
+    h.eng.escape();
 }

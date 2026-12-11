@@ -1698,8 +1698,18 @@ impl Ctx {
                 self.take(&ids, set, remove);
                 Ok(true)
             }
+            // selsets-prompt.js `quickSelectAtPrompt` (0.14.0): a saved Quick select filter, by name
+            "Q" => {
+                if let Some(ids) = crate::cmd::selsets::quick_select_at_prompt(self, &set.0).await? {
+                    self.take(&ids, set, remove);
+                }
+                Ok(true)
+            }
             "?" => {
                 self.print(&self.t("sel.help"));
+                if self.sh.lang.has("sel.help.qselect") {
+                    self.print(&self.t("sel.help.qselect"));
+                }
                 Ok(true)
             }
             _ => Ok(false),

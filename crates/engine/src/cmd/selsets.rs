@@ -1,25 +1,34 @@
-//! SELECTIONSET and -SELECTIONSET (`selsets-cmd.js`, CadCraft 0.14.0, MW.190) over [`cc_cad::selsets`].
+//! SELECTIONSET, -SELECTIONSET and -QSELECT (`selsets-cmd.js`, CadCraft 0.14.0, MW.190), and Quick select at any
+//! "Select objects" prompt (`selsets-prompt.js`), over [`cc_cad::selsets`] (the saved filters and the sets) and
+//! [`crate::cmd::qselect`] (running a rule).
 //!
 //! ```text
+//! -QSELECT                     run a saved Quick select filter by name (? lists them)
 //! SELECTIONSET (NAMEDSEL)      the Selection sets panel when the host has one, else the command line
 //! -SELECTIONSET                Save, SElect, Add, Remove, AddTo, RemoveFrom, ReVeal, REName, Delete, ?
+//! Q at "Select objects"        a saved filter by name: its matches join (or, removing, leave) what is being collected
 //! ```
 //!
 //! [`set_action`] is what a panel's buttons and the command line both do.
 //!
-//! Left out, with what it waits for: **Hide, SHow, Isolate, End** stand on the reference's `objhide.js` (objects
-//! hidden for the session, 0.12.1's ORS.5), which this tree does not have; the prompt does not offer them. ReVeal is
-//! here: it counts the members on layers that are off, frozen or locked and hands them to
-//! [`crate::Host::reveal_objects`].
+//! Left out, with what each waits for:
+//! - **Hide, SHow, Isolate, End** stand on the reference's `objhide.js` (objects hidden for the session, 0.12.1's
+//!   ORS.5), which this tree does not have; the prompt does not offer them. ReVeal is here: it counts the members on
+//!   layers that are off, frozen or locked and hands them to [`crate::Host::reveal_objects`].
+//! - At "Select objects" the reference opens the Quick select dialog when the host has one and takes the rule it gives
+//!   back; this tree's host only opens the dialog for QSELECT itself, so `Q` always asks for a saved filter by name.
 //!
-//! As in the reference, `-NAMEDSEL` reaches SELECTIONSET: a typed name loses its leading `-` before the aliases are
-//! tried, so an alias that starts with one is never found.
+//! As in the reference, `-QS` and `-NAMEDSEL` reach QSELECT and SELECTIONSET: a typed name loses its leading `-`
+//! before the aliases are tried, so an alias that starts with one is never found.
 
 use std::collections::HashSet;
 
+use cc_cad::Doc;
+use cc_cad::entity::Entity;
 use cc_cad::js;
 use cc_cad::selsets as model;
 
+use crate::cmd::qselect::{QsVal, Spec, quick_select};
 use crate::engine::{Ctx, IdSet, Opts, R, Reply};
 use crate::input::Def;
 
@@ -34,6 +43,33 @@ fn answer(r: &Reply) -> String {
 /// A typed name, trimmed (`(await c.string(…)).trim()`).
 async fn ask_name(c: &Ctx, key: &str) -> R<String> {
     Ok(js::trim(&answer(&c.string(c.t(key), Opts::default()).await?)).to_string())
+}
+
+fn editable_pool(doc: &Doc) -> Vec<&Entity> {
+    doc.entities().filter(|e| doc.editable(e)).collect()
+}
+
+/// `filterSpec(filter, current)`: the saved filter as Quick select's rule; one saved for "the selection" looks only
+/// inside `current`.
+pub fn filter_spec(f: &model::Filter, current: &[u64]) -> Spec {
+    Spec {
+        typ: f.typ.clone(),
+        prop: f.prop.clone(),
+        op: f.op.clone(),
+        value: match &f.value {
+            model::FilterValue::Null => QsVal::Null,
+            model::FilterValue::Num(n) => QsVal::Num(*n),
+            model::FilterValue::Str(s) => QsVal::Str(s.clone()),
+        },
+        exclude: f.exclude,
+        within: f.apply_sel.then(|| current.to_vec()),
+        append: false,
+    }
+}
+
+/// `runFilter(doc, filter, current)` → the ids, of the open space's objects that can be selected, the filter matches.
+pub fn run_filter(doc: &Doc, f: &model::Filter, current: &[u64]) -> Vec<u64> {
+    quick_select(&editable_pool(doc), &filter_spec(f, current))
 }
 
 /// One action on a set (`setAction`'s `kind`). The reference's `hide`, `show`, `isolate` and `end` are not here (see
@@ -155,6 +191,59 @@ fn set_lines(c: &Ctx) {
     for s in sets {
         c.print(&c.tv("selsets.set.line", &[("name", s.name), ("n", s.ids.len().to_string())]));
     }
+}
+
+/// `-QSELECT`: run a saved Quick select filter by name; `?` lists them, Enter ends.
+pub async fn qselect_line(c: Ctx) -> R {
+    if model::list_filters(&c.doc()).is_empty() {
+        c.print(&c.t("selsets.filter.none"));
+        return Ok(());
+    }
+    let current: Vec<u64> = {
+        let sel = c.sh().host.borrow().selection();
+        let d = c.doc();
+        sel.into_iter().filter(|id| d.get(*id).is_some()).collect()
+    };
+    loop {
+        let name = ask_name(&c, "selsets.filter.ask").await?;
+        if name.is_empty() {
+            return Ok(());
+        }
+        if name == "?" {
+            for f in model::list_filters(&c.doc()) {
+                c.print(&format!("  {}", f.name));
+            }
+            continue;
+        }
+        let Some(f) = model::find_filter(&c.doc(), &name) else {
+            c.print(&c.tv("selsets.filter.unknown", &[("name", name)]));
+            continue;
+        };
+        let found = run_filter(&c.doc(), &f, &current);
+        c.set_selection(&found);
+        c.print(&c.tv("cmd.qs.done", &[("n", found.len().to_string())]));
+        return Ok(());
+    }
+}
+
+/// `quickSelectAtPrompt` (selsets-prompt.js), the path without a dialog: ask a saved filter by name → the objects it
+/// matches among those that can be selected (`current` is what the prompt holds: a filter saved for "the selection"
+/// looks only inside it), or `None` when there is nothing to take (no filter saved, no name, no such filter).
+pub(crate) async fn quick_select_at_prompt(c: &Ctx, current: &[u64]) -> R<Option<Vec<u64>>> {
+    if model::list_filters(&c.doc()).is_empty() {
+        c.print(&c.t("selsets.filter.none"));
+        return Ok(None);
+    }
+    let name = ask_name(c, "selsets.filter.ask").await?;
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let Some(f) = model::find_filter(&c.doc(), &name) else {
+        c.print(&c.tv("selsets.filter.unknown", &[("name", name)]));
+        return Ok(None);
+    };
+    let found = run_filter(&c.doc(), &f, current);
+    Ok(Some(found))
 }
 
 /// The command line of both commands (`commandLine`).

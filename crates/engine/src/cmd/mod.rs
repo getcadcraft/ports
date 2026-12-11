@@ -198,7 +198,8 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("QSELECT", &["QS"], |c| Box::pin(qselect::qselect(c)))),
     CmdDef { keep_selection: true, ..def("SELECTSIMILAR", &["SIM"], |c| Box::pin(qselect::selectsimilar(c))) },
     quiet(def("FIND", &[], |c| Box::pin(qselect::find(c)))),
-    // selsets-cmd.js (0.14.0): named selection sets
+    // selsets-cmd.js (0.14.0): a saved Quick select filter by name; named selection sets
+    quiet(def("-QSELECT", &["-QS"], |c| Box::pin(selsets::qselect_line(c)))),
     quiet(def("SELECTIONSET", &["NAMEDSEL"], |c| Box::pin(selsets::selectionset(c)))),
     quiet(def("-SELECTIONSET", &["-NAMEDSEL"], |c| Box::pin(selsets::selectionset_line(c)))),
     quiet(def("UNITS", &["UN", "DDUNITS"], |c| Box::pin(units::units(c)))),

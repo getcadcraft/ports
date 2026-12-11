@@ -50,6 +50,8 @@ pub fn select_options(lang: &Lang) -> Vec<Opt> {
     .iter()
     .map(|(k, l)| Opt { key: (*k).into(), label: lang.s(l), en: None, hidden: true })
     .collect();
+    // 0.14.0 (selsets-prompt.js): Quick select by a saved filter's name; a catalog without the word shows the letter
+    v.push(hidden("Q", &if lang.has("sel.opt.qselect") { lang.s("sel.opt.qselect") } else { "Q".into() }));
     v.push(hidden("?", "?"));
     v
 }
