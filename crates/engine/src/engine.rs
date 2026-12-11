@@ -174,6 +174,11 @@ pub trait Host {
     }
     fn enter_viewport(&mut self, _space: cc_cad::SpaceId, _id: u64) {}
     fn leave_viewport(&mut self) {}
+    /// `host.pickHiddenAt(p)` (VPSHOW, 0.14.0 MW.306): the nearest model object the entered viewport hides, within the
+    /// pick distance of `p`; None when there is none there, or when the host does not pick among hidden objects.
+    fn pick_hidden_at(&self, _doc: &Doc, _p: P2) -> Option<u64> {
+        None
+    }
     /// `host.turnView`: turn the view so a UCS X axis at `ang` is level (UCS, PLAN) → false when the host has none.
     fn has_turn_view(&self) -> bool {
         false

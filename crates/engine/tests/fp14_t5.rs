@@ -100,6 +100,24 @@ impl Host for Stub {
         l.entered = None;
         l.calls.push("leave".into());
     }
+    /// view.js `pickHidden`: the nearest object the entered viewport hides, within the pick distance.
+    fn pick_hidden_at(&self, doc: &Doc, p: P2) -> Option<u64> {
+        let (space, id) = self.0.borrow().entered?;
+        let hid = cc_cad::vphide::hidden_set(doc.space_map(space)?.get(&id)?)?;
+        let mut best = None;
+        let mut bd = 0.5;
+        for e in doc.entities() {
+            if !e.extra.get("key").and_then(Value::as_str).is_some_and(|k| hid.contains(k)) {
+                continue;
+            }
+            let d = dist_to_entity(e, p, Some(&doc.blocks));
+            if d <= bd {
+                bd = d;
+                best = e.id;
+            }
+        }
+        best
+    }
 }
 
 /// The catalog the window prints from: the three real files, each laid over the one before.
@@ -386,4 +404,240 @@ fn wipeout_is_registered_with_its_alias() {
     assert_eq!(cc_engine::cmd::lookup("wipe").map(|c| c.name), Some("WIPEOUT"));
     let d = cc_engine::cmd::lookup("WIPEOUT").expect("WIPEOUT");
     assert!(!d.no_repeat && !d.keep_selection);
+}
+
+// ---------------------------------------------------------------------------------------------------- VPHIDE, VPSHOW
+
+/// Four lines and one on a locked layer in the model (ids 1 to 5), and a sheet with one or two viewports (ids 6, 7):
+/// the drawing the reference was run on.
+fn sheet_with_viewports(two: bool) -> H {
+    let mut vps = vec![json!({"type": "viewport", "layer": "0", "x": 100, "y": 150, "w": 150, "h": 150, "cx": 5, "cy": 2, "s": 5})];
+    if two {
+        vps.push(json!({"type": "viewport", "layer": "0", "x": 300, "y": 150, "w": 150, "h": 150, "cx": 5, "cy": 2, "s": 5}));
+    }
+    let mut ents: Vec<Value> = (0..4).map(|y| json!({"type": "line", "layer": "0", "x1": 0, "y1": y, "x2": 10, "y2": y})).collect();
+    ents.push(json!({"type": "line", "layer": "LOCK", "x1": 0, "y1": 9, "x2": 10, "y2": 9}));
+    let h = H::load(json!({
+        "layers": [{"name": "0"}, {"name": "LOCK", "locked": true}],
+        "entities": ents,
+        "layouts": [{"name": "A-101", "paper": {"w": 420, "h": 297, "unit": "mm", "x0": 0, "y0": 0}, "entities": vps}]
+    }));
+    h.log.borrow_mut().viewports = true;
+    h
+}
+impl H {
+    fn sheet(&self) -> SpaceId {
+        self.eng.doc().layouts.first().map(|l| l.space).expect("a sheet")
+    }
+    fn open_sheet(&self) {
+        let s = self.sheet();
+        self.eng.doc_mut().set_space_id(s);
+    }
+    /// The sheet's viewports, in order.
+    fn vps(&self) -> Vec<Entity> {
+        let d = self.eng.doc();
+        d.space_entities(self.sheet()).filter(|e| matches!(e.geo, Geo::Viewport(_))).cloned().collect()
+    }
+    /// How many objects each viewport hides.
+    fn hid(&self) -> Vec<usize> {
+        self.vps().iter().map(cc_cad::vphide::hidden_count).collect()
+    }
+    fn calls(&self) -> Vec<String> {
+        self.log.borrow().calls.clone()
+    }
+    /// PSPACE as the window does it: the host leaves the viewport and the sheet opens again.
+    fn leave(&self) {
+        self.log.borrow_mut().entered = None;
+        self.open_sheet();
+    }
+    /// The model objects' keys (None: no key).
+    fn keys(&self) -> Vec<Option<String>> {
+        self.eng.doc().model().map(|e| e.extra.get("key").and_then(Value::as_str).map(str::to_string)).collect()
+    }
+}
+
+/// VPHIDE from the sheet: it asks which viewport, enters it, hides what is picked in that viewport only, in one undo
+/// step. Expected values: 0.14.0's `vphide-cmd.js` run under node on this drawing with these clicks and typed lines
+/// (the reference's host leaves the drawing on the model when a viewport is entered, as the command does here).
+#[test]
+fn vphide_hides_picked_objects_in_one_viewport() {
+    let mut h = sheet_with_viewports(true);
+    assert_eq!(h.vps().iter().map(|v| v.id).collect::<Vec<_>>(), [Some(6), Some(7)]);
+    // in the model, with no viewport entered: it says where it works
+    h.ty(&["VPHIDE"]);
+    assert_eq!(h.printed(), ["Command: VPHIDE", "Open a sheet first: Hide in viewport works on one viewport of a sheet."]);
+    assert!(h.eng.running().is_none());
+    h.open_sheet();
+    h.ty(&["VPHIDE"]);
+    assert_eq!(h.prompt(), "Click inside the viewport to work in:");
+    h.click(0.0, 0.0);
+    assert_eq!(h.last(), "That point is not inside a viewport.");
+    assert_eq!(h.prompt(), "Click inside the viewport to work in:");
+    h.click(100.0, 150.0);
+    assert_eq!(h.calls(), ["enter 6"]);
+    assert_eq!(h.prompt(), "Select objects to hide in this viewport:");
+    assert!(h.eng.doc().in_model(), "the model is open through the viewport");
+    h.click(5.0, 0.0);
+    h.click(5.0, 2.0);
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Hid 2 objects in this viewport (2 hidden here). The model and the other viewports still show them.");
+    assert_eq!(h.hid(), [2, 0], "the list is on that viewport only");
+    assert_eq!(h.undo_labels(), ["VPHIDE"], "one undo step");
+    assert!(h.eng.running().is_none() && h.eng.doc().in_model() && h.log.borrow().selection.is_empty());
+    // the two objects got keys of the reference's form in that step; the others have none
+    let keys = h.keys();
+    let is_new = |k: &Option<String>| k.as_ref().is_some_and(|k| k.len() == 11 && k.starts_with('n') && cc_cad::filekeys::valid_key(k));
+    assert!(is_new(&keys[0]) && is_new(&keys[2]) && keys[0] != keys[2], "{keys:?}");
+    assert_eq!((&keys[1], &keys[3], &keys[4]), (&None, &None, &None));
+    assert_eq!(h.eng.doc().count(), 5, "the model still holds every object");
+    // and the sheet plots that way: the first viewport draws three of the five lines, the second all of them (the
+    // reference's own check, `vphide.mjs` "plot: viewport A draws 2 lines, B draws 4", on its four lines)
+    {
+        let d = h.eng.doc();
+        let sheet = cc_io_cad::plot::layout_sheet(&d, d.layouts.first().expect("the sheet"));
+        let list = cc_io_cad::plot::display_list(&d, &sheet, false);
+        let lines: Vec<usize> = list.views.iter().take(2).map(|v| v.strokes.iter().map(|s| s.prims.len()).sum()).collect();
+        assert_eq!(lines, [3, 5]);
+    }
+
+    // what is hidden there already: it says so, and nothing changes
+    h.ty(&["VPHIDE"]);
+    h.click(5.0, 0.0);
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Those objects are already hidden in this viewport.");
+    assert_eq!((h.hid(), h.undo_depth()), (vec![2, 0], 1));
+    // nothing picked: nothing said
+    let n = h.printed().len();
+    h.ty(&["VPHIDE", ""]);
+    assert_eq!(h.printed()[n..], ["Command: VPHIDE".to_string()]);
+    assert!(h.eng.running().is_none());
+
+    // an object on a locked layer cannot be hidden
+    h.ty(&["VPHIDE"]);
+    h.click(5.0, 9.0);
+    h.ty(&[""]);
+    assert_eq!(h.last(), "That object cannot be changed.", "{:?}", h.printed());
+    assert_eq!((h.hid(), h.undo_depth()), (vec![2, 0], 1));
+
+    // undo takes the list and the keys back; redo hides again
+    h.eng.doc_mut().undo();
+    assert_eq!(h.hid(), [0, 0]);
+    assert!(h.keys().iter().all(Option::is_none), "undo takes the keys back too");
+    h.eng.doc_mut().redo();
+    assert_eq!((h.hid(), h.keys()), (vec![2, 0], keys.clone()));
+
+    // back on the sheet, with the other viewport selected: that one is entered, and ALL hides every object that can
+    // be changed (the line on the locked layer is not among them)
+    h.leave();
+    h.log.borrow_mut().calls.clear();
+    h.log.borrow_mut().selection = vec![7];
+    h.ty(&["VPHIDE"]);
+    assert_eq!(h.calls(), ["enter 7"]);
+    assert_eq!(h.prompt(), "Select objects to hide in this viewport:");
+    assert!(h.log.borrow().selection.is_empty(), "the viewport is not what gets hidden");
+    h.ty(&["ALL", ""]);
+    assert_eq!(h.last(), "Hid 4 objects in this viewport (4 hidden here). The model and the other viewports still show them.");
+    assert_eq!(h.hid(), [2, 4]);
+    // the first two kept the keys they had
+    assert_eq!((&h.keys()[0], &h.keys()[2]), (&keys[0], &keys[2]));
+}
+
+/// VPSHOW: a hidden object picked comes back, All brings back every one, Enter ends; the hidden objects are the
+/// rubber band while it asks. Expected values: node, as above.
+#[test]
+fn vpshow_brings_hidden_objects_back() {
+    let mut h = sheet_with_viewports(true);
+    h.open_sheet();
+    h.ty(&["VPHIDE"]);
+    h.click(100.0, 150.0);
+    h.click(5.0, 0.0);
+    h.click(5.0, 2.0);
+    h.ty(&[""]);
+    assert_eq!(h.hid(), [2, 0]);
+
+    h.ty(&["VPSHOW"]);
+    assert_eq!(h.prompt(), "Pick a hidden object to show again (drawn pale), All for every one, Enter when done [All]:");
+    // pale while you choose: the two hidden lines, marked as ghosts
+    let band = h.eng.preview(P2::new(0.0, 0.0));
+    assert_eq!(
+        band.iter().map(|e| (e.id, e.extra.get("ghost").cloned())).collect::<Vec<_>>(),
+        [(Some(1), Some(json!(true))), (Some(3), Some(json!(true)))]
+    );
+    // a click on nothing hidden changes nothing and says nothing
+    let n = h.printed().len();
+    h.click(50.0, 50.0);
+    assert_eq!((h.printed().len(), h.hid(), h.eng.running()), (n, vec![2, 0], Some("VPSHOW")));
+    // a line that is not hidden is not picked either
+    h.click(5.0, 1.0);
+    assert_eq!(h.hid(), [2, 0]);
+    h.click(5.0, 0.0);
+    assert_eq!((h.printed().len(), h.hid(), h.eng.running()), (n, vec![1, 0], Some("VPSHOW")));
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Showed 1 object again in this viewport (1 still hidden).");
+    assert_eq!(h.undo_labels(), ["VPHIDE", "VPSHOW"]);
+    assert!(h.eng.preview(P2::new(0.0, 0.0)).is_empty(), "the rubber band is gone");
+
+    h.ty(&["VPHIDE"]);
+    h.click(5.0, 0.0);
+    h.click(5.0, 1.0);
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Hid 2 objects in this viewport (3 hidden here). The model and the other viewports still show them.");
+    h.ty(&["VPSHOW", "A"]);
+    assert_eq!(h.last(), "Showed 3 objects again in this viewport (0 still hidden).");
+    assert_eq!(h.hid(), [0, 0]);
+    assert!(!h.vps()[0].extra.contains_key("hid"), "the list goes with its last key");
+    assert_eq!(h.undo_labels(), ["VPHIDE", "VPSHOW", "VPHIDE", "VPSHOW"]);
+    h.ty(&["VPSHOW"]);
+    assert_eq!(h.last(), "This viewport hides no objects.");
+    assert!(h.eng.running().is_none());
+    // undo the All: three hidden again; picking the last one ends the command by itself
+    h.eng.doc_mut().undo();
+    assert_eq!(h.hid(), [3, 0]);
+    h.ty(&["VPSHOW"]);
+    for y in [0.0, 1.0, 2.0] {
+        h.click(5.0, y);
+    }
+    assert_eq!(h.last(), "Showed 3 objects again in this viewport (0 still hidden).");
+    assert!(h.eng.running().is_none());
+    assert_eq!(h.hid(), [0, 0]);
+}
+
+/// The viewport to work in: the only one is entered without asking; a sheet whose viewports are off, or a window
+/// that cannot enter one, gets the reference's lines (node, as above).
+#[test]
+fn vphide_and_vpshow_say_why_they_cannot_work() {
+    let mut h = sheet_with_viewports(false);
+    h.open_sheet();
+    h.ty(&["VPSHOW"]);
+    assert_eq!(h.calls(), ["enter 6"]);
+    assert_eq!(h.last(), "This viewport hides no objects.");
+    assert!(h.eng.running().is_none() && h.eng.doc().in_model());
+    h.leave();
+    h.ty(&["VPH"]);
+    assert_eq!(h.prompt(), "Select objects to hide in this viewport:");
+    assert_eq!(h.eng.running(), Some("VPHIDE"));
+    h.eng.escape();
+    // the viewport turned off
+    h.leave();
+    {
+        let sheet = h.sheet();
+        let mut d = h.eng.doc_mut();
+        let mut v = d.space_map(sheet).and_then(|m| m.get(&6)).cloned().expect("the viewport");
+        v.extra.insert("on".into(), json!(false));
+        d.change("off", |d| d.replace_in(6, v, sheet)).expect("turned off");
+    }
+    h.ty(&["VPHIDE"]);
+    assert_eq!(h.last(), "This sheet has no viewport to work in.");
+    assert!(h.eng.running().is_none());
+    // a window that has no viewports to enter
+    h.log.borrow_mut().viewports = false;
+    for name in ["VPHIDE", "VPS"] {
+        h.ty(&[name]);
+        assert_eq!(h.last(), "Open a sheet first: Hide in viewport works on one viewport of a sheet.", "{name}");
+    }
+    // the reference's names, and Enter does not repeat them
+    for (typed, name) in [("VPHIDE", "VPHIDE"), ("vph", "VPHIDE"), ("VPSHOW", "VPSHOW"), ("vps", "VPSHOW")] {
+        let d = cc_engine::cmd::lookup(typed).expect(typed);
+        assert_eq!((d.name, d.no_repeat, d.keep_selection), (name, true, false));
+    }
 }

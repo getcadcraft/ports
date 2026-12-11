@@ -36,6 +36,7 @@ pub mod ucscmd;
 pub mod units;
 pub mod view;
 pub mod visedit;
+pub mod vphide;
 pub mod winset;
 pub mod wipeout;
 pub mod xdata;
@@ -266,6 +267,8 @@ pub static COMMANDS: &[CmdDef] = &[
     CmdDef { no_repeat: true, ..def("MSPACE", &["MS"], |c| Box::pin(layout::mspace(c))) },
     CmdDef { no_repeat: true, ..def("PSPACE", &["PS"], |c| Box::pin(layout::pspace(c))) },
     def("VPLAYER", &[], |c| Box::pin(layout::vplayer(c))),
+    CmdDef { no_repeat: true, ..def("VPHIDE", &["VPH"], |c| Box::pin(vphide::vphide(c))) },
+    CmdDef { no_repeat: true, ..def("VPSHOW", &["VPS"], |c| Box::pin(vphide::vpshow(c))) },
     def("VIEWLABEL", &["VL"], |c| Box::pin(layout::viewlabel(c))),
     quiet(def("NAMEDVIEW", &["NV", "VIEWS"], |c| Box::pin(layout::namedview(c)))),
     quiet(def("UCS", &[], |c| Box::pin(ucscmd::ucs(c)))),
