@@ -223,7 +223,11 @@ fn what_uses_a_linetype_and_which_shape_files_are_missing() {
         "layouts": [{"name": "S", "paper": {"w": 420, "h": 297, "unit": "mm"}, "entities": [{"type": "line", "layer": "0", "lt": "gas_line", "x1": 0, "y1": 0, "x2": 1, "y2": 0}]}]
     }));
     let u = lt_usage(&d, "gas_line");
-    assert_eq!((u.objects, u.layers, u.blocks, u.total), (3, 0, 1, 3), "the model, a sheet and a block; lt_usage.js read as source");
+    assert_eq!(
+        (u.objects, u.layers, u.blocks, u.total),
+        (3, 0, 1, 3),
+        "the model, a sheet and a block (lin-file.js `ltUsage` read as source)"
+    );
 
     let q = LtDef {
         name: "Q".into(),

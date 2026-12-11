@@ -33,6 +33,8 @@ struct Log {
     lt_manager_opened: u32,
     /// the drawing the file picker gives (None: the host opens no files)
     drawing: Option<(String, Value)>,
+    /// the picture the file picker gives
+    picture: Option<(String, Vec<u8>)>,
     /// the text file the picker gives (None: the host picks no text files)
     text_file: Option<(String, Vec<u8>)>,
     /// the files handed to the person (None: the host cannot)
@@ -94,7 +96,14 @@ impl Host for Stub {
         l.lt_manager
     }
     fn can_pick_files(&self) -> bool {
-        self.0.borrow().drawing.is_some()
+        let l = self.0.borrow();
+        l.drawing.is_some() || l.picture.is_some()
+    }
+    fn pick_pictures(&mut self, _multiple: bool) -> Pick<Vec<PickedFile>> {
+        match &self.0.borrow().picture {
+            Some((name, bytes)) => Pick::Now(vec![PickedFile { name: name.clone(), bytes: bytes.clone() }]),
+            None => Pick::Unsupported,
+        }
     }
     fn pick_drawing(&mut self) -> Pick<Option<PickedDrawing>> {
         match &self.0.borrow().drawing {
@@ -542,11 +551,14 @@ fn new_objects_go_on_the_layer_of_their_kind() {
 }
 
 /// test-cadcraft.mjs: "hatch on A-HATCH", and the kinds the reference's test reaches through other doors: a text, an
-/// attribute definition (a text of no kind: commands.js `ent`, read as source), a viewport, a linked drawing.
+/// attribute definition (a text of no kind: commands.js `ent`, read as source), a viewport, a linked drawing, a picture.
 #[test]
 fn hatches_texts_viewports_and_linked_drawings_take_their_kind_s_layer() {
     let mut h = H::load(json!({}));
-    set_kinds(&h, json!({"hatch": {"layer": "A-HATCH"}, "text": {"layer": "A-TEXT"}, "xref": {"layer": "XR"}}));
+    set_kinds(
+        &h,
+        json!({"hatch": {"layer": "A-HATCH"}, "text": {"layer": "A-TEXT"}, "xref": {"layer": "XR"}, "picture": {"layer": "IMG"}}),
+    );
     h.ty(&["REC", "0,0", "10,10"]);
     h.ty(&["H", "5,5", ""]);
     assert_eq!(last_layer(&h, "hatch").as_deref(), Some("A-HATCH"));
@@ -565,6 +577,18 @@ fn hatches_texts_viewports_and_linked_drawings_take_their_kind_s_layer() {
     h.log.borrow_mut().drawing = Some(("plan.dxf".into(), json!({"entities": [line("0", 0)]})));
     h.ty(&["XATTACH", "0,0"]);
     assert_eq!(last_layer(&h, "insert").as_deref(), Some("XR"), "{:?}", h.printed());
+    // a picture: the start of a PNG file is all the attach reads (its size, 4 by 3)
+    let mut png = vec![0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 4, 0, 0, 0, 3];
+    png.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    {
+        let mut l = h.log.borrow_mut();
+        l.drawing = None;
+        l.picture = Some(("photo.png".into(), png));
+    }
+    h.ty(&["IMAGEATTACH", "50,50", "", ""]);
+    assert!(h.eng.running().is_none(), "{:?}", h.printed());
+    assert_eq!(last_layer(&h, "insert").as_deref(), Some("IMG"), "{:?}", h.printed());
+    assert_eq!(h.eng.doc().entities().filter(|e| e.typ() == "insert").count(), 2);
 
     // MVIEW: the table wins over the old default layer, and the layer made for viewports does not print
     let sheet = json!({"layouts": [{"name": "A-1", "paper": {"w": 420, "h": 297, "unit": "mm", "x0": 0, "y0": 0}, "entities": []}]});
