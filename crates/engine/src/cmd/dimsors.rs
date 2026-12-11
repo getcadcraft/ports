@@ -1,4 +1,4 @@
-//! dims-ors-cmd.js DIMSPACE / DIMJOGGED / DIMBREAK (CadCraft 0.12.1, 1.0 ORS.6). The models are
+//! dims-ors-cmd.js DIMSPACE / DIMJOGGED / DIMBREAK (CadCraft 0.12.1, 1.0 ORS.6; DIMBREAK Auto as of 0.14.0). The models are
 //! [`cc_cad_geom::dimspace`], [`cc_cad_geom::dimjog`] and [`cc_cad_geom::dimbreak`]; this module is the command line,
 //! with the reference's prompts:
 //!
@@ -6,7 +6,8 @@
 //! DIMJOGGED (DJO)   Select arc or circle; Specify center location override; Specify jog location
 //!                   → "Dimension text = R…", remembered as the last dimension
 //! DIMBREAK          Select dimensions; Break where other objects cross [Auto/Manual/Remove]
-//!      Auto         every visible object crossing the selected dimensions' lines makes a gap
+//!      Auto         every visible object crossing the selected dimensions' lines makes a gap, and so does every
+//!                   text a line runs through (0.14.0: texts, dimension and multileader texts, texts in blocks)
 //!      Manual       Specify first break point; Specify second break point (one dimension at a time)
 //!      Remove       take the gaps (and an imported block) off
 //! DIMSPACE          Select base dimension (linear, aligned, angular or arc length); Select dimensions to space;

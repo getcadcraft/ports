@@ -1,6 +1,11 @@
 //! dims-ors.js DIMBREAK and dimkinds.js `applyExtras` (CadCraft 0.12.1, 1.0 ORS.6): gaps in a dimension's extension
 //! and dimension lines where other objects cross them (Auto), between two picked points (Manual), or removed.
 //!
+//! Since 0.14.0 (MW.208) Auto also opens a gap where a line runs **through a text**: a text of one line or a
+//! paragraph, the text of another dimension or of a multileader, and the texts and attribute values inside a block
+//! reference. The gap is the stretch inside the text's box plus half a break on each side, and the cuts of one line
+//! come back in order with those that overlap or touch joined ([`break_cuts`]).
+//!
 //! A dimension keeps the breaks in its `brk` record, the reference's shape for field:
 //!
 //! ```text
@@ -23,7 +28,10 @@ use serde_json::{Map, Value};
 
 use crate::dims::dim_raw_parts;
 use crate::dimstyle::{full, role};
-use crate::geom::{Blocks, Bounds, Prim, TAU, angle_of, dist, f, intersect, norm_angle, prim_point, prims};
+use crate::geom::{
+    Blocks, Bounds, M, Prim, TAU, angle_of, attr_texts, dim_parts, dist, f, insert_matrix, intersect, m_apply, norm_angle, prim_point,
+    prims, text_corners,
+};
 use crate::pick::{entity_bounds, valid_bounds};
 use cc_cad::doc::{Doc, DocError, SpaceId};
 use cc_cad::entity::{Entity, Geo};
@@ -36,6 +44,11 @@ pub const BREAK_FACTOR: f64 = 1.5;
 pub const CUT_ROLES: [&str; 5] = ["ext1", "ext2", "dim", "dim1", "dim2"];
 /// How many dimension × object looks the automatic pass allows in one edit (dims-assoc.js `MAX_WORK`).
 pub const MAX_WORK: usize = 4_000_000;
+/// How deep texts are looked for inside block references (dims-ors.js `textQuads`: `depth > 16` stops).
+pub const TEXT_DEPTH: usize = 16;
+/// The most text boxes one Auto pass keeps. Spec gap: the JS has no cap, and blocks inserted inside blocks multiply
+/// (as [`crate::geom::MAX_PRIMS`] says of their outlines); no real drawing comes near it.
+pub const MAX_TEXT_BOXES: usize = 500_000;
 
 /// One gap: the part it is on and the fractions of that part it spans.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,7 +87,11 @@ fn part_prim(p: &Entity) -> Option<Prim> {
         Geo::Line(l) => Some(Prim::l(l.x1, l.y1, l.x2, l.y2)),
         Geo::Arc(a) => {
             let a0 = norm_angle(a.a0);
-            Some(Prim::a(a.cx, a.cy, a.r, a0, a0 + js::or(Some(norm_angle(a.a1 - a.a0)), TAU)))
+            let mut sw = norm_angle(a.a1 - a.a0);
+            if sw < 1e-12 {
+                sw = TAU;
+            }
+            Some(Prim::a(a.cx, a.cy, a.r, a0, a0 + sw))
         }
         _ => None,
     }
@@ -110,7 +127,161 @@ fn clamp01(x: f64) -> f64 {
     js::max(0.0, js::min(1.0, x))
 }
 
-/// `breakCuts(d, others, blocks, gap)`: where the dimension's cuttable lines cross the other objects.
+/// A text's box: its four corners in world coordinates and their extent (dims-ors.js `boxed`).
+#[derive(Clone, Copy, Debug)]
+struct TextBox {
+    c: [P2; 4],
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+}
+
+fn boxed(c: [P2; 4]) -> TextBox {
+    let [a, b, cc, d] = c;
+    TextBox {
+        c,
+        min_x: js::min(js::min(a.x, b.x), js::min(cc.x, d.x)),
+        max_x: js::max(js::max(a.x, b.x), js::max(cc.x, d.x)),
+        min_y: js::min(js::min(a.y, b.y), js::min(cc.y, d.y)),
+        max_y: js::max(js::max(a.y, b.y), js::max(cc.y, d.y)),
+    }
+}
+
+/// `place(p)`: a point inside nested block references out to the world, the innermost reference first (the JS nests
+/// one closure per reference; the matrices are applied one after another, not multiplied, so the corners are its).
+fn place(chain: &[M], q: P2) -> P2 {
+    chain.iter().rev().fold(q, |q, m| m_apply(m, q))
+}
+
+/// `textQuads(o, blocks, place, depth, out)`: the boxes of the texts an object shows, each as four corners in world
+/// coordinates: a text of one line or a paragraph, the text of a dimension or a multileader's note, and text and
+/// attribute values inside a block reference (turned, scaled and mirrored with it).
+///
+/// A block with parameters is read as its own objects, as [`prims`] reads it here (the reference asks `bpParts` for
+/// what this one reference shows).
+fn text_quads(o: &Entity, blocks: Option<&Blocks>, chain: &mut Vec<M>, depth: usize, out: &mut Vec<TextBox>) {
+    if depth > TEXT_DEPTH || out.len() >= MAX_TEXT_BOXES {
+        return;
+    }
+    match &o.geo {
+        Geo::Text(t) => {
+            if !js::trim(&t.s).is_empty() {
+                out.push(boxed(text_corners(t).map(|q| place(chain, q))));
+            }
+        }
+        Geo::Dim(d) => {
+            for c in dim_parts(o, d.block.as_deref(), blocks).iter() {
+                text_quads(c, blocks, chain, depth.saturating_add(1), out);
+            }
+        }
+        Geo::Mleader(_) => {
+            for c in &crate::leader::leader_geometry(o) {
+                text_quads(c, blocks, chain, depth.saturating_add(1), out);
+            }
+        }
+        Geo::Insert(ins) => {
+            let Some(blk) = blocks.and_then(|b| b.get(&ins.block)) else { return };
+            chain.push(insert_matrix(ins, blk));
+            for c in blk.entities.iter() {
+                text_quads(c, blocks, chain, depth.saturating_add(1), out);
+            }
+            for t in attr_texts(ins, Some(blk), false) {
+                if out.len() >= MAX_TEXT_BOXES {
+                    break;
+                }
+                if let Geo::Text(t) = &t.geo {
+                    out.push(boxed(text_corners(t).map(|q| place(chain, q))));
+                }
+            }
+            chain.pop();
+        }
+        _ => {}
+    }
+}
+
+/// `a - b` as a sort order that is total, so a sort can never be handed an inconsistent one: a NaN (which the JS
+/// comparator leaves wherever it lies) goes after every number.
+fn num_order(a: f64, b: f64) -> Ordering {
+    a.partial_cmp(&b).unwrap_or_else(|| a.is_nan().cmp(&b.is_nan()))
+}
+
+/// `insideQuad(c, q)`: strictly inside a convex quadrilateral, either way round: a line that only runs along an edge
+/// is not inside.
+fn inside_quad(c: &[P2; 4], q: P2) -> bool {
+    let [p0, p1, p2, p3] = *c;
+    let mut sg = 0i8;
+    for (a, b) in [(p0, p1), (p1, p2), (p2, p3), (p3, p0)] {
+        let (ex, ey) = (b.x - a.x, b.y - a.y);
+        let l = js::hypot(ex, ey);
+        if !(l > 1e-12) {
+            return false;
+        }
+        let h = (ex * (q.y - a.y) - ey * (q.x - a.x)) / l;
+        if h.abs() <= 1e-9 * js::max(1.0, l) {
+            return false;
+        }
+        if sg != 0 && (h > 0.0) != (sg > 0) {
+            return false;
+        }
+        sg = if h > 0.0 { 1 } else { -1 };
+    }
+    true
+}
+
+/// `insideRanges(p, pr, box)`: the stretches `[f0, f1]` of a dimension's line or arc that lie inside one text box.
+fn inside_ranges(p: &Entity, pr: &Prim, bx: &TextBox) -> Vec<(f64, f64)> {
+    let mut fs: Vec<f64> = vec![0.0, 1.0];
+    let [p0, p1, p2, p3] = bx.c;
+    for (a, b) in [(p0, p1), (p1, p2), (p2, p3), (p3, p0)] {
+        for x in intersect(pr, &Prim::l(a.x, a.y, b.x, b.y), false, false) {
+            let f = frac_on(p, pr, x);
+            if f > 0.0 && f < 1.0 {
+                fs.push(f);
+            }
+        }
+    }
+    fs.sort_by(|a, b| num_order(*a, *b));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for w in fs.windows(2) {
+        let [a, b] = *w else { continue };
+        if b - a <= 1e-9 || !inside_quad(&bx.c, prim_point(pr, (a + b) / 2.0)) {
+            continue;
+        }
+        if let Some(last) = out.last_mut()
+            && a - last.1 <= 1e-9
+        {
+            last.1 = b;
+        } else {
+            out.push((a, b));
+        }
+    }
+    out
+}
+
+/// `mergeCuts(cuts)`: one list per line, in order, with gaps that overlap or touch joined. The fractions are rounded
+/// to nine places first, as the record keeps them.
+fn merge_cuts(cuts: &[Cut]) -> Vec<Cut> {
+    let r9 = |x: f64| js::round(x * 1e9) / 1e9;
+    let mut r: Vec<Cut> = cuts.iter().map(|c| Cut { part: c.part, f0: r9(c.f0), f1: r9(c.f1) }).collect();
+    // `a[0] - b[0] || a[1] - b[1]`; the sort is stable, as the JS one is
+    r.sort_by(|a, b| a.part.cmp(&b.part).then(num_order(a.f0, b.f0)));
+    let mut out: Vec<Cut> = Vec::new();
+    for c in r {
+        if let Some(last) = out.last_mut()
+            && last.part == c.part
+            && c.f0 <= last.f1 + 1e-9
+        {
+            last.f1 = js::max(last.f1, c.f1);
+        } else if c.f1 > c.f0 {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// `breakCuts(d, others, blocks, gap)`: where the dimension's cuttable lines cross the other objects and run through
+/// their texts, merged per line.
 pub fn break_cuts(e: &Entity, others: &[Entity], blocks: Option<&Blocks>) -> Vec<Cut> {
     break_cuts_gap(e, others, blocks, break_gap(e))
 }
@@ -118,6 +289,8 @@ pub fn break_cuts(e: &Entity, others: &[Entity], blocks: Option<&Blocks>) -> Vec
 fn break_cuts_gap(e: &Entity, others: &[Entity], blocks: Option<&Blocks>, gap: f64) -> Vec<Cut> {
     let parts = dim_raw_parts(e);
     let mut obst: Vec<Prim> = Vec::new();
+    let mut boxes: Vec<TextBox> = Vec::new();
+    let mut chain: Vec<M> = Vec::new();
     for o in others {
         // `o.id === d.id` (two id-less objects count as the same one) and a viewport's outline are not obstacles
         if o.id == e.id || matches!(o.geo, Geo::Viewport(_)) {
@@ -128,6 +301,8 @@ fn break_cuts_gap(e: &Entity, others: &[Entity], blocks: Option<&Blocks>, gap: f
                 obst.push(q);
             }
         }
+        chain.clear();
+        text_quads(o, blocks, &mut chain, 0, &mut boxes);
     }
     let mut cuts: Vec<Cut> = Vec::new();
     let mut index = 0usize;
@@ -149,13 +324,25 @@ fn break_cuts_gap(e: &Entity, others: &[Entity], blocks: Option<&Blocks>, gap: f
                 if f < -1e-9 || f > 1.0 + 1e-9 {
                     continue;
                 }
-                let a = js::max(0.0, f - half);
-                let b = js::min(1.0, f + half);
-                cuts.push(Cut { part: i, f0: js::round(a * 1e9) / 1e9, f1: js::round(b * 1e9) / 1e9 });
+                cuts.push(Cut { part: i, f0: js::max(0.0, f - half), f1: js::min(1.0, f + half) });
+            }
+        }
+        // the part's own box (an arc: its whole circle) rules out most texts before any edge is worked out
+        let (min_x, max_x, min_y, max_y) = if pr.is_l() {
+            (js::min(pr.x1, pr.x2), js::max(pr.x1, pr.x2), js::min(pr.y1, pr.y2), js::max(pr.y1, pr.y2))
+        } else {
+            (pr.cx - pr.r, pr.cx + pr.r, pr.cy - pr.r, pr.cy + pr.r)
+        };
+        for b in &boxes {
+            if b.min_x > max_x || b.max_x < min_x || b.min_y > max_y || b.max_y < min_y {
+                continue;
+            }
+            for (a, z) in inside_ranges(p, &pr, b) {
+                cuts.push(Cut { part: i, f0: js::max(0.0, a - half), f1: js::min(1.0, z + half) });
             }
         }
     }
-    cuts
+    merge_cuts(&cuts)
 }
 
 /// `manualCut(d, a, b)`: a break between two points, on the dimension's line nearest the first.
@@ -620,6 +807,162 @@ mod tests {
         // the dimension line: 0.2–0.4 merged, and 0.5–0.6
         let dim_line: Vec<&(f64, f64, f64, f64)> = lines.iter().filter(|l| near(l.1, 20.0)).collect();
         assert_eq!(dim_line.len(), 3, "two gaps leave three pieces: {lines:?}");
+    }
+
+    // ---- 0.14.0 (MW.208): Auto at text. The expected cuts are 0.14.0's `breakCuts` run under node on these same
+    // objects (the scenarios of tests/tools/cadcraft-test/browser-dimbreak-text.mjs, which needs a browser, and more).
+
+    fn centred() -> Entity {
+        let mut d = linear();
+        if let Geo::Dim(x) = &mut d.geo {
+            x.loc = Some(P2::new(50.0, 20.0));
+        }
+        d
+    }
+    fn text(id: u64, x: f64, y: f64, h: f64, s: &str) -> Entity {
+        Entity::from_value(&json!({ "id": id, "type": "text", "layer": "0", "x": x, "y": y, "h": h, "rot": 0, "s": s }))
+    }
+    fn tag_reference() -> Value {
+        json!({ "type": "insert", "layer": "0", "block": "TAG", "x": 60, "y": 29, "sx": -2, "sy": 2,
+                "rot": core::f64::consts::FRAC_PI_2, "attrs": { "NO": "B77" } })
+    }
+    fn tag_blocks() -> Blocks {
+        let mut doc = Doc::new();
+        doc.load(&json!({
+            "layers": [{ "name": "0" }],
+            "blocks": [
+                { "name": "TAG", "base": { "x": 0, "y": 0 },
+                  "entities": [{ "type": "text", "layer": "0", "x": 0, "y": 0, "h": 2, "s": "IN BLOCK" }],
+                  "attdefs": [{ "tag": "NO", "prompt": "Number", "def": "A1", "x": 0, "y": -4, "h": 2 }] },
+                { "name": "OUTER", "base": { "x": 0, "y": 0 }, "entities": [tag_reference()] }
+            ],
+            "entities": []
+        }));
+        doc.blocks.clone()
+    }
+    fn cut(part: usize, f0: f64, f1: f64) -> Cut {
+        Cut { part, f0, f1 }
+    }
+
+    #[test]
+    fn a_text_across_the_dimension_line_makes_a_gap_as_wide_as_its_box_plus_half_a_break_each_side() {
+        let d = centred();
+        let note = text(2, 12.0, 19.0, 2.5, "NOTE ACROSS");
+        let cuts = break_cuts(&d, core::slice::from_ref(&note), None);
+        assert_eq!(cuts, vec![cut(2, 0.10125, 0.392197075)]);
+        // the reference's own check: the hole runs from the box's left − half a break to its right + half a break
+        let Geo::Text(t) = &note.geo else { panic!("a text") };
+        let c = text_corners(t);
+        assert!((c[0].x - 12.0).abs() < 1e-12 && (c[1].x - 37.34470752089136).abs() < 1e-9, "{c:?}");
+        let half = break_gap(&d) / 2.0;
+        assert!((cuts[0].f0 * 100.0 - (c[0].x - half)).abs() < 1e-6 && (cuts[0].f1 * 100.0 - (c[1].x + half)).abs() < 1e-6);
+        // the dimension's own gap width is used for the margin
+        let mut own = centred();
+        own.extra.insert("brk".into(), json!({ "gap": 1 }));
+        assert_eq!(break_cuts(&own, core::slice::from_ref(&note), None), vec![cut(2, 0.115, 0.378447075)]);
+        // moved off the line: no gap; a text of blanks makes none either
+        assert_eq!(break_cuts(&d, &[text(2, 12.0, 34.0, 2.5, "NOTE ACROSS")], None), vec![]);
+        assert_eq!(break_cuts(&d, &[text(2, 12.0, 19.0, 2.5, "   ")], None), vec![]);
+        // a line that only runs along the edge of a box is not inside it
+        assert_eq!(break_cuts(&d, &[text(2, 12.0, 20.0, 2.5, "ON THE LINE")], None), vec![]);
+    }
+
+    #[test]
+    fn a_turned_paragraph_across_an_extension_line_cuts_it_where_the_box_crosses() {
+        let para = Entity::from_value(&json!({
+            "id": 2, "type": "text", "layer": "0", "x": -6, "y": 10, "h": 2, "rot": core::f64::consts::FRAC_PI_6, "ww": 14, "s": "TURNED NOTE"
+        }));
+        assert_eq!(break_cuts(&centred(), &[para], None), vec![cut(0, 0.344974537, 0.825381949)]);
+    }
+
+    #[test]
+    fn cuts_come_back_in_order_and_those_that_overlap_are_joined() {
+        // a line through the text's gap adds nothing; two lines 1 apart (each ± 1.875) are one gap
+        let others = [
+            text(2, 12.0, 19.0, 2.5, "NOTE ACROSS"),
+            line(3, 20.0, 10.0, 20.0, 30.0),
+            line(4, 80.0, 10.0, 80.0, 30.0),
+            line(5, 81.0, 10.0, 81.0, 30.0),
+        ];
+        assert_eq!(break_cuts(&centred(), &others, None), vec![cut(2, 0.10125, 0.392197075), cut(2, 0.78125, 0.82875)]);
+        assert_eq!(
+            merge_cuts(&[cut(2, 0.5, 0.6), cut(0, 0.2, 0.3), cut(2, 0.1, 0.2), cut(2, 0.2, 0.25), cut(1, 0.4, 0.4)]),
+            vec![cut(0, 0.2, 0.3), cut(2, 0.1, 0.25), cut(2, 0.5, 0.6)],
+            "sorted by line then start; touching gaps join; an empty one is dropped"
+        );
+    }
+
+    #[test]
+    fn the_text_of_a_multileader_and_of_another_dimension_cut_the_line() {
+        let leader = Entity::from_value(&json!({
+            "id": 2, "type": "mleader", "layer": "0", "pts": [{ "x": 20, "y": 40 }, { "x": 30, "y": 21 }], "dir": 1, "s": "SEE NOTE 4", "h": 2.5
+        }));
+        assert_eq!(break_cuts(&centred(), &[leader], None), vec![cut(2, 0.31625, 0.558868384)]);
+        // the second dimension's line crosses the first one's line (20 ± 1.875) and runs through its text: one gap
+        let first = Entity::from_value(&json!({
+            "id": 10, "type": "dim", "layer": "0", "kind": "linear", "p1": { "x": 200, "y": 0 }, "p2": { "x": 240, "y": 0 },
+            "loc": { "x": 220, "y": 20 }, "rot": 0, "text": ""
+        }));
+        let second = Entity::from_value(&json!({
+            "id": 11, "type": "dim", "layer": "0", "kind": "linear", "p1": { "x": 250, "y": -10 }, "p2": { "x": 250, "y": 50 },
+            "loc": { "x": 220, "y": 12 }, "rot": core::f64::consts::FRAC_PI_2, "text": ""
+        }));
+        let cuts = break_cuts(&second, &[first, second.clone()], None);
+        assert_eq!(cuts, vec![cut(2, 0.46875, 0.583333333)]);
+        let with = with_breaks(&second, &cuts, true);
+        let dim_line: Vec<(f64, f64)> = crate::dims::dim_geometry(&with)
+            .iter()
+            .filter(|q| role(q) == Some("dim"))
+            .filter_map(|q| if let Geo::Line(l) = &q.geo { Some((l.y1, l.y2)) } else { None })
+            .collect();
+        assert_eq!(dim_line.len(), 2, "{dim_line:?}");
+        assert!((dim_line[0].1 - 18.125).abs() < 1e-9 && (dim_line[1].0 - 24.99999998).abs() < 1e-9, "{dim_line:?}");
+    }
+
+    #[test]
+    fn texts_and_attribute_values_inside_a_block_reference_cut_the_line_turned_scaled_and_mirrored_with_it() {
+        let blocks = tag_blocks();
+        let mut reference = Entity::from_value(&tag_reference());
+        reference.id = Some(2);
+        // the block's text stands on x 56..60 and the attribute's value on x 64..68, both across the line at y = 20:
+        // one gap each (their outlines alone, 4 apart, would make two gaps each)
+        let want = vec![cut(2, 0.54125, 0.61875), cut(2, 0.62125, 0.69875)];
+        assert_eq!(break_cuts(&centred(), &[reference], Some(&blocks)), want);
+        // the same reference one block deeper
+        let outer = Entity::from_value(&json!({ "id": 2, "type": "insert", "layer": "0", "block": "OUTER", "x": 0, "y": 0 }));
+        assert_eq!(break_cuts(&centred(), core::slice::from_ref(&outer), Some(&blocks)), want);
+        // and with the outer reference moved and squeezed: each reference places the points of the one inside it
+        let moved =
+            Entity::from_value(&json!({ "id": 2, "type": "insert", "layer": "0", "block": "OUTER", "x": 10, "y": 0, "sx": 0.5, "sy": 1 }));
+        assert_eq!(break_cuts(&centred(), &[moved], Some(&blocks)), vec![cut(2, 0.36125, 0.45875)]);
+        // a block the drawing does not have shows nothing
+        assert_eq!(break_cuts(&centred(), &[outer], None), vec![]);
+    }
+
+    #[test]
+    fn an_arc_through_a_text_is_cut_by_the_fractions_inside_the_box() {
+        let cuts = break_cuts(&angular(), &[text(2, 88.0, 38.0, 5.0, "ARC")], None);
+        assert_eq!(cuts, vec![cut(0, 0.498382967, 0.622295971)]);
+    }
+
+    /// Blocks that hold themselves end at the reference's depth instead of running the stack out.
+    #[test]
+    fn a_block_inside_itself_stops_at_the_depth_limit() {
+        let mut doc = Doc::new();
+        doc.load(&json!({
+            "layers": [{ "name": "0" }],
+            "blocks": [{ "name": "LOOP", "base": { "x": 0, "y": 0 }, "entities": [
+                { "type": "text", "layer": "0", "x": 12, "y": 19, "h": 2.5, "s": "NOTE ACROSS" },
+                { "type": "insert", "layer": "0", "block": "LOOP", "x": 0, "y": 0 },
+                { "type": "insert", "layer": "0", "block": "LOOP", "x": 0, "y": 0 }
+            ] }],
+            "entities": []
+        }));
+        let reference = Entity::from_value(&json!({ "id": 2, "type": "insert", "layer": "0", "block": "LOOP", "x": 0, "y": 0 }));
+        let mut boxes = Vec::new();
+        text_quads(&reference, Some(&doc.blocks), &mut Vec::new(), 0, &mut boxes);
+        // one text per reference on the way down: depths 1, 3, …, 17 are past the limit of 16 for the text itself
+        assert_eq!(boxes.len(), 2usize.pow(16) - 1);
     }
 
     /// The automatic gaps follow an object that moves, in the same change (dims-assoc.js runs `breakCuts` for every
