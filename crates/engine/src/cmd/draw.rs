@@ -14,13 +14,32 @@ use crate::input::{Def, hidden};
 use crate::tancircle::{Curve, circle_ttr, circle_ttt, curve_at};
 use crate::ucs::{active_ucs, ang_of};
 
-/// `ent(c, e)`: a new object on the current layer, in the current colour, linetype and lineweight.
+/// commands.js `KIND_OF_TYPE` (0.14.0, MW.71): the kind a command's new object belongs to (kind-layers.js).
+fn kind_of(geo: &Geo) -> Option<&'static str> {
+    match geo {
+        Geo::Dim(_) => Some("dimension"),
+        Geo::Mleader(_) => Some("leader"),
+        Geo::Text(_) => Some("text"),
+        Geo::Hatch(_) => Some("hatch"),
+        _ => None,
+    }
+}
+
+/// `ent(c, e)`: a new object in the current colour, linetype and lineweight, on the layer the drawing keeps for its
+/// kind (a dimension, a leader, a text, a hatch) or else on the current layer.
 pub fn ent(c: &Ctx, geo: Geo) -> Entity {
+    let kind = kind_of(&geo);
+    ent_of_kind(c, geo, kind)
+}
+
+/// `ent(c, e)` for an object whose kind the command names (a revision cloud is a polyline of the kind "cloud"), or
+/// that has none whatever its type (an attribute definition is a text, and stays on the current layer).
+pub fn ent_of_kind(c: &Ctx, geo: Geo, kind: Option<&str>) -> Entity {
     let d = c.doc();
     let (lt, lw) = d.current_style();
     Entity {
         id: None,
-        layer: Some(d.current.layer.clone()),
+        layer: Some(cc_cad::kindlayers::layer_for_new(&d, kind, None)),
         color: Some(d.current.color.clone()),
         lt: lt.map(Some),
         lw: lw.map(Some),

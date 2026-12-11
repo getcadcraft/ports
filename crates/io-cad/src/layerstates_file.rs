@@ -29,15 +29,19 @@ pub const SELSETS_BLOCK: &str = cc_cad::selsets::SELSETS_BLOCK;
 /// What a reader keeps the block's two lists under, for `Doc::load` to take (`selsetsData`).
 const SELSETS_KEY: &str = cc_cad::selsets::DATA_KEY;
 const SELSETS_PREFIX: &str = "CCSEL:";
+/// The block a drawing's layers by kind of object are kept in (0.14.0's own `CADCRAFT_KINDLAYERS`, `CCKINDLAYERS:`
+/// pieces numbered from 1; kind-layers.js).
+pub const KINDLAYERS_BLOCK: &str = cc_cad::kindlayers::KIND_LAYERS_BLOCK;
 
 /// The `meta` records that travel this way: (block name, `meta` key, payload prefix).
-pub const META_BLOCKS: [(&str, &str, &str); 6] = [
+pub const META_BLOCKS: [(&str, &str, &str); 7] = [
     (BLOCK, "layerStates", "CCLAYERSTATES:"),
     (FILTERS_BLOCK, "layerFilters", "CCLAYERFILTERS:"),
     (PAGESETUPS_BLOCK, "pageSetups", "CCPAGESETUPS:"),
     (PLOTSTYLES_BLOCK, "plotStyles", "CCPLOT:"),
     (BPARAMS_BLOCK, "blockParams", "CCBPR:"),
     (SELSETS_BLOCK, SELSETS_KEY, SELSETS_PREFIX),
+    (KINDLAYERS_BLOCK, "kindLayers", cc_cad::kindlayers::PREFIX),
 ];
 
 /// Is `name` one of the blocks above?
@@ -73,6 +77,11 @@ pub fn chunks_of(doc: &Doc, key: &str, prefix: &str) -> Vec<String> {
             Some(text) => cut(&text, prefix),
             None => Vec::new(),
         };
+    }
+    // the layers by kind of object ride in the reference's own payload (0.14.0 `kindLayersPayload(doc)`): the cleaned
+    // table inside `{ format, version, kinds }`, in pieces of 230 characters numbered from 1
+    if key == "kindLayers" {
+        return cc_cad::kindlayers::kind_layers_payload(doc).unwrap_or_default();
     }
     let Some(list) = doc.meta.get(key) else {
         return Vec::new();
@@ -171,7 +180,12 @@ pub fn text_raw_of(ents: &[V], prefix: &str) -> Option<String> {
     if parts.is_empty() {
         return None;
     }
-    Some(parts.into_iter().map(|p| p.1).collect())
+    let text: String = parts.into_iter().map(|p| p.1).collect();
+    // kind-layers.js reads 200,000 characters of its payload at most (the reader parses what this hands back)
+    if prefix == cc_cad::kindlayers::PREFIX && text.encode_utf16().count() > cc_cad::kindlayers::MAX_TEXT {
+        return None;
+    }
+    Some(text)
 }
 
 /// The payload as a value, when it is a non-empty array of states (a hostile file's anything else is refused).
@@ -186,6 +200,12 @@ pub fn apply(meta: &mut Obj, key: &'static str, text: &str) {
     if key == SELSETS_KEY {
         if let Some(d) = cc_cad::selsets::data_from_text(text) {
             meta.set(key, jsv::from_json(&d.to_value()));
+        }
+        return;
+    }
+    if key == "kindLayers" {
+        if let Some(t) = cc_cad::kindlayers::from_text(text) {
+            meta.set(key, jsv::from_json(&Value::Object(t)));
         }
         return;
     }
@@ -211,6 +231,12 @@ pub fn apply_value(meta: &mut Obj, key: &'static str, value: &Value) -> bool {
     if key == SELSETS_KEY {
         let Some(d) = cc_cad::selsets::data_from_value(value) else { return false };
         meta.set(key, jsv::from_json(&d.to_value()));
+        return true;
+    }
+    if key == "kindLayers" {
+        // 0.14.0 `kindLayersFromPayload`: our format and version, and only what is worth keeping of the table
+        let Some(t) = cc_cad::kindlayers::from_value(value) else { return false };
+        meta.set(key, jsv::from_json(&Value::Object(t)));
         return true;
     }
     if key == "blockParams" {

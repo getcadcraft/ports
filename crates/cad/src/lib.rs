@@ -40,6 +40,7 @@ pub mod expr;
 pub mod filekeys;
 pub mod i18n;
 pub mod js;
+pub mod kindlayers;
 pub mod layerfilters;
 pub mod layerstates;
 pub mod layertools;

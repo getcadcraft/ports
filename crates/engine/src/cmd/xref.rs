@@ -456,7 +456,7 @@ async fn attach(c: &Ctx) -> R {
         c.print(&c.t("xref.cancel"));
         return Ok(());
     };
-    let layer = c.doc().current.layer.clone();
+    let layer = cc_cad::kindlayers::layer_for_new(&c.doc(), Some("xref"), None);
     let e = Entity::from_value(&json!({ "type": "insert", "layer": layer, "color": null, "block": r.name, "x": num(at.x), "y": num(at.y),
         "sx": num(r.scale), "sy": num(r.scale), "rot": 0 }));
     c.change("XATTACH", |d| d.add(e))?;

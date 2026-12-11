@@ -419,7 +419,7 @@ fn rect_pts(a: P2, b: P2) -> Vec<P2> {
 
 fn cloud(c: &Ctx, pts: &[P2], closed: bool, arc: f64) -> Entity {
     let e = revcloud(pts, closed, arc, false);
-    ent(c, e.geo)
+    super::draw::ent_of_kind(c, e.geo, Some("cloud"))
 }
 
 pub async fn revcloud_cmd(c: Ctx) -> R {

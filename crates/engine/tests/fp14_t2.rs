@@ -470,3 +470,230 @@ fn laywalksel_marks_the_layers_of_the_picked_objects() {
     h.ty(&["LAYWALKSEL"]);
     assert_eq!(h.log.borrow().lw_marked.last(), Some(&vec!["Walls".to_string(), "Notes".to_string()]));
 }
+
+// ------------------------------------------------------------------------------------------------- KINDLAYER (FP14.22)
+
+fn set_kinds(h: &H, table: Value) {
+    let mut patch = cc_cad::Obj::new();
+    patch.insert("kindLayers".into(), table);
+    h.eng.doc_mut().change("t", |d| d.set_meta(&patch)).expect("set");
+}
+/// The layer of the last object of a type in the open space.
+fn last_layer(h: &H, typ: &str) -> Option<String> {
+    h.eng.doc().entities().filter(|e| e.typ() == typ).last().and_then(|e| e.layer.clone())
+}
+
+/// test-cadcraft.mjs, "A layer for each kind of new object (MW.71; kind-layers.js)", the cases whose commands this tree
+/// has: no table, the table, the layer made once with the table's look, leader, revision cloud, text, copy, back to the
+/// current layer, undo. Typed as the reference's test types them.
+#[test]
+fn new_objects_go_on_the_layer_of_their_kind() {
+    let mut h = H::load(json!({}));
+    // no table: everything on the current layer, as before
+    h.ty(&["L", "0,0", "10,0", ""]);
+    h.ty(&["DIMALIGNED", "0,0", "10,0", "5,5"]);
+    assert_eq!((last_layer(&h, "line").as_deref(), last_layer(&h, "dim").as_deref()), (Some("0"), Some("0")));
+    // the table: typed names, layer made once, with the look the table holds
+    set_kinds(
+        &h,
+        json!({"dimension": {"layer": "A-DIMS", "color": 3}, "hatch": {"layer": "A-HATCH"}, "leader": {"layer": "A-LDR"},
+               "text": {"layer": "A-TEXT"}, "cloud": {"layer": "A-CLOUD"}, "centermark": {"layer": "A-CM"}, "centerline": {"layer": "A-CL"}}),
+    );
+    assert!(!h.eng.doc().layers.contains_key("A-DIMS"), "the table alone does not make the layer");
+    h.ty(&["L", "0,20", "10,20", ""]);
+    assert_eq!(last_layer(&h, "line").as_deref(), Some("0"), "a line stays on the current layer");
+    h.ty(&["DIMALIGNED", "0,0", "10,0", "5,5"]);
+    assert_eq!(last_layer(&h, "dim").as_deref(), Some("A-DIMS"));
+    assert_eq!(h.eng.doc().layers.get("A-DIMS").map(|l| l.color.to_value()), Some(json!(3)), "layer made with the table's colour");
+    assert_eq!(h.eng.doc().current.layer, "0", "the current layer is still 0");
+    h.ty(&["DIMALIGNED", "0,0", "20,0", "5,5"]);
+    assert_eq!(h.layer_names().iter().filter(|n| *n == "A-DIMS").count(), 1, "the layer is made only once");
+    h.ty(&["MLD", "0,0", "20,10", "TYPICAL", ""]);
+    assert_eq!(last_layer(&h, "mleader").as_deref(), Some("A-LDR"), "leader on its layer");
+    h.ty(&["REVCLOUD", "A", "5", "0,0", "20,10"]);
+    assert_eq!(last_layer(&h, "poly").as_deref(), Some("A-CLOUD"), "revision cloud on its layer");
+    // copy keeps the layer
+    h.ty(&["CO", "ALL", "", "0,0", "100,0", ""]);
+    let dims: Vec<String> = h.eng.doc().entities().filter(|e| e.typ() == "dim").filter_map(|e| e.layer.clone()).collect();
+    assert_eq!(dims.iter().filter(|l| *l == "A-DIMS").count(), 4, "copied dimensions stay on A-DIMS: {dims:?}");
+    assert_eq!(dims.iter().filter(|l| *l == "0").count(), 2, "and the first one's copy on 0: {dims:?}");
+    // back to the current layer
+    set_kinds(&h, Value::Null);
+    h.ty(&["DIMALIGNED", "0,0", "30,0", "5,5"]);
+    assert_eq!(last_layer(&h, "dim").as_deref(), Some("0"), "Current layer again: the next dimension is on 0");
+    // undo of a dimension: the dimension goes, the layer stays
+    set_kinds(&h, json!({"dimension": {"layer": "A-D2"}}));
+    let n0 = h.eng.doc().count();
+    h.ty(&["DIMALIGNED", "0,0", "40,0", "5,5"]);
+    assert_eq!(last_layer(&h, "dim").as_deref(), Some("A-D2"));
+    h.eng.doc_mut().undo();
+    assert!(
+        h.eng.doc().count() == n0 && h.eng.doc().layers.contains_key("A-D2"),
+        "undo removes the dimension; the layer made for it stays"
+    );
+}
+
+/// test-cadcraft.mjs: "hatch on A-HATCH", and the kinds the reference's test reaches through other doors: a text, an
+/// attribute definition (a text of no kind: commands.js `ent`, read as source), a viewport, a linked drawing.
+#[test]
+fn hatches_texts_viewports_and_linked_drawings_take_their_kind_s_layer() {
+    let mut h = H::load(json!({}));
+    set_kinds(&h, json!({"hatch": {"layer": "A-HATCH"}, "text": {"layer": "A-TEXT"}, "xref": {"layer": "XR"}}));
+    h.ty(&["REC", "0,0", "10,10"]);
+    h.ty(&["H", "5,5", ""]);
+    assert_eq!(last_layer(&h, "hatch").as_deref(), Some("A-HATCH"));
+    assert_eq!(last_layer(&h, "poly").as_deref(), Some("0"), "the rectangle is of no kind");
+    h.ty(&["TEXT", "0,20", "2.5", "0", "note", ""]);
+    assert_eq!(last_layer(&h, "text").as_deref(), Some("A-TEXT"), "{:?}", h.printed());
+    let texts = h.eng.doc().entities().filter(|e| e.typ() == "text").count();
+    h.ty(&["ATTDEF", "", "TAG", "Prompt", "def", "0,30", "2.5", "0"]);
+    {
+        let d = h.eng.doc();
+        let att: Vec<_> = d.entities().filter(|e| e.typ() == "text" && e.extra.contains_key("attdef")).collect();
+        assert_eq!((d.entities().filter(|e| e.typ() == "text").count(), att.len()), (texts + 1, 1), "{:?}", h.printed());
+        assert_eq!(att[0].layer.as_deref(), Some("0"), "an attribute definition stays on the current layer");
+    }
+    // a linked drawing's reference
+    h.log.borrow_mut().drawing = Some(("plan.dxf".into(), json!({"entities": [line("0", 0)]})));
+    h.ty(&["XATTACH", "0,0"]);
+    assert_eq!(last_layer(&h, "insert").as_deref(), Some("XR"), "{:?}", h.printed());
+
+    // MVIEW: the table wins over the old default layer, and the layer made for viewports does not print
+    let sheet = json!({"layouts": [{"name": "A-1", "paper": {"w": 420, "h": 297, "unit": "mm", "x0": 0, "y0": 0}, "entities": []}]});
+    let mut h = H::load(sheet.clone());
+    h.eng.doc_mut().set_space(Some("A-1"));
+    h.ty(&["MVIEW", "10,10", "110,110"]);
+    assert_eq!(last_layer(&h, "viewport").as_deref(), Some("Viewports"), "no table: the kind's old default; {:?}", h.printed());
+    let mut h = H::load(sheet);
+    h.eng.doc_mut().set_space(Some("A-1"));
+    set_kinds(&h, json!({"viewport": {"layer": "VP-NOPRINT", "plot": false}}));
+    h.ty(&["MVIEW", "10,10", "110,110"]);
+    assert_eq!(last_layer(&h, "viewport").as_deref(), Some("VP-NOPRINT"));
+    let d = h.eng.doc();
+    assert!(!d.layers.get("VP-NOPRINT").expect("made").plot, "the layer made for viewports does not print");
+    assert!(!d.layers.contains_key("Viewports"), "the old default layer is not made beside it");
+}
+
+/// KINDLAYER (dims-ors-cmd.js read as source): the table is listed, a kind is asked for by its word (the option's own
+/// letters are the whole word, as in the reference: `DImension`), then its layer; one undo step. The lines are the
+/// catalog's `kindlayers.*` filled as the command fills them. The reference's command line also takes a short form
+/// nobody defined (`DI`, optionkeys.js `guessOption`); this tree's command line has no such rule yet, so the word is
+/// typed in full here, as a script types it there.
+#[test]
+fn kindlayer_lists_the_table_and_sets_one_kind() {
+    let mut h = H::load(json!({}));
+    let depth = h.undo_depth();
+    let from = h.mark();
+    h.ty(&["KINDLAYER"]);
+    assert_eq!(
+        h.since(from),
+        [
+            "Dimensions: Current layer",
+            "Leaders: Current layer",
+            "Text: Current layer",
+            "Tables: Current layer",
+            "Hatches: Current layer",
+            "Revision clouds: Current layer",
+            "Layout viewports: Current layer",
+            "Center marks: Current layer",
+            "Centerlines: Current layer",
+            "Images: Current layer",
+            "External references: Current layer",
+        ]
+    );
+    // (the command line shows an option's letters beside its word only when the word does not begin with them)
+    assert_eq!(
+        h.prompt(),
+        "Kind to change [Dimensions/Leaders/Text/Tables/Hatches/Revision clouds (CLoud)/Layout viewports (VIewport)/Center marks (CEntermark)/Centerlines/Images (PIcture)/External references (XRef)]:"
+    );
+    h.ty(&["dimension"]);
+    assert_eq!(h.prompt(), "Layer for new objects of this kind (empty: current layer):");
+    h.ty(&[" A-DIMS "]);
+    assert!(h.said("New Dimensions go on A-DIMS."), "{:?}", h.printed());
+    assert!(h.eng.running().is_none());
+    assert_eq!(h.undo_depth(), depth + 1, "one undo step");
+    assert_eq!(h.eng.doc().meta.get("kindLayers"), Some(&json!({"dimension": {"layer": "A-DIMS"}})));
+    // the table is used at once
+    h.ty(&["DIMALIGNED", "0,0", "10,0", "5,5"]);
+    assert_eq!(last_layer(&h, "dim").as_deref(), Some("A-DIMS"));
+    // a name a file would refuse changes nothing; the kind's word in full is taken too, and the alias
+    let depth = h.undo_depth();
+    h.ty(&["LAYERBYKIND", "hatch", "a/b"]);
+    assert!(h.said("That layer name cannot be used."), "{:?}", h.printed());
+    assert_eq!(h.undo_depth(), depth);
+    // the next listing shows the layer; Enter at the layer prompt keeps the layer shown as the default
+    let from = h.mark();
+    h.ty(&["KINDLAYER", "Dimensions"]);
+    assert_eq!(h.since(from)[0], "Dimensions: A-DIMS");
+    assert_eq!(h.prompt(), "Layer for new objects of this kind (empty: current layer) <A-DIMS>:");
+    h.ty(&[""]);
+    assert!(h.since(from).contains(&"New Dimensions go on A-DIMS.".to_string()), "{:?}", h.since(from));
+    // a blank answer puts the kind back on the current layer
+    h.ty(&["KINDLAYER", "DIMENSION", " "]);
+    assert!(h.said("New Dimensions go on Current layer."), "{:?}", h.printed());
+    assert!(h.eng.doc().meta.get("kindLayers").is_none_or(Value::is_null), "the last kind cleared: no table");
+    // Enter at the kind prompt ends the command and changes nothing
+    let depth = h.undo_depth();
+    h.ty(&["KINDLAYER", ""]);
+    assert!(h.eng.running().is_none() && h.undo_depth() == depth);
+    // a kind whose layer is "not printed" keeps that when the layer is renamed here
+    set_kinds(&h, json!({"viewport": {"layer": "V", "plot": false}}));
+    h.ty(&["KINDLAYER", "viewport", "V2"]);
+    assert_eq!(h.eng.doc().meta.get("kindLayers"), Some(&json!({"viewport": {"layer": "V2", "plot": false}})));
+}
+
+/// test-cadcraft.mjs: "round trips of the table: DXF R12, DXF 2000, DWG 2000–2018" and "a drawing with no table writes
+/// no record and reads back with none". The table is the reference test's.
+#[test]
+fn the_kind_table_travels_in_dxf_and_dwg() {
+    let table = json!({
+        "dimension": {"layer": "A-DIMS", "color": 3, "lt": "DASHED"}, "hatch": {"layer": "A-HATCH"},
+        "viewport": {"layer": "Vp \u{fc}n\u{ef}", "plot": false}, "xref": {"layer": "XR"}, "picture": {"layer": "IMG"},
+        "centermark": {"layer": "CM"}
+    });
+    let want = Value::Object(cc_cad::kindlayers::clean_kind_layers(&table).expect("a table"));
+    let load = |v: &Value| {
+        let mut d = Doc::new();
+        d.load(v);
+        d
+    };
+    let mut src = load(&json!({"entities": [{"type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 5, "y2": 5}]}));
+    let mut patch = cc_cad::Obj::new();
+    patch.insert("kindLayers".into(), table);
+    src.change("t", |d| d.set_meta(&patch)).expect("set");
+    let dwg = |d: &Doc, v: &str| {
+        let opts = cc_io_cad::dwg_save::SaveOpts {
+            version: v.into(),
+            created_ms: Some(1_791_720_000_000.0),
+            guid_sequence: true,
+            ..cc_io_cad::dwg_save::SaveOpts::default()
+        };
+        let s = cc_io_cad::dwg_save::save_dwg(d, &opts).expect("saves");
+        let tag = String::from_utf8_lossy(&s.bytes[..6]).into_owned();
+        let m = cc_io_dwg::read_dwg(&s.bytes, &cc_io_dwg::ReadOpts::default());
+        cc_io_cad::import_dwg(&m, &tag).expect("reads back")
+    };
+    let mut files: Vec<(String, Value)> = Vec::new();
+    for (label, text) in [
+        ("DXF R12", cc_io_cad::dxf_write::write_dxf(&src).expect("R12 saves").0),
+        ("DXF 2000", cc_io_cad::dxf2000::write_dxf2000(&src).expect("2000 saves").0),
+    ] {
+        assert!(text.contains("CADCRAFT_KINDLAYERS"), "{label}: the block was not written");
+        files.push((label.to_string(), cc_io_cad::dxf_read::read_dxf(&text).expect("reads back")));
+    }
+    for (key, _) in cc_io_cad::dwg_save::DWG_VERSIONS {
+        files.push((format!("DWG {key}"), dwg(&src, key)));
+    }
+    assert_eq!(files.len(), 8);
+    for (label, input) in &files {
+        let back = load(input);
+        assert_eq!(back.meta.get("kindLayers"), Some(&want), "{label}: the table comes back as set");
+        assert_eq!(back.count(), 1, "{label}: the drawing itself is unchanged");
+    }
+    // no table: no record
+    let none = load(&json!({"entities": [{"type": "line", "layer": "0", "x1": 0, "y1": 0, "x2": 1, "y2": 1}]}));
+    let text = cc_io_cad::dxf2000::write_dxf2000(&none).expect("2000 saves").0;
+    assert!(!text.contains("CADCRAFT_KINDLAYERS"));
+    assert!(!load(&cc_io_cad::dxf_read::read_dxf(&text).expect("reads back")).meta.contains_key("kindLayers"));
+    assert!(!load(&dwg(&none, "2018")).meta.contains_key("kindLayers"));
+}

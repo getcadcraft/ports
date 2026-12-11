@@ -1153,7 +1153,10 @@ impl Doc {
         // a copy (`{ ...e }`) never shares its original's key (doc.js `add`, file-keys.js): the reference gives the new
         // object a key of its own; here it has none until something needs one (crate::vphide)
         ent.extra.remove(crate::vphide::KEY_KEY);
-        self.ensure_layer(ent.layer_str());
+        // 0.14.0 (MW.71): a layer made for a kind of object takes the look its table holds (kind-layers.js)
+        if !self.layers.contains_key(ent.layer_str()) {
+            crate::kindlayers::ensure_layer(self, ent.layer_str(), None);
+        }
         let after = matches!(ent.geo, Geo::Viewport(_)).then(|| Box::new(ent.clone()));
         self.spaces.entry(space).or_default().insert(id, ent);
         self.push(Op::Ent { space, id, before: None, after })?;
@@ -1616,6 +1619,14 @@ impl Doc {
             for (k, v) in m {
                 meta.insert(k.clone(), v.clone());
             }
+        }
+        // 0.14.0 (MW.71): a layer for each kind of new object (kind-layers.js; untrusted): the reader's own record, or
+        // the one the file's meta brought, cleaned
+        let kinds =
+            get("kindLayers").or_else(|| meta.get("kindLayers").filter(|v| !v.is_null())).and_then(crate::kindlayers::clean_kind_layers);
+        meta.shift_remove("kindLayers");
+        if let Some(k) = kinds {
+            meta.insert("kindLayers".into(), Value::Object(k));
         }
         self.meta = meta;
         self.current.layer = "0".into();

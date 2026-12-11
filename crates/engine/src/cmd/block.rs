@@ -355,7 +355,8 @@ pub async fn attdef(c: Ctx) -> R {
         ww: None,
         ls: None,
     };
-    let mut e = ent(&c, Geo::Text(t));
+    // an attribute definition is a text of no kind: it stays on the current layer (commands.js `ent`, `e.attdef`)
+    let mut e = crate::cmd::draw::ent_of_kind(&c, Geo::Text(t), None);
     let mut a = Map::new();
     a.insert("tag".into(), Value::String(tag.clone()));
     a.insert("prompt".into(), Value::String(prompt));

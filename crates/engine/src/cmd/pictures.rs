@@ -100,7 +100,7 @@ pub async fn imageattach(c: Ctx) -> R {
     let pic = json!({ "file": rec.name, "x": 0, "y": 0, "ux": num(px), "uy": 0, "vx": 0, "vy": num(px), "w": rec.w, "h": rec.h });
     let name = free_picture_name(&c.doc());
     let blk = picture_block(&name, &pic, None);
-    let layer = c.doc().current.layer.clone();
+    let layer = cc_cad::kindlayers::layer_for_new(&c.doc(), Some("picture"), None);
     let e = Entity::from_value(
         &json!({ "type": "insert", "layer": layer, "color": null, "block": name, "x": num(at.x), "y": num(at.y), "sx": 1, "sy": 1, "rot": num(a) }),
     );

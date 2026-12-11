@@ -19,6 +19,7 @@ pub mod geomclean;
 pub mod gisimport;
 pub mod hatch;
 pub mod inquiry;
+mod kindlayers;
 mod layerfilters;
 pub mod layers;
 mod layerstates;
@@ -277,6 +278,8 @@ pub static COMMANDS: &[CmdDef] = &[
     // FP14.20 (0.14.0): translate layers to a standard; -LAYTRANS is the command line's form of the window
     CmdDef { no_repeat: true, ..def("LAYTRANS", &["LTR"], |c| Box::pin(laytrans::laytrans(c))) },
     CmdDef { no_repeat: true, ..def("-LAYTRANS", &[], |c| Box::pin(laytrans::laytrans_line(c))) },
+    // FP14.22 (0.14.0): the layer new objects of each kind go on
+    CmdDef { no_repeat: true, ..def("KINDLAYER", &["LAYERBYKIND"], |c| Box::pin(kindlayers::kindlayer(c))) },
     // FP14.21 (0.14.0): the layer walk; LAYWALKSEL is the window's "Select objects" button
     quiet(def("LAYWALK", &[], |c| Box::pin(laywalk::laywalk(c)))),
     CmdDef { no_repeat: true, ..def("LAYWALKSEL", &[], |c| Box::pin(laywalk::laywalksel(c))) },

@@ -253,13 +253,15 @@ pub async fn mview(c: Ctx) -> R {
     let s = {
         let mut doc = c.sh().doc.borrow_mut();
         let (cx, cy, s) = aim_viewport(&doc, &unit, w, h, &model_extents(&doc));
-        if !doc.layers.contains_key("Viewports") {
+        // 0.14.0 (MW.71): the layer the drawing keeps for viewports, else the old default
+        let layer = cc_cad::kindlayers::layer_for_new(&doc, Some("viewport"), Some("Viewports"));
+        if !doc.layers.contains_key("Viewports") && layer == "Viewports" {
             doc.add_layer(&json!({ "name": "Viewports", "color": 8, "plot": false }));
         }
         let frz: Vec<Value> =
             doc.layers.values().filter(|l| l.new_vp_frozen == Some(true)).map(|l| Value::String(l.name.clone())).collect();
         let mut e = Entity {
-            layer: Some("Viewports".into()),
+            layer: Some(layer),
             color: Some(cc_cad::entity::Color::Null),
             ..Entity::new(Geo::Viewport(Viewport { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, w, h, cx, cy, s, tw: None }))
         };
