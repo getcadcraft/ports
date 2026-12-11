@@ -41,14 +41,14 @@ command with the reference's prompts, ported tests, then its row here and in `do
 
 | # | Slice | 0.14.0 modules | State |
 |---|---|---|---|
-| T1 | **Drawing tools**: ready outlines, QR code, frames round text, chamfer note, box with finger joints | `outlines*.js`, `qr-*.js`, `tcircle-cmd.js`, `chamfernote*.js`, `boxjoint*.js` | planned |
-| T2 | **Layers**: translate layers, layer walk, layers by kind of object, linetype files and `-LINETYPE`, filters inside filters | `laytrans*.js`, `laywalk.js`, `kind-layers.js`, `lin-file.js`, `layerfilters.js` | planned |
-| T3 | **Selection sets and clean-up**: named selection sets, `-QSELECT`, geometry clean-up | `selsets*.js`, `geomclean*.js` | planned |
+| T1 | **Drawing tools**: ready outlines, QR code, frames round text, chamfer note, box with finger joints | `outlines*.js`, `qr-*.js`, `tcircle-cmd.js`, `chamfernote*.js`, `boxjoint*.js` | **landed** (FP14.10–14): READYOUTLINE, QRCODE, TCIRCLE, CHAMFERNOTE, BOXJOINT; 45 unit and 21 end-to-end tests |
+| T2 | **Layers**: translate layers, layer walk, layers by kind of object, linetype files and `-LINETYPE`, filters inside filters | `laytrans*.js`, `laywalk.js`, `kind-layers.js`, `lin-file.js`, `layerfilters.js` | **landed** (FP14.20–25): LAYTRANS, LAYWALK / LAYWALKSEL, KINDLAYER, `.lin` files and -LINETYPE, filters inside filters; 47 tests |
+| T3 | **Selection sets and clean-up**: named selection sets, `-QSELECT`, geometry clean-up | `selsets*.js`, `geomclean*.js` | **landed** (FP14.30–34): SELECTIONSET, -QSELECT and Q at Select objects, CLEANUP, the sets kept in DXF and DWG; 56 tests |
 | T4 | **Dimensions**: rebuild dimensions from loose lines, DIMBREAK Auto at text and leaders | `dim-rebuild*.js`, `dims-ors.js` | planned |
-| T5 | **Layouts and viewports**: hide in viewport, per-viewport layer overrides, MODEL, NEWLAYOUT, wipeouts | `vphide*.js`, `vplayer-ovr.js`, `space-toggle.js`, `wipeout*.js` | planned |
+| T5 | **Layouts and viewports**: hide in viewport, per-viewport layer overrides, MODEL, NEWLAYOUT, wipeouts | `vphide*.js`, `vplayer-ovr.js`, `space-toggle.js`, `wipeout*.js` | **landed** (FP14.50–59) as far as the model, the commands and the plot: WIPEOUT, VPHIDE / VPSHOW, VPLAYER overrides, MODEL, NEWLAYOUT, the model / paper switch rule; 40 tests. A wipeout is not painted yet |
 | T6 | **Files**: SVG import, HTML page out, backup files, compare with a file | `svgread.js`, `svgin*.js`, `htmlpage.js`, `backup*.js`, `compare-file.js` | planned |
-| T7 | **Changed commands**: POLYGON by edge and as a star, COPY at a typed spacing, point filters, deferred perpendicular | `commands.js`, `geom.js` | planned |
-| T8 | **Interface**: the 0.14 ribbon tabs and tool drawings, the new panels (tool palettes, linetype manager, standards, selection sets) | `input-cadcraft.js`, `workspace-cadcraft.js`, `*-ui.js` | planned |
+| T7 | **Changed commands**: POLYGON by edge and as a star, COPY at a typed spacing, point filters, deferred perpendicular | `commands.js`, `geom.js` | **landed in part** (FP14.70): POLYGON Edge and Star with the level bottom side, COPY Array / Measure / Divide. Open: point filters, TT and TRACKING, the deferred perpendicular, OFFSET Both |
+| T8 | **Interface**: the 0.14 ribbon tabs and tool drawings, the new panels (tool palettes, linetype manager, standards, selection sets) | `input-cadcraft.js`, `workspace-cadcraft.js`, `*-ui.js` | **landed in part** (FP14.80, FP14.81): the new commands on the toolbar, the menus and both ribbon styles. Open: every new panel and dialog |
 
 Not in this plan (their own projects, as in the 0.12.1 plan): the add-ons (`app/addons/`: laser, carving, electrical,
 fluid power, Python and Lua scripting), the 22 foreign 2D converters (`app/cvt2d/`), the frame analysis (`app/frame/`),
