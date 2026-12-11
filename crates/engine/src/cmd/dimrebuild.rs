@@ -18,8 +18,6 @@
 //! * a dimension style by name (`dimstyles.js`: `styleOf(doc, name)`, `doc.current.dimstyle`): the new dimensions
 //!   take the current settings (`doc.current.dim`), which is what the reference's command line does while the
 //!   current style is Standard;
-//! * the layer a kind of object goes on (`kind-layers.js` `layerForNew(doc, 'dimension')`): the new dimensions go
-//!   on the current layer, the reference's answer for a drawing without that table.
 
 use std::collections::BTreeSet;
 
@@ -144,7 +142,7 @@ pub enum Pieces {
 /// The choices of [`apply_rebuild`] (`{ layer, scale, pieces }`).
 #[derive(Clone, Debug)]
 pub struct Apply {
-    /// the layer of the new dimensions (`None`: the current layer)
+    /// the layer of the new dimensions (`None`: the drawing's layer for dimensions, else the current layer)
     pub layer: Option<String>,
     /// numbers ÷ drawn lengths (`None`: the scale the finds agree on, else 1)
     pub scale: Option<f64>,
@@ -192,8 +190,9 @@ pub fn apply_rebuild(doc: &mut Doc, result: &Found, picked: &BTreeSet<usize>, op
     }
     doc.change("DIMREBUILD", |doc| {
         let mut done: BTreeSet<Option<u64>> = BTreeSet::new();
-        let to = opts.layer.clone().unwrap_or_else(|| doc.current.layer.clone());
-        doc.ensure_layer(&to);
+        // `layer || layerForNew(doc, 'dimension')`: the layer the drawing keeps for dimensions (KINDLAYER), else the
+        // current one; `Doc::add` makes a missing layer with the table's look
+        let to = opts.layer.clone().unwrap_or_else(|| cc_cad::kindlayers::layer_for_new(doc, Some("dimension"), None));
         for f in take.iter().filter_map(|i| result.finds.get(*i)) {
             if let Some(id) = doc.add(dim_for(doc, f, &to, scale))?.id {
                 out.made.push(id);
