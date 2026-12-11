@@ -37,6 +37,7 @@ pub mod units;
 pub mod view;
 pub mod visedit;
 pub mod winset;
+pub mod wipeout;
 pub mod xdata;
 pub mod xref;
 
@@ -123,6 +124,7 @@ pub static COMMANDS: &[CmdDef] = &[
     def("XLINE", &["XL"], |c| Box::pin(draw2::xline(c))),
     def("RAY", &[], |c| Box::pin(draw2::ray(c))),
     def("HATCH", &["H", "BH", "BHATCH", "-HATCH"], |c| Box::pin(hatch::hatch(c))),
+    def("WIPEOUT", &["WIPE"], |c| Box::pin(wipeout::wipeout(c))),
     def("MTEXT", &["MT", "T"], |c| Box::pin(draw2::mtext(c))),
     def("REVCLOUD", &["RC"], |c| Box::pin(draw2::revcloud_cmd(c))),
     def("MLEADER", &["MLD", "MLEAD"], |c| Box::pin(draw2::mleader(c))),

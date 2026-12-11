@@ -122,6 +122,55 @@ pub enum Def {
     Point(cc_geom::P2),
 }
 
+/// A prompt without the option list written into its text: the reference's `promptText` (0.8 on) takes the first
+/// "[a/b]" out of a prompt that has options, with the spaces and an "or" before it, because the list built from the
+/// options is the one that is right (`/(\s+or)?\s*\[[^\]\n]*\/[^\]\n]*\]/i`). [`prompt_text`] is still 0.5's, which
+/// has no such rule: a command whose catalog text carries its list (0.14.0's do) passes its prompt through this.
+pub fn without_option_list(prompt: &str) -> String {
+    let ch: Vec<char> = prompt.chars().collect();
+    // the first "[ … / … ]" with no "]" and no line break inside
+    let mut found: Option<(usize, usize)> = None;
+    for (i, c) in ch.iter().enumerate() {
+        if *c != '[' {
+            continue;
+        }
+        let mut slash = false;
+        let mut end = None;
+        for (j, d) in ch.iter().enumerate().skip(i.saturating_add(1)) {
+            match d {
+                ']' => {
+                    end = Some(j);
+                    break;
+                }
+                '\n' => break,
+                '/' => slash = true,
+                _ => {}
+            }
+        }
+        if let Some(j) = end.filter(|_| slash) {
+            found = Some((i, j));
+            break;
+        }
+    }
+    let Some((open, close)) = found else { return prompt.to_string() };
+    let ws_before = |mut at: usize| {
+        while at > 0 && ch.get(at.saturating_sub(1)).is_some_and(|c| js::is_ws(*c)) {
+            at = at.saturating_sub(1);
+        }
+        at
+    };
+    let mut start = ws_before(open);
+    // " or" before it goes too (any case), when a space stands before the word
+    let is = |at: usize, a: char, b: char| ch.get(at).is_some_and(|c| *c == a || *c == b);
+    if start >= 3 && is(start.saturating_sub(2), 'o', 'O') && is(start.saturating_sub(1), 'r', 'R') {
+        let w = ws_before(start.saturating_sub(2));
+        if w < start.saturating_sub(2) {
+            start = w;
+        }
+    }
+    ch.iter().take(start).chain(ch.iter().skip(close.saturating_add(1))).collect()
+}
+
 /// `promptText()` of a question.
 pub fn prompt_text(prompt: &str, kind_angle: bool, kind_point: bool, options: &[Opt], default: Option<&Def>, ucs_ang: f64) -> String {
     let shown: Vec<String> =
@@ -312,6 +361,31 @@ pub fn parse_point(t: &str, c: &PointCtx) -> Option<P2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Expected values: 0.14.0's own rule, `prompt.replace(/(\s+or)?\s*\[[^\]\n]*\/[^\]\n]*\]/i, '')`, run under node
+    /// on these texts.
+    #[test]
+    fn a_prompt_loses_the_option_list_written_into_it() {
+        for (text, want) in [
+            ("First corner of the wipeout [Polyline/Frames]", "First corner of the wipeout"),
+            ("Frames (Shown only) [Shown and plotted/Shown only/Hidden]", "Frames (Shown only)"),
+            ("Erase the polyline? [Yes/No]", "Erase the polyline?"),
+            ("Specify a point or [Undo/Close] now", "Specify a point now"),
+            ("Point  OR[A/B]", "Point"),
+            ("xor [A/B]", "xor"),
+            ("or [A/B]", "or"),
+            (" or [A/B]", ""),
+            ("No list [here]", "No list [here]"),
+            ("Two [a/b] lists [c/d]", "Two lists [c/d]"),
+            ("An open [a/b", "An open [a/b"),
+            ("A break [a\n/b] stays, [c/d] goes", "A break [a\n/b] stays, goes"),
+            ("[a [b/c] d", " d"),
+            ("Plain", "Plain"),
+            ("", ""),
+        ] {
+            assert_eq!(without_option_list(text), want, "{text:?}");
+        }
+    }
 
     fn ctx() -> PointCtx {
         PointCtx {

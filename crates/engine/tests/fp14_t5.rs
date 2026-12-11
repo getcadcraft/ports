@@ -1,0 +1,389 @@
+//! The 0.14.0 forward-port, slice T5 (layouts, viewports and wipeouts), driven end to end as the reference's own
+//! tests drive it: a stub host, typed lines and clicks. The words are the real catalog files, merged in the order the
+//! window lays them (0.5's `en.json`, then `0.12.1/en.json`, then `0.14.0/en.json`).
+//!
+//! Where the expected lines and objects come from is said at each test: the reference's tests
+//! (`tests/bin/test-cadcraft.mjs`, `tests/tools/cadcraft-test/vphide.mjs`, `test-vplayer-ovr.mjs`) or the 0.14.0
+//! module run under node with the same input.
+
+#![recursion_limit = "1024"]
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use cc_cad::entity::{Entity, Geo};
+use cc_cad::{Doc, SpaceId};
+use cc_cad_geom::geom::Bounds;
+use cc_cad_geom::pick::{dist_to_entity, in_window};
+use cc_engine::{Engine, Host, Lang};
+use cc_geom::P2;
+use serde_json::{Value, json};
+
+#[derive(Default)]
+struct Log {
+    printed: Vec<String>,
+    last_prompt: String,
+    cursor: Option<P2>,
+    selection: Vec<u64>,
+    /// the rubber band handed over last
+    preview: Vec<Entity>,
+    /// the window works on the model through viewports (`host.enterViewport`)
+    viewports: bool,
+    entered: Option<(SpaceId, u64)>,
+    /// `enterViewport` / `leaveViewport` calls, in order
+    calls: Vec<String>,
+    now: Option<f64>,
+}
+
+struct Stub(Rc<RefCell<Log>>);
+
+impl Host for Stub {
+    fn print(&mut self, s: &str) {
+        self.0.borrow_mut().printed.push(s.into());
+    }
+    fn prompt(&mut self, s: &str) {
+        self.0.borrow_mut().last_prompt = s.into();
+    }
+    fn cursor(&self) -> Option<P2> {
+        self.0.borrow().cursor
+    }
+    fn selection(&self) -> Vec<u64> {
+        self.0.borrow().selection.clone()
+    }
+    fn set_selection(&mut self, ids: &[u64]) {
+        self.0.borrow_mut().selection = ids.to_vec();
+    }
+    fn pick_at(&self, doc: &Doc, p: P2) -> Option<u64> {
+        let mut best = None;
+        let mut bd = 0.5;
+        for e in doc.entities() {
+            let d = dist_to_entity(e, p, Some(&doc.blocks));
+            if d < bd {
+                bd = d;
+                best = e.id;
+            }
+        }
+        best
+    }
+    fn pick_window(&self, doc: &Doc, w: &Bounds, crossing: bool) -> Vec<u64> {
+        doc.entities().filter(|e| in_window(e, w, crossing, Some(&doc.blocks))).filter_map(|e| e.id).collect()
+    }
+    fn preview(&mut self, ents: Vec<Entity>) {
+        self.0.borrow_mut().preview = ents;
+    }
+    fn zoom_extents(&mut self) {}
+    fn zoom_window(&mut self, _a: P2, _b: P2, _exact: bool) {}
+    fn now_ms(&self) -> Option<f64> {
+        self.0.borrow().now
+    }
+    fn has_viewports(&self) -> bool {
+        self.0.borrow().viewports
+    }
+    fn viewport_entered(&self) -> Option<(SpaceId, u64)> {
+        self.0.borrow().entered
+    }
+    fn viewport_at(&self, doc: &Doc, p: P2) -> Option<u64> {
+        doc.entities()
+            .find(|e| match &e.geo {
+                Geo::Viewport(v) => (p.x - v.x).abs() <= v.w / 2.0 && (p.y - v.y).abs() <= v.h / 2.0,
+                _ => false,
+            })
+            .and_then(|e| e.id)
+    }
+    fn enter_viewport(&mut self, space: SpaceId, id: u64) {
+        let mut l = self.0.borrow_mut();
+        l.entered = Some((space, id));
+        l.calls.push(format!("enter {id}"));
+    }
+    fn leave_viewport(&mut self) {
+        let mut l = self.0.borrow_mut();
+        l.entered = None;
+        l.calls.push("leave".into());
+    }
+}
+
+/// The catalog the window prints from: the three real files, each laid over the one before.
+fn lang() -> Lang {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/lang/cadcraft/");
+    let mut all = serde_json::Map::new();
+    for f in ["en.json", "0.12.1/en.json", "0.14.0/en.json"] {
+        let text = std::fs::read_to_string(format!("{dir}{f}")).unwrap_or_else(|e| panic!("{f}: {e}"));
+        let v: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{f}: {e}"));
+        for (k, s) in v.as_object().unwrap_or_else(|| panic!("{f}: not an object")) {
+            all.insert(k.clone(), s.clone());
+        }
+    }
+    Lang::new(&Value::Object(all))
+}
+
+struct H {
+    eng: Engine,
+    log: Rc<RefCell<Log>>,
+}
+
+impl H {
+    fn new() -> H {
+        H::with(Doc::new())
+    }
+    fn load(v: Value) -> H {
+        let mut d = Doc::new();
+        d.load(&v);
+        H::with(d)
+    }
+    fn with(doc: Doc) -> H {
+        let log = Rc::new(RefCell::new(Log { cursor: Some(P2::new(0.0, 0.0)), ..Log::default() }));
+        let eng = Engine::new(doc, Box::new(Stub(Rc::clone(&log))), lang());
+        H { eng, log }
+    }
+    fn ty(&mut self, lines: &[&str]) {
+        for l in lines {
+            self.eng.text(l);
+        }
+    }
+    fn click(&mut self, x: f64, y: f64) -> bool {
+        self.eng.click(P2::new(x, y), None, P2::new(x, y))
+    }
+    fn count(&self) -> usize {
+        self.eng.doc().count()
+    }
+    fn all(&self) -> Vec<Value> {
+        self.eng.doc().all().iter().map(Entity::to_value).collect()
+    }
+    fn printed(&self) -> Vec<String> {
+        self.log.borrow().printed.clone()
+    }
+    fn said(&self, s: &str) -> bool {
+        self.log.borrow().printed.iter().any(|p| p == s)
+    }
+    /// The last line printed.
+    fn last(&self) -> String {
+        self.log.borrow().printed.last().cloned().unwrap_or_default()
+    }
+    fn prompt(&self) -> String {
+        self.log.borrow().last_prompt.clone()
+    }
+    fn undo_depth(&self) -> usize {
+        self.eng.doc().undo_stack.len()
+    }
+    fn undo_labels(&self) -> Vec<String> {
+        self.eng.doc().undo_stack.iter().map(|s| s.label.clone()).collect()
+    }
+    fn meta(&self, k: &str) -> Option<Value> {
+        self.eng.doc().meta.get(k).cloned()
+    }
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-12
+}
+
+// ---------------------------------------------------------------------------------------------------- WIPEOUT
+
+/// WIPEOUT by corners. Expected values: 0.14.0's `wipeout-cmd.js` run under node with the reference's stub host and
+/// these typed lines (prompts, the object made, the history lines, one undo step called WIPEOUT).
+#[test]
+fn wipeout_by_corners_makes_a_closed_polyline_marked_wipeout() {
+    let mut h = H::new();
+    h.ty(&["WIPEOUT"]);
+    assert_eq!(h.prompt(), "First corner of the wipeout [Polyline/Frames]:");
+    h.ty(&["0,0"]);
+    assert_eq!(h.prompt(), "Next corner (Enter to finish):");
+    // the same point twice is one corner
+    h.ty(&["10,0", "10,0", "10,5", "0,5", ""]);
+    assert_eq!(
+        h.all(),
+        vec![json!({"type": "poly", "id": 1, "layer": "0", "color": null, "closed": true, "wipeout": true,
+            "pts": [{"x": 0, "y": 0, "b": 0}, {"x": 10, "y": 0, "b": 0}, {"x": 10, "y": 5, "b": 0}, {"x": 0, "y": 5, "b": 0}]})]
+    );
+    assert_eq!(h.printed(), ["Command: WIPEOUT", "Wipeout made with 4 corners."]);
+    assert_eq!(h.undo_labels(), ["WIPEOUT"]);
+    assert!(h.eng.running().is_none());
+    h.eng.doc_mut().undo();
+    assert_eq!(h.count(), 0, "undo takes the wipeout back");
+}
+
+/// Fewer than three corners is refused with the reference's line, Enter at the first corner ends the command, and the
+/// alias is WIPE (node, as above).
+#[test]
+fn wipeout_needs_three_corners() {
+    let mut h = H::new();
+    h.ty(&["WIPE", "0,0", "5,5", ""]);
+    assert_eq!(h.printed(), ["Command: WIPEOUT", "A wipeout needs at least three corners."]);
+    assert_eq!((h.count(), h.undo_depth()), (0, 0));
+    h.ty(&["WIPEOUT", ""]);
+    assert_eq!(h.last(), "*Cancel*");
+    assert!(h.eng.running().is_none());
+}
+
+/// The corners can be clicked; the rubber band is the outline so far to the cursor, closed once it has two corners;
+/// the new object takes the current colour, linetype and lineweight (node, as above).
+#[test]
+fn wipeout_previews_its_outline_and_takes_the_current_properties() {
+    let mut h = H::new();
+    {
+        let mut d = h.eng.doc_mut();
+        d.current.color = cc_cad::Color::Num(1.0);
+        d.current.linetype = Some("DASHED".into());
+        d.current.lineweight = Some(0.5);
+    }
+    h.ty(&["WIPEOUT"]);
+    h.log.borrow_mut().cursor = Some(P2::new(3.0, 3.0));
+    for (x, y) in [(0.0, 0.0), (0.0, 0.0), (6.0, 0.0), (6.0, 6.0)] {
+        h.click(x, y);
+    }
+    let band: Vec<Value> = h.eng.preview(P2::new(3.0, 3.0)).iter().map(Entity::to_value).collect();
+    assert_eq!(
+        band,
+        vec![json!({"type": "poly", "closed": true,
+            "pts": [{"x": 0, "y": 0, "b": 0}, {"x": 6, "y": 0, "b": 0}, {"x": 6, "y": 6, "b": 0}, {"x": 3, "y": 3, "b": 0}]})]
+    );
+    h.ty(&[""]);
+    assert_eq!(
+        h.all(),
+        vec![json!({"type": "poly", "id": 1, "layer": "0", "color": 1, "closed": true,
+            "pts": [{"x": 0, "y": 0, "b": 0}, {"x": 6, "y": 0, "b": 0}, {"x": 6, "y": 6, "b": 0}],
+            "lt": "DASHED", "lw": 0.5, "wipeout": true})]
+    );
+    assert!(h.said("Wipeout made with 3 corners."), "{:?}", h.printed());
+}
+
+/// WIPEOUT Frames: the drawing's setting, one undo step, Enter keeps it, and the default is stored as null (node, as
+/// above: the prompt lines, the history lines and `meta.wipeframe` after each answer).
+#[test]
+fn wipeout_frames_sets_the_drawings_frame_setting() {
+    let mut h = H::new();
+    h.ty(&["WIPEOUT", "F"]);
+    assert_eq!(h.prompt(), "Frames (Shown and plotted) [Shown and plotted (P)/Shown only/Hidden] <P>:");
+    h.ty(&["H"]);
+    assert_eq!(h.printed(), ["Command: WIPEOUT", "Wipeout frames: Hidden. Saved with the drawing."]);
+    assert_eq!((h.meta("wipeframe"), h.undo_labels()), (Some(json!(0)), vec!["WIPEOUT".to_string()]));
+    assert!(h.eng.running().is_none());
+    // Enter keeps what it is, and says so; no undo step
+    h.ty(&["WIPEOUT", "F"]);
+    assert_eq!(h.prompt(), "Frames (Hidden) [Shown and plotted (P)/Shown only/Hidden] <H>:");
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Wipeout frames are already: Hidden.");
+    assert_eq!(h.undo_depth(), 1);
+    // the options by their words
+    h.ty(&["WIPEOUT", "Frames", "S"]);
+    assert_eq!(h.last(), "Wipeout frames: Shown only. Saved with the drawing.");
+    assert_eq!((h.meta("wipeframe"), h.undo_depth()), (Some(json!(2)), 2));
+    h.ty(&["WIPEOUT", "F", "P"]);
+    assert_eq!(h.last(), "Wipeout frames: Shown and plotted. Saved with the drawing.");
+    assert_eq!((h.meta("wipeframe"), h.undo_depth()), (Some(Value::Null), 3));
+    h.ty(&["WIPEOUT", "F", "Shown only"]);
+    assert_eq!(h.meta("wipeframe"), Some(json!(2)));
+    // undo brings the setting back
+    h.eng.doc_mut().undo();
+    assert_eq!(h.meta("wipeframe"), Some(Value::Null));
+    // an answer that is no option asks again
+    h.ty(&["WIPEOUT", "F", "zz"]);
+    assert!(h.said("Invalid option keyword."), "{:?}", h.printed());
+    assert_eq!(h.eng.running(), Some("WIPEOUT"));
+    h.eng.escape();
+}
+
+fn polylines() -> Value {
+    json!({
+        "layers": [{"name": "0"}, {"name": "A", "color": 3}, {"name": "LOCK", "locked": true}],
+        "entities": [
+            // closed, with an arc side
+            {"type": "poly", "layer": "A", "color": 5, "closed": true, "lt": "DASHED",
+             "pts": [{"x": 0, "y": 0, "b": 0}, {"x": 10, "y": 0, "b": 1}, {"x": 10, "y": 10, "b": 0}, {"x": 0, "y": 10, "b": 0}]},
+            // open
+            {"type": "poly", "layer": "A", "closed": false, "pts": [{"x": 20, "y": 0}, {"x": 30, "y": 0}, {"x": 30, "y": 10}]},
+            // open, ending where it starts
+            {"type": "poly", "layer": "0", "closed": false, "pts": [{"x": 40, "y": 0}, {"x": 50, "y": 0}, {"x": 50, "y": 10}, {"x": 40, "y": 0}]},
+            {"type": "line", "layer": "0", "x1": 60, "y1": 0, "x2": 70, "y2": 0},
+            {"type": "poly", "layer": "LOCK", "closed": true, "pts": [{"x": 80, "y": 0}, {"x": 90, "y": 0}, {"x": 90, "y": 10}]},
+            // two corners only
+            {"type": "poly", "layer": "0", "closed": true, "pts": [{"x": 100, "y": 0}, {"x": 110, "y": 0}]}
+        ]
+    })
+}
+
+/// WIPEOUT Polyline: what is not a closed polyline is refused and asked again; a closed one becomes a wipeout on its
+/// layer and in its colour (not its linetype), its arc in short straight sides, and is erased or kept: one undo step
+/// (node, as above, on the same six objects).
+#[test]
+fn wipeout_from_a_closed_polyline() {
+    let refused = "That is not a closed polyline. Pick a closed polyline, or press Escape.";
+    let mut h = H::load(polylines());
+    h.ty(&["WIPEOUT", "P"]);
+    assert_eq!(h.prompt(), "Select a closed polyline:");
+    // a line, an open polyline, one on a locked layer, one with two corners
+    for x in [65.0, 25.0, 85.0, 105.0] {
+        let before = h.printed().len();
+        h.click(x, 0.0);
+        assert_eq!(h.printed().len(), before + 1, "one line for the object at {x}");
+        assert_eq!(h.last(), refused, "the object at {x}");
+        assert_eq!(h.prompt(), "Select a closed polyline:");
+    }
+    h.click(5.0, 0.0);
+    assert_eq!(h.prompt(), "Erase the polyline? [Yes/No] <Y>:");
+    h.ty(&[""]);
+    assert_eq!(h.last(), "Wipeout made with 27 corners.");
+    assert_eq!((h.count(), h.undo_labels()), (6, vec!["WIPEOUT".to_string()]));
+    assert!(h.eng.running().is_none());
+    let all = h.all();
+    let w = all.iter().find(|e| e["wipeout"] == json!(true)).expect("the wipeout");
+    assert_eq!(
+        (w["id"].clone(), w["layer"].clone(), w["color"].clone(), w["closed"].clone()),
+        (json!(7), json!("A"), json!(5), json!(true))
+    );
+    assert!(w.get("lt").is_none(), "the polyline's linetype is not carried over: {w}");
+    let pts = w["pts"].as_array().expect("corners");
+    assert_eq!(pts.len(), 27);
+    assert!(pts.iter().all(|p| p["b"] == json!(0)), "straight sides only");
+    assert_eq!((pts[0]["x"].as_f64(), pts[1]["x"].as_f64()), (Some(0.0), Some(10.0)));
+    let (x, y) = (pts[2]["x"].as_f64().expect("x"), pts[2]["y"].as_f64().expect("y"));
+    assert!(close(x, 10.652_630_961_100_26) && close(y, 0.042_775_693_130_947_98), "{x} {y}");
+    assert!(!all.iter().any(|e| e["id"] == json!(1)), "the polyline is erased");
+    // one undo step takes the wipeout away and brings the polyline back
+    // (which objects, not their order: this tree puts an erased object back last, the reference where it sat)
+    h.eng.doc_mut().undo();
+    let mut back: Vec<u64> = h.all().iter().filter_map(|e| e["id"].as_u64()).collect();
+    back.sort_unstable();
+    assert_eq!(back, [1, 2, 3, 4, 5, 6]);
+
+    // No keeps the polyline
+    h.ty(&["WIPEOUT", "P"]);
+    h.click(5.0, 0.0);
+    h.ty(&["N"]);
+    assert_eq!(h.last(), "Wipeout made with 27 corners.");
+    assert_eq!(h.count(), 7);
+    let kept = h.all();
+    let made = kept.last().expect("the new one");
+    assert_eq!(
+        (made["id"].clone(), made["wipeout"].clone(), made["layer"].clone(), made["color"].clone()),
+        (json!(8), json!(true), json!("A"), json!(5))
+    );
+    assert!(kept.iter().any(|e| e["id"] == json!(1)));
+
+    // an open polyline that ends where it starts: its last point is not a corner twice
+    h.ty(&["WIPEOUT", "P"]);
+    h.click(45.0, 0.0);
+    h.ty(&["Y"]);
+    assert_eq!(h.last(), "Wipeout made with 3 corners.");
+    assert_eq!(
+        h.all().last().cloned(),
+        Some(json!({"type": "poly", "id": 9, "layer": "0", "color": null, "closed": true, "wipeout": true,
+            "pts": [{"x": 40, "y": 0, "b": 0}, {"x": 50, "y": 0, "b": 0}, {"x": 50, "y": 10, "b": 0}]}))
+    );
+    // a wipeout is not turned into one again; Enter ends the command
+    h.ty(&["WIPEOUT", "P"]);
+    h.click(45.0, 0.0);
+    assert_eq!(h.last(), refused);
+    assert_eq!(h.eng.running(), Some("WIPEOUT"));
+    h.ty(&[""]);
+    assert_eq!(h.last(), "*Cancel*");
+    assert!(h.eng.running().is_none());
+}
+
+/// The registry has the reference's names (`commandRegistry.add('WIPEOUT', ['WIPE'], …)`).
+#[test]
+fn wipeout_is_registered_with_its_alias() {
+    assert_eq!(cc_engine::cmd::lookup("wipe").map(|c| c.name), Some("WIPEOUT"));
+    let d = cc_engine::cmd::lookup("WIPEOUT").expect("WIPEOUT");
+    assert!(!d.no_repeat && !d.keep_selection);
+}
