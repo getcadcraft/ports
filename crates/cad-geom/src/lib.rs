@@ -47,6 +47,7 @@ pub mod jsmath;
 pub mod leader;
 pub mod linetypes;
 mod nfd;
+pub mod outlines;
 pub mod parity;
 pub mod pick;
 pub mod tx;

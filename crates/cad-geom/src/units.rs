@@ -54,6 +54,25 @@ pub fn is_imperial_format(code: i32) -> bool {
     code == 3 || code == 4
 }
 
+/// `mmPerDrawingUnit(lunits, units)` (units.js, CadCraft 0.14.0): millimeters in one drawing unit, or None when the
+/// drawing does not say (a unitless feet-and-inches drawing: inches). `units` is `doc.meta.units`, read without case.
+pub fn mm_per_drawing_unit(lunits: f64, units: &str) -> Option<f64> {
+    let table = match units.to_lowercase().as_str() {
+        "millimeters" => Some(1.0),
+        "centimeters" => Some(10.0),
+        "meters" => Some(1000.0),
+        "inches" => Some(25.4),
+        "feet" => Some(304.8),
+        "decimeters" => Some(100.0),
+        "kilometers" => Some(1e6),
+        "miles" => Some(1_609_344.0),
+        "yards" => Some(914.4),
+        "microns" => Some(0.001),
+        _ => None,
+    };
+    table.or(if is_imperial_format(lunit_code(lunits)) { Some(25.4) } else { None })
+}
+
 /// The format a drawing uses: (lunits, prec) from its meta.
 pub fn units_of(meta: Option<&serde_json::Map<String, Value>>) -> (i32, i32) {
     let lu = meta.and_then(|m| m.get("lunits")).filter(|v| !v.is_null());
@@ -295,6 +314,20 @@ mod tests {
         for (v, l, p, want) in cases {
             assert_eq!(format_length(v, l, Some(&p)), want, "{v} {l}");
         }
+    }
+    #[test]
+    fn millimeters_per_drawing_unit() {
+        // units.js mmPerDrawingUnit, run under Node (0.14.0)
+        assert_eq!(mm_per_drawing_unit(2.0, "millimeters"), Some(1.0));
+        assert_eq!(mm_per_drawing_unit(2.0, "Inches"), Some(25.4));
+        assert_eq!(mm_per_drawing_unit(2.0, "feet"), Some(304.8));
+        assert_eq!(mm_per_drawing_unit(2.0, "microns"), Some(0.001));
+        assert_eq!(mm_per_drawing_unit(2.0, ""), None);
+        assert_eq!(mm_per_drawing_unit(2.0, "parsecs"), None);
+        assert_eq!(mm_per_drawing_unit(4.0, ""), Some(25.4));
+        assert_eq!(mm_per_drawing_unit(3.0, "parsecs"), Some(25.4));
+        assert_eq!(mm_per_drawing_unit(4.0, "meters"), Some(1000.0));
+        assert_eq!(mm_per_drawing_unit(f64::NAN, ""), None);
     }
     #[test]
     fn parse_cases() {

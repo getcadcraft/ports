@@ -23,6 +23,7 @@ pub mod layout;
 pub mod libplace;
 pub mod livecmd;
 pub mod modify;
+pub mod outlines;
 pub mod pack;
 pub mod pagesetup;
 pub mod param;
@@ -88,6 +89,8 @@ pub struct Memo {
     pub ucs_prev: Vec<Option<crate::ucs::Ucs>>,
     /// the parametric commands' memory and the constraint display (pcommands.js)
     pub param: param::ParamMemo,
+    /// READYOUTLINE's last shape, sizes and corner radii (`engine.outlineKept`)
+    pub outline: Option<outlines::Kept>,
 }
 
 /// One command.
@@ -335,6 +338,9 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("ALIASEDIT", &[], |c| Box::pin(crate::lisp::aliasedit(c)))),
     quiet(def("REINIT", &[], |c| Box::pin(crate::lisp::reinit(c)))),
     def("DELBLOCKS", &[], |c| Box::pin(crate::lisp::delblocks::delblocks(c))),
+    // CadCraft 0.14.0's drawing tools (outlines-cmd.js)
+    CmdDef { no_repeat: true, ..def("READYOUTLINE", &["ROL"], |c| Box::pin(outlines::readyoutline(c))) },
+    CmdDef { no_repeat: true, ..def("-READYOUTLINE", &[], |c| Box::pin(outlines::readyoutline(c))) },
 ];
 
 /// A command by name or alias with the routines' commands and the person's aliases (lisp/install.js puts them in
