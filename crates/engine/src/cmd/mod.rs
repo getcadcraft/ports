@@ -34,6 +34,7 @@ pub mod plotstyles;
 pub mod publish;
 pub mod qr;
 pub mod qselect;
+pub mod selsets;
 pub mod solid3d;
 pub mod tcircle;
 pub mod trim;
@@ -197,6 +198,9 @@ pub static COMMANDS: &[CmdDef] = &[
     quiet(def("QSELECT", &["QS"], |c| Box::pin(qselect::qselect(c)))),
     CmdDef { keep_selection: true, ..def("SELECTSIMILAR", &["SIM"], |c| Box::pin(qselect::selectsimilar(c))) },
     quiet(def("FIND", &[], |c| Box::pin(qselect::find(c)))),
+    // selsets-cmd.js (0.14.0): named selection sets
+    quiet(def("SELECTIONSET", &["NAMEDSEL"], |c| Box::pin(selsets::selectionset(c)))),
+    quiet(def("-SELECTIONSET", &["-NAMEDSEL"], |c| Box::pin(selsets::selectionset_line(c)))),
     quiet(def("UNITS", &["UN", "DDUNITS"], |c| Box::pin(units::units(c)))),
     def("DIST", &["DI"], |c| Box::pin(inquiry::dist_cmd(c))),
     def("AREA", &["AA"], |c| Box::pin(inquiry::area(c))),

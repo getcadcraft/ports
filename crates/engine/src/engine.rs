@@ -107,6 +107,14 @@ pub trait Host {
     fn find_dialog(&mut self) -> bool {
         false
     }
+    /// `host.selectionSetsPanel`: open the Selection sets panel → false when there is none (SELECTIONSET then asks on
+    /// the command line, as -SELECTIONSET does).
+    fn selection_sets_panel(&mut self) -> bool {
+        false
+    }
+    /// `host.revealObjects(ids)`: show these members of a selection set that cannot be seen or picked (hidden, on a
+    /// layer that is off, frozen or locked). A host without the means does nothing; the command line still counts them.
+    fn reveal_objects(&mut self, _ids: &[u64]) {}
     /// LAYERSTATE when the window has a layer-states dialog: the command hands the request over and the dialog does the
     /// work (one change per operation, so each is its own undo step); `false` runs the command's own prompts. The
     /// reference's `host.layerStates({ focusName })`.
