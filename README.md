@@ -19,7 +19,8 @@ How to clone, build and run: [`serenity/README.md`](serenity/README.md).
 
 ## Where this came from
 
-This repository continues `getcadcraft/cadcraft-rust`. Its whole history is here: the same commits, with the same
+This repository continues [`getcadcraft/cadcraft-rust`](https://github.com/getcadcraft/cadcraft-rust), which was
+archived on 2026-12-11 and keeps its pull requests and branches. Its whole history is here: the same commits, with the same
 authors and dates. Until 2026-12-11 the tree sat at the top of that repository; commit `REPO.1` moved it under
 `serenity/` without changing a file, and `REPO.5` sorted the
 crates into `studio/`, `apps/<app>/` and `lib/`, so `git log --follow` and `git blame` reach the earlier history.
