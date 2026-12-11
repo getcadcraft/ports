@@ -46,6 +46,7 @@ pub mod etransmit;
 pub mod geojson;
 pub mod gis_geom;
 pub mod gis_import;
+pub mod htmlpage;
 pub mod i18n;
 pub mod jsv;
 pub mod layerstates_file;

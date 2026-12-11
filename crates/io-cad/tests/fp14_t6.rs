@@ -578,3 +578,118 @@ fn nothing_to_place_changes_nothing() {
         assert!(doc.undo_stack.is_empty() && doc.blocks.is_empty() && doc.count() == 0);
     }
 }
+
+// ---------------------------------------------------------------------------------------------- the web page
+
+/// `data/fp14_t6_htmlpage.json`: 0.14.0's `htmlpage.js` under node on one small drawing plotted two ways (fitted, and
+/// at 1:5): `snapPoints` (all, and capped at 5), `drawingScale`, and `toHtmlPage`, with the SVG that plot.js's `toSvg`
+/// made for it and the viewer's text replaced by a mark. The display list is this tree's own, from the same drawing.
+#[test]
+fn the_web_page_of_a_plot_is_the_reference_s() {
+    use cc_io_cad::htmlpage::{CSP, DEFAULT_LABELS, PageOpts, PlotSvg, SNAP_CAP, drawing_scale, snap_points, to_html_page};
+    use cc_io_cad::plot::{display_list, model_sheet};
+    let want: Value = serde_json::from_str(include_str!("data/fp14_t6_htmlpage.json")).expect("the expected values");
+    assert_eq!(json!(SNAP_CAP), want["consts"]["SNAP_CAP"]);
+    assert_eq!(json!(CSP), want["consts"]["CSP"]);
+    assert_eq!(json!(DEFAULT_LABELS.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>()), want["consts"]["DEFAULT_LABELS"]);
+    let mut doc = Doc::new();
+    doc.load(&want["drawing"]);
+    let a = &want["area"];
+    let f = |k: &str| a[k].as_f64().expect("area");
+    let area = cc_cad_geom::geom::Bounds { min_x: f("minX"), min_y: f("minY"), max_x: f("maxX"), max_y: f("maxY") };
+    for c in want["cases"].as_array().expect("cases") {
+        let label = c["label"].as_str().expect("label");
+        let sheet = model_sheet(&doc, &area, "iso-a3", false, c["n"].as_f64());
+        let list = display_list(&doc, &sheet, false);
+        assert_eq!((list.w, list.h), (c["list"]["w"].as_f64().expect("w"), c["list"]["h"].as_f64().expect("h")), "{label}");
+        for (cap, key) in [(SNAP_CAP, "snap"), (5, "snap5")] {
+            let sp = snap_points(&list, cap);
+            let w = &c[key];
+            let pts: Vec<f64> = w["pts"].as_array().expect("pts").iter().map(|v| v.as_f64().expect("number")).collect();
+            assert_eq!(sp.pts, pts, "{label} {key}");
+            assert_eq!(json!(sp.layers), w["layers"], "{label} {key}");
+            assert_eq!((json!(sp.capped), json!(sp.total)), (w["capped"].clone(), w["total"].clone()), "{label} {key}");
+        }
+        let sc = drawing_scale(&doc, Some(&sheet));
+        assert_eq!(
+            (json!(sc.mm_per_unit), json!(sc.label), json!(sc.mixed)),
+            (c["scale"]["mmPerUnit"].clone(), c["scale"]["label"].clone(), c["scale"]["mixed"].clone())
+        );
+
+        let o = &c["opts"];
+        let labels: Vec<(&str, &str)> =
+            o["labels"].as_object().expect("labels").iter().map(|(k, v)| (k.as_str(), v.as_str().expect("text"))).collect();
+        let svg = PlotSvg {
+            text: c["svg"]["text"].as_str().expect("svg"),
+            pictures: c["svg"]["report"]["pictures"].as_u64().expect("pictures") as usize,
+            texts: c["svg"]["report"]["texts"].as_u64().expect("texts") as usize,
+        };
+        let opts = PageOpts {
+            name: o["name"].as_str().expect("name"),
+            date: o["date"].as_str().expect("date"),
+            units: o["units"].as_str().expect("units"),
+            mm_per_unit: o["mmPerUnit"].as_f64().expect("mmPerUnit"),
+            scale: o["scale"].as_str().expect("scale"),
+            mixed: o["mixed"].as_bool().expect("mixed"),
+            lang: o["lang"].as_str().expect("lang"),
+            labels: &labels,
+            cap: SNAP_CAP,
+        };
+        let page = to_html_page(&list, &svg, &opts, "/*viewer*/");
+        assert_eq!(page.text, c["page"]["text"].as_str().expect("page"), "{label}");
+        let r = &c["page"]["report"];
+        assert_eq!(
+            json!([page.report.layers, page.report.snap_points, page.report.capped, page.report.pictures, page.report.texts]),
+            json!([r["layers"], r["snapPoints"], r["capped"], r["pictures"], r["texts"]])
+        );
+        // what keeps the drawing's words out of the page's script: no "<" inside the data block, the name escaped
+        let data = page.text.split("id=\"cc-data\">").nth(1).and_then(|t| t.split("</script>").next()).expect("the data block");
+        assert!(!data.contains('<') && !data.contains('\u{2028}') && data.contains("Fit \\u003c/script>\\u003cb>"));
+        assert!(
+            page.text.contains("<title>Plan &lt;A&amp;B&gt;.dwg</title>")
+                && page.text.starts_with("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta http-equiv=\"Content-Security-Policy\"")
+        );
+    }
+    // a sheet's scale is its first viewport's; `mixed` when the viewports differ (expected: `drawingScale` under node)
+    let got: Vec<Value> = {
+        use cc_io_cad::plot::{Sheet, SheetView};
+        let view = |clip: bool, m: [f64; 6]| SheetView {
+            clip: clip.then(|| vec![P2::new(0.0, 0.0)]),
+            m: Some(m),
+            entities: Vec::new(),
+            frozen: None,
+        };
+        let sheet = |views: Vec<SheetView>| Sheet { w: 1.0, h: 1.0, views, name: String::new(), scale: None };
+        let sheets = [
+            None,
+            Some(sheet(vec![view(true, [0.02, 0.0, 0.0, 0.02, 0.0, 0.0]), view(true, [0.0, 0.02, -0.02, 0.0, 5.0, 5.0])])),
+            Some(sheet(vec![
+                view(true, [0.02, 0.0, 0.0, 0.02, 0.0, 0.0]),
+                view(true, [0.1, 0.0, 0.0, 0.1, 5.0, 5.0]),
+                view(false, [9.0, 0.0, 0.0, 9.0, 0.0, 0.0]),
+            ])),
+            Some(sheet(vec![view(true, [3.0, 4.0, -4.0, 3.0, 0.0, 0.0])])),
+        ];
+        sheets
+            .iter()
+            .map(|s| {
+                let sc = drawing_scale(&doc, s.as_ref());
+                json!({ "mmPerUnit": sc.mm_per_unit, "label": sc.label, "mixed": sc.mixed })
+            })
+            .collect()
+    };
+    for (g, w) in got.iter().zip(want["scales"].as_array().expect("scales")) {
+        same(g, w, "scale").unwrap_or_else(|e| panic!("{e}"));
+    }
+    // the page's language is a plain tag or English
+    let list = display_list(&doc, &model_sheet(&doc, &area, "iso-a3", false, None), false);
+    let svg = PlotSvg { text: "<svg x>\n</svg>\n", pictures: 2, texts: 1 };
+    for (lang, tag) in
+        [("es-MX", "es-MX"), ("zh-Hant-TW", "zh-Hant-TW"), ("\"><script>", "en"), ("EN", "en"), ("e", "en"), ("en-", "en"), ("", "en")]
+    {
+        let page = to_html_page(&list, &svg, &PageOpts { lang, ..PageOpts::default() }, "");
+        assert!(page.text.contains(&format!("<html lang=\"{tag}\">")), "{lang}");
+        assert_eq!((page.report.pictures, page.report.texts), (2, 1));
+        assert!(page.text.contains("\"leftOut\":{\"pictures\":2}") && page.text.contains("<g id=\"cc-over\"></g>\n</svg></div>"));
+    }
+}
