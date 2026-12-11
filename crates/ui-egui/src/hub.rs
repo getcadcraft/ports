@@ -487,8 +487,8 @@ pub fn ui(app: &mut UiApp, ui: &mut egui::Ui) {
                             ui.label(RichText::new(t14(&loc, "news.none")).size(14.0).color(t0.text_dim));
                             ui.add_space(4.0);
                             ui.label(RichText::new(t14(&loc, "updates.title")).font(bold(14.0)).color(t0.text_strong));
+                            // no updater here: only the reason is said (the reference's "One update covers…" line goes with a check)
                             let view = crate::hubupdates::updates_view(&crate::hubupdates::this_build());
-                            ui.label(RichText::new(t14(&loc, "updates.one")).size(14.0).line_height(Some(21.0)).color(t0.text));
                             if let Some(why) = view.check_why {
                                 ui.label(RichText::new(t14(&loc, why)).size(14.0).line_height(Some(21.0)).color(t0.text_dim));
                             }
@@ -709,7 +709,7 @@ mod tests {
         {
             assert_ne!(t14("en", k), k, "{k}");
         }
-        for k in ["news.title", "news.none", "updates.title", "updates.one", "updates.why.none", "help.title", "foot.line"] {
+        for k in ["news.title", "news.none", "updates.title", "updates.why.none", "help.title", "foot.line"] {
             assert_ne!(t14("en", k), k, "{k}");
         }
         assert_eq!(t14("en", "updates.why.none"), "This build has no updater.");
