@@ -23,6 +23,8 @@
 
 #[allow(unused_imports)]
 pub mod ckeep;
+// The file is constraint.rs, not con.rs: Windows reserves the name `con` and cannot check such a file out.
+#[path = "constraint.rs"]
 pub mod con;
 pub mod gcons;
 pub mod gsolve;
