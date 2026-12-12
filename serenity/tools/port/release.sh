@@ -25,8 +25,13 @@ DIST=${DIST:-$ROOT/dist}
 say() { printf 'release: %s\n' "$*"; }
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
 
-[ -d "$SYSROOT/usr/lib" ] || die "no SerenityOS sysroot at $SYSROOT (tools/port/provision/README.md, OS-BUILD.md)"
-[ -f "$OSMESA_DIR/libOSMesa.so.8.0.0" ] || die "no libOSMesa.so.8.0.0 in $OSMESA_DIR (tools/port/softgl/build.sh)"
+# A clone alone cannot build the package: the machine is set up once (RELEASE.md, "Setting a machine up").
+[ -d "$SYSROOT/usr/lib" ] || die "no SerenityOS sysroot at $SYSROOT
+release: this machine is not set up to build for SerenityOS yet (or the setup is elsewhere: set CADCRAFT_PORT).
+release: run tools/port/provision/check.sh to list what is missing and the command for each piece;
+release: the order is in tools/port/provision/README.md and tools/port/OS-BUILD.md."
+[ -f "$OSMESA_DIR/libOSMesa.so.8.0.0" ] || die "no libOSMesa.so.8.0.0 in $OSMESA_DIR
+release: build the software OpenGL with tools/port/softgl/build.sh (or set OSMESA_DIR to where it is)."
 cd "$ROOT"
 if [ -n "$(git status --porcelain 2>/dev/null)" ]; then say "WARNING: the tree has uncommitted changes; the package will not match a commit"; fi
 say "version $VERSION from $(git rev-parse --short HEAD 2>/dev/null || echo '?')"

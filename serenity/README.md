@@ -24,23 +24,41 @@ Status of the Rust version as a whole: [ROADMAP.md](ROADMAP.md) and [docs/roadma
 
 ## Clone and run
 
-No built package has been published yet, so today running CadCraft on SerenityOS means building the package first.
-The build machine is Linux and is set up once: the Rust toolchain for SerenityOS, a SerenityOS build, and software
-OpenGL ([`tools/port/RELEASE.md`](tools/port/RELEASE.md), "Setting a machine up"). Then:
+Two things are needed: the CadCraft package, and a SerenityOS disk image to install it into.
+
+**1. The package.** None has been published yet, so today it has to be built, and a clone alone cannot build it:
+the build machine (Linux) needs a setup that is made once. On a machine without it, `tools/port/release.sh` stops at
+the first missing piece ("no SerenityOS sysroot at ..."). To see everything a machine has and lacks:
 
 ```sh
 git clone https://github.com/getcadcraft/ports
 cd ports/serenity
+tools/port/provision/check.sh      # each piece: ok, or MISSING with the command that makes it
+```
 
-# 1. build both programs and the package: dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
-tools/port/release.sh 0.14.0
+The setup is SerenityOS built from source at a pinned commit, a Rust toolchain with a patched standard library,
+and LLVM, libc++ and Mesa built for SerenityOS: the pieces and their order are in
+[`tools/port/provision/README.md`](tools/port/provision/README.md), then
+[`tools/port/softgl/build.sh`](tools/port/softgl/build.sh). On the machine the packages are built on it takes 9.6 GB.
+That machine was set up by hand before the `provision` scripts existed; the scripts are a contributor's and have not
+been run from nothing there. Once the setup is in place:
 
-# 2. install the package into your SerenityOS disk image (written in place; nothing is compiled)
+```sh
+tools/port/release.sh 0.14.0       # builds both programs and dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+```
+
+Measured on 2026-12-11 on that machine, from a fresh clone of this repository: 287 s at 8 jobs for both programs, the
+package (65 MB) and a start of each program in the test image. `OSMESA_DIR` was set, because Mesa is built in a
+different folder there than `softgl/build.sh` uses.
+
+**2. Install it into a SerenityOS disk image** (the image is written in place; nothing is compiled):
+
+```sh
 packaging/serenity/install-into-image.sh --image disk.ext2 \
     --tarball dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
-
-# 3. start SerenityOS from that image the way you usually do
 ```
+
+**3. Start SerenityOS from that image** the way you usually do.
 
 In SerenityOS, from the Start menu under Graphics or from Terminal:
 

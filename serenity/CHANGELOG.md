@@ -40,6 +40,11 @@ CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `
 - `REPO.9`: the page for `serenity/` shows only how to get CadCraft onto SerenityOS and start it there: build the
   package, install it into a disk image, start it from the Start menu or Terminal. The lines for running on Linux,
   Windows and macOS are gone from that page. Each command on it was run in a guest on 2026-12-11.
+- `REPO.10`: the page said to clone and run `tools/port/release.sh`; on a machine without the one-time build setup
+  that stops at once. The page now says a clone alone cannot build the package, shows
+  `tools/port/provision/check.sh`, says what the setup is and that the `provision` scripts have not been run from
+  nothing on the build machine, and gives the measured build from a fresh clone on a set-up machine. `release.sh`
+  now says the machine is not set up and what to run, instead of only naming the missing folder.
 
 ## 2026-12-11 — the version a person sees is 0.14.0
 
