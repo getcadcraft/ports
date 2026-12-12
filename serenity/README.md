@@ -18,58 +18,68 @@ State on 2026-12-11: version 0.14.0, meaning CadCraft carries chosen parts of th
 ([`docs/forward-port-0.14.0.md`](docs/forward-port-0.14.0.md)). Test packages have been built and run in guests; no
 release has been published. What a release takes is in [`tools/port/RELEASE.md`](tools/port/RELEASE.md).
 
-The same workspace also builds for Linux, Windows, macOS and the browser (WebAssembly + WebGPU). The tests and the
-quality gate run there. Browser preview: https://rust.getcadcraft.com (unlisted).
+The programs are built on Linux and tested there; SerenityOS cannot build them itself.
 
 Status of the Rust version as a whole: [ROADMAP.md](ROADMAP.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## Clone and run
 
+No built package has been published yet, so today running CadCraft on SerenityOS means building the package first.
+The build machine is Linux and is set up once: the Rust toolchain for SerenityOS, a SerenityOS build, and software
+OpenGL ([`tools/port/RELEASE.md`](tools/port/RELEASE.md), "Setting a machine up"). Then:
+
 ```sh
 git clone https://github.com/getcadcraft/ports
 cd ports/serenity
+
+# 1. build both programs and the package: dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+tools/port/release.sh 0.14.0
+
+# 2. install the package into your SerenityOS disk image (written in place; nothing is compiled)
+packaging/serenity/install-into-image.sh --image disk.ext2 \
+    --tarball dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+
+# 3. start SerenityOS from that image the way you usually do
 ```
 
-**On Linux, Windows or macOS** (needs Rust; the version is pinned in `rust-toolchain.toml`):
+In SerenityOS, from the Start menu under Graphics or from Terminal:
+
+| Start menu | Terminal | What opens |
+|---|---|---|
+| CadCraft Studio | `cadcraft-egui` | the start screen with all eight apps |
+| | `cadcraft-egui plan.dwg` | the file, in the app that reads it |
+| CadCraft | `cadcraft-serenity plan.dxf` | CadCraft alone |
+
+CadCraft Studio draws with software OpenGL and takes some seconds to appear.
+
+To try it without a SerenityOS setup of your own, the tree's test tool starts the image in QEMU (KVM needed), types
+the command into Terminal, saves a screenshot, and with `--keep` leaves the system running with its screen on VNC
+at `127.0.0.1:5990`:
 
 ```sh
-cargo run --release -p cadcraft            # CadCraft Studio: the start screen and all eight apps
-cargo run --release -p cadcraft -- plan.dwg   # open a file
+tools/port/e2e.py --disk disk.ext2 --kernel Kernel --command /bin/cadcraft-egui \
+    --no-canvas-check --shot studio.png --keep
 ```
 
-**For SerenityOS** the programs are built on Linux for the SerenityOS target, packaged, and installed into a
-SerenityOS disk image. SerenityOS cannot build them itself. A machine is set up once (the Rust toolchain for the
-target, a SerenityOS build, software OpenGL: [`tools/port/RELEASE.md`](tools/port/RELEASE.md)), and then:
+Which SerenityOS commits this has run on, and what does not work there:
+[`tools/port/RELEASE.md`](tools/port/RELEASE.md). The CadCraft-only program needs a SerenityOS with the LibGfx
+patch in [`tools/port/`](tools/port/PAINTER-ROTATED-TEXT.md); CadCraft Studio does not.
+
+## Install a built package
+
+Once you have the package, installing needs no compiler and no SerenityOS source tree:
+[`packaging/serenity/README.md`](packaging/serenity/README.md).
+
+- **Into a disk image, from Linux**: `packaging/serenity/install-into-image.sh`, as in step 2. This is the normal
+  way, because a running SerenityOS mounts `/bin` read-only.
+- **Into a SerenityOS root you can write**: unpack the package and run its `./install.sh --root <dir>`.
+
+Both write the `/usr/Ports/installed.db` line that `PackageManager -l` lists.
+
+## Work on the code
 
 ```sh
-tools/port/release.sh 0.14.0     # build both programs, package them, start them in the test images
-packaging/serenity/install-into-image.sh --image disk.ext2 --tarball dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
-```
-
-Inside SerenityOS: `cadcraft-egui` (Studio and all the apps) or `cadcraft-serenity` (CadCraft alone), or the Start
-menu under Graphics.
-
-## Install
-
-Precompiled builds, so using CadCraft needs no toolchain: [packaging/README.md](packaging/README.md).
-
-- **Linux**: `cadcraft-<version>-linux-<arch>.tar.gz` - extract and run `sh install.sh --user` (or with `sudo` for
-  `/usr/local`).
-- **Windows**: portable zip, or the setup wizard when the release has one.
-- **macOS**: `CadCraft.app` in a `.dmg`.
-- **SerenityOS**: a prebuilt x86_64-serenity tarball. Install it into a disk image from any host with
-  `packaging/serenity/install-into-image.sh` (no SerenityOS source tree, no compiler, no rebuild), or as root inside
-  Serenity with the package's `install.sh`; the Start menu entry appears under Graphics, and both write the
-  `/usr/Ports/installed.db` line that `PackageManager -l` lists.
-
-No release has been published yet, and the tree has no workflow that publishes one; the browser build is the
-preview above.
-
-## Build
-
-```sh
-cargo xtask ci                 # the quality gate
-cargo run -p cadcraft-cli -- info drawing.dwg
+cargo xtask ci                 # the quality gate; run it on Linux before a commit
 ```
 
 The toolchain is pinned in `rust-toolchain.toml`. Agents: read [AGENTS.md](AGENTS.md).

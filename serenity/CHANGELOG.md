@@ -37,6 +37,9 @@ CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `
   folders and fails if it sees fewer than 40 crates.
 - CI runs in `serenity/`; the manifest, the Windows installer script and the packaging helper name the new repository.
   Names used in stored data (the settings folder, the browser's recovery store) are unchanged.
+- `REPO.9`: the page for `serenity/` shows only how to get CadCraft onto SerenityOS and start it there: build the
+  package, install it into a disk image, start it from the Start menu or Terminal. The lines for running on Linux,
+  Windows and macOS are gone from that page. Each command on it was run in a guest on 2026-12-11.
 
 ## 2026-12-11 — the version a person sees is 0.14.0
 
