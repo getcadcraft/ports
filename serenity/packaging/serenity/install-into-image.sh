@@ -85,7 +85,9 @@ if ! debugfs -R "stat /usr/Ports" "$IMAGE" >/dev/null 2>&1; then
     debugfs -w -R "sif /usr/Ports mode 040755" "$IMAGE" >/dev/null 2>&1 || true
 fi
 db=/usr/Ports/installed.db
-if debugfs -R "dump $db $WORK/installed.db" "$IMAGE" >/dev/null 2>&1; then
+# debugfs exits 0 even when the file is not in the image, so the dumped file is the test
+debugfs -R "dump $db $WORK/installed.db" "$IMAGE" >/dev/null 2>&1 || true
+if [ -s "$WORK/installed.db" ]; then
     echo "install-into-image: keeping the image's other installed ports"
 else
     : > "$WORK/installed.db"
@@ -100,8 +102,10 @@ if command -v e2fsck >/dev/null; then
     e2fsck -fn "$IMAGE" >/dev/null 2>&1 || { echo "install-into-image: the image does not check clean (run e2fsck -fy '$IMAGE')" >&2; exit 1; }
 fi
 
-echo "CadCraft installed into $IMAGE:"
-echo "  /bin/cadcraft-serenity"
-echo "  /res/apps/CadCraft.af  (Start menu: Graphics)"
-echo "  /usr/Ports/installed.db  (manual CadCraft <version>; PackageManager -l lists it)"
-echo "Boot the image and the entry is there; no rebuild of SerenityOS was needed."
+echo "CadCraft $version installed into $IMAGE:"
+if [ -f "$SRC/bin/cadcraft-egui" ]; then
+    echo "  /bin/cadcraft-egui       CadCraft Studio, all eight apps  (Start menu: Graphics > CadCraft Studio)"
+fi
+echo "  /bin/cadcraft-serenity   CadCraft alone                   (Start menu: Graphics > CadCraft)"
+echo "  /usr/Ports/installed.db  manual CadCraft $version         (PackageManager -l lists it)"
+echo "Start SerenityOS from the image and the entries are there; no rebuild of SerenityOS was needed."

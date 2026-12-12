@@ -154,7 +154,7 @@ def main():
         "requiring canvas pixels",
     )
     ap.add_argument("--serial", default=None)
-    ap.add_argument("--vnc", type=int, default=90)
+    ap.add_argument("--vnc", type=int, default=90, help="VNC display number: the screen is on port 5900 + this")
     ap.add_argument("--keep", action="store_true", help="leave QEMU running for inspection")
     ap.add_argument("--boot-timeout", type=float, default=120.0)
     args = ap.parse_args()
@@ -200,7 +200,8 @@ def main():
         time.sleep(2)
 
         # the terminal is focused on a fresh session: open the drawing in a window and let it paint
-        print(f"e2e: opening {args.drawing} in a window")
+        if not args.command and not args.no_command:
+            print(f"e2e: opening {args.drawing} in a window")
         # `--app-args` is how a screenshot reaches a modal: `--shot` cannot click a menu
         # a long argument list can lose characters across the terminal's line wrap, so a screenshot may hand over a
         # script path instead of the whole command line
@@ -247,6 +248,8 @@ def main():
                 proc.kill()
         else:
             print(f"e2e: QEMU left running, QMP {qmp}, serial {serial}")
+            print(f"e2e: its screen is on VNC: host 127.0.0.1, port {5900 + args.vnc} (no password)")
+            print(f"e2e: stop it with: kill {proc.pid}")
         if not args.keep:
             shutil.rmtree(tmp, ignore_errors=True)
 

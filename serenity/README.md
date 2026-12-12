@@ -24,41 +24,50 @@ Status of the Rust version as a whole: [ROADMAP.md](ROADMAP.md) and [docs/roadma
 
 ## Clone and run
 
-Two things are needed: the CadCraft package, and a SerenityOS disk image to install it into.
+This is the way it was run on 2026-12-11, on Linux (WSL 2 on Windows 11), command for command. It needs three files:
 
-**1. The package.** None has been published yet, so today it has to be built, and a clone alone cannot build it:
-the build machine (Linux) needs a setup that is made once. On a machine without it, `tools/port/release.sh` stops at
-the first missing piece ("no SerenityOS sysroot at ..."). To see everything a machine has and lacks:
+| File | Where it comes from today |
+|---|---|
+| the CadCraft package, `cadcraft-serenity-<version>-x86_64-serenity.tar.gz` | not published yet: [build it](#build-the-package) |
+| a SerenityOS disk image, `disk.ext2` | a SerenityOS build makes it |
+| that build's kernel, the file `Kernel` | the same build, `Build/<arch>/Kernel/Kernel` |
+
+and on the Linux machine QEMU with KVM, `e2fsprogs`, Python 3 and ImageMagick. Nothing is compiled.
 
 ```sh
 git clone https://github.com/getcadcraft/ports
 cd ports/serenity
-tools/port/provision/check.sh      # each piece: ok, or MISSING with the command that makes it
+
+# 1. work on a copy of the image, so the original stays as it was
+cp --sparse=always /path/to/disk.ext2 ~/cadcraft-try.ext2
+
+# 2. install the package into the copy
+packaging/serenity/install-into-image.sh --image ~/cadcraft-try.ext2 \
+    --tarball /path/to/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+
+# 3. start SerenityOS from the copy, open CadCraft Studio in it, and leave it running
+tools/port/e2e.py --disk ~/cadcraft-try.ext2 --kernel /path/to/Kernel \
+    --command /bin/cadcraft-egui --no-canvas-check --settle 25 --shot studio.png --keep --vnc 0
 ```
 
-The setup is SerenityOS built from source at a pinned commit, a Rust toolchain with a patched standard library,
-and LLVM, libc++ and Mesa built for SerenityOS: the pieces and their order are in
-[`tools/port/provision/README.md`](tools/port/provision/README.md), then
-[`tools/port/softgl/build.sh`](tools/port/softgl/build.sh). On the machine the packages are built on it takes 9.6 GB.
-That machine was set up by hand before the `provision` scripts existed; the scripts are a contributor's and have not
-been run from nothing there. Once the setup is in place:
+Step 3 takes about 40 seconds. It starts QEMU, waits for the desktop, types the command into Terminal, saves a
+screenshot as `studio.png`, and ends with:
 
-```sh
-tools/port/release.sh 0.14.0       # builds both programs and dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+```
+e2e: PASS (canvas check skipped)
+e2e: QEMU left running, QMP /tmp/cadcraft-e2e-…/qmp.sock, serial /tmp/cadcraft-e2e-…/serial.log
+e2e: its screen is on VNC: host 127.0.0.1, port 5900 (no password)
+e2e: stop it with: kill <number>
 ```
 
-Measured on 2026-12-11 on that machine, from a fresh clone of this repository: 287 s at 8 jobs for both programs, the
-package (65 MB) and a start of each program in the test image. `OSMESA_DIR` was set, because Mesa is built in a
-different folder there than `softgl/build.sh` uses.
-
-**2. Install it into a SerenityOS disk image** (the image is written in place; nothing is compiled):
-
-```sh
-packaging/serenity/install-into-image.sh --image disk.ext2 \
-    --tarball dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
-```
-
-**3. Start SerenityOS from that image** the way you usually do.
+- **To use it**, connect a VNC viewer to host `127.0.0.1`, port `5900`, no password. Host and port are two fields
+  in most viewers; `127.0.0.1:5900` typed into the host field does not work in all of them. Under WSL the viewer can
+  run on the Windows side with the same address.
+- **To stop it**, run the `kill` line it printed.
+- The lines QEMU prints at the start (`multiboot knows VBE. we don't`, two `pw.conf` lines about `client.conf`) are
+  harmless.
+- QEMU needs `/dev/kvm`. If your user is in the `kvm` group but the shell does not have the group yet, wrap step 3:
+  `sg kvm -c "tools/port/e2e.py …"`.
 
 In SerenityOS, from the Start menu under Graphics or from Terminal:
 
@@ -70,18 +79,37 @@ In SerenityOS, from the Start menu under Graphics or from Terminal:
 
 CadCraft Studio draws with software OpenGL and takes some seconds to appear.
 
-To try it without a SerenityOS setup of your own, the tree's test tool starts the image in QEMU (KVM needed), types
-the command into Terminal, saves a screenshot, and with `--keep` leaves the system running with its screen on VNC
-at `127.0.0.1:5990`:
-
-```sh
-tools/port/e2e.py --disk disk.ext2 --kernel Kernel --command /bin/cadcraft-egui \
-    --no-canvas-check --shot studio.png --keep
-```
+If you start SerenityOS your own way instead of step 3, steps 1 and 2 are all that is needed: the Start menu
+entries are in the image after step 2.
 
 Which SerenityOS commits this has run on, and what does not work there:
 [`tools/port/RELEASE.md`](tools/port/RELEASE.md). The CadCraft-only program needs a SerenityOS with the LibGfx
 patch in [`tools/port/`](tools/port/PAINTER-ROTATED-TEXT.md); CadCraft Studio does not.
+
+## Build the package
+
+A clone alone cannot build the package: the build machine (Linux) needs a setup that is made once. On a machine
+without it, `tools/port/release.sh` stops at the first missing piece and says so. To see everything a machine has
+and lacks:
+
+```sh
+tools/port/provision/check.sh      # each piece: ok, or MISSING with the command that makes it
+```
+
+The setup is SerenityOS built from source at a pinned commit (this is also where the disk image and the kernel
+come from), a Rust toolchain with a patched standard library, and LLVM, libc++ and Mesa built for SerenityOS: the
+pieces and their order are in [`tools/port/provision/README.md`](tools/port/provision/README.md), then
+[`tools/port/softgl/build.sh`](tools/port/softgl/build.sh). On the machine the packages are built on it takes 9.6 GB.
+That machine was set up by hand before the `provision` scripts existed; the scripts are a contributor's and have not
+been run from nothing there. Once the setup is in place:
+
+```sh
+tools/port/release.sh 0.14.0       # builds both programs and dist/cadcraft-serenity-0.14.0-x86_64-serenity.tar.gz
+```
+
+Measured on 2026-12-11 on that machine, from a fresh clone of this repository: 287 s at 8 jobs for both programs, the
+package (65 MB) and a start of each program in the test image. `OSMESA_DIR` was set, because Mesa is built in a
+different folder there than `softgl/build.sh` uses.
 
 ## Install a built package
 

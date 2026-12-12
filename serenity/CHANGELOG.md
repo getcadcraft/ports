@@ -45,6 +45,11 @@ CadCraft's own. Third-party code and assets are listed in `THIRD_PARTY.md` and `
   `tools/port/provision/check.sh`, says what the setup is and that the `provision` scripts have not been run from
   nothing on the build machine, and gives the measured build from a fresh clone on a set-up machine. `release.sh`
   now says the machine is not set up and what to run, instead of only naming the missing folder.
+- `REPO.11`: "Clone and run" is now the way it was run that day, command for command: copy a SerenityOS image,
+  install the package into the copy, start it in QEMU with CadCraft Studio open, look at it over VNC on port 5900,
+  stop it. Building the package is its own section. `e2e.py --keep` now prints where the screen is and the line that
+  stops it, and no longer says it opens a drawing when it was given a command. `install-into-image.sh` no longer
+  prints a `grep` error on an image without a ports database, and its summary names both programs and the version.
 
 ## 2026-12-11 — the version a person sees is 0.14.0
 
