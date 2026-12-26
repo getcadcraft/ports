@@ -44,6 +44,7 @@ pub mod num;
 pub mod obj;
 pub mod print3d;
 pub mod print_geom;
+pub mod print_hollow;
 pub mod print_split;
 pub mod print_supports;
 pub mod printmc;
