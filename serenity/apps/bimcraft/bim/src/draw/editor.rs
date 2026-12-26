@@ -13,7 +13,7 @@ use crate::api::{JsErr, R};
 use crate::draw::ops::{Op, OpResult};
 use crate::draw::place::{FrameEl, PasteOpts, Pasted, PlaceOpts, Placed, Placer, Removed, Snap, Swapped};
 use crate::draw::tr::t0;
-use crate::draw::writer::{Journal, undo_journal};
+use crate::draw::writer::{Journal, W, undo_journal};
 use crate::wapi::{Api, JV, P, TV};
 
 pub const EDITABLE_ATTRS: [&str; 4] = ["Name", "Description", "ObjectType", "Tag"];
@@ -46,6 +46,7 @@ pub enum Change {
         old: Option<P>,
         value: Option<String>,
         label: String,
+        serial: u64,
     },
     Prop {
         id: Id,
@@ -53,6 +54,7 @@ pub enum Change {
         old: P,
         value: P,
         label: String,
+        serial: u64,
     },
     Model {
         id: Option<Id>,
@@ -62,6 +64,12 @@ pub enum Change {
         verb: String,
         journal: Box<Journal>,
         op: Box<Op>,
+        serial: u64,
+        /// MW.531: who made it (the host sets this for an add-on or the assistant; none = the person)
+        by: Option<By>,
+        /// GH.3-D: the key a rapid series of edits of one field shares, and when the newest of them was made (ms)
+        coalesce: Option<String>,
+        coalesce_t: f64,
     },
     /// a library item placed (redo places it again: same item, same place, a new element id), or another placement of
     /// one already placed (`placeLike`: copy, paste, duplicate)
@@ -71,6 +79,7 @@ pub enum Change {
         journal: Box<Journal>,
         again: PlaceAgain,
         opts: Box<PlaceOpts>,
+        serial: u64,
     },
     /// a placed item swapped to another (kind "swap") or to a newer version of itself ("update")
     Swap {
@@ -82,6 +91,7 @@ pub enum Change {
         value: String,
         item: Arc<serde_json::Value>,
         opts: Box<PlaceOpts>,
+        serial: u64,
     },
     /// elements deleted with their parts and openings (`removeElements`)
     Remove {
@@ -90,6 +100,7 @@ pub enum Change {
         label: String,
         journal: Box<Journal>,
         list: Vec<Id>,
+        serial: u64,
     },
     /// copies of a snapshot (`pasteElements`)
     Paste {
@@ -99,7 +110,50 @@ pub enum Change {
         journal: Box<Journal>,
         snap: Arc<Snap>,
         opts: Box<PasteOpts>,
+        serial: u64,
     },
+    /// PY.1: several changes folded into ONE undo step (a script's edits undo and redo together)
+    Group {
+        label: String,
+        serial: u64,
+        children: Vec<Change>,
+    },
+}
+
+/// MW.531: the maker of a change when it is not the person: `{ kind: 'addon' | 'assistant', id?, name }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct By {
+    pub kind: String,
+    pub id: Option<String>,
+    pub name: String,
+}
+
+/// `sameBy(a, b)`: two steps merge only when the same maker made both (`kind:id || name`; none is the person).
+pub fn same_by(a: Option<&By>, b: Option<&By>) -> bool {
+    let key = |x: Option<&By>| match x {
+        Some(m) => format!("{}:{}", m.kind, m.id.as_deref().filter(|i| !i.is_empty()).unwrap_or(&m.name)),
+        None => String::new(),
+    };
+    key(a) == key(b)
+}
+
+/// GH.3-D `coalesce`: a rapid series of edits of one field is ONE undo step: when the newest change is a model change
+/// with the same `key`, made less than `ms` ago (default 2500) by the same maker, the new journal is folded into it.
+#[derive(Clone, Debug)]
+pub struct Coalesce {
+    pub key: String,
+    pub ms: Option<f64>,
+    /// the journal join
+    pub merge: fn(Journal, Journal) -> Journal,
+}
+
+/// What `modelChange`'s options hold besides the label and verb.
+#[derive(Clone, Debug, Default)]
+pub struct ModelOpts {
+    pub coalesce: Option<Coalesce>,
+    pub by: Option<By>,
+    /// MW.346: saving a 3D view's own change while it is exploded
+    pub keep_lock: bool,
 }
 
 /// What redo places again.
@@ -113,7 +167,8 @@ pub enum PlaceAgain {
 impl Change {
     pub fn label(&self) -> &str {
         match self {
-            Change::Attr { label, .. }
+            Change::Group { label, .. }
+            | Change::Attr { label, .. }
             | Change::Prop { label, .. }
             | Change::Model { label, .. }
             | Change::Place { label, .. }
@@ -130,6 +185,60 @@ impl Change {
             | Change::Swap { id, .. }
             | Change::Remove { id, .. } => Some(*id),
             Change::Model { id, .. } | Change::Paste { id, .. } => *id,
+            Change::Group { .. } => None,
+        }
+    }
+    /// MW.531: the step's own number, kept through undo and redo.
+    pub fn serial(&self) -> u64 {
+        match self {
+            Change::Attr { serial, .. }
+            | Change::Prop { serial, .. }
+            | Change::Model { serial, .. }
+            | Change::Place { serial, .. }
+            | Change::Swap { serial, .. }
+            | Change::Remove { serial, .. }
+            | Change::Paste { serial, .. }
+            | Change::Group { serial, .. } => *serial,
+        }
+    }
+    fn set_serial(&mut self, n: u64) {
+        match self {
+            Change::Attr { serial, .. }
+            | Change::Prop { serial, .. }
+            | Change::Model { serial, .. }
+            | Change::Place { serial, .. }
+            | Change::Swap { serial, .. }
+            | Change::Remove { serial, .. }
+            | Change::Paste { serial, .. }
+            | Change::Group { serial, .. } => *serial = n,
+        }
+    }
+    /// The change list's word for a model change ("Drew", "Changed", ...); '' for any other.
+    pub fn verb(&self) -> &str {
+        match self {
+            Change::Model { verb, .. } => verb,
+            _ => "",
+        }
+    }
+    /// MW.531: who made it when it was not the person.
+    pub fn by(&self) -> Option<&By> {
+        match self {
+            Change::Model { by, .. } => by.as_ref(),
+            _ => None,
+        }
+    }
+    /// GH.3-D: the key a model change coalesces under.
+    pub fn coalesce_key(&self) -> Option<&str> {
+        match self {
+            Change::Model { coalesce, .. } => coalesce.as_deref(),
+            _ => None,
+        }
+    }
+    /// The steps a group holds (none for any other change).
+    pub fn children(&self) -> &[Change] {
+        match self {
+            Change::Group { children, .. } => children,
+            _ => &[],
         }
     }
     /// The change list's kind ("attr", "prop", "model", "place", "swap", "update", "remove", "paste").
@@ -142,6 +251,7 @@ impl Change {
             Change::Swap { what, .. } => what,
             Change::Remove { .. } => "remove",
             Change::Paste { .. } => "paste",
+            Change::Group { .. } => "group",
         }
     }
     /// The elements a journaled change names (a remove's or a paste's list).
@@ -163,6 +273,12 @@ pub struct Editor {
     rels_by_pset: Option<HashMap<u64, Vec<Id>>>,
     /// a new building, unsaved until Save as IFC writes it
     pub is_new: bool,
+    /// MW.531: each step gets its own number, kept through undo and redo
+    serial: u64,
+    /// MW.531: the step numbers as they were at the last save (saving keeps the list)
+    saved_steps: Vec<u64>,
+    /// 0.14 MW.346: while the 3D view is exploded (the words to show) nothing is placed, moved or deleted
+    pub lock: Option<String>,
 }
 
 impl std::fmt::Debug for Editor {
@@ -186,17 +302,88 @@ impl Editor {
             prop_refs: None,
             rels_by_pset: None,
             is_new: false,
+            serial: 0,
+            saved_steps: Vec::new(),
+            lock: None,
         })
     }
+    /// Not the state of the last save: the newest step differs from the one saved. Undoing below it makes this true,
+    /// redoing back makes it false.
     pub fn dirty(&self) -> bool {
-        !self.changes.is_empty()
+        self.changes.last().map_or(0, Change::serial) != self.saved_top()
+    }
+    /// The number of the newest step at the last save (0 = none).
+    pub fn saved_top(&self) -> u64 {
+        self.saved_steps.last().copied().unwrap_or(0)
+    }
+    /// Steps between the saved state and this one (made since, plus undone below it).
+    pub fn unsaved_steps(&self) -> usize {
+        if !self.dirty() {
+            return 0;
+        }
+        let mut same = 0;
+        while same < self.changes.len() && self.changes.get(same).map(Change::serial) == self.saved_steps.get(same).copied() {
+            same += 1;
+        }
+        (self.changes.len() - same) + (self.saved_steps.len() - same)
+    }
+    /// The model as it is now is in a saved file. The change list stays, so every step can still be undone.
+    pub fn mark_saved(&mut self) {
+        self.saved_steps = self.changes.iter().map(Change::serial).collect();
+    }
+    /// The number the newest step got (MW.531).
+    pub fn serial(&self) -> u64 {
+        self.serial
     }
     pub fn can_redo(&self) -> bool {
         !self.undone.is_empty()
     }
-    fn record(&mut self, c: Change) {
+    /// `assertOpen()`: while the 3D view is exploded nothing is placed, moved or deleted.
+    pub fn assert_open(&self) -> R<()> {
+        match &self.lock {
+            Some(words) => Err(JsErr(words.clone())),
+            None => Ok(()),
+        }
+    }
+    /// A new change: recorded, and what could be redone is gone.
+    fn record(&mut self, mut c: Change) {
+        self.serial += 1;
+        c.set_serial(self.serial);
         self.changes.push(c);
         self.undone.clear();
+    }
+
+    /// PY.1 `group(mark, label)`: fold every change recorded since `mark` (the length of `changes` then) into ONE undo
+    /// step, so a script's edits undo and redo together. → the step (None when nothing was recorded since).
+    pub fn group(&mut self, mark: usize, label: &str) -> Option<&Change> {
+        let kids = self.changes.split_off(mark.min(self.changes.len()));
+        if kids.len() < 2 {
+            let one = kids.len() == 1;
+            self.changes.extend(kids);
+            return if one { self.changes.last() } else { None };
+        }
+        let serial = kids.last().map_or(0, Change::serial);
+        self.changes.push(Change::Group { label: label.to_string(), serial, children: kids });
+        self.changes.last()
+    }
+
+    /// `foldLast(merge)`: the newest model change becomes part of the one before it, so one Undo (and one Redo) takes
+    /// both; `merge` = the journal join.
+    pub fn fold_last(&mut self, merge: fn(Journal, Journal) -> Journal) -> bool {
+        let n = self.changes.len();
+        if n < 2
+            || !matches!(self.changes.get(n - 1), Some(Change::Model { .. }))
+            || !matches!(self.changes.get(n - 2), Some(Change::Model { .. }))
+        {
+            return false;
+        }
+        let Some(Change::Model { journal: jb, op: ob, .. }) = self.changes.pop() else { return false };
+        if let Some(Change::Model { journal, op, .. }) = self.changes.last_mut() {
+            let first = std::mem::replace(op.as_mut(), Op::Seq { ops: Vec::new(), keep_first: true });
+            **journal = merge(std::mem::take(journal.as_mut()), *jb);
+            **op = Op::Seq { ops: vec![first, *ob], keep_first: true };
+        }
+        true
     }
     /// The last change's label (bimcraft.js `tagLast`).
     pub fn tag_last(&mut self, label: &str) {
@@ -208,7 +395,8 @@ impl Editor {
                 | Change::Place { label: l, .. }
                 | Change::Swap { label: l, .. }
                 | Change::Remove { label: l, .. }
-                | Change::Paste { label: l, .. } => *l = label.to_string(),
+                | Change::Paste { label: l, .. }
+                | Change::Group { label: l, .. } => *l = label.to_string(),
             }
         }
     }
@@ -252,7 +440,7 @@ impl Editor {
         }
         self.api.write(&mut line)?;
         if record {
-            self.record(Change::Attr { id, attr: attr.to_string(), old, value: next, label: String::new() });
+            self.record(Change::Attr { id, attr: attr.to_string(), old, value: next, label: String::new(), serial: 0 });
         }
         Ok(true)
     }
@@ -411,7 +599,7 @@ impl Editor {
         }
         if record {
             let rr = PropRef { pset_id, ..r.clone() };
-            self.record(Change::Prop { id: element, r: rr, old, value: typed.val(), label: String::new() });
+            self.record(Change::Prop { id: element, r: rr, old, value: typed.val(), label: String::new(), serial: 0 });
         }
         Ok(true)
     }
@@ -432,9 +620,46 @@ impl Editor {
     }
 
     /// `modelChange(op, { label, verb })`: one building-tool change.
-    pub fn model_change(&mut self, mut op: Op, label: &str, verb: &str) -> R<OpResult> {
-        let r = op.run(&mut self.api)?;
+    pub fn model_change(&mut self, op: Op, label: &str, verb: &str) -> R<OpResult> {
+        self.model_change_with(op, label, verb, &ModelOpts::default(), 0.0)
+    }
+
+    /// `modelChange(op, { label, verb, coalesce, by, keepLock })` at the clock reading `now_ms` (`Date.now()`).
+    pub fn model_change_with(&mut self, mut op: Op, label: &str, verb: &str, o: &ModelOpts, now_ms: f64) -> R<OpResult> {
+        if !o.keep_lock {
+            self.assert_open()?;
+        }
+        let res = op.run(&mut self.api);
         self.reindex();
+        let r = res?;
+        // GH.3-D: a rapid series of edits of one field is ONE undo step: the new journal is folded into the newest change
+        // and redo runs the newest `op` alone (each such change sets absolute values of the same field, so the last wins)
+        let saved_top = self.saved_top();
+        let can_merge = self.undone.is_empty();
+        if let (Some(c), true) = (&o.coalesce, can_merge)
+            && !c.key.is_empty()
+            && let Some(Change::Model { id, ids, made, label: l, journal, op: last_op, serial, by, coalesce, coalesce_t, .. }) =
+                self.changes.last_mut()
+            && coalesce.as_deref() == Some(c.key.as_str())
+            && *serial != saved_top
+            && same_by(by.as_ref(), o.by.as_ref())
+            && now_ms - *coalesce_t < c.ms.unwrap_or(2500.0)
+        {
+            **journal = (c.merge)(std::mem::take(journal.as_mut()), r.journal.clone());
+            **last_op = op;
+            *coalesce_t = now_ms;
+            if !label.is_empty() {
+                *l = label.to_string();
+            }
+            *id = r.id.or(*id);
+            if !r.ids.is_empty() {
+                *ids = r.ids.clone();
+            }
+            if !r.made.is_empty() {
+                *made = r.made.clone();
+            }
+            return Ok(r);
+        }
         self.record(Change::Model {
             id: r.id,
             ids: r.ids.clone(),
@@ -443,12 +668,17 @@ impl Editor {
             verb: verb.into(),
             journal: Box::new(r.journal.clone()),
             op: Box::new(op),
+            serial: 0,
+            by: o.by.clone(),
+            coalesce: o.coalesce.as_ref().filter(|c| !c.key.is_empty()).map(|c| c.key.clone()),
+            coalesce_t: now_ms,
         });
         Ok(r)
     }
 
     /// `placeItem(item, opts)`: a library item placed, one change ("Hand sink (item 3)").
     pub fn place_item(&mut self, item: Arc<serde_json::Value>, opts: PlaceOpts) -> R<Placed> {
+        self.assert_open()?;
         let r = Placer::new(&mut self.api)?.place(&item, &opts)?;
         self.reindex();
         let name = item.get("name").map_or_else(|| "undefined".to_string(), |v| v.as_str().map_or_else(|| v.to_string(), str::to_string));
@@ -463,12 +693,14 @@ impl Editor {
             journal: Box::new(r.journal.clone()),
             again: PlaceAgain::Item(item),
             opts: Box::new(opts),
+            serial: 0,
         });
         Ok(r)
     }
 
     /// `placeLike(srcId, opts, { label })`: another placement of placement `src` → its id.
     pub fn place_like(&mut self, src: Id, opts: PlaceOpts, label: &str) -> R<Id> {
+        self.assert_open()?;
         let (id, _, journal) = Placer::new(&mut self.api)?.place_like(src, &opts)?;
         self.reindex();
         let name = if label.is_empty() {
@@ -481,12 +713,13 @@ impl Editor {
         } else {
             crate::draw::tr::t("ifcedit.change.item", &[("label", &name), ("item", &opts.item_number)])
         };
-        self.record(Change::Place { id, label, journal: Box::new(journal), again: PlaceAgain::Like(src), opts: Box::new(opts) });
+        self.record(Change::Place { id, label, journal: Box::new(journal), again: PlaceAgain::Like(src), opts: Box::new(opts), serial: 0 });
         Ok(id)
     }
 
     /// `swapItem(id, item, opts, { what })`: a placed item swapped (or updated) → what the swap did.
     pub fn swap_item(&mut self, id: Id, item: Arc<serde_json::Value>, opts: PlaceOpts, old_name: Option<&str>, what: &str) -> R<Swapped> {
+        self.assert_open()?;
         let r = Placer::new(&mut self.api)?.swap(id, &item, &opts, false)?;
         self.reindex();
         let name = item.get("name").map_or_else(|| "undefined".to_string(), |v| v.as_str().map_or_else(|| v.to_string(), str::to_string));
@@ -511,19 +744,36 @@ impl Editor {
             value,
             item,
             opts: Box::new(opts),
+            serial: 0,
         });
         Ok(r)
     }
 
     /// `removeElements(list, { label })`: delete elements with their parts and openings, one change.
     pub fn remove_elements(&mut self, list: &[Id], label: &str) -> R<Removed> {
+        self.assert_open()?;
+        // 0.12.2 FX.716: a pinned element is not deleted, whatever program drew it (pin.js)
+        {
+            let nows: Vec<Id> = list.iter().map(|x| self.now(*x)).collect();
+            let mut w = W::new(&mut self.api)?;
+            for id in nows {
+                crate::pin_core::pin_guard(&mut w, id).map_err(|e| JsErr(e.msg))?;
+            }
+        }
         let now: Vec<Id> = list.iter().map(|x| self.now(*x)).collect();
         let mut r = Placer::new(&mut self.api)?.remove(&now)?;
         let Some(first) = r.removed.first().copied() else { return Ok(r) };
         self.reindex();
         let journal = r.journal.take().unwrap_or_default();
         let label = if label.is_empty() { format!("#{}", crate::js::num_str(first)) } else { label.to_string() };
-        self.record(Change::Remove { id: first, ids: r.removed.clone(), label, journal: Box::new(journal), list: list.to_vec() });
+        self.record(Change::Remove {
+            id: first,
+            ids: r.removed.clone(),
+            label,
+            journal: Box::new(journal),
+            list: list.to_vec(),
+            serial: 0,
+        });
         Ok(r)
     }
 
@@ -544,6 +794,7 @@ impl Editor {
 
     /// `pasteElements(snap, opts, { label })`: new copies → (top-level ids, every new id).
     pub fn paste_elements(&mut self, snap: Arc<Snap>, opts: PasteOpts, label: &str) -> R<Pasted> {
+        self.assert_open()?;
         let r = Placer::new(&mut self.api)?.paste(&snap, &opts)?;
         self.reindex();
         let label = if label.is_empty() { "Pasted".to_string() } else { label.to_string() };
@@ -554,6 +805,7 @@ impl Editor {
             journal: Box::new(r.journal.clone()),
             snap,
             opts: Box::new(opts),
+            serial: 0,
         });
         Ok(r)
     }
@@ -566,6 +818,19 @@ impl Editor {
     /// Undo the last change → it (None when there is none).
     pub fn undo(&mut self) -> R<Option<&Change>> {
         let Some(c) = self.changes.pop() else { return Ok(None) };
+        if let Change::Group { children, .. } = &c {
+            // PY.1: a script's changes undo together, newest first
+            let n = children.len();
+            self.changes.extend(children.iter().cloned());
+            for _ in 0..n {
+                self.undo()?;
+            }
+            let mut kids = self.undone.split_off(self.undone.len().saturating_sub(n));
+            kids.reverse();
+            let Change::Group { label, serial, .. } = c else { return Ok(None) };
+            self.undone.push(Change::Group { label, serial, children: kids });
+            return Ok(self.undone.last());
+        }
         match &c {
             Change::Model { journal, .. }
             | Change::Place { journal, .. }
@@ -582,6 +847,7 @@ impl Editor {
             Change::Prop { id, r, old, .. } => {
                 self.set_property_raw(*id, r, old)?;
             }
+            Change::Group { .. } => {}
         }
         self.undone.push(c);
         Ok(self.undone.last())
@@ -604,18 +870,33 @@ impl Editor {
     pub fn redo(&mut self) -> R<Option<&Change>> {
         let Some(c) = self.undone.pop() else { return Ok(None) };
         let keep = std::mem::take(&mut self.undone);
+        if let Change::Group { label, serial, children } = &c {
+            // PY.1: the script's changes come back together, oldest first (each as redo() does for one)
+            let n = children.len();
+            self.undone = keep.clone();
+            self.undone.extend(children.iter().rev().cloned());
+            for _ in 0..n {
+                self.redo()?;
+            }
+            let kids = self.changes.split_off(self.changes.len().saturating_sub(n));
+            self.changes.push(Change::Group { label: label.clone(), serial: *serial, children: kids });
+            self.undone = keep;
+            return Ok(self.changes.last());
+        }
+        let serial = c.serial();
         let res: R<Change> = (|| match c.clone() {
-            Change::Attr { id, attr, old, value, label } => {
+            Change::Group { .. } => Err(JsErr("group".into())),
+            Change::Attr { id, attr, old, value, label, .. } => {
                 let nid = self.now(id);
                 self.set_attribute(nid, &attr, value.as_deref(), false)?;
-                Ok(Change::Attr { id: nid, attr, old, value, label })
+                Ok(Change::Attr { id: nid, attr, old, value, label, serial: 0 })
             }
-            Change::Prop { id, r, old, value, label } => {
+            Change::Prop { id, r, old, value, label, .. } => {
                 let nid = self.now(id);
                 self.set_property_raw(nid, &r, &value)?;
-                Ok(Change::Prop { id: nid, r, old, value, label })
+                Ok(Change::Prop { id: nid, r, old, value, label, serial: 0 })
             }
-            Change::Model { id, ids, made, label, verb, mut op, .. } => {
+            Change::Model { id, ids, made, label, verb, mut op, by, coalesce, coalesce_t, .. } => {
                 let r = op.run(&mut self.api)?;
                 for (g, old_id) in &made {
                     if let Some(nid) = r.made.iter().find(|x| x.0 == *g).map(|x| x.1)
@@ -632,6 +913,10 @@ impl Editor {
                     verb,
                     journal: Box::new(r.journal),
                     op,
+                    serial: 0,
+                    by,
+                    coalesce,
+                    coalesce_t,
                 })
             }
             Change::Place { id, label, again, opts, .. } => {
@@ -647,17 +932,17 @@ impl Editor {
                     }
                 };
                 self.moved.insert(id_key(id), nid);
-                Ok(Change::Place { id: nid, label, journal: Box::new(journal), again, opts })
+                Ok(Change::Place { id: nid, label, journal: Box::new(journal), again, opts, serial: 0 })
             }
             Change::Swap { id, label, what, old, value, item, opts, .. } => {
                 let nid = self.now(id);
                 let r = Placer::new(&mut self.api)?.swap(nid, &item, &opts, false)?;
-                Ok(Change::Swap { id: nid, label, journal: Box::new(r.journal), what, old, value, item, opts })
+                Ok(Change::Swap { id: nid, label, journal: Box::new(r.journal), what, old, value, item, opts, serial: 0 })
             }
             Change::Remove { id, label, list, .. } => {
                 let now: Vec<Id> = list.iter().map(|x| self.now(*x)).collect();
                 let r = Placer::new(&mut self.api)?.remove(&now)?;
-                Ok(Change::Remove { id, ids: r.removed, label, journal: Box::new(r.journal.unwrap_or_default()), list })
+                Ok(Change::Remove { id, ids: r.removed, label, journal: Box::new(r.journal.unwrap_or_default()), list, serial: 0 })
             }
             Change::Paste { ids, label, snap, opts, .. } => {
                 let r = Placer::new(&mut self.api)?.paste(&snap, &opts)?;
@@ -666,11 +951,12 @@ impl Editor {
                         self.moved.insert(id_key(*old), *n);
                     }
                 }
-                Ok(Change::Paste { id: r.ids.first().copied(), ids: r.ids, label, journal: Box::new(r.journal), snap, opts })
+                Ok(Change::Paste { id: r.ids.first().copied(), ids: r.ids, label, journal: Box::new(r.journal), snap, opts, serial: 0 })
             }
         })();
         match res {
-            Ok(n) => {
+            Ok(mut n) => {
+                n.set_serial(serial);
                 self.reindex();
                 self.changes.push(n);
                 self.undone = keep;
