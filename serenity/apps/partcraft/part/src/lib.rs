@@ -101,6 +101,7 @@ pub mod font;
 pub mod form;
 pub mod gdt;
 pub mod gear;
+pub mod hardware;
 pub mod helix;
 pub mod i18n;
 pub mod ifc_export;
