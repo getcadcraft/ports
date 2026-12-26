@@ -130,6 +130,7 @@ pub mod spectrum_asce7;
 pub mod stair;
 pub mod state;
 pub mod steelstair;
+pub mod steel_usd;
 pub mod store;
 pub mod supply;
 pub mod transform;
