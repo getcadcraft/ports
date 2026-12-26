@@ -829,7 +829,7 @@ impl Run {
                         Change::Attr { attr, .. } => json!({ "kind": "attr", "attr": attr }),
                         Change::Prop { r, .. } => json!({ "kind": "prop", "prop": r.prop_name }),
                         Change::Place { label, .. } => json!({ "kind": "place", "label": label }),
-                        c @ (Change::Swap { .. } | Change::Remove { .. } | Change::Paste { .. }) => {
+                        c @ (Change::Swap { .. } | Change::Remove { .. } | Change::Paste { .. } | Change::Group { .. }) => {
                             json!({ "kind": c.kind(), "label": c.label() })
                         }
                     })
