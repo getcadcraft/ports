@@ -39,6 +39,7 @@ pub mod i18n;
 pub mod ifc;
 pub mod jsx;
 pub mod mold_solid;
+pub mod nametag;
 pub mod native;
 pub mod num;
 pub mod obj;
