@@ -124,15 +124,7 @@ fn adoptable_matches_the_javascript() {
                 Adoptable::No(reason) => assert_eq!(want, &json!({"ok": false, "reason": reason}), "{path}"),
                 Adoptable::Ok(info) => {
                     accepted += 1;
-                    let mut want = want.clone();
-                    if name == "material-unnamed" {
-                        // the one deliberate difference: the JavaScript's `tr('adopt.material')` reads its English text
-                        // ("Material"); no Rust catalog has the key yet, so the key comes back (as `t` does for a missing one)
-                        for l in want["info"]["layers"].as_array_mut().unwrap() {
-                            assert_eq!(l["mat"], "Material");
-                            l["mat"] = json!("adopt.material");
-                        }
-                    }
+                    let want = want.clone();
                     close(&info_json(&info), &want["info"], &path);
                     assert_eq!(want["ok"], true, "{path}");
                 }

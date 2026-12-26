@@ -9,7 +9,7 @@
 //! report): `typePlan` (assembly records), `joinCheck` (the join solver with a joint switched off at an end),
 //! `adoptPlan`, `writeType`, `writeWall`, `adoptWalls` / `adoptWallsIn` (the model-ops layer), `adoptedThickness` /
 //! `thicker` (saved wall assemblies). The refusal words are the JavaScript's `REASONS`; the catalog keys
-//! `adopt.why.<reason>`, `adopt.material` and `adopt.typename` are in no Rust catalog yet.
+//! `adopt.why.<reason>`, `adopt.material` and `adopt.typename` are in the BimCraft 0.16.0 overlay (`assets/lang/bimcraft/0.16.0/`).
 
 use std::collections::{HashMap, HashSet};
 

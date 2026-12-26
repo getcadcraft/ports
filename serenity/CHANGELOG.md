@@ -4,6 +4,13 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-26 — function-level port wave 1 (REPO.23)
+
+- `FP18`: PartCraft `hardware`, `cam-paths` (part) and `gear-math`; BimCraft `wall-adopt`, `analytical-ifc` and the
+  `ifc-edit` undo model; `nurbs/analytic`, the ACIS tessellator and the glTF reader for ModelCraft and the apps that
+  share them; each tested against the 0.16.0 JavaScript. The worklists for all eight applications are in
+  `docs/port-worklist-all-apps-0.16.md` and `docs/missing-functions/`. See `ROADMAP.md` for what is not yet ported.
+
 ## 2026-12-26 — pull request 4 (the 0.16.0 gap pass) merged
 
 - `REPO.22`: the 0.16.0 gap pass for all eight applications (96 commits) is merged into main with its fixes: the
