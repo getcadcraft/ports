@@ -39,6 +39,7 @@ pub mod gltf_read;
 pub mod gridbin_bool;
 pub mod i18n;
 pub mod ifc;
+pub mod ifc_graft;
 pub mod jsx;
 pub mod limit_colors;
 pub mod mesh_writers;
