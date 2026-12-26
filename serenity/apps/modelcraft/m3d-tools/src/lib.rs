@@ -42,6 +42,7 @@ pub mod outj;
 pub mod overlay;
 pub mod scene;
 pub mod scene_entourage;
+pub mod sheet_notes;
 pub mod sheet_views;
 pub mod scene_say;
 pub mod session;
