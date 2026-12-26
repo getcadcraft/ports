@@ -53,6 +53,7 @@ pub mod nastran_io;
 pub mod native;
 pub mod num;
 pub mod obj;
+pub mod obj_export;
 pub mod obj_mtl;
 pub mod pbr;
 pub mod pdf_font;
