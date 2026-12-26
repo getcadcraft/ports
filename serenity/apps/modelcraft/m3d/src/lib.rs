@@ -54,6 +54,7 @@ pub mod attrs;
 pub mod bclass;
 pub mod block_build;
 pub mod bvh;
+pub mod contours;
 pub mod bvh_core;
 pub mod bvh_scene;
 pub mod bvh_wide;
