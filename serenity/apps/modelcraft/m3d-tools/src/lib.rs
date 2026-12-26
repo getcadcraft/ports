@@ -30,6 +30,7 @@ pub mod collide;
 pub mod comp_attrs;
 pub mod dynamic;
 pub mod entourage;
+pub mod four_views;
 pub mod fuzzdrive;
 pub mod fuzzterrain;
 pub mod i18n;
