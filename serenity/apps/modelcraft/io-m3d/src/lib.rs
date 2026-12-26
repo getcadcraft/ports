@@ -32,6 +32,8 @@
 pub mod cad;
 pub mod channel_route;
 pub mod collada;
+pub mod fbx_export;
+pub mod fbx_import;
 pub mod fbx_parse;
 pub mod fbx_write;
 pub mod formats_small;
