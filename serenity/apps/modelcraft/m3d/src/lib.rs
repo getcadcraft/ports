@@ -65,6 +65,8 @@ pub mod faceangle;
 pub mod file;
 pub mod freehand;
 pub mod gridbin;
+pub mod grow;
+pub mod grow_fur;
 pub mod hull;
 pub mod i18n;
 pub mod js;
