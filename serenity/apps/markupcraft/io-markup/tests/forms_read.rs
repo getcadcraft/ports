@@ -88,3 +88,27 @@ fn fill_form_sets_a_text_value() {
     let acro = doc.get((6, 0)).and_then(|o| o.as_dict()).and_then(|d| d.get("NeedAppearances"));
     assert_eq!(acro, Some(&Obj::Bool(true)));
 }
+
+#[test]
+fn fill_form_gives_a_check_box_without_looks_its_own() {
+    use cc_io_markup::forms_write::fill_form;
+    let mut doc = LibDoc::default();
+    doc.header = (1, 7);
+    doc.objects.insert((1, 0), d(&[("Type", Obj::name("Catalog")), ("Pages", Obj::Ref(2, 0)), ("AcroForm", Obj::Ref(6, 0))]));
+    doc.objects.insert((2, 0), d(&[("Type", Obj::name("Pages")), ("Kids", Obj::Arr(vec![Obj::Ref(3, 0)])), ("Count", Obj::num(1.0))]));
+    doc.objects.insert((3, 0), d(&[("Type", Obj::name("Page")), ("Parent", Obj::Ref(2, 0)), ("MediaBox", Obj::nums(&[0.0, 0.0, 200.0, 100.0])), ("Annots", Obj::Arr(vec![Obj::Ref(4, 0)]))]));
+    doc.objects.insert(
+        (4, 0),
+        d(&[("Type", Obj::name("Annot")), ("Subtype", Obj::name("Widget")), ("Rect", Obj::nums(&[10.0, 10.0, 24.0, 24.0])), ("FT", Obj::name("Btn")), ("T", Obj::lit("ok"))]),
+    );
+    doc.objects.insert((6, 0), d(&[("Fields", Obj::Arr(vec![Obj::Ref(4, 0)]))]));
+    doc.largest = 6;
+    doc.root = Some(Obj::Ref(1, 0));
+    let (filled, failed) = fill_form(&mut doc, &[("ok".to_string(), json!(true))]);
+    assert_eq!((filled, failed.len()), (1, 0));
+    let w = doc.get((4, 0)).and_then(|o| o.as_dict()).cloned().unwrap_or_default();
+    assert_eq!(w.get("AS"), Some(&Obj::name("Yes")));
+    let n = w.get("AP").and_then(|a| a.as_dict()).and_then(|a| a.get("N")).and_then(|n| n.as_dict()).cloned().unwrap_or_default();
+    let keys: Vec<&str> = n.0.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, vec!["Yes", "Off"]);
+}

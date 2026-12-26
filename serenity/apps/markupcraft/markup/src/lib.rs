@@ -60,6 +60,7 @@ pub mod freetext;
 pub mod geom;
 pub mod geom2d;
 pub mod geomvec;
+pub mod handles_layer;
 pub mod hatch;
 pub mod hazop;
 pub mod history;

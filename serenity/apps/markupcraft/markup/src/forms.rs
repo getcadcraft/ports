@@ -8,7 +8,7 @@
 //!   clean_value(field, raw) → the value as the field takes it, or None when it can't (max length, options that exist)
 //! Open: read_form (the pdf-lib / pdf.js dictionary reader) and fill_form (the writer, with the appearances).
 
-use crate::js::{slice16, truthy};
+use crate::js::{max, min, slice16, to_fixed, truthy};
 use serde_json::{Map, Value, json};
 
 pub const MAX_FIELDS: usize = 5000;
@@ -143,4 +143,54 @@ pub fn field_of(name: &str, ty: &str) -> Value {
     m.insert("options".into(), json!([]));
     m.insert("widgets".into(), json!([]));
     Value::Object(m)
+}
+
+/// The two content streams `giveButtonLooks` draws for a check box (`radio` false: a square with a tick) or a radio button (a
+/// circle with a dot) whose widget is `width` × `height` points: (outline, mark). The "on" look is `outline` + `\n` + `mark`;
+/// the "Off" look is `outline`. No font is needed.
+pub fn button_look(radio: bool, width: f64, height: f64) -> (String, String) {
+    let n = |x: f64| to_fixed(x, 2);
+    let w = max(1.0, width);
+    let h = max(1.0, height);
+    let lw = max(0.6, min(w, h) / 14.0);
+    if radio {
+        let (cx, cy, c) = (w / 2.0, h / 2.0, 0.5523);
+        let circle = |rad: f64| {
+            format!(
+                "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c",
+                n(cx + rad), n(cy),
+                n(cx + rad), n(cy + rad * c), n(cx + rad * c), n(cy + rad), n(cx), n(cy + rad),
+                n(cx - rad * c), n(cy + rad), n(cx - rad), n(cy + rad * c), n(cx - rad), n(cy),
+                n(cx - rad), n(cy - rad * c), n(cx - rad * c), n(cy - rad), n(cx), n(cy - rad),
+                n(cx + rad * c), n(cy - rad), n(cx + rad), n(cy - rad * c), n(cx + rad), n(cy),
+            )
+        };
+        let rad = min(w, h) / 2.0 - lw;
+        (format!("0 G {} w {} S", n(lw), circle(rad)), format!("0 g {} f", circle(rad * 0.5)))
+    } else {
+        (
+            format!("0 G {} w {} {} {} {} re S", n(lw), n(lw / 2.0), n(lw / 2.0), n(w - lw), n(h - lw)),
+            format!(
+                "0 G {} w 1 J 1 j {} {} m {} {} l {} {} l S",
+                n(lw * 1.6), n(w * 0.2), n(h * 0.52), n(w * 0.42), n(h * 0.26), n(w * 0.8), n(h * 0.78)
+            ),
+        )
+    }
+}
+
+/// The state name `giveButtonLooks` gives a widget's "on" look: its place for a radio group (`k`), else the field's /V when it is
+/// not `Off`, else `Yes`.
+pub fn button_on_name(radio: bool, k: usize, v: &str) -> String {
+    if radio {
+        k.to_string()
+    } else if !v.is_empty() && v != "Off" {
+        v.to_string()
+    } else {
+        "Yes".to_string()
+    }
+}
+
+/// Whether the widget shows its "on" look: a radio button when the field's /V is its state, a check box when /V is not empty or `Off`.
+pub fn button_picked(radio: bool, v: &str, on: &str) -> bool {
+    if radio { v == on } else { !v.is_empty() && v != "Off" }
 }
