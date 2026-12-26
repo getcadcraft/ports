@@ -251,7 +251,9 @@ pub fn paint_dab(mesh: &mut Mesh, bone: &str, o: &Dab, rig: Option<&Rig>) -> Res
     }
     let r2 = o.r * o.r;
     let others: Vec<String> = match (o.normalise, rig) {
-        (true, Some(rig)) => rig.bones.iter().filter(|b| b.id != bone && b.deform && mesh.has_attr(&layer(&b.id))).map(|b| layer(&b.id)).collect(),
+        (true, Some(rig)) => {
+            rig.bones.iter().filter(|b| b.id != bone && b.deform && mesh.has_attr(&layer(&b.id))).map(|b| layer(&b.id)).collect()
+        }
         _ => Vec::new(),
     };
     let mut g: Option<Graph> = None;
@@ -316,7 +318,9 @@ pub fn paint_dab(mesh: &mut Mesh, bone: &str, o: &Dab, rig: Option<&Rig>) -> Res
 
 /// glTF-style packed layers (`joints` i32 × k, `weights` f32 × k) → one `weight.<bone>` layer per rig bone (joint n = bone n).
 pub fn from_joints(mesh: &mut Mesh, rig: &Rig) -> Result<bool, &'static str> {
-    let (Some(j), Some(wt)) = (mesh.attr_array("joints").map(|a| a.to_vec()), mesh.attr_array("weights").map(|a| a.to_vec())) else { return Ok(false) };
+    let (Some(j), Some(wt)) = (mesh.attr_array("joints").map(|a| a.to_vec()), mesh.attr_array("weights").map(|a| a.to_vec())) else {
+        return Ok(false);
+    };
     let (Some(ij), Some(iw)) = (mesh.attr_info("joints"), mesh.attr_info("weights")) else { return Ok(false) };
     let (kj, kw) = (ij.size, iw.size);
     let k = kj.min(kw);

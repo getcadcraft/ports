@@ -26,13 +26,19 @@ impl View {
 /// `toPx(view, t, v)` → [x, y].
 pub fn to_px(view: &View, t: f64, v: f64) -> [f64; 2] {
     let p = view.pad();
-    [p + ((t - view.t0) / (view.t1 - view.t0)) * (view.w - 2.0 * p), view.h - p - ((v - view.v0) / (view.v1 - view.v0)) * (view.h - 2.0 * p)]
+    [
+        p + ((t - view.t0) / (view.t1 - view.t0)) * (view.w - 2.0 * p),
+        view.h - p - ((v - view.v0) / (view.v1 - view.v0)) * (view.h - 2.0 * p),
+    ]
 }
 
 /// `fromPx(view, x, y)` → [t, v].
 pub fn from_px(view: &View, x: f64, y: f64) -> [f64; 2] {
     let p = view.pad();
-    [view.t0 + ((x - p) / (view.w - 2.0 * p)) * (view.t1 - view.t0), view.v0 + ((view.h - p - y) / (view.h - 2.0 * p)) * (view.v1 - view.v0)]
+    [
+        view.t0 + ((x - p) / (view.w - 2.0 * p)) * (view.t1 - view.t0),
+        view.v0 + ((view.h - p - y) / (view.h - 2.0 * p)) * (view.v1 - view.v0),
+    ]
 }
 
 /// `trackOf(anim, track)`: the property track `p<i>` of the animation, or None.

@@ -4,8 +4,8 @@
 
 use cc_m3d::vec::P3;
 
-use crate::print3d::Mesh;
 use crate::print_solid::{BoolError, boolean_tris};
+use crate::print3d::Mesh;
 
 /// `rotKey(a, b, c)`: the corner indices in the rotation that starts at the smallest ("a,b,c").
 pub fn rot_key(a: u32, b: u32, c: u32) -> String {
@@ -26,7 +26,7 @@ pub fn join_overlaps(mesh: &Mesh) -> Result<Vec<[P3; 3]>, BoolError> {
         let o = (v as usize) * 3;
         [p.get(o).copied().unwrap_or(f64::NAN), p.get(o + 1).copied().unwrap_or(f64::NAN), p.get(o + 2).copied().unwrap_or(f64::NAN)]
     };
-    let tris: Vec<[u32; 3]> = mesh.indices.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let tris: Vec<[u32; 3]> = mesh.indices.as_chunks::<3>().0.to_vec();
     let mut parent: Vec<usize> = (0..tris.len()).collect();
     fn find(parent: &mut [usize], mut x: usize) -> usize {
         while parent[x] != x {

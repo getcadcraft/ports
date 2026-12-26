@@ -34,7 +34,14 @@ pub const PRINTER_KEYS: [&str; 7] = ["small", "medium", "large", "xl", "ender3",
 
 /// `PRINTERS[key]` (None for a key the table does not have).
 pub fn printer(key: &str) -> Option<Printer> {
-    let p = |bed: [f64; 3], start: Option<&'static str>, pause: Option<&'static str>| Printer { bed, nozzle: 0.4, filament: 1.75, start, end: None, pause };
+    let p = |bed: [f64; 3], start: Option<&'static str>, pause: Option<&'static str>| Printer {
+        bed,
+        nozzle: 0.4,
+        filament: 1.75,
+        start,
+        end: None,
+        pause,
+    };
     Some(match key {
         "small" => p([180.0, 180.0, 180.0], None, None),
         "medium" => p([220.0, 220.0, 250.0], None, None),
@@ -169,17 +176,15 @@ fn truthy(v: Option<&Value>) -> bool {
 /// `num(v, lo, hi, d)`: a number clamped to the range, or `d`.
 fn num(v: Option<&Value>, lo: f64, hi: f64, d: f64) -> f64 {
     let n = to_number(v);
-    if n.is_finite() {
-        js::min(hi, js::max(lo, n))
-    } else {
-        d
-    }
+    if n.is_finite() { js::min(hi, js::max(lo, n)) } else { d }
 }
 
 /// G-code a person typed: plain ASCII lines only, a sane length.
 fn lines(v: Option<&Value>, d: &str) -> String {
     match v {
-        Some(Value::String(s)) if s.encode_utf16().count() < 8000 => s.chars().filter(|c| ('\u{20}'..='\u{7e}').contains(c) || *c == '\n').collect(),
+        Some(Value::String(s)) if s.encode_utf16().count() < 8000 => {
+            s.chars().filter(|c| ('\u{20}'..='\u{7e}').contains(c) || *c == '\n').collect()
+        }
         _ => d.to_string(),
     }
 }
@@ -317,11 +322,17 @@ pub fn clean_job(j: Option<&Value>) -> Job {
     let pr = key("printer", &|s| printer(s).is_some(), "medium");
     let ma = key("material", &|s| material(s).is_some(), "pla");
     let qu = key("quality", &|s| quality(s).is_some(), "normal");
-    let (p, m, q) = (printer(&pr).unwrap_or(Printer { bed: [220.0, 220.0, 250.0], nozzle: 0.4, filament: 1.75, start: None, end: None, pause: None }), material(&ma), quality(&qu));
+    let (p, m, q) = (
+        printer(&pr).unwrap_or(Printer { bed: [220.0, 220.0, 250.0], nozzle: 0.4, filament: 1.75, start: None, end: None, pause: None }),
+        material(&ma),
+        quality(&qu),
+    );
     let m = m.unwrap_or(Material { nozzle_temp: 205.0, bed_temp: 60.0, fan: 100.0, density: 1.24, retract: 0.8 });
     let q = q.unwrap_or(Quality { layer: 0.2, walls: 2.0, top: 4.0, bottom: 3.0, speed: 50.0 });
     let bed = match o.get("bed") {
-        Some(Value::Array(a)) if a.len() == 3 => [num(Some(&a[0]), 50.0, 2000.0, p.bed[0]), num(Some(&a[1]), 50.0, 2000.0, p.bed[1]), num(Some(&a[2]), 50.0, 2000.0, p.bed[2])],
+        Some(Value::Array(a)) if a.len() == 3 => {
+            [num(Some(&a[0]), 50.0, 2000.0, p.bed[0]), num(Some(&a[1]), 50.0, 2000.0, p.bed[1]), num(Some(&a[2]), 50.0, 2000.0, p.bed[2])]
+        }
         _ => p.bed,
     };
     let nozzle = num(o.get("nozzle"), 0.1, 1.2, p.nozzle);
@@ -480,7 +491,16 @@ pub fn speeds_of(job: &Job, layer: f64) -> Speeds {
     } else {
         job.infill_speed.unwrap_or_else(|| js::min(base * 1.2, 120.0))
     };
-    Speeds { base, outer, infill, travel, retract_speed, zhop: if job.vase { 0.0 } else { job.zhop }, width: job.line_width.unwrap_or(job.nozzle * 1.1), angle: job.infill_angle }
+    Speeds {
+        base,
+        outer,
+        infill,
+        travel,
+        retract_speed,
+        zhop: if job.vase { 0.0 } else { job.zhop },
+        width: job.line_width.unwrap_or(job.nozzle * 1.1),
+        angle: job.infill_angle,
+    }
 }
 
 /// `advancedDefaults(job)`: what each Advanced box would use with nothing typed, in the Advanced group's order.

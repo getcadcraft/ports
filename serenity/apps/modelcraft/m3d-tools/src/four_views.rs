@@ -6,11 +6,11 @@
 //! `f32` like the JS `Float32Array`s. Spec gap: the corner name is looked up in the four known names only (JS also
 //! reads `Object.prototype` words such as "constructor", which then fall back to "front-right" here as well).
 
-use cc_m3d::jsmath::{fd_cos, fd_sin, JsMath};
-use cc_m3d::vec::{add, mul, norm, sub, P3};
+use cc_m3d::jsmath::{JsMath, fd_cos, fd_sin};
+use cc_m3d::vec::{P3, add, mul, norm, sub};
 use serde_json::Value;
 
-use crate::camera::{view_dir, Box3, Camera};
+use crate::camera::{Box3, Camera, view_dir};
 use crate::js::{hypot, jmax, jmin, round};
 
 pub const SIZES: [[u32; 2]; 3] = [[1600, 1200], [2400, 1800], [3200, 2400]];
@@ -126,14 +126,21 @@ pub fn plan_views(bb: &Box3, o: &PlanOpts) -> Plan {
     let centre = mul(add(bb.min, bb.max), 0.5);
     let radius = jmax(hypot(&size) / 2.0, 1e-6);
     // (cell, at, axes)
-    let spec: [(&'static str, [f64; 2], Option<[usize; 2]>); 4] = [("front", [0.0, 0.0], Some([0, 2])), ("right", [1.0, 0.0], Some([1, 2])), ("top", [0.0, 1.0], Some([0, 1])), ("corner", [1.0, 1.0], None)];
+    type CellSpec = (&'static str, [f64; 2], Option<[usize; 2]>);
+    let spec: [CellSpec; 4] = [
+        ("front", [0.0, 0.0], Some([0, 2])),
+        ("right", [1.0, 0.0], Some([1, 2])),
+        ("top", [0.0, 1.0], Some([0, 1])),
+        ("corner", [1.0, 1.0], None),
+    ];
     let mut cells: Vec<Cell> = spec
         .iter()
         .map(|(id, at, axes)| {
             let flat = *id != "corner";
             let x = margin + at[0] * (cw + gap);
             let y = margin + at[1] * (ch + gap);
-            let box_ = Rect { x: x + pad, y: y + pad + label_h, w: cw - 2.0 * pad, h: ch - 2.0 * pad - label_h - if flat { bar_h } else { 0.0 } };
+            let box_ =
+                Rect { x: x + pad, y: y + pad + label_h, w: cw - 2.0 * pad, h: ch - 2.0 * pad - label_h - if flat { bar_h } else { 0.0 } };
             Cell {
                 id,
                 x,
@@ -233,7 +240,11 @@ pub fn fit_corner(cam: &mut Camera, bb: &Box3, box_: &Rect) {
         let (w, h) = (x1 - x0, y1 - y0);
         let f = jmax(jmax(w / (box_.w * SLACK), h / (box_.h * SLACK)), 1e-9);
         let ax = cam.axes();
-        let ppm = if cam.persp { box_.h / (2.0 * cam.distance() * libm::tan((cam.fov * std::f64::consts::PI) / 360.0)) } else { box_.h / cam.height() };
+        let ppm = if cam.persp {
+            box_.h / (2.0 * cam.distance() * libm::tan((cam.fov * std::f64::consts::PI) / 360.0))
+        } else {
+            box_.h / cam.height()
+        };
         let dx = ((x0 + x1) / 2.0 - box_.w / 2.0) / ppm;
         let dy = -((y0 + y1) / 2.0 - box_.h / 2.0) / ppm;
         let shift = add(mul(ax.x, dx), mul(ax.y, dy));
@@ -291,7 +302,21 @@ pub struct ShadeIn<'a> {
 impl<'a> ShadeIn<'a> {
     /// The JS defaults: line 2, strength 0.8, ink [27, 36, 48], parallel, midZ 0.
     pub fn new(color: &'a [u8], packed: &'a [u8], w: usize, h: usize) -> Self {
-        Self { color, packed, w, h, zmin: 0.0, range: 0.0, px_per_m: 1.0, radius: 1.0, line: 2.0, strength: 0.8, ink: [27.0, 36.0, 48.0], persp: false, mid_z: 0.0 }
+        Self {
+            color,
+            packed,
+            w,
+            h,
+            zmin: 0.0,
+            range: 0.0,
+            px_per_m: 1.0,
+            radius: 1.0,
+            line: 2.0,
+            strength: 0.8,
+            ink: [27.0, 36.0, 48.0],
+            persp: false,
+            mid_z: 0.0,
+        }
     }
 }
 
@@ -339,11 +364,7 @@ pub fn shade_view(s: &ShadeIn) -> Shaded {
         }
         let di = a * (x - cx) / fpx - b * (y - cy) / fpx - c;
         let dj = a * (sx - cx) / fpx - b * (sy - cy) / fpx - c;
-        if dj.abs() < 1e-6 {
-            z[i]
-        } else {
-            z[i] * di / dj
-        }
+        if dj.abs() < 1e-6 { z[i] } else { z[i] * di / dj }
     };
     let r = jmax(3.0, jmin(64.0, round(jmin(s.radius * 0.12 * s.px_per_m, jmin(w as f64, h as f64) * 0.1))));
     let world_r = r / jmax(s.px_per_m, 1e-9);
@@ -415,7 +436,8 @@ pub fn shade_view(s: &ShadeIn) -> Shaded {
                 continue;
             }
             let mut e = 0.0f64;
-            let nb: [(i64, i64); 4] = [(x as i64 + 1, y as i64), (x as i64 - 1, y as i64), (x as i64, y as i64 + 1), (x as i64, y as i64 - 1)];
+            let nb: [(i64, i64); 4] =
+                [(x as i64 + 1, y as i64), (x as i64 - 1, y as i64), (x as i64, y as i64 + 1), (x as i64, y as i64 - 1)];
             for (xx, yy) in nb {
                 if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
                     e = 1.0;

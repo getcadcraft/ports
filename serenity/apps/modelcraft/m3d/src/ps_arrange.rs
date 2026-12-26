@@ -17,7 +17,15 @@ pub struct Arranged {
 pub fn arrange(sizes: &[[f64; 3]], bed: [f64; 3], gap: f64) -> Arranged {
     let mut order: Vec<usize> = (0..sizes.len()).collect();
     // `sizes[b][1] - sizes[a][1] || sizes[b][0] - sizes[a][0]`: a zero or NaN difference falls through
-    let sign = |d: f64| if d > 0.0 { 1 } else if d < 0.0 { -1 } else { 0 };
+    let sign = |d: f64| {
+        if d > 0.0 {
+            1
+        } else if d < 0.0 {
+            -1
+        } else {
+            0
+        }
+    };
     // a stable insertion sort (the comparison can be inconsistent on NaN sizes, which `sort_by` may refuse)
     let before = |a: usize, b: usize| {
         let d = sign(sizes[b][1] - sizes[a][1]);
@@ -82,11 +90,7 @@ pub fn fit_scale(size: [f64; 3], bed: [f64; 3], margin: f64) -> f64 {
             f = js::min(f, bed[k] * margin / size[k]);
         }
     }
-    if f.is_finite() {
-        f
-    } else {
-        1.0
-    }
+    if f.is_finite() { f } else { 1.0 }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

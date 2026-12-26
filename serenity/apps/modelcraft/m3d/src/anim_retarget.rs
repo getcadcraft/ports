@@ -176,7 +176,11 @@ pub fn match_bones(src_rig: Option<&Rig>, dst_rig: Option<&Rig>) -> Matched {
     let dst = keyed(dst_rig);
     let mut pairs = Vec::new();
     let mut used_ids: Vec<String> = Vec::new();
-    let try_take = |s: &(String, String, String), f: &dyn Fn(&(String, String, String)) -> bool, used_ids: &mut Vec<String>, pairs: &mut Vec<(String, String)>| -> bool {
+    let try_take = |s: &(String, String, String),
+                    f: &dyn Fn(&(String, String, String)) -> bool,
+                    used_ids: &mut Vec<String>,
+                    pairs: &mut Vec<(String, String)>|
+     -> bool {
         if let Some(d) = dst.iter().find(|x| !used_ids.contains(&x.0) && f(x)) {
             used_ids.push(d.0.clone());
             pairs.push((s.0.clone(), d.0.clone()));

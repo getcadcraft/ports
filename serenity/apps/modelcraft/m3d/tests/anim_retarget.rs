@@ -23,7 +23,15 @@ fn rig(names: &[&str]) -> Rig {
         bones: names
             .iter()
             .enumerate()
-            .map(|(i, n)| Bone { id: format!("b{i}"), name: (*n).into(), parent: String::new(), head: [0.0; 3], tail: [0.0, 0.0, 1.0], roll: 0.0, deform: true })
+            .map(|(i, n)| Bone {
+                id: format!("b{i}"),
+                name: (*n).into(),
+                parent: String::new(),
+                head: [0.0; 3],
+                tail: [0.0, 0.0, 1.0],
+                roll: 0.0,
+                deform: true,
+            })
             .collect(),
     }
 }
@@ -52,7 +60,8 @@ fn matching() {
         let dr: Vec<&str> = d.iter().map(|x| x.as_str()).collect();
         let m = match_bones(Some(&rig(&sr)), Some(&rig(&dr)));
         let w = &e["r"];
-        let pairs: Vec<(String, String)> = w["pairs"].as_array().unwrap().iter().map(|p| (p["src"].as_str().unwrap().into(), p["dst"].as_str().unwrap().into())).collect();
+        let pairs: Vec<(String, String)> =
+            w["pairs"].as_array().unwrap().iter().map(|p| (p["src"].as_str().unwrap().into(), p["dst"].as_str().unwrap().into())).collect();
         assert_eq!(m.pairs, pairs);
         assert_eq!(m.unmatched_src, strs(&w["unmatchedSrc"]));
         assert_eq!(m.unmatched_dst, strs(&w["unmatchedDst"]));
@@ -63,10 +72,25 @@ fn matching() {
     let m = match_bones(None, None);
     assert!(m.pairs.is_empty() && m.unmatched_dst.is_empty());
     // bones with only an id (the name falls back to it)
-    let mk = |ids: &[&str]| Rig { bones: ids.iter().map(|i| Bone { id: (*i).into(), name: String::new(), parent: String::new(), head: [0.0; 3], tail: [0.0; 3], roll: 0.0, deform: true }).collect(), ..rig(&[]) };
+    let mk = |ids: &[&str]| Rig {
+        bones: ids
+            .iter()
+            .map(|i| Bone {
+                id: (*i).into(),
+                name: String::new(),
+                parent: String::new(),
+                head: [0.0; 3],
+                tail: [0.0; 3],
+                roll: 0.0,
+                deform: true,
+            })
+            .collect(),
+        ..rig(&[])
+    };
     let m = match_bones(Some(&mk(&["Spine1", "l_hand"])), Some(&mk(&["chest", "LeftHand"])));
     let w = &o["matchIdOnly"];
-    let pairs: Vec<(String, String)> = w["pairs"].as_array().unwrap().iter().map(|p| (p["src"].as_str().unwrap().into(), p["dst"].as_str().unwrap().into())).collect();
+    let pairs: Vec<(String, String)> =
+        w["pairs"].as_array().unwrap().iter().map(|p| (p["src"].as_str().unwrap().into(), p["dst"].as_str().unwrap().into())).collect();
     assert_eq!(m.pairs, pairs);
 }
 

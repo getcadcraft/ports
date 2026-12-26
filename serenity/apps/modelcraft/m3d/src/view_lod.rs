@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use crate::mesh_reduce::{reduce, ReduceInput};
+use crate::mesh_reduce::{ReduceInput, reduce};
 
 pub const LOD_MIN_TRIS: f64 = 100000.0;
 pub const LOD_MAX_TRIS: f64 = 1500000.0;
@@ -280,12 +280,20 @@ pub fn lod_job(parts: &[Part], all_edges: bool, edges: bool, cancelled: &dyn Fn(
             }
             let n = x.input.indices.len() as f64 / 3.0;
             let paints: Vec<String> = x.input.paints.iter().map(|p| p.to_string()).collect();
-            let ri = ReduceInput { positions: &x.input.positions, indices: &x.input.indices, paints: Some(&paints), uvs: x.input.uvs.as_deref() };
+            let ri = ReduceInput {
+                positions: &x.input.positions,
+                indices: &x.input.indices,
+                paints: Some(&paints),
+                uvs: x.input.uvs.as_deref(),
+            };
             let target = crate::js::round(full * share * (n / last));
             match reduce(&ri, None, Some(target), true) {
                 Ok(r) => {
                     let paints: Vec<u32> = r.paints.unwrap_or_default().iter().map(|s| s.parse::<u32>().unwrap_or(0)).collect();
-                    made.push(Some(Input { input: Reduced { positions: r.positions, indices: r.indices, paints, uvs: r.uvs }, palette: x.palette }));
+                    made.push(Some(Input {
+                        input: Reduced { positions: r.positions, indices: r.indices, paints, uvs: r.uvs },
+                        palette: x.palette,
+                    }));
                 }
                 Err(_) => made.push(Some(x)),
             }

@@ -60,13 +60,19 @@ fn build() -> (Model, Vec<f64>) {
         };
         let s = |x: &str| Some(x.to_string());
         let floor = mk(m, "Floor", box_quads([0., 0., 0.], [4., 4., 0.1]), &[None]);
-        let boxd = mk(m, "Box", box_quads([0., 0., 0.], [1., 1., 1.]), &[s("#112233"), s("#ABC"), None, s("#112233"), Some(format!("mat:{mat_id}")), s("mat:zzz")]);
+        let boxd = mk(
+            m,
+            "Box",
+            box_quads([0., 0., 0.], [1., 1., 1.]),
+            &[s("#112233"), s("#ABC"), None, s("#112233"), Some(format!("mat:{mat_id}")), s("mat:zzz")],
+        );
         let tree = mk(m, "Tree", box_quads([0., 0., 0.], [0.5, 0.5, 2.]), &[s("#00aa00")]);
         let sub = mk(m, "Inner", box_quads([0., 0., 0.], [0.2, 0.2, 0.2]), &[s("#ff0000")]);
         if let Some(b) = m.defs.get_mut(&boxd) {
             cc_m3d::model::place(b, &sub, &translation(0.4, 0.4, 1.0));
         }
-        let place = |m: &mut Model, def: &str, mt: M4| -> f64 { m.defs.get_mut(&root).map_or(f64::NAN, |r| cc_m3d::model::place(r, def, &mt)) };
+        let place =
+            |m: &mut Model, def: &str, mt: M4| -> f64 { m.defs.get_mut(&root).map_or(f64::NAN, |r| cc_m3d::model::place(r, def, &mt)) };
         let f = place(m, &floor, translation(0., 0., 0.));
         let b = place(m, &boxd, [2., 0., 0., 0., 0., 2., 0., 0., 0., 0., 2., 0., 5., 0., 0., 1.]);
         let t = place(m, &tree, translation(8., 0., 0.));
@@ -96,9 +102,12 @@ fn colours_and_walks_match_js() {
     let (model, ids) = build();
     let w = &o["ids"];
     assert_eq!(ids, vec![nf(&w["f"]), nf(&w["b"]), nf(&w["t"]), nf(&w["h"]), nf(&w["r"]), nf(&w["k"])]);
-    let want: Vec<(String, f64)> = o["colors"].as_array().unwrap().iter().map(|c| (c["key"].as_str().unwrap().to_string(), nf(&c["faces"]))).collect();
+    let want: Vec<(String, f64)> =
+        o["colors"].as_array().unwrap().iter().map(|c| (c["key"].as_str().unwrap().to_string(), nf(&c["faces"]))).collect();
     assert_eq!(mc_colors(&model), want, "mcColors");
-    let pairs = |v: &Value| -> Vec<(String, f64)> { v.as_array().unwrap().iter().map(|c| (c["key"].as_str().unwrap().to_string(), nf(&c["area"]))).collect() };
+    let pairs = |v: &Value| -> Vec<(String, f64)> {
+        v.as_array().unwrap().iter().map(|c| (c["key"].as_str().unwrap().to_string(), nf(&c["area"]))).collect()
+    };
     for c in o["flat"].as_array().unwrap() {
         let got = mc_flat_colors(&model, nf(&c["a"]));
         let want = pairs(&c["r"]);
@@ -112,7 +121,9 @@ fn colours_and_walks_match_js() {
 
     let walk = |poses: Option<&HashMap<String, M4>>| -> Vec<Value> {
         let mut l = Vec::new();
-        walk_posed(&model, poses, &mut |def, m, path, color| l.push(json!({"def": def.name, "m": m.to_vec(), "path": path, "color": color})));
+        walk_posed(&model, poses, &mut |def, m, path, color| {
+            l.push(json!({"def": def.name, "m": m.to_vec(), "path": path, "color": color}))
+        });
         l
     };
     let check = |got: Vec<Value>, want: &Value, what: &str| {

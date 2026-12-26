@@ -158,7 +158,8 @@ pub fn quat_to_euler(q: Q4, near: Option<V3>) -> V3 {
     let r01 = 2.0 * (x * y - w * z);
     let r11 = 1.0 - 2.0 * (x * x + z * z);
     let sy = (-r20).clamp(-1.0, 1.0);
-    let e0: V3 = if sy.abs() < 0.999999 { [r21.jatan2(r22), sy.jasin(), r10.jatan2(r00)] } else { [(r01 * sy).jatan2(r11), sy.jasin(), 0.0] };
+    let e0: V3 =
+        if sy.abs() < 0.999999 { [r21.jatan2(r22), sy.jasin(), r10.jatan2(r00)] } else { [(r01 * sy).jatan2(r11), sy.jasin(), 0.0] };
     let e = [e0[0] / DEG, e0[1] / DEG, e0[2] / DEG];
     let Some(near) = near else { return e };
     let alt = [e[0] + 180.0, 180.0 - e[1], e[2] + 180.0];
@@ -167,9 +168,5 @@ pub fn quat_to_euler(q: Q4, near: Option<V3>) -> V3 {
     let a = fit(e);
     let b = fit(alt);
     let dist = |c: V3| (c[0] - near[0]).abs() + (c[1] - near[1]).abs() + (c[2] - near[2]).abs();
-    if dist(b) + 1e-9 < dist(a) {
-        b
-    } else {
-        a
-    }
+    if dist(b) + 1e-9 < dist(a) { b } else { a }
 }

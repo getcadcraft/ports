@@ -24,7 +24,8 @@ fn id_ok(s: &str) -> bool {
 
 /// `['k1', …]` sorted by number.
 pub fn shape_ids(mesh: &Mesh) -> Vec<String> {
-    let mut v: Vec<String> = mesh.attr_names().into_iter().filter_map(|n| n.strip_prefix(PREFIX).filter(|r| id_ok(r)).map(String::from)).collect();
+    let mut v: Vec<String> =
+        mesh.attr_names().into_iter().filter_map(|n| n.strip_prefix(PREFIX).filter(|r| id_ok(r)).map(String::from)).collect();
     v.sort_by(|a, b| {
         let (x, y) = (a[1..].parse::<f64>().unwrap_or(0.0), b[1..].parse::<f64>().unwrap_or(0.0));
         x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)

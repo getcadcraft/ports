@@ -5,7 +5,8 @@
 use serde_json::Value;
 
 /// `BEDS`: key → [x, y, z] mm (sizes only), in the JS key order.
-pub const BEDS: [(&str, [f64; 3]); 4] = [("180", [180.0, 180.0, 180.0]), ("220", [220.0, 220.0, 250.0]), ("256", [256.0, 256.0, 256.0]), ("300", [300.0, 300.0, 400.0])];
+pub const BEDS: [(&str, [f64; 3]); 4] =
+    [("180", [180.0, 180.0, 180.0]), ("220", [220.0, 220.0, 250.0]), ("256", [256.0, 256.0, 256.0]), ("300", [300.0, 300.0, 400.0])];
 
 /// `okBed(v)`: is v a usable typed size: three numbers, mm, each 10–5000.
 pub fn ok_bed(v: &[f64]) -> bool {
@@ -56,10 +57,17 @@ fn rank(order: &[&str], k: &str) -> isize {
 /// first ('fix'), then what to look at ('look').
 pub fn plain_report(rep: &Value) -> Plain {
     let list = |k: &str| rep.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut fix: Vec<Row> = list("problems").iter().map(|p| Row { kind: kind_of(p), level: "fix", n: n_of(p), share: None, angle: None }).collect();
+    let mut fix: Vec<Row> =
+        list("problems").iter().map(|p| Row { kind: kind_of(p), level: "fix", n: n_of(p), share: None, angle: None }).collect();
     let mut look: Vec<Row> = list("warnings")
         .iter()
-        .map(|w| Row { kind: kind_of(w), level: "look", n: n_of(w), share: w.get("share").and_then(Value::as_f64), angle: w.get("angle").and_then(Value::as_f64) })
+        .map(|w| Row {
+            kind: kind_of(w),
+            level: "look",
+            n: n_of(w),
+            share: w.get("share").and_then(Value::as_f64),
+            angle: w.get("angle").and_then(Value::as_f64),
+        })
         .collect();
     // `Array.sort` is stable
     fix.sort_by_key(|r| rank(&FIX_ORDER, &r.kind));
@@ -75,11 +83,7 @@ pub fn plain_report(rep: &Value) -> Plain {
         "ready"
     };
     let (nfix, nlook) = (fix.len(), look.len());
-    let rows = if empty {
-        fix
-    } else {
-        fix.into_iter().chain(look).collect()
-    };
+    let rows = if empty { fix } else { fix.into_iter().chain(look).collect() };
     Plain { verdict, fix: if empty { 0 } else { nfix }, look: nlook, rows }
 }
 
@@ -154,7 +158,10 @@ pub struct PartRow {
 pub fn parts_to_fix(model: &Model, path: &[f64], sel: &[Sel], rep: Option<&Value>) -> Vec<PartRow> {
     let turned = match rep {
         None => true,
-        Some(r) => r.get("problems").and_then(Value::as_array).is_some_and(|a| a.iter().any(|p| matches!(p.get("kind").and_then(Value::as_str), Some("flipped" | "inverted")))),
+        Some(r) => r
+            .get("problems")
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().any(|p| matches!(p.get("kind").and_then(Value::as_str), Some("flipped" | "inverted")))),
     };
     let mut parts = Vec::new();
     for pd in printed_defs(model, path, sel) {

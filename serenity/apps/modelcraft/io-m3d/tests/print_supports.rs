@@ -2,8 +2,8 @@
 //! (`node o_sup.mjs`, six hand-built box meshes × ten option sets; arrays over 300 numbers are summarised by count, sum of
 //! magnitudes, first and last twelve). Tolerance 1e-9 relative.
 
-use cc_io_m3d::print3d::Mesh;
 use cc_io_m3d::print_supports::*;
+use cc_io_m3d::print3d::Mesh;
 use serde_json::Value;
 
 const ORACLE: &str = include_str!("data/print_supports_oracle.json");
@@ -39,17 +39,38 @@ fn support_previews_match_js() {
     for run in o["runs"].as_array().unwrap() {
         let name = run["k"].as_str().unwrap();
         let m = &o["meshes"][name];
-        let mesh = Mesh { positions: arr(&m["positions"]), indices: arr(&m["indices"]).iter().map(|x| *x as u32).collect(), colors: None, degenerate: 0.0 };
+        let mesh = Mesh {
+            positions: arr(&m["positions"]),
+            indices: arr(&m["indices"]).iter().map(|x| *x as u32).collect(),
+            colors: None,
+            degenerate: 0.0,
+        };
         let mut so = SupportOpts::default();
         let g = &run["o"];
-        if let Some(x) = g["angle"].as_f64() { so.angle = x; }
-        if let Some(x) = g["spacing"].as_f64() { so.spacing = x; }
-        if let Some(x) = g["style"].as_str() { so.style = x.to_string(); }
-        if let Some(x) = g["density"].as_f64() { so.density = x; }
-        if let Some(x) = g["tip"].as_f64() { so.tip = x; }
-        if let Some(x) = g["branch"].as_f64() { so.branch = x; }
-        if let Some(x) = g["bedZ"].as_f64() { so.bed_z = Some(x); }
-        if let Some(x) = g["maxPoints"].as_f64() { so.max_points = x; }
+        if let Some(x) = g["angle"].as_f64() {
+            so.angle = x;
+        }
+        if let Some(x) = g["spacing"].as_f64() {
+            so.spacing = x;
+        }
+        if let Some(x) = g["style"].as_str() {
+            so.style = x.to_string();
+        }
+        if let Some(x) = g["density"].as_f64() {
+            so.density = x;
+        }
+        if let Some(x) = g["tip"].as_f64() {
+            so.tip = x;
+        }
+        if let Some(x) = g["branch"].as_f64() {
+            so.branch = x;
+        }
+        if let Some(x) = g["bedZ"].as_f64() {
+            so.bed_z = Some(x);
+        }
+        if let Some(x) = g["maxPoints"].as_f64() {
+            so.max_points = x;
+        }
         let got = support_preview(&mesh, &so);
         let w = &run["r"];
         let what = format!("{name} {g}");

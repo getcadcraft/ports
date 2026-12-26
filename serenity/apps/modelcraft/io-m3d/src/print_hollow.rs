@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use cc_m3d::js;
 
 use crate::jsx::{cos, sin};
-use crate::print3d::{mesh_from_triangles, print_check, CheckOpts, Mesh, Tri};
-use crate::print_geom::{nearest_dist, ray_nearest, tri_mesh, tri_point_dist2, RayHit, TriMesh};
+use crate::print_geom::{RayHit, TriMesh, nearest_dist, ray_nearest, tri_mesh, tri_point_dist2};
+use crate::print3d::{CheckOpts, Mesh, Tri, mesh_from_triangles, print_check};
 
 fn at(v: &[f64], k: usize) -> f64 {
     v.get(k).copied().unwrap_or(f64::NAN)
@@ -54,7 +54,8 @@ pub fn move_for(dirs: &[[f64; 3]]) -> Option<[f64; 3]> {
             }
         }
     }
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     let cube = (dirs.len() as f64).powi(3);
     if det.abs() < 1e-9 * cube {
         let mut s = [0.0f64; 3];
@@ -75,7 +76,17 @@ pub fn move_for(dirs: &[[f64; 3]]) -> Option<[f64; 3]> {
         return if cmin > 1e-3 { Some([u[0] / cmin, u[1] / cmin, u[2] / cmin]) } else { None };
     }
     let (a, b, c, d, e, f, g, h, i) = (m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2]);
-    let cc = [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d];
+    let cc = [
+        e * i - f * h,
+        c * h - b * i,
+        b * f - c * e,
+        f * g - d * i,
+        a * i - c * g,
+        c * d - a * f,
+        d * h - e * g,
+        b * g - a * h,
+        a * e - b * d,
+    ];
     Some([0, 1, 2].map(|k| (cc[k * 3] * r[0] + cc[k * 3 + 1] * r[1] + cc[k * 3 + 2] * r[2]) / det))
 }
 
@@ -303,10 +314,12 @@ pub fn field_cavity(t: &TriMesh, wall: f64, max_cells: f64) -> Field {
                     }
                     let (pin, pout) = (coord(ins[0]), coord(outs[0]));
                     if ins.len() == 1 {
-                        let (a, bb, c) = (vert(ins[0], outs[0], &mut pts), vert(ins[0], outs[1], &mut pts), vert(ins[0], outs[2], &mut pts));
+                        let (a, bb, c) =
+                            (vert(ins[0], outs[0], &mut pts), vert(ins[0], outs[1], &mut pts), vert(ins[0], outs[2], &mut pts));
                         face(a, bb, c, pin, pout, &pts, &mut tris);
                     } else if ins.len() == 3 {
-                        let (a, bb, c) = (vert(outs[0], ins[0], &mut pts), vert(outs[0], ins[1], &mut pts), vert(outs[0], ins[2], &mut pts));
+                        let (a, bb, c) =
+                            (vert(outs[0], ins[0], &mut pts), vert(outs[0], ins[1], &mut pts), vert(outs[0], ins[2], &mut pts));
                         face(a, bb, c, pin, pout, &pts, &mut tris);
                     } else {
                         let a = vert(ins[0], outs[0], &mut pts);
@@ -328,7 +341,8 @@ pub fn signed_volume(p: &[f64], i: &[u32]) -> f64 {
     let mut v = 0.0;
     for t in 0..i.len() / 3 {
         let (a, b, c) = ((i[t * 3] as usize) * 3, (i[t * 3 + 1] as usize) * 3, (i[t * 3 + 2] as usize) * 3);
-        v += (at(p, a) * (at(p, b + 1) * at(p, c + 2) - at(p, b + 2) * at(p, c + 1)) - at(p, a + 1) * (at(p, b) * at(p, c + 2) - at(p, b + 2) * at(p, c))
+        v += (at(p, a) * (at(p, b + 1) * at(p, c + 2) - at(p, b + 2) * at(p, c + 1))
+            - at(p, a + 1) * (at(p, b) * at(p, c + 2) - at(p, b + 2) * at(p, c))
             + at(p, a + 2) * (at(p, b) * at(p, c + 1) - at(p, b + 1) * at(p, c)))
             / 6.0;
     }
@@ -397,7 +411,10 @@ pub fn hollow_mesh(mesh: &Mesh, o: &HollowOpts) -> Hollow {
             Err(w) => why = Some(w),
             Ok(c) => {
                 let both = join(&soup, &c);
-                let r = print_check(&mesh_from_triangles(&as_tris(&both)), &CheckOpts { tol: js::min(1e-4, o.wall * 1e-4), ..CheckOpts::default() });
+                let r = print_check(
+                    &mesh_from_triangles(&as_tris(&both)),
+                    &CheckOpts { tol: js::min(1e-4, o.wall * 1e-4), ..CheckOpts::default() },
+                );
                 let n = |k: &str| r.value.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 if r.ok && n("overlaps") == 0.0 && n("selfIntersections") == 0.0 {
                     cav = Some(c);
@@ -418,7 +435,16 @@ pub fn hollow_mesh(mesh: &Mesh, o: &HollowOpts) -> Hollow {
         }
     }
     let Some(cav) = cav else {
-        return Hollow { method: if o.method == "offset" { "offset" } else { "none" }, why, positions: mesh.positions.clone(), indices: mesh.indices.clone(), cavity: None, cavity_volume: 0.0, volume, cell };
+        return Hollow {
+            method: if o.method == "offset" { "offset" } else { "none" },
+            why,
+            positions: mesh.positions.clone(),
+            indices: mesh.indices.clone(),
+            cavity: None,
+            cavity_volume: 0.0,
+            volume,
+            cell,
+        };
     };
     let both = join(&soup, &cav);
     let cavity_volume = -signed_volume(&cav.positions, &cav.indices);
@@ -439,7 +465,15 @@ pub fn drain_hole(t: &TriMesh, a: &At, d: f64, extra: f64, wall: f64) -> Option<
     let n = [at(&t.n, tr * 3), at(&t.n, tr * 3 + 1), at(&t.n, tr * 3 + 2)];
     let p = a.p;
     let mut hit = RayHit::default();
-    let depth = ray_nearest(t, [p[0] - n[0] * 1e-4, p[1] - n[1] * 1e-4, p[2] - n[2] * 1e-4], [-n[0], -n[1], -n[2]], 0.0, wall * 20.0, Some(tr), Some(&mut hit));
+    let depth = ray_nearest(
+        t,
+        [p[0] - n[0] * 1e-4, p[1] - n[1] * 1e-4, p[2] - n[2] * 1e-4],
+        [-n[0], -n[1], -n[2]],
+        0.0,
+        wall * 20.0,
+        Some(tr),
+        Some(&mut hit),
+    );
     if depth < 0.0 {
         return None;
     }

@@ -5,8 +5,10 @@
 
 use std::collections::HashMap;
 
-use crate::anim_math::{add3, compose, cross3, decompose, dot3, euler_to_quat, len3, qmul, quat_to_euler, slerp, sub3, scale3, Q4, V3, M16};
-use crate::anim_rig::{bone_rest, inv, mul, order, point, pose_local, pose_matrices, Pose, Posed, Rig, Bone};
+use crate::anim_math::{
+    M16, Q4, V3, add3, compose, cross3, decompose, dot3, euler_to_quat, len3, qmul, quat_to_euler, scale3, slerp, sub3,
+};
+use crate::anim_rig::{Bone, Pose, Posed, Rig, bone_rest, inv, mul, order, point, pose_local, pose_matrices};
 
 /// What a constraint points at.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,11 +54,7 @@ pub struct Constraint {
 
 fn norm(a: V3) -> V3 {
     let l = len3(a);
-    if l > 1e-12 {
-        scale3(a, 1.0 / l)
-    } else {
-        [0.0; 3]
-    }
+    if l > 1e-12 { scale3(a, 1.0 / l) } else { [0.0; 3] }
 }
 fn axis_vec(a: &str) -> V3 {
     match a {
@@ -371,7 +369,8 @@ pub fn solve_rig(rig: &Rig, pose_of: &dyn Fn(&str) -> Option<Pose>, cons: &[Cons
             }
             "lookat" => {
                 let Some(t) = pt_of(&world, &c.target) else { continue };
-                let nw = aim(&world[&b.id], sub3(t, head(&world, &b.id)), c.axis.as_deref().unwrap_or("+y"), c.up.as_deref().unwrap_or("+z"));
+                let nw =
+                    aim(&world[&b.id], sub3(t, head(&world, &b.id)), c.axis.as_deref().unwrap_or("+y"), c.up.as_deref().unwrap_or("+z"));
                 set_world(&mut world, &mut locals, b, &nw);
             }
             "copy" => {
@@ -382,7 +381,8 @@ pub fn solve_rig(rig: &Rig, pose_of: &dyn Fn(&str) -> Option<Pose>, cons: &[Cons
             "limit" => {
                 let p = pose_of(&b.id).unwrap_or_default();
                 let x = clamp_trs(&locals[&b.id], &c.limits, Some(p.rotation.unwrap_or([0.0; 3])));
-                let target = trs(x.location.unwrap_or([0.0; 3]), euler_to_quat(x.rotation.unwrap_or([0.0; 3])), x.scale.unwrap_or([1.0; 3]));
+                let target =
+                    trs(x.location.unwrap_or([0.0; 3]), euler_to_quat(x.rotation.unwrap_or([0.0; 3])), x.scale.unwrap_or([1.0; 3]));
                 let nl = blend(&locals[&b.id], &target, k);
                 locals.insert(b.id.clone(), nl);
                 world = worlds(&ord, &locals, &rest);
@@ -521,7 +521,11 @@ pub fn solve_objects(constraints: &[Constraint], poses: &Poses, vals: Option<&Va
             }
             "limit" => {
                 let x = clamp_trs(&l, &c.limits, None);
-                let nm = blend(&l, &trs(x.location.unwrap_or([0.0; 3]), euler_to_quat(x.rotation.unwrap_or([0.0; 3])), x.scale.unwrap_or([1.0; 3])), k);
+                let nm = blend(
+                    &l,
+                    &trs(x.location.unwrap_or([0.0; 3]), euler_to_quat(x.rotation.unwrap_or([0.0; 3])), x.scale.unwrap_or([1.0; 3])),
+                    k,
+                );
                 cur.set(&key, nm);
                 out.set(&key, nm);
                 continue;
@@ -574,4 +578,3 @@ pub fn rig_world(rig: &Rig, constraints: &[Constraint], pose_of: &dyn Fn(&str) -
     };
     Posed { world: s.world, skin: s.skin, rest: s.rest }
 }
-

@@ -6,7 +6,7 @@
 use cc_m3d::ps_arrange::*;
 use cc_m3d::ps_plates::*;
 use cc_m3d::ps_profiles::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const ORACLE: &str = include_str!("data/printstage_oracle.json");
 
@@ -69,7 +69,15 @@ fn opt_f(v: Option<f64>) -> Value {
 fn arrange_fit_check() {
     let o = oracle();
     for c in o["arrange"].as_array().unwrap().iter().chain(o["arrange2d"].as_array().unwrap()) {
-        let sizes: Vec<[f64; 3]> = c["s"].as_array().unwrap().iter().map(|s| { let a = fs(s); [a[0], a[1], *a.get(2).unwrap_or(&0.0)] }).collect();
+        let sizes: Vec<[f64; 3]> = c["s"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                let a = fs(s);
+                [a[0], a[1], *a.get(2).unwrap_or(&0.0)]
+            })
+            .collect();
         let bed = f3(&c["bed"]);
         let gap = c.get("gap").map_or(5.0, |g| if g.is_null() { 5.0 } else { nf(g) });
         let got = arrange(&sizes, bed, gap);
@@ -91,11 +99,15 @@ fn arrange_fit_check() {
 }
 
 fn regions_value(r: &[Region]) -> Value {
-    Value::Array(r.iter().map(|x| match (&x.tris, x.min, x.max) {
-        (Some(t), _, _) => json!({"walls": x.walls, "infill": x.infill, "tris": t}),
-        (None, Some(a), Some(b)) => json!({"walls": x.walls, "infill": x.infill, "min": a, "max": b}),
-        _ => Value::Null,
-    }).collect())
+    Value::Array(
+        r.iter()
+            .map(|x| match (&x.tris, x.min, x.max) {
+                (Some(t), _, _) => json!({"walls": x.walls, "infill": x.infill, "tris": t}),
+                (None, Some(a), Some(b)) => json!({"walls": x.walls, "infill": x.infill, "min": a, "max": b}),
+                _ => Value::Null,
+            })
+            .collect(),
+    )
 }
 fn job_value(j: &Job) -> Value {
     json!({
@@ -201,7 +213,8 @@ fn grid_pauses_speeds() {
     }
     same(&sv(speeds_of(&clean_job(None), 1.0)), &o["speeds_default"], "speedsOf default layer");
     for c in o["advdef"].as_array().unwrap() {
-        let got: serde_json::Map<String, Value> = advanced_defaults(&clean_job(Some(&c["o"]))).into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+        let got: serde_json::Map<String, Value> =
+            advanced_defaults(&clean_job(Some(&c["o"]))).into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         same(&Value::Object(got), &c["r"], "advancedDefaults");
     }
 }
@@ -223,7 +236,11 @@ fn plates_value(p: &Option<Plates>) -> Value {
     }
 }
 fn bed_of(v: &Value) -> Bed {
-    let printers = if v["printers"].is_null() { None } else { Some(v["printers"].as_array().unwrap().iter().map(|p| p.as_str().map(str::to_string)).collect()) };
+    let printers = if v["printers"].is_null() {
+        None
+    } else {
+        Some(v["printers"].as_array().unwrap().iter().map(|p| p.as_str().map(str::to_string)).collect())
+    };
     Bed { stage: f3(&v["stage"]), printers }
 }
 fn opt_u(v: &Option<usize>) -> Value {
@@ -258,10 +275,24 @@ fn plates_match_js() {
         same(&json!(idx.map(|i| bed_at(&f, i))), &c["at"], "bedAt");
         same(&json!(idx.map(|i| plate_origin(i, &f))), &c["origin"], "plateOrigin");
     }
-    let pboxes: Vec<Box3> = [[10.0, 10.0], [235.0, 100.0], [330.0, 5.0], [100.0, -50.0], [-5.0, 10.0], [500.0, 10.0], [250.0, 300.0], [1000.0, 1.0], [260.0, 100.0], [219.9, 219.9], [220.2, 10.0], [-0.005, 10.0], [0.0, 219.995]]
-        .iter()
-        .map(|[x, y]| Box3 { min: [x - 5.0, y - 5.0, 0.0], max: [x + 5.0, y + 5.0, 5.0] })
-        .collect();
+    let pboxes: Vec<Box3> = [
+        [10.0, 10.0],
+        [235.0, 100.0],
+        [330.0, 5.0],
+        [100.0, -50.0],
+        [-5.0, 10.0],
+        [500.0, 10.0],
+        [250.0, 300.0],
+        [1000.0, 1.0],
+        [260.0, 100.0],
+        [219.9, 219.9],
+        [220.2, 10.0],
+        [-0.005, 10.0],
+        [0.0, 219.995],
+    ]
+    .iter()
+    .map(|[x, y]| Box3 { min: [x - 5.0, y - 5.0, 0.0], max: [x + 5.0, y + 5.0, 5.0] })
+    .collect();
     for c in o["plateOf"].as_array().unwrap() {
         let b = bed_of(&c["b"]);
         let got: Vec<Value> = pboxes.iter().map(|x| opt_u(&plate_of(x, &b, c["count"].as_u64().unwrap() as usize))).collect();
@@ -286,16 +317,37 @@ fn plates_match_js() {
         same(&json!(park_spots(&sizes, &f3(&c["b"]), from, gap)), &c["r"], "parkSpots");
     }
     for c in o["piecePlates"].as_array().unwrap() {
-        let items: Vec<Item> = c["items"].as_array().unwrap().iter().map(|i| Item { size: f3(&i["size"]), near: i["near"].as_u64().map(|n| n as usize) }).collect();
+        let items: Vec<Item> = c["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| Item { size: f3(&i["size"]), near: i["near"].as_u64().map(|n| n as usize) })
+            .collect();
         let first = c["first"].as_u64().unwrap_or(0) as usize;
         let r = piece_plates(&items, &bed_of(&c["b"]), first, DEFAULT_GAP);
         let at: Vec<Value> = r.at.iter().map(|a| a.map_or(Value::Null, |p| json!(p))).collect();
         let plate: Vec<Value> = r.plate.iter().map(opt_u).collect();
-        same(&json!({"plate": plate, "at": at, "count": r.count, "oversize": r.oversize, "over": r.over}), &c["r"], &format!("piecePlates {}", c["items"]));
+        same(
+            &json!({"plate": plate, "at": at, "count": r.count, "oversize": r.oversize, "over": r.over}),
+            &c["r"],
+            &format!("piecePlates {}", c["items"]),
+        );
     }
     for c in o["loose"].as_array().unwrap() {
-        let tris: Vec<[[f64; 3]; 3]> = c["tris"].as_array().unwrap().iter().map(|t| { let a = t.as_array().unwrap(); [f3(&a[0]), f3(&a[1]), f3(&a[2])] }).collect();
-        let inf = |a: [f64; 3]| Value::Array(a.iter().map(|x| if x.is_infinite() { json!(if *x > 0.0 { "Infinity" } else { "-Infinity" }) } else { json!(x) }).collect());
+        let tris: Vec<[[f64; 3]; 3]> = c["tris"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                let a = t.as_array().unwrap();
+                [f3(&a[0]), f3(&a[1]), f3(&a[2])]
+            })
+            .collect();
+        let inf = |a: [f64; 3]| {
+            Value::Array(
+                a.iter().map(|x| if x.is_infinite() { json!(if *x > 0.0 { "Infinity" } else { "-Infinity" }) } else { json!(x) }).collect(),
+            )
+        };
         let g: Vec<Value> = loose_groups(&tris).iter().map(|g| json!({"tris": g.tris, "min": inf(g.min), "max": inf(g.max)})).collect();
         same(&Value::Array(g), &c["r"], "looseGroups");
     }

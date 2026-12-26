@@ -51,7 +51,11 @@ fn beds_and_plain_report_match_js() {
         same(&got.map_or(Value::Null, |b| json!(b)), &c["r"], &format!("bedSize({})", c["k"]));
     }
     let beds: Vec<Value> = BEDS.iter().map(|(k, b)| json!([k, b])).collect();
-    same(&Value::Array(beds), &o["beds"].as_object().map(|m| Value::Array(m.iter().map(|(k, v)| json!([k, v])).collect())).unwrap(), "BEDS");
+    same(
+        &Value::Array(beds),
+        &o["beds"].as_object().map(|m| Value::Array(m.iter().map(|(k, v)| json!([k, v])).collect())).unwrap(),
+        "BEDS",
+    );
     for c in o["plain"].as_array().unwrap() {
         let got = plain_report(&c["rep"]);
         let rows: Vec<Value> = got
@@ -71,7 +75,11 @@ fn beds_and_plain_report_match_js() {
                 Value::Object(m)
             })
             .collect();
-        same(&json!({"verdict": got.verdict, "fix": got.fix, "look": got.look, "rows": rows}), &c["r"], &format!("plainReport({})", c["rep"]));
+        same(
+            &json!({"verdict": got.verdict, "fix": got.fix, "look": got.look, "rows": rows}),
+            &c["r"],
+            &format!("plainReport({})", c["rep"]),
+        );
     }
     for c in o["rot"].as_array().unwrap() {
         let g = |i: usize| c[i].as_u64().unwrap() as u32;
@@ -92,7 +100,11 @@ fn cube(lo: f64, hi: f64) -> Vec<[P3; 3]> {
     quads.iter().flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]).collect()
 }
 fn volume(t: &[[P3; 3]]) -> f64 {
-    t.iter().map(|[a, b, c]| (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0).sum()
+    t.iter()
+        .map(|[a, b, c]| {
+            (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+        })
+        .sum()
 }
 
 #[test]
@@ -101,10 +113,10 @@ fn booleans_by_hand() {
     let (a, b) = (cube(0.0, 2.0), cube(1.0, 3.0));
     let u = boolean_tris(&[a.clone(), b.clone()], &[], "union").unwrap();
     assert!((volume(&u) - 15.0).abs() < 1e-4, "union volume {}", volume(&u));
-    let d = boolean_tris(&[a.clone()], &[b.clone()], "subtract").unwrap();
+    let d = boolean_tris(std::slice::from_ref(&a), std::slice::from_ref(&b), "subtract").unwrap();
     assert!((volume(&d) - 7.0).abs() < 1e-4, "subtract volume {}", volume(&d));
     // a box minus itself leaves nothing; a box with a side missing is not a volume
-    assert_eq!(boolean_tris(&[a.clone()], &[a.clone()], "subtract").unwrap_err(), BoolError::Empty);
+    assert_eq!(boolean_tris(std::slice::from_ref(&a), std::slice::from_ref(&a), "subtract").unwrap_err(), BoolError::Empty);
     let open: Vec<[P3; 3]> = a.iter().skip(2).copied().collect();
     assert_eq!(boolean_tris(&[open], &[], "union").unwrap_err(), BoolError::Open);
     // join_overlaps: pieces are the triangles joined by edges; two separate welded boxes that overlap
@@ -134,7 +146,9 @@ fn check_job_is_the_check_with_the_bed() {
     let mesh = cc_io_m3d::print3d::weld(&Mesh { positions, indices, colors: None, degenerate: 0.0 }, 1e-4);
     let fits = print_check_job(&mesh, Some([220.0, 220.0, 250.0]));
     let small = print_check_job(&mesh, Some([5.0, 5.0, 5.0]));
-    let kinds = |r: &cc_io_m3d::print3d::Report| -> Vec<String> { r.value["warnings"].as_array().unwrap().iter().map(|w| w["kind"].as_str().unwrap_or("").to_string()).collect() };
+    let kinds = |r: &cc_io_m3d::print3d::Report| -> Vec<String> {
+        r.value["warnings"].as_array().unwrap().iter().map(|w| w["kind"].as_str().unwrap_or("").to_string()).collect()
+    };
     assert!(!kinds(&fits).contains(&"bed".to_string()), "a 10 mm box fits a 220 mm bed: {:?}", kinds(&fits));
     assert!(kinds(&small).contains(&"bed".to_string()), "a 10 mm box does not fit a 5 mm bed: {:?}", kinds(&small));
 }

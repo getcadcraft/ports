@@ -74,7 +74,10 @@ fn part_of(v: &Value) -> Part {
 #[test]
 fn normals_and_inputs() {
     let o = oracle();
-    let p = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 3.0, 3.0, 3.0];
+    let p = [
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0,
+        1.0, 3.0, 3.0, 3.0,
+    ];
     let i = [0u32, 1, 2, 0, 2, 3, 4, 5, 2, 6, 7, 8, 9, 9, 9];
     let got = face_normals(&p, &i);
     let want = arr(&o["faceNormals"]);
@@ -258,14 +261,25 @@ fn memory_estimates() {
         (vec![], vec![]),
         (
             vec![Geometry { attributes: vec![a(100.0, 3.0, 4.0), a(100.0, 2.0, 4.0)], index_count: 300.0, index_bytes: 2.0 }],
-            vec![Texture { width: 256.0, height: 256.0, bytes_per_pixel: 4.0, mipmaps: true }, Texture { width: 100.0, height: 33.0, bytes_per_pixel: 4.0, mipmaps: false }],
+            vec![
+                Texture { width: 256.0, height: 256.0, bytes_per_pixel: 4.0, mipmaps: true },
+                Texture { width: 100.0, height: 33.0, bytes_per_pixel: 4.0, mipmaps: false },
+            ],
         ),
         (
             vec![
-                Geometry { attributes: vec![a(-1.0, 3.0, 4.0), a(f64::NAN, 3.0, 4.0), Attribute::default(), a(f64::INFINITY, 1.0, 1.0)], index_count: f64::NAN, index_bytes: 4.0 },
+                Geometry {
+                    attributes: vec![a(-1.0, 3.0, 4.0), a(f64::NAN, 3.0, 4.0), Attribute::default(), a(f64::INFINITY, 1.0, 1.0)],
+                    index_count: f64::NAN,
+                    index_bytes: 4.0,
+                },
                 Geometry::default(),
             ],
-            vec![Texture { width: 7.0, height: 7.0, bytes_per_pixel: 3.0, mipmaps: true }, Texture { width: f64::NAN, height: 5.0, bytes_per_pixel: 4.0, mipmaps: false }, Texture::default()],
+            vec![
+                Texture { width: 7.0, height: 7.0, bytes_per_pixel: 3.0, mipmaps: true },
+                Texture { width: f64::NAN, height: 5.0, bytes_per_pixel: 4.0, mipmaps: false },
+                Texture::default(),
+            ],
         ),
     ];
     for (i, (g, t)) in cases.iter().enumerate() {

@@ -124,7 +124,11 @@ fn slice_plan_and_count() {
 }
 
 fn loops_of(v: &Value) -> Vec<Loop> {
-    v.as_array().unwrap().iter().map(|l| Loop { closed: l["closed"].as_bool().unwrap(), pts: l["pts"].as_array().unwrap().iter().map(p3).collect() }).collect()
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|l| Loop { closed: l["closed"].as_bool().unwrap(), pts: l["pts"].as_array().unwrap().iter().map(p3).collect() })
+        .collect()
 }
 
 #[test]
@@ -156,7 +160,9 @@ fn laying_flat_and_mesh_triangles() {
     let o: Value = serde_json::from_str(ORACLE).unwrap();
     let mut by_name = std::collections::HashMap::new();
     let shape = |n: &str| tris(&o["shapes"][n]);
-    let mk = |n: &str, axis: &str, sp: f64| slice_levels(&shape(n), &LevelOpts { axis: axis.into(), spacing: sp, ..Default::default() }, &SliceOpts::default()).unwrap();
+    let mk = |n: &str, axis: &str, sp: f64| {
+        slice_levels(&shape(n), &LevelOpts { axis: axis.into(), spacing: sp, ..Default::default() }, &SliceOpts::default()).unwrap()
+    };
     by_name.insert("box", mk("box", "z", 0.5));
     by_name.insert("sphere", mk("sphere", "z", 0.4));
     by_name.insert("torus", mk("torus", "z", 0.3));
@@ -188,10 +194,17 @@ fn laying_flat_and_mesh_triangles() {
     }
     // the triangles of a mesh, with and without a matrix
     let pts: Vec<[f64; 3]> = o["meshIn"]["pts"].as_array().unwrap().iter().map(p3).collect();
-    let faces: Vec<Vec<i32>> = o["meshIn"]["faces"].as_array().unwrap().iter().map(|f| f.as_array().unwrap().iter().map(|x| x.as_i64().unwrap() as i32).collect()).collect();
+    let faces: Vec<Vec<i32>> = o["meshIn"]["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_array().unwrap().iter().map(|x| x.as_i64().unwrap() as i32).collect())
+        .collect();
     let m = Mesh::from_lists(&pts, &faces).unwrap();
     let mm = [0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 5.0, 6.0, 7.0, 1.0];
-    for (got, w) in [tris_of_mesh(&m, None), tris_of_mesh(&m, Some(&mm)), tris_of_mesh(&m, None)].iter().zip(o["trisOfMesh"].as_array().unwrap()) {
+    for (got, w) in
+        [tris_of_mesh(&m, None), tris_of_mesh(&m, Some(&mm)), tris_of_mesh(&m, None)].iter().zip(o["trisOfMesh"].as_array().unwrap())
+    {
         let want = tris(w);
         assert_eq!(got.len(), want.len());
         for (a, b) in got.iter().zip(&want) {

@@ -2,9 +2,9 @@
 //! (`node o_rv.mjs`, data in `data/anim_rig_view_oracle.json`; the three functions were copied verbatim out of the file, which
 //! imports the page's tools and cannot be loaded as a whole). Numbers 1e-9 relative.
 
+use cc_m3d::Model;
 use cc_m3d::anim_rig_view::*;
 use cc_m3d::vec::{IDENT, M4};
-use cc_m3d::Model;
 use serde_json::{Value, json};
 
 const ORACLE: &str = include_str!("data/anim_rig_view_oracle.json");
@@ -27,7 +27,13 @@ fn close(a: f64, b: f64, what: &str) {
 fn nearest_bone_matches_js() {
     let o: Value = serde_json::from_str(ORACLE).unwrap();
     let b = |a: [f64; 2], c: [f64; 2], rig: &str, bone: &str| ScreenBone { a, b: c, rig: rig.into(), bone: bone.into() };
-    let bones = vec![b([0., 0.], [100., 0.], "r1", "a"), b([100., 0.], [100., 80.], "r1", "b"), b([50., 50.], [50., 50.], "r2", "dot"), b([10., 10.], [10., 12.], "r2", "c"), b([0., 0.], [100., 0.], "r3", "dup")];
+    let bones = vec![
+        b([0., 0.], [100., 0.], "r1", "a"),
+        b([100., 0.], [100., 80.], "r1", "b"),
+        b([50., 50.], [50., 50.], "r2", "dot"),
+        b([10., 10.], [10., 12.], "r2", "c"),
+        b([0., 0.], [100., 0.], "r3", "dup"),
+    ];
     for c in o["nearest"].as_array().unwrap() {
         let px = if c["px"].is_null() { 10.0 } else { nf(&c["px"]) };
         let got = nearest_bone(&bones, nf(&c["x"]), nf(&c["y"]), px).map(|s| s.bone.as_str());
@@ -49,7 +55,9 @@ fn inv_dir_and_placements_match_js() {
             close(*a, b, &format!("invDir({}, {})", c["m"], c["d"]));
         }
     }
-    let quads = |s: f64| -> Vec<Value> { vec![json!([[0., 0., 0.], [0., s, 0.], [s, s, 0.], [s, 0., 0.]]), json!([[0., 0., s], [s, 0., s], [s, s, s], [0., s, s]])] };
+    let quads = |s: f64| -> Vec<Value> {
+        vec![json!([[0., 0., 0.], [0., s, 0.], [s, s, 0.], [s, 0., 0.]]), json!([[0., 0., s], [s, 0., s], [s, s, s], [0., s, s]])]
+    };
     let mut model = Model::new();
     let (mut a_id, mut b_id) = (String::new(), String::new());
     let _ = model.change("setup", |m| {

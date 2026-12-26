@@ -287,11 +287,12 @@ fn chain(segs: &[[Hit; 2]]) -> Vec<Loop> {
     for (i, s) in segs.iter().enumerate() {
         for e in s {
             let k = e.key.to_bits();
-            adj.entry(k).or_insert_with(|| {
-                order.push(k);
-                Vec::new()
-            })
-            .push(i);
+            adj.entry(k)
+                .or_insert_with(|| {
+                    order.push(k);
+                    Vec::new()
+                })
+                .push(i);
         }
     }
     let mut used = vec![false; segs.len()];
@@ -378,7 +379,8 @@ pub fn join_open(loops: &[Loop], tol: f64) -> (Vec<Loop>, usize) {
             let mut best: Option<(usize, u8)> = None;
             let mut bd = tol;
             for (i, o) in chains.iter().enumerate() {
-                let cases: [(V3, V3, u8); 4] = [(c[c.len() - 1], o[0], 0), (c[c.len() - 1], o[o.len() - 1], 1), (c[0], o[o.len() - 1], 2), (c[0], o[0], 3)];
+                let cases: [(V3, V3, u8); 4] =
+                    [(c[c.len() - 1], o[0], 0), (c[c.len() - 1], o[o.len() - 1], 1), (c[0], o[o.len() - 1], 2), (c[0], o[0], 3)];
                 for (x, y, how) in cases {
                     let d = d3(&x, &y);
                     if d <= bd {
@@ -498,7 +500,11 @@ pub fn lay_flat(levels: &[Level], gap: f64, axis: &str, text_height: Option<f64>
         }
         let dx = cx - p.x0;
         let dy = cy + band - p.y0;
-        let loops = p.l.loops.iter().map(|l| Loop { closed: l.closed, pts: l.pts.iter().map(|pt| [pt[uv[0]] + dx, pt[uv[1]] + dy, 0.0]).collect() }).collect();
+        let loops =
+            p.l.loops
+                .iter()
+                .map(|l| Loop { closed: l.closed, pts: l.pts.iter().map(|pt| [pt[uv[0]] + dx, pt[uv[1]] + dy, 0.0]).collect() })
+                .collect();
         out.push(Flat {
             level: p.l.level,
             n: p.l.n,

@@ -5,7 +5,7 @@
 //!
 //! Spec gap: `simulate` returns `ms: 0` (the JS reads `performance.now()`; this crate has no clock).
 
-use crate::anim_math::{add3, cross3, dot3, len3, scale3, sub3, Q4, V3, M16};
+use crate::anim_math::{M16, Q4, V3, add3, cross3, dot3, len3, scale3, sub3};
 
 pub fn qmul(a: Q4, b: Q4) -> Q4 {
     [
@@ -170,7 +170,24 @@ pub fn placement_at(body: &Body, x: V3, q: Q4) -> M16 {
     let zz = rot(q, [0.0, 0.0, 1.0]);
     let off = add3(add3(scale3(xx, s[0] * c[0]), scale3(yy, s[1] * c[1])), scale3(zz, s[2] * c[2]));
     let t = sub3(x, off);
-    [xx[0] * s[0], xx[1] * s[0], xx[2] * s[0], 0.0, yy[0] * s[1], yy[1] * s[1], yy[2] * s[1], 0.0, zz[0] * s[2], zz[1] * s[2], zz[2] * s[2], 0.0, t[0], t[1], t[2], 1.0]
+    [
+        xx[0] * s[0],
+        xx[1] * s[0],
+        xx[2] * s[0],
+        0.0,
+        yy[0] * s[1],
+        yy[1] * s[1],
+        yy[2] * s[1],
+        0.0,
+        zz[0] * s[2],
+        zz[1] * s[2],
+        zz[2] * s[2],
+        0.0,
+        t[0],
+        t[1],
+        t[2],
+        1.0,
+    ]
 }
 
 /// `prepare(b)`: the solver's copy of a body.
@@ -191,7 +208,8 @@ pub fn prepare(b: &Body) -> Body {
     } else {
         let (a, c, d) = (2.0 * b.half[0], 2.0 * b.half[1], 2.0 * b.half[2]);
         let m = b.mass;
-        o.inv_i = if o.dynamic { [12.0 / (m * (c * c + d * d)), 12.0 / (m * (a * a + d * d)), 12.0 / (m * (a * a + c * c))] } else { [0.0; 3] };
+        o.inv_i =
+            if o.dynamic { [12.0 / (m * (c * c + d * d)), 12.0 / (m * (a * a + d * d)), 12.0 / (m * (a * a + c * c))] } else { [0.0; 3] };
         o.pts.clear();
         for i in [-1.0, 0.0, 1.0] {
             for j in [-1.0, 0.0, 1.0] {
@@ -222,11 +240,7 @@ fn in_box(b: &Body, p: V3, margin: f64) -> Option<(f64, V3)> {
         return None;
     }
     let a = if ex[0] < ex[1] {
-        if ex[0] < ex[2] {
-            0
-        } else {
-            2
-        }
+        if ex[0] < ex[2] { 0 } else { 2 }
     } else if ex[1] < ex[2] {
         1
     } else {
@@ -267,13 +281,20 @@ pub enum Contact {
 impl Contact {
     pub fn a(&self) -> usize {
         match self {
-            Contact::GroundSphere { a, .. } | Contact::GroundPoint { a, .. } | Contact::SphereSphere { a, .. } | Contact::SphereBox { a, .. } | Contact::BoxSphere { a, .. } | Contact::BoxBox { a, .. } => *a,
+            Contact::GroundSphere { a, .. }
+            | Contact::GroundPoint { a, .. }
+            | Contact::SphereSphere { a, .. }
+            | Contact::SphereBox { a, .. }
+            | Contact::BoxSphere { a, .. }
+            | Contact::BoxBox { a, .. } => *a,
         }
     }
     pub fn b(&self) -> Option<usize> {
         match self {
             Contact::GroundSphere { .. } | Contact::GroundPoint { .. } => None,
-            Contact::SphereSphere { b, .. } | Contact::SphereBox { b, .. } | Contact::BoxSphere { b, .. } | Contact::BoxBox { b, .. } => Some(*b),
+            Contact::SphereSphere { b, .. } | Contact::SphereBox { b, .. } | Contact::BoxSphere { b, .. } | Contact::BoxBox { b, .. } => {
+                Some(*b)
+            }
         }
     }
     /// The contact as it is now: (p on A, n from B into A, depth), or None when it has come apart.
@@ -302,7 +323,9 @@ impl Contact {
                 Some((sub3(a.x, scale3(n, a.r)), n, d))
             }
             Contact::SphereBox { a, b } => sphere_box(&bodies[*a], &bodies[*b]),
-            Contact::BoxSphere { a, b } => sphere_box(&bodies[*b], &bodies[*a]).map(|(p, n, d)| (add3(p, scale3(n, d)), scale3(n, -1.0), d)),
+            Contact::BoxSphere { a, b } => {
+                sphere_box(&bodies[*b], &bodies[*a]).map(|(p, n, d)| (add3(p, scale3(n, d)), scale3(n, -1.0), d))
+            }
             Contact::BoxBox { a, b, pt } => {
                 let a = &bodies[*a];
                 let p = add3(a.x, rot(a.q, *pt));
@@ -411,11 +434,7 @@ pub fn gen_mass(a: &Body, b: Option<&Body>, p: V3, dir: V3) -> f64 {
         let cb = cross3(rb, dir);
         w += b.inv_mass + dot3(cb, inv_iw(b, cb));
     }
-    if w == 0.0 || w.is_nan() {
-        1e-12
-    } else {
-        w
-    }
+    if w == 0.0 || w.is_nan() { 1e-12 } else { w }
 }
 
 /// An impulse of size j along dir at p: A gets +, B gets −.

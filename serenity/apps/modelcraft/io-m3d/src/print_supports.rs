@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use cc_m3d::js;
 
+use crate::print_geom::{RayHit, TriMesh, ray_nearest, tri_mesh};
 use crate::print3d::Mesh;
-use crate::print_geom::{ray_nearest, tri_mesh, RayHit, TriMesh};
 
 /// `supportPreview` options (the JS defaults in [`Default`]).
 #[derive(Clone, Debug)]
@@ -76,7 +76,8 @@ pub fn support_preview_on(t: &TriMesh, o: &SupportOpts) -> Supports {
             continue;
         }
         let (a, b, c) = (ix(t, tr * 3), ix(t, tr * 3 + 1), ix(t, tr * 3 + 2));
-        if (at(&t.p, a + 2) - z_bed).abs() <= z_tol && (at(&t.p, b + 2) - z_bed).abs() <= z_tol && (at(&t.p, c + 2) - z_bed).abs() <= z_tol {
+        if (at(&t.p, a + 2) - z_bed).abs() <= z_tol && (at(&t.p, b + 2) - z_bed).abs() <= z_tol && (at(&t.p, c + 2) - z_bed).abs() <= z_tol
+        {
             continue;
         }
         over.push(tr);
@@ -132,7 +133,16 @@ pub fn support_preview_on(t: &TriMesh, o: &SupportOpts) -> Supports {
             bottom[k] = z_bed;
         }
     }
-    let mut r = Supports { overhang: over.iter().map(|x| *x as u32).collect(), overhang_area, points: np, bed_z: z_bed, style: if tree { "tree" } else { "columns" }, angle, spacing: s, ..Default::default() };
+    let mut r = Supports {
+        overhang: over.iter().map(|x| *x as u32).collect(),
+        overhang_area,
+        points: np,
+        bed_z: z_bed,
+        style: if tree { "tree" } else { "columns" },
+        angle,
+        spacing: s,
+        ..Default::default()
+    };
     let pi = std::f64::consts::PI;
     let mut column = |r: &mut Supports, k: usize| {
         let h = pts[k * 3 + 2] - bottom[k];

@@ -4,7 +4,7 @@
 
 use cc_m3d_tools::camera::Box3;
 use cc_m3d_tools::four_views::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const ORACLE: &str = include_str!("data/four_views_oracle.json");
 
@@ -43,13 +43,15 @@ fn same(got: &Value, want: &Value, path: &str) {
         }
         // the camera's JSON writes non-finite numbers as "$NaN", "$Inf"; the oracle as "NaN", "Infinity"
         (Value::String(a), Value::String(b)) if a.starts_with('$') => {
-            let canon = |s: &str| match s {
-                "$NaN" => "NaN",
-                "$Inf" => "Infinity",
-                "$-Inf" => "-Infinity",
-                o => o,
-            }
-            .to_string();
+            let canon = |s: &str| {
+                match s {
+                    "$NaN" => "NaN",
+                    "$Inf" => "Infinity",
+                    "$-Inf" => "-Infinity",
+                    o => o,
+                }
+                .to_string()
+            };
             assert_eq!(&canon(a), b, "{path}");
         }
         // serde_json writes a non-finite f64 as null
@@ -83,12 +85,24 @@ fn plans_match_js() {
         let bb = Box3 { min: p3(&c["bb"]["min"]), max: p3(&c["bb"]["max"]) };
         let mut po = PlanOpts::default();
         let g = &c["o"];
-        if let Some(x) = g["width"].as_f64() { po.width = x; }
-        if let Some(x) = g["height"].as_f64() { po.height = x; }
-        if let Some(x) = g["corner"].as_str() { po.corner = x.to_string(); }
-        if let Some(x) = g["persp"].as_bool() { po.persp = x; }
-        if let Some(x) = g["names"].as_bool() { po.names = x; }
-        if let Some(x) = g["scaleBar"].as_bool() { po.scale_bar = x; }
+        if let Some(x) = g["width"].as_f64() {
+            po.width = x;
+        }
+        if let Some(x) = g["height"].as_f64() {
+            po.height = x;
+        }
+        if let Some(x) = g["corner"].as_str() {
+            po.corner = x.to_string();
+        }
+        if let Some(x) = g["persp"].as_bool() {
+            po.persp = x;
+        }
+        if let Some(x) = g["names"].as_bool() {
+            po.names = x;
+        }
+        if let Some(x) = g["scaleBar"].as_bool() {
+            po.scale_bar = x;
+        }
         let p = plan_views(&bb, &po);
         let r = |x: &Rect| json!({"x": x.x, "y": x.y, "w": x.w, "h": x.h});
         let cells: Vec<Value> = p.cells.iter().map(|c| json!({
@@ -160,11 +174,21 @@ fn shaded_pictures_match_js() {
         let g = &c["o"];
         s.px_per_m = nf(&g["pxPerM"]);
         s.radius = nf(&g["radius"]);
-        if let Some(x) = g["persp"].as_bool() { s.persp = x; }
-        if let Some(x) = g["midZ"].as_f64() { s.mid_z = x; }
-        if let Some(x) = g["line"].as_f64() { s.line = x; }
-        if let Some(x) = g["strength"].as_f64() { s.strength = x; }
-        if let Some(a) = g["ink"].as_array() { s.ink = [nf(&a[0]), nf(&a[1]), nf(&a[2])]; }
+        if let Some(x) = g["persp"].as_bool() {
+            s.persp = x;
+        }
+        if let Some(x) = g["midZ"].as_f64() {
+            s.mid_z = x;
+        }
+        if let Some(x) = g["line"].as_f64() {
+            s.line = x;
+        }
+        if let Some(x) = g["strength"].as_f64() {
+            s.strength = x;
+        }
+        if let Some(a) = g["ink"].as_array() {
+            s.ink = [nf(&a[0]), nf(&a[1]), nf(&a[2])];
+        }
         let got = shade_view(&s);
         assert_eq!(got.covered as f64, nf(&c["covered"]), "{kind} {g}: covered");
         let want: Vec<u8> = c["rgba"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect();

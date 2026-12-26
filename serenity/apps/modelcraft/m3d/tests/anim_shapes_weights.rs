@@ -29,7 +29,8 @@ fn near(a: &[f64], b: &[f64], what: &str) {
 }
 fn mk(o: &Value) -> Mesh {
     let pts: Vec<[f64; 3]> = o["pts"].as_array().unwrap().iter().map(|p| [f(&p[0]), f(&p[1]), f(&p[2])]).collect();
-    let faces: Vec<Vec<i32>> = o["faces"].as_array().unwrap().iter().map(|q| q.as_array().unwrap().iter().map(|x| x.as_i64().unwrap() as i32).collect()).collect();
+    let faces: Vec<Vec<i32>> =
+        o["faces"].as_array().unwrap().iter().map(|q| q.as_array().unwrap().iter().map(|x| x.as_i64().unwrap() as i32).collect()).collect();
     let mut m = Mesh::from_lists(&pts, &faces).unwrap();
     m.remove_faces(&[0], false);
     m
@@ -61,7 +62,15 @@ fn rig(o: &Value) -> Rig {
             .iter()
             .map(|b| {
                 let v3 = |k: &str| [f(&b[k][0]), f(&b[k][1]), f(&b[k][2])];
-                Bone { id: b["id"].as_str().unwrap().into(), name: b["name"].as_str().unwrap().into(), parent: b["parent"].as_str().unwrap().into(), head: v3("head"), tail: v3("tail"), roll: 0.0, deform: b["deform"].as_bool().unwrap() }
+                Bone {
+                    id: b["id"].as_str().unwrap().into(),
+                    name: b["name"].as_str().unwrap().into(),
+                    parent: b["parent"].as_str().unwrap().into(),
+                    head: v3("head"),
+                    tail: v3("tail"),
+                    roll: 0.0,
+                    deform: b["deform"].as_bool().unwrap(),
+                }
             })
             .collect(),
     }
@@ -72,7 +81,8 @@ fn shapes_steps() {
     let o: Value = serde_json::from_str(ORACLE).unwrap();
     let log = o["shapes"].as_array().unwrap();
     let mut m = mk(&o);
-    let pos: Vec<f64> = o["pts"].as_array().unwrap().iter().enumerate().flat_map(|(i, p)| [f(&p[0]) + 0.1 * i as f64, f(&p[1]), f(&p[2]) + 0.25]).collect();
+    let pos: Vec<f64> =
+        o["pts"].as_array().unwrap().iter().enumerate().flat_map(|(i, p)| [f(&p[0]) + 0.1 * i as f64, f(&p[1]), f(&p[2]) + 0.25]).collect();
     let mut i = 0;
     let mut step = |m: &Mesh, got: Value| {
         let e = &log[i];
@@ -110,7 +120,8 @@ fn shapes_steps() {
     step(&m, b(r));
     step(&m, serde_json::json!(shape_ids(&m)));
     step(&m, serde_json::json!(next_shape_id(&m)));
-    let ws: Vec<Vec<(String, f64)>> = vec![vec![], vec![("k2".into(), 0.5)], vec![("k2".into(), 1.0), ("k3".into(), -0.25), ("nope".into(), 3.0), ("k1".into(), 0.0)]];
+    let ws: Vec<Vec<(String, f64)>> =
+        vec![vec![], vec![("k2".into(), 0.5)], vec![("k2".into(), 1.0), ("k3".into(), -0.25), ("nope".into(), 3.0), ("k1".into(), 0.0)]];
     for (k, w) in ws.iter().enumerate() {
         let got: Vec<f64> = blend_shapes(&m, w, None).iter().map(|x| f64::from(*x)).collect();
         near(&got, &vecf(&o["blend"][k]), &format!("blend {k}"));

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::anim_math::{compose, cross3, decompose, dot3, euler_to_quat, len3, sub3, unit3, M16, V3, IDENT};
+use crate::anim_math::{IDENT, M16, V3, compose, cross3, decompose, dot3, euler_to_quat, len3, sub3, unit3};
 use crate::mesh_ws::Mesh;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,7 +130,13 @@ pub fn order(rig: &Rig) -> Vec<&Bone> {
     }
     let mut out: Vec<&Bone> = Vec::new();
     let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    fn visit<'a>(b: &'a Bone, depth: usize, by: &HashMap<&'a str, &'a Bone>, seen: &mut std::collections::HashSet<&'a str>, out: &mut Vec<&'a Bone>) {
+    fn visit<'a>(
+        b: &'a Bone,
+        depth: usize,
+        by: &HashMap<&'a str, &'a Bone>,
+        seen: &mut std::collections::HashSet<&'a str>,
+        out: &mut Vec<&'a Bone>,
+    ) {
         if seen.contains(b.id.as_str()) || depth > 256 {
             return;
         }
@@ -223,8 +229,13 @@ pub fn pack_weights(mesh: &Mesh, rig: &Rig, max: usize) -> Packed {
     let n = mesh.nv;
     let mut joints = vec![-1i32; n * max];
     let mut weights = vec![0f32; n * max];
-    let layers: Vec<(usize, &[f64])> =
-        rig.bones.iter().enumerate().filter(|(_, b)| b.deform).filter_map(|(i, b)| mesh.attr_array(&format!("weight.{}", b.id)).map(|a| (i, a))).collect();
+    let layers: Vec<(usize, &[f64])> = rig
+        .bones
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.deform)
+        .filter_map(|(i, b)| mesh.attr_array(&format!("weight.{}", b.id)).map(|a| (i, a)))
+        .collect();
     let mut bi = vec![-1i32; max];
     let mut bw = vec![0f32; max];
     for v in 0..n {
@@ -376,4 +387,3 @@ pub fn pack_bones(m: &[f64], mode: &str) -> Vec<f32> {
     }
     m.iter().map(|x| *x as f32).collect()
 }
-

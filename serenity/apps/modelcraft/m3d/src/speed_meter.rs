@@ -141,11 +141,7 @@ pub struct Memory {
 
 /// A figure that is bad or missing counts as 0.
 fn num(x: f64) -> f64 {
-    if x.is_finite() && x > 0.0 {
-        x
-    } else {
-        0.0
-    }
+    if x.is_finite() && x > 0.0 { x } else { 0.0 }
 }
 
 pub fn memory_estimate(geometries: &[Geometry], textures: &[Texture]) -> Memory {

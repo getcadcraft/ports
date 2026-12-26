@@ -107,7 +107,14 @@ fn dump(model: &Model) -> Value {
     defs.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     let insts: Vec<Value> = model
         .def(&root)
-        .map(|r| r.insts.iter().map(|(id, i)| json!({"id": id, "def": model.def(&i.def).map(|d| d.name.clone()), "color": i.color, "tag": i.tag, "m": i.m})).collect())
+        .map(|r| {
+            r.insts
+                .iter()
+                .map(
+                    |(id, i)| json!({"id": id, "def": model.def(&i.def).map(|d| d.name.clone()), "color": i.color, "tag": i.tag, "m": i.m}),
+                )
+                .collect()
+        })
         .unwrap_or_default();
     json!({"defs": defs, "insts": insts})
 }
@@ -162,9 +169,15 @@ fn replace_with_part_cases(at_origin: bool) {
         let mut model = make_model(&[(cube([0., 0., 0.], [0.01; 3], false), "Old"), (cube([1., 0., 0.], [0.01; 3], false), "Keep")]);
         let first = first_inst(&model);
         let mut so = SolidOpts::default();
-        if let Some(x) = c["o"]["sharpDeg"].as_f64() { so.sharp_deg = x; }
-        if let Some(x) = c["o"]["max"].as_u64() { so.max = x as usize; }
-        if let Some(x) = c["o"]["maxFaces"].as_u64() { so.max_faces = x as usize; }
+        if let Some(x) = c["o"]["sharpDeg"].as_f64() {
+            so.sharp_deg = x;
+        }
+        if let Some(x) = c["o"]["max"].as_u64() {
+            so.max = x as usize;
+        }
+        if let Some(x) = c["o"]["maxFaces"].as_u64() {
+            so.max_faces = x as usize;
+        }
         let look = Look { label: "Fix".into(), name: Some("Part".into()), color: Some("#ff0000".into()), tag: Some("T".into()) };
         let r = replace_with_part(&mut model, &[], &[first], &tris_of(&c["tris"]), &look, &so).unwrap();
         let name = c["name"].as_str().unwrap();
@@ -251,7 +264,11 @@ fn parts_to_fix_and_cage_match_js() {
     let _ = cm.change("setup", |m| {
         let root = m.context(&[]).map(|c| c.def).unwrap_or_default();
         let md = m.new_mesh_def(Mesh::from_lists(&pts, &faces).unwrap(), Some("Grid"));
-        let mats: [[f64; 16]; 3] = [[2., 0., 0., 0., 0., 2., 0., 0., 0., 0., 2., 0., 1., 0., 0., 1.], [-1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.], IDENT];
+        let mats: [[f64; 16]; 3] = [
+            [2., 0., 0., 0., 0., 2., 0., 0., 0., 0., 2., 0., 1., 0., 0., 1.],
+            [-1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.],
+            IDENT,
+        ];
         for (k, mt) in mats.iter().enumerate() {
             if let Some(r) = m.defs.get_mut(&root) {
                 let id = cc_m3d::model::place(r, &md, mt);

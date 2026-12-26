@@ -7,13 +7,13 @@
 //! `m.change(label, fn, ids)`'s third argument (the definitions the step touches) has no counterpart in `Model::change`.
 
 use cc_m3d::Model;
-use cc_m3d::def::{Def, e_remove, ef_get, edge_faces, face_plane};
+use cc_m3d::def::{Def, e_remove, edge_faces, ef_get, face_plane};
 use cc_m3d::edges::{heal_collinear, reface, remove_loose_verts, soften_edges};
-use cc_m3d::omap::IdSet;
-use cc_m3d::vec::{EPS, Plane, dot, plane_from, same_plane};
 use cc_m3d::mesh_ws::{FL_SHARP, Mesh};
 use cc_m3d::omap::FxMap;
+use cc_m3d::omap::IdSet;
 use cc_m3d::solids::solid_info;
+use cc_m3d::vec::{EPS, Plane, dot, plane_from, same_plane};
 use cc_m3d::vec::{IDENT, P3};
 use cc_manifold::{Manifold, Status};
 use serde_json::Value;
@@ -33,7 +33,12 @@ pub fn mesh_from_tris(tris: &[[P3; 3]], sharp_deg: f64, weld: f64) -> Result<Mes
     let mut pts: Vec<P3> = Vec::new();
     let mut faces: Vec<Vec<i32>> = Vec::new();
     let mut vid = |p: P3, pts: &mut Vec<P3>| -> i32 {
-        let k = format!("{},{},{}", cc_m3d::js::num_str(cc_m3d::js::round(p[0] / weld)), cc_m3d::js::num_str(cc_m3d::js::round(p[1] / weld)), cc_m3d::js::num_str(cc_m3d::js::round(p[2] / weld)));
+        let k = format!(
+            "{},{},{}",
+            cc_m3d::js::num_str(cc_m3d::js::round(p[0] / weld)),
+            cc_m3d::js::num_str(cc_m3d::js::round(p[1] / weld)),
+            cc_m3d::js::num_str(cc_m3d::js::round(p[2] / weld))
+        );
         if let Some(i) = key.get(&k) {
             return *i;
         }
@@ -227,7 +232,12 @@ pub fn solid_from_tris(model: &mut Model, tris: &[[P3; 3]], name: Option<&str>, 
         return (None, Some("size"));
     }
     let g = |x: f64| cc_m3d::js::round(x * 1e6) / 1e6;
-    let polys: Vec<Value> = tris.iter().map(|t| Value::Array(t.iter().map(|p| Value::Array(vec![Value::from(g(p[0])), Value::from(g(p[1])), Value::from(g(p[2]))])).collect())).collect();
+    let polys: Vec<Value> = tris
+        .iter()
+        .map(|t| {
+            Value::Array(t.iter().map(|p| Value::Array(vec![Value::from(g(p[0])), Value::from(g(p[1])), Value::from(g(p[2]))])).collect())
+        })
+        .collect();
     let id = cc_m3d::mesh::mesh_def(model, &polys, name, "group", &[]);
     let soft: Vec<f64> = model.defs.get(&id).map(|d| d.edges.iter().filter(|(_, e)| e.soft).map(|(k, _)| k).collect()).unwrap_or_default();
     let want = volume_of(tris);
@@ -357,7 +367,14 @@ pub struct Placed {
 /// `placePieces(model, path, iids, pieces, {label, name, color, tag, toLocal})`: in ONE undo step the placements `iids` are
 /// taken out and every piece is placed where it was cut from; `to_local` turns a world-mm point into the context's
 /// metres (the JS default divides by 1000).
-pub fn place_pieces(model: &mut Model, path: &[f64], iids: &[f64], pieces: &[Piece], look: &Look, to_local: &dyn Fn(P3) -> P3) -> Res<Vec<Placed>> {
+pub fn place_pieces(
+    model: &mut Model,
+    path: &[f64],
+    iids: &[f64],
+    pieces: &[Piece],
+    look: &Look,
+    to_local: &dyn Fn(P3) -> P3,
+) -> Res<Vec<Placed>> {
     let base_name = look.name.clone().unwrap_or_else(|| "Piece".to_string());
     let mut out: Vec<Placed> = Vec::new();
     model.change(&look.label, |m| {
@@ -365,7 +382,8 @@ pub fn place_pieces(model: &mut Model, path: &[f64], iids: &[f64], pieces: &[Pie
         let mut taken: std::collections::HashSet<String> = m.defs.values().map(|x| x.name.clone()).collect();
         for p in pieces {
             let local: Vec<[P3; 3]> = p.tris.iter().map(|t| [to_local(t[0]), to_local(t[1]), to_local(t[2])]).collect();
-            let base = p.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| format!("{} {}", base_name, cc_m3d::js::num_str(p.number)));
+            let base =
+                p.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| format!("{} {}", base_name, cc_m3d::js::num_str(p.number)));
             let nm = if taken.contains(&base) { m.unique_name(&base) } else { base };
             taken.insert(nm.clone());
             let (nd, why) = solid_from_tris(m, &local, Some(&nm), &SolidOpts::default());

@@ -112,7 +112,11 @@ fn cons(v: &Value) -> Constraint {
         axis: v["axis"].as_str().map(String::from),
         up: v["up"].as_str().map(String::from),
         mix: [b("location"), b("rotation"), b("scale")],
-        limits: Limits { location: range3(&v["limits"]["location"]), rotation: range3(&v["limits"]["rotation"]), scale: range3(&v["limits"]["scale"]) },
+        limits: Limits {
+            location: range3(&v["limits"]["location"]),
+            rotation: range3(&v["limits"]["rotation"]),
+            scale: range3(&v["limits"]["scale"]),
+        },
         inverse: v["inverse"].as_array().map(|_| m16(&v["inverse"])),
         offset: v["offset"].as_f64().unwrap_or(f64::NAN),
         follow: v["follow"].as_bool().unwrap_or(false),
@@ -212,7 +216,12 @@ fn matrix_helpers() {
 #[test]
 fn ik_helpers() {
     let o = oracle();
-    let pairs = [([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]), ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]), ([0.0, 1.0, 0.0], [0.0, -1.0, 0.0])];
+    let pairs = [
+        ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]),
+        ([0.0, 1.0, 0.0], [0.0, -1.0, 0.0]),
+    ];
     for (i, (u, v)) in pairs.iter().enumerate() {
         near(&swing(*u, *v), &vecf(&o["swing"][i]), "swing");
     }

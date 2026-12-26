@@ -8,7 +8,7 @@
 use serde_json::Value;
 
 use crate::js;
-use crate::ps_arrange::{arrange, Box3};
+use crate::ps_arrange::{Box3, arrange};
 use crate::ps_profiles::printer;
 
 pub const MAX_PLATES: usize = 100;
@@ -121,22 +121,14 @@ pub fn clean_plates(v: Option<&Value>) -> Option<Plates> {
     let bed = match o.get("bed") {
         Some(Value::Array(a)) if a.len() >= 2 => {
             let ok = |x: &Value| matches!(x, Value::Number(n) if n.as_f64().is_some_and(|n| n.is_finite() && (10.0..=5000.0).contains(&n)));
-            if ok(&a[0]) && ok(&a[1]) {
-                Some([a[0].as_f64()?, a[1].as_f64()?])
-            } else {
-                None
-            }
+            if ok(&a[0]) && ok(&a[1]) { Some([a[0].as_f64()?, a[1].as_f64()?]) } else { None }
         }
         _ => None,
     };
     let printers = match o.get("printers") {
         Some(Value::Array(a)) => {
             let p: Vec<Option<String>> = (0..count).map(|i| printer_key(a.get(i))).collect();
-            if p.iter().any(Option::is_some) {
-                Some(p)
-            } else {
-                None
-            }
+            if p.iter().any(Option::is_some) { Some(p) } else { None }
         }
         _ => None,
     };
@@ -270,7 +262,11 @@ pub fn piece_plates(items: &[Item], bed: &Bed, first: usize, gap: f64) -> Pieces
         let [hw, hd, _] = host.size;
         let b = bed_at(bed, pj);
         let tries = [[hx + hw + gap, hy], [hx - gap - w, hy], [hx, hy + hd + gap], [hx, hy - gap - d]];
-        let spot = if z <= b[2] + E { tries.iter().find(|[x, y]| *x >= -E && *y >= -E && *x + w <= b[0] + E && *y + d <= b[1] + E).copied() } else { None };
+        let spot = if z <= b[2] + E {
+            tries.iter().find(|[x, y]| *x >= -E && *y >= -E && *x + w <= b[0] + E && *y + d <= b[1] + E).copied()
+        } else {
+            None
+        };
         match spot {
             Some(s) => {
                 plate[i] = Some(pj);
@@ -303,7 +299,12 @@ pub fn loose_groups(tris: &[[[f64; 3]; 3]]) -> Vec<Group> {
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (i, t) in tris.iter().enumerate() {
         for p in t {
-            let k = format!("{},{},{}", js::num_str(js::round(p[0] * 1000.0)), js::num_str(js::round(p[1] * 1000.0)), js::num_str(js::round(p[2] * 1000.0)));
+            let k = format!(
+                "{},{},{}",
+                js::num_str(js::round(p[0] * 1000.0)),
+                js::num_str(js::round(p[1] * 1000.0)),
+                js::num_str(js::round(p[2] * 1000.0))
+            );
             match seen.get(&k) {
                 None => {
                     seen.insert(k, i);
@@ -340,7 +341,15 @@ pub fn loose_groups(tris: &[[[f64; 3]; 3]]) -> Vec<Group> {
 }
 
 // seven strokes of a figure on a 1 × 2 cell: top, upper right, lower right, bottom, lower left, upper left, middle
-const STROKES: [[f64; 4]; 7] = [[0.0, 2.0, 1.0, 2.0], [1.0, 2.0, 1.0, 1.0], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 2.0], [0.0, 1.0, 1.0, 1.0]];
+const STROKES: [[f64; 4]; 7] = [
+    [0.0, 2.0, 1.0, 2.0],
+    [1.0, 2.0, 1.0, 1.0],
+    [1.0, 1.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+    [0.0, 1.0, 0.0, 2.0],
+    [0.0, 1.0, 1.0, 1.0],
+];
 const FIGURES: [&str; 10] = ["012345", "12", "01643", "01623", "5612", "05623", "056234", "012", "0123456", "012356"];
 
 #[derive(Clone, Debug, PartialEq)]

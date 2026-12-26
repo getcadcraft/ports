@@ -2,9 +2,9 @@
 //! values are the Node output (`node o_hol.mjs`; five closed meshes × six option sets; six drain holes). Arrays over 400
 //! numbers are summarised by count, sum of magnitudes, first and last twelve. Tolerance 1e-9 relative.
 
-use cc_io_m3d::print3d::Mesh;
 use cc_io_m3d::print_geom::tri_mesh;
 use cc_io_m3d::print_hollow::*;
+use cc_io_m3d::print3d::Mesh;
 use serde_json::Value;
 
 const ORACLE: &str = include_str!("data/print_hollow_oracle.json");
@@ -48,9 +48,15 @@ fn hollow_meshes_match_js() {
         let name = run["k"].as_str().unwrap();
         let g = &run["o"];
         let mut ho = HollowOpts::default();
-        if let Some(x) = g["wall"].as_f64() { ho.wall = x; }
-        if let Some(x) = g["method"].as_str() { ho.method = x.to_string(); }
-        if let Some(x) = g["maxCells"].as_f64() { ho.max_cells = x; }
+        if let Some(x) = g["wall"].as_f64() {
+            ho.wall = x;
+        }
+        if let Some(x) = g["method"].as_str() {
+            ho.method = x.to_string();
+        }
+        if let Some(x) = g["maxCells"].as_f64() {
+            ho.max_cells = x;
+        }
         let got = hollow_mesh(&mesh_of(&o, name), &ho);
         let w = &run["r"];
         let what = format!("{name} {g}");
@@ -86,7 +92,13 @@ fn drain_holes_match_js() {
         let t = tri_mesh(&mesh_of(&o, name));
         let p = arr(&d["p"]);
         let g = &d["o"];
-        let got = drain_hole(&t, &At { tri: d["tri"].as_u64().unwrap() as usize, p: [p[0], p[1], p[2]] }, g["d"].as_f64().unwrap_or(3.0), g["extra"].as_f64().unwrap_or(1.0), g["wall"].as_f64().unwrap_or(2.0));
+        let got = drain_hole(
+            &t,
+            &At { tri: d["tri"].as_u64().unwrap() as usize, p: [p[0], p[1], p[2]] },
+            g["d"].as_f64().unwrap_or(3.0),
+            g["extra"].as_f64().unwrap_or(1.0),
+            g["wall"].as_f64().unwrap_or(2.0),
+        );
         match (got, d["r"].is_null()) {
             (None, true) => {}
             (Some(tris), false) => {

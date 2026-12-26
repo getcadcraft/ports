@@ -55,12 +55,22 @@ fn num(v: &Value, k: &str, d: f64) -> f64 {
 /// `mcSun(style, settings)`: the sun for this render: the model's place and date (Style › sun), with the render's own
 /// date/time if set → a unit vector toward the sun, or None when it is down.
 pub fn mc_sun(style: &Value, settings: &Value) -> Option<[f64; 3]> {
-    let truthy = |v: Option<&Value>| v.is_some_and(|x| !x.is_null() && x != &Value::Bool(false) && x.as_f64() != Some(0.0) && x.as_str() != Some(""));
+    let truthy = |v: Option<&Value>| {
+        v.is_some_and(|x| !x.is_null() && x != &Value::Bool(false) && x.as_f64() != Some(0.0) && x.as_str() != Some(""))
+    };
     let base_default = serde_json::json!({"month": 6, "day": 21, "hour": 15, "lat": 40, "lon": -105, "tz": -7});
     let base = if truthy(style.get("sun")) { style.get("sun").unwrap_or(&base_default) } else { &base_default };
     let over = settings.get("sun").filter(|s| truthy(Some(s)));
     let pick = |k: &str, d: f64| over.and_then(|o| o.get(k)).and_then(Value::as_f64).unwrap_or_else(|| num(base, k, d));
-    let w = When { month: pick("month", 6.0), day: pick("day", 21.0), hour: pick("hour", 12.0), lat: pick("lat", 40.0), lon: pick("lon", -105.0), tz: pick("tz", -7.0), year: pick("year", 2026.0) };
+    let w = When {
+        month: pick("month", 6.0),
+        day: pick("day", 21.0),
+        hour: pick("hour", 12.0),
+        lat: pick("lat", 40.0),
+        lon: pick("lon", -105.0),
+        tz: pick("tz", -7.0),
+        year: pick("year", 2026.0),
+    };
     let s = sun_position(&w);
     if s.up { Some(s.dir) } else { None }
 }
@@ -114,7 +124,13 @@ pub fn mc_colors(model: &Model) -> Vec<(String, f64)> {
             true
         });
     }
-    let mut out: Vec<(String, f64)> = order.into_iter().map(|k| { let c = n[&k]; (k, c) }).collect();
+    let mut out: Vec<(String, f64)> = order
+        .into_iter()
+        .map(|k| {
+            let c = n[&k];
+            (k, c)
+        })
+        .collect();
     out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     out
 }
@@ -139,7 +155,11 @@ pub fn mc_flat_colors(model: &Model, min_area: f64) -> Vec<(String, f64)> {
                 }
                 let nn = face_normal(def, f);
                 let nz = m[2] * nn[0] + m[6] * nn[1] + m[10] * nn[2];
-                let len = hypot(&[m[2] * nn[0] + m[6] * nn[1] + m[10] * nn[2], m[0] * nn[0] + m[4] * nn[1] + m[8] * nn[2], m[1] * nn[0] + m[5] * nn[1] + m[9] * nn[2]]);
+                let len = hypot(&[
+                    m[2] * nn[0] + m[6] * nn[1] + m[10] * nn[2],
+                    m[0] * nn[0] + m[4] * nn[1] + m[8] * nn[2],
+                    m[1] * nn[0] + m[5] * nn[1] + m[9] * nn[2],
+                ]);
                 let len = if len == 0.0 || len.is_nan() { 1.0 } else { len };
                 if nz / len < 0.98 {
                     continue;
@@ -161,34 +181,50 @@ pub fn mc_flat_colors(model: &Model, min_area: f64) -> Vec<(String, f64)> {
             true
         });
     }
-    let mut out: Vec<(String, f64)> = order.into_iter().map(|k| { let a = n[&k]; (k, a) }).filter(|(_, a)| *a >= min_area).collect();
+    let mut out: Vec<(String, f64)> = order
+        .into_iter()
+        .map(|k| {
+            let a = n[&k];
+            (k, a)
+        })
+        .filter(|(_, a)| *a >= min_area)
+        .collect();
     out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     out.into_iter().map(|(k, a)| (k, round(a * 100.0) / 100.0)).collect()
 }
 
 /// `walkPosed(model, poses, cb)`: walkShown with some placements at other matrices; `poses` maps 'id/id/…' to that
 /// placement's own matrix. `cb(def, world matrix, path, colour)`.
-pub fn walk_posed(model: &Model, poses: Option<&HashMap<String, M4>>, cb: &mut dyn FnMut(&Def, &M4, &[f64], Option<&str>)) {
+/// The callback of [`walk_posed`]: the definition, its world matrix, the path of placements and the inherited colour.
+pub type PosedFn<'a> = dyn FnMut(&Def, &M4, &[f64], Option<&str>) + 'a;
+
+pub fn walk_posed(model: &Model, poses: Option<&HashMap<String, M4>>, cb: &mut PosedFn<'_>) {
     let off = model.hidden_tags();
-    fn go(model: &Model, poses: Option<&HashMap<String, M4>>, off: &std::collections::HashSet<String>, def: &Def, m: &M4, path: &mut Vec<f64>, color: Option<&str>, depth: u32, cb: &mut dyn FnMut(&Def, &M4, &[f64], Option<&str>)) {
+    struct Walk<'a> {
+        model: &'a Model,
+        poses: Option<&'a HashMap<String, M4>>,
+        off: std::collections::HashSet<String>,
+    }
+    fn go(w: &Walk<'_>, def: &Def, m: &M4, path: &mut Vec<f64>, color: Option<&str>, depth: u32, cb: &mut PosedFn<'_>) {
         if depth > 32 {
             return;
         }
         cb(def, m, path, color);
         for (iid, inst) in def.insts.iter() {
-            if inst.hidden || inst.tag.as_deref().is_some_and(|t| !t.is_empty() && off.contains(t)) {
+            if inst.hidden || inst.tag.as_deref().is_some_and(|t| !t.is_empty() && w.off.contains(t)) {
                 continue;
             }
-            let Some(d) = model.def(&inst.def) else { continue };
+            let Some(d) = w.model.def(&inst.def) else { continue };
             path.push(iid);
             let key = path.iter().map(|x| cc_m3d::js::num_str(*x)).collect::<Vec<_>>().join("/");
-            let own = poses.and_then(|p| p.get(&key)).unwrap_or(&inst.m);
+            let own = w.poses.and_then(|p| p.get(&key)).unwrap_or(&inst.m);
             let c = inst.color.as_deref().filter(|c| !c.is_empty()).or(color);
-            go(model, poses, off, d, &mmul(m, own), path, c, depth + 1, cb);
+            go(w, d, &mmul(m, own), path, c, depth + 1, cb);
             path.pop();
         }
     }
+    let w = Walk { model, poses, off };
     if let Some(root) = model.root() {
-        go(model, poses, &off, root, &IDENT, &mut Vec::new(), None, 0, cb);
+        go(&w, root, &IDENT, &mut Vec::new(), None, 0, cb);
     }
 }
