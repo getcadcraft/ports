@@ -38,6 +38,9 @@
 // ids and counts are JS numbers (f64) by design
 #![allow(clippy::cast_precision_loss)]
 
+pub mod acis_cdt;
+pub mod acis_geom;
+pub mod acis_tess;
 #[allow(unused_imports)]
 pub mod attrs;
 pub mod bclass;
