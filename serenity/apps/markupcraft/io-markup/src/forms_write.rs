@@ -2,8 +2,8 @@
 //! mark /NeedAppearances (the values are drawn by the reader) and return the saved bytes. Flattening and fresh
 //! appearance streams are still the UI's separate job; this writer is the value half that makes filled values stick.
 
-use crate::libdoc::LibDoc;
-use crate::obj::{Dict, Obj};
+use crate::libdoc::{LibDoc, deflate};
+use crate::obj::{Dict, Obj, Stream};
 use serde_json::Value;
 
 fn inherited<'a>(doc: &'a LibDoc, mut d: &'a Dict, key: &str) -> Option<&'a Obj> {
@@ -99,6 +99,68 @@ fn set_text(doc: &mut LibDoc, f: &FieldInfo, value: &Value) {
     remove_ap(doc, f);
 }
 
+/// A form XObject stream of drawing operators (`ctx.flateStream(ops, {Type, Subtype: 'Form', BBox})`).
+fn look_stream(doc: &mut LibDoc, ops: &str, w: f64, h: f64) -> Obj {
+    let data = deflate(ops.as_bytes());
+    let dict = Dict::new()
+        .with("Type", Obj::name("XObject"))
+        .with("Subtype", Obj::name("Form"))
+        .with("BBox", Obj::nums(&[0.0, 0.0, w, h]))
+        .with("Filter", Obj::name("FlateDecode"))
+        .with("Length", Obj::num(data.len() as f64));
+    let (n, g) = doc.register(Obj::Stream(Box::new(Stream { dict, data })));
+    Obj::Ref(n, g)
+}
+
+/// `giveButtonLooks(lib, doc, f)`: a check box or radio button widget with no "on" appearance of its own gets one (a box with a
+/// tick, a circle with a dot; no font needed) so a reader draws it. A radio group names its states by place ("0", "1", …).
+fn give_button_looks(doc: &mut LibDoc, f: &FieldInfo, radio: bool) {
+    let v = doc
+        .get(f.field)
+        .and_then(Obj::as_dict)
+        .and_then(|d| d.get("V"))
+        .map(|x| doc.lookup(x))
+        .and_then(Obj::as_name)
+        .unwrap_or("")
+        .to_string();
+    for (k, w) in f.widgets.iter().enumerate() {
+        let (has_on, rect) = {
+            let Some(d) = doc.get(*w).and_then(Obj::as_dict) else { continue };
+            let has_on = d
+                .get("AP")
+                .map(|x| doc.lookup(x))
+                .and_then(Obj::as_dict)
+                .and_then(|ap| ap.get("N"))
+                .map(|x| doc.lookup(x))
+                .and_then(Obj::as_dict)
+                .is_some_and(|n| n.0.iter().any(|(key, _)| key != "Off"));
+            let rect: Option<Vec<f64>> = d
+                .get("Rect")
+                .map(|x| doc.lookup(x))
+                .and_then(Obj::as_arr)
+                .map(|a| a.iter().filter_map(|o| doc.lookup(o).as_num()).collect());
+            (has_on, rect)
+        };
+        if has_on {
+            continue;
+        }
+        let Some([x0, y0, x1, y1]) = rect.as_deref().and_then(|r| <[f64; 4]>::try_from(r).ok()) else { continue };
+        let (wd, ht) = ((x1 - x0).abs(), (y1 - y0).abs());
+        let on = cc_markup::forms::button_on_name(radio, k, &v);
+        let (outline, mark) = cc_markup::forms::button_look(radio, wd, ht);
+        let (bw, bh) = (wd.max(1.0), ht.max(1.0));
+        let on_look = look_stream(doc, &format!("{outline}\n{mark}"), bw, bh);
+        let off_look = look_stream(doc, &outline, bw, bh);
+        let n = Dict::new().with(&on, on_look).with("Off", off_look);
+        let ap = Dict::new().with("N", Obj::Dict(n));
+        let picked = cc_markup::forms::button_picked(radio, &v, &on);
+        if let Some(d) = doc.get_mut(*w).and_then(Obj::as_dict_mut) {
+            d.set("AP", Obj::Dict(ap));
+            d.set("AS", Obj::name(if picked { &on } else { "Off" }));
+        }
+    }
+}
+
 fn set_check(doc: &mut LibDoc, f: &FieldInfo, value: &Value) {
     let on = match value.as_bool() {
         Some(true) => "Yes",
@@ -170,10 +232,12 @@ pub fn fill_form(doc: &mut LibDoc, edits: &[(String, Value)]) -> (usize, Vec<Str
                 filled += 1;
             }
             "check" => {
+                give_button_looks(doc, info, false);
                 set_check(doc, info, value);
                 filled += 1;
             }
             "radio" => {
+                give_button_looks(doc, info, true);
                 set_radio(doc, info, value);
                 filled += 1;
             }

@@ -3416,3 +3416,54 @@ mod tests {
         }
     }
 }
+
+/// A bay of the anchor plan and its diagonal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiagBay {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+    pub d: f64,
+}
+
+/// The diagonals a layout is squared with: every bay's diagonal and the one from corner to corner (`from` and `to` name opposite
+/// corners as `A/1`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnchorDiagonals {
+    pub bays: Vec<DiagBay>,
+    pub from: String,
+    pub to: String,
+    pub overall: f64,
+}
+
+/// `anchorDiagonals(grids)`: grids are (label, at) lists, x and y; None with fewer than two grids each way. Grids are square to
+/// each other, so the two diagonals of a bay are the same length: one figure says both.
+pub fn anchor_diagonals(grids_x: &[(String, f64)], grids_y: &[(String, f64)]) -> Option<AnchorDiagonals> {
+    let by_at = |l: &[(String, f64)]| {
+        let mut v = l.to_vec();
+        v.sort_by(|a, b| crate::js::ord(a.1 - b.1));
+        v
+    };
+    let (gx, gy) = (by_at(grids_x), by_at(grids_y));
+    if gx.len() < 2 || gy.len() < 2 {
+        return None;
+    }
+    let mut bays = Vec::new();
+    for i in 1..gx.len() {
+        for j in 1..gy.len() {
+            let (x0, x1) = (gx.get(i - 1)?.1, gx.get(i)?.1);
+            let (y0, y1) = (gy.get(j - 1)?.1, gy.get(j)?.1);
+            if x1 - x0 > 0.5 && y1 - y0 > 0.5 {
+                bays.push(DiagBay { x0, y0, x1, y1, d: crate::js::hypot(x1 - x0, y1 - y0) });
+            }
+        }
+    }
+    let (a, b, c, d) = (gx.first()?, gx.last()?, gy.first()?, gy.last()?);
+    Some(AnchorDiagonals {
+        bays,
+        from: format!("{}/{}", c.0, a.0),
+        to: format!("{}/{}", d.0, b.0),
+        overall: crate::js::hypot(b.1 - a.1, d.1 - c.1),
+    })
+}

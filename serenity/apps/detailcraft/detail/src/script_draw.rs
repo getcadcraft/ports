@@ -162,8 +162,9 @@ pub fn handle(reg: &mut Registry, c: &Call) -> R {
                     model: str_opt(o, "model"),
                     date: str_opt(o, "date"),
                 };
+                let at = |k: &str| o.and_then(|o| o.get(k)).filter(|v| !v.is_null()).map_or(0.0, |v| num(Some(v)));
                 let r = match b.get(c.str(1)) {
-                    Some(p) => crate::shop::shop_drawing(p, &info),
+                    Some(p) => crate::shop::shop_drawing_in(p, &info, (at("sheet"), at("sheets"))),
                     None => Err(crate::shop::shop_refusal(None).unwrap_or_default()),
                 };
                 let j = crate::shop::shop_json(&r);

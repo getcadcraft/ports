@@ -313,3 +313,163 @@ fn js_key_order(ent: &mut Vec<(String, f64, usize)>) {
     idx.extend(rest);
     *ent = idx;
 }
+
+/// One cut of a nested bar as `spliceList` reads it: a piece of a spliced member says which member (`of`), which piece (`seg`) and
+/// where the piece starts on the member (`at`, mm).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SplicedCut {
+    pub mark: String,
+    pub length: f64,
+    pub of: Option<String>,
+    pub seg: f64,
+    pub at: f64,
+}
+
+/// A spliced member of a cut list: `{ mark, length, at, count }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpliceRow {
+    pub mark: String,
+    pub length: f64,
+    pub at: Vec<f64>,
+    pub count: f64,
+}
+
+/// `spliceList(res)`: the spliced members of a nested cut list, like ones together. `groups` is every profile group's bars' cuts.
+pub fn splice_list(groups: &[Vec<Vec<SplicedCut>>]) -> Vec<SpliceRow> {
+    let mut by: Vec<(String, Vec<&SplicedCut>)> = Vec::new();
+    for (gi, g) in groups.iter().enumerate() {
+        for b in g {
+            for c in b {
+                if let Some(of) = c.of.as_ref().filter(|o| !o.is_empty()) {
+                    let k = format!("{gi}|{of}");
+                    match by.iter_mut().find(|(x, _)| *x == k) {
+                        Some(e) => e.1.push(c),
+                        None => by.push((k, vec![c])),
+                    }
+                }
+            }
+        }
+    }
+    let mut out: Vec<(String, SpliceRow)> = Vec::new();
+    for (_, mut segs) in by {
+        segs.sort_by(|a, b| crate::js::ord(a.seg - b.seg));
+        let Some(first) = segs.first() else { continue };
+        let at: Vec<f64> = segs.iter().skip(1).map(|c| round(c.at * 10.0) / 10.0).collect();
+        let k = format!("{}|{}", first.mark, at.iter().map(|v| num_to_string(*v)).collect::<Vec<_>>().join(","));
+        match out.iter_mut().find(|(x, _)| *x == k) {
+            Some(e) => e.1.count += 1.0,
+            None => out.push((k, SpliceRow { mark: first.mark.clone(), length: sum(segs.iter().map(|c| c.length)), at, count: 1.0 })),
+        }
+    }
+    let mut rows: Vec<SpliceRow> = out.into_iter().map(|(_, r)| r).collect();
+    rows.sort_by(|a, b| {
+        let c = crate::js::locale_compare_num(&a.mark, &b.mark);
+        let o = if c != 0.0 { c } else { a.at.first().copied().unwrap_or(f64::NAN) - b.at.first().copied().unwrap_or(f64::NAN) };
+        crate::js::ord(o)
+    });
+    rows
+}
+
+/// The splice tables of `cutListTables` (header first; `[]` when nothing is spliced).
+pub fn splice_table(groups: &[Vec<Vec<SplicedCut>>]) -> Vec<Vec<String>> {
+    let list = splice_list(groups);
+    if list.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![["mark", "length", "at", "count"].iter().map(|k| t0(&format!("nest.splice.{k}"))).collect::<Vec<_>>()];
+    for r in &list {
+        out.push(vec![
+            r.mark.clone(),
+            num_to_string(round(r.length)),
+            r.at.iter().map(|v| num_to_string(round(*v))).collect::<Vec<_>>().join(", "),
+            num_to_string(r.count),
+        ]);
+    }
+    out.push(vec![t0("nest.total"), String::new(), String::new(), num_to_string(sum(list.iter().map(|r| r.count * r.at.len() as f64)))]);
+    out
+}
+
+/// One plate mark of the plate cut table: what `plateCutTable` reads of the mark's row and its first part.
+#[derive(Clone, Debug)]
+pub struct PlateRow<'a> {
+    pub mark: String,
+    pub count: f64,
+    /// the plate's thickness (`profile.t`) and width (`profile.b`)
+    pub t: Option<f64>,
+    pub b: Option<f64>,
+    pub material: String,
+    pub length: f64,
+    pub outline: Option<&'a Value>,
+    pub weight: f64,
+}
+
+/// `plateCutTable(built, marks)` (FX.852): the plates to cut, one row per plate mark (header first, total last).
+pub fn plate_cut_table(built: &crate::build::Built, marks: &Marks) -> Vec<Vec<String>> {
+    let rows: Vec<PlateRow> = marks
+        .parts
+        .iter()
+        .filter(|p| p.kind == "plate")
+        .filter_map(|p| p.ids.first().and_then(|id| built.get(id)).filter(|b| b.profile.kind == "PL").map(|b| (p, b)))
+        .map(|(r, p)| PlateRow {
+            mark: r.mark.clone(),
+            count: r.count as f64,
+            t: p.profile.t,
+            b: p.profile.b,
+            material: p.material.to_string(),
+            length: p.length,
+            outline: p.outline.as_ref(),
+            weight: p.weight,
+        })
+        .collect();
+    plate_rows_table(&rows)
+}
+
+/// The table `plateCutTable` makes of its rows: thickness, material, the blank (the plate's box) and the true face area and weight.
+/// Plates are not nested: empty when there are none.
+pub fn plate_rows_table(rows: &[PlateRow]) -> Vec<Vec<String>> {
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let (mut count, mut area, mut weight) = (0.0, 0.0, 0.0);
+    let mut out: Vec<Vec<String>> = vec![
+        ["mark", "thickness", "material", "length", "width", "shape", "count", "area", "each", "total"]
+            .iter()
+            .map(|k| t0(&format!("nest.plate.{k}")))
+            .collect(),
+    ];
+    for r in rows {
+        let w = r.b.unwrap_or(f64::NAN);
+        let a = (match r.outline {
+            Some(o) => crate::plate_shape::outline_area(o),
+            None => r.length * w,
+        }) / 1e6;
+        count += r.count;
+        area += a * r.count;
+        weight += r.weight * r.count;
+        out.push(vec![
+            r.mark.clone(),
+            r.t.map_or_else(|| "undefined".to_string(), num_to_string),
+            r.material.clone(),
+            num_to_string(round(r.length)),
+            num_to_string(round(w)),
+            t0(if r.outline.is_some() { "nest.plate.shaped" } else { "nest.plate.rect" }),
+            num_to_string(r.count),
+            to_fixed(a, 4),
+            to_fixed(r.weight, 2),
+            to_fixed(r.weight * r.count, 2),
+        ]);
+    }
+    out.push(vec![
+        t0("nest.total"),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        num_to_string(count),
+        to_fixed(area, 4),
+        String::new(),
+        to_fixed(weight, 2),
+    ]);
+    out
+}

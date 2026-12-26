@@ -1000,6 +1000,8 @@ pub fn read_project(json: &Value) -> Result<Read, String> {
     if dropped > 0 {
         warnings.push(tf("file.warn.dropped", &[("n", F::from(dropped))]));
     }
+    // 0.6 LC.13: the bids (quotes) of the packages, checked against these items
+    let bids: Vec<Value> = crate::level::clean_bids(j.get("bids").unwrap_or(&Value::Null), &items);
     let mut max_n = 0.0f64;
     let mut consider = |id: &str| {
         max_n = cc_m3d::js::max(max_n, id_number(id));
@@ -1018,6 +1020,9 @@ pub fn read_project(json: &Value) -> Result<Read, String> {
     }
     for nn in notes.iter().flatten() {
         consider(&jv::to_string(nn.get("id")));
+    }
+    for b in &bids {
+        consider(&jv::to_string(b.get("id")));
     }
     for it in &items {
         for c in jv::arr(it.get("components")).map_or(&[][..], Vec::as_slice) {
@@ -1041,6 +1046,34 @@ pub fn read_project(json: &Value) -> Result<Read, String> {
             }
         }
     }
+    // 0.7 LC.13 B4 and B3: the packages sent for bids, and the awards (an award names a bid that is still there)
+    let bidreqs = crate::level::clean_requests(j.get("bidreqs").unwrap_or(&Value::Null));
+    let awards = crate::level::clean_awards(j.get("awards").unwrap_or(&Value::Null), &bids);
+    // 0.8 shell modules: a plain JSON object with its own format tag; the module cleans it on load
+    let mut shell: Vec<(&str, Value)> = Vec::new();
+    for k in ["calcs", "reasons", "docinfo"] {
+        if let Some(v) = j.get(k).filter(|v| v.is_object() && jv::str(v.get("format")) == Some(&format!("cadcraft-{k}")))
+            && jv::stringify(v).chars().count() <= 2_000_000
+        {
+            shell.push((k, v.clone()));
+        }
+    }
+    // 0.10 BK.48: the shared issue history
+    if let Some(v) = j.get("issuelog").filter(|v| v.is_object() && jv::str(v.get("format")) == Some("cadcraft-issues"))
+        && jv::stringify(v).chars().count() <= 8_000_000
+    {
+        shell.push(("issuelog", v.clone()));
+    }
+    // 0.8 EG.51: Problems the person accepted
+    let accepted: Vec<Value> = jv::arr(j.get("problems").and_then(|p| p.get("accepted")))
+        .map(|l| {
+            l.iter()
+                .filter(|a| a.is_object() && jv::str(a.get("id")).is_some_and(|id| id.encode_utf16().count() <= 300))
+                .take(500)
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
     if let Value::Object(st) = &mut state {
         st.insert("name".into(), s(if name.is_empty() { "Takeoff".to_string() } else { name }));
         st.insert("files".into(), Value::Array(files));
@@ -1072,6 +1105,81 @@ pub fn read_project(json: &Value) -> Result<Read, String> {
         }
         if let Some(lr) = learn {
             st.insert("learn".into(), lr);
+        }
+        if !bids.is_empty() {
+            st.insert("bids".into(), Value::Array(bids));
+        }
+        if !bidreqs.is_empty() {
+            st.insert("bidreqs".into(), Value::Array(bidreqs));
+        }
+        if !awards.is_empty() {
+            st.insert("awards".into(), Value::Array(awards));
+        }
+        for (k, v) in shell {
+            st.insert(k.into(), v);
+        }
+        if !accepted.is_empty() {
+            st.insert("problems".into(), json!({ "accepted": accepted }));
+        }
+    }
+    // 0.10 BK.62: a sign-off is read only when the estimate in the file is the one that was signed
+    let so = crate::signoff::clean_signoff(j.get("signoff").unwrap_or(&Value::Null));
+    if !so.is_null() {
+        let by = jv::to_string(so.get("by"));
+        if let Value::Object(st) = &mut state {
+            st.insert("signoff".into(), so);
+        }
+        if !crate::estimate_signoff::signoff_holds(&state) {
+            if let Value::Object(st) = &mut state {
+                st.remove("signoff");
+            }
+            warnings.push(tf("file.warn.signoff", &[("by", F::S(by))]));
+        }
+    }
+    // MW.446: marks seen, the handover (read only; the seal says whether the figures are still the signed ones), the working copy's origin
+    let mut seen = serde_json::Map::new();
+    if let Some(r) = j.get("reviewed").and_then(Value::as_object) {
+        let have: HashSet<&str> =
+            jv::arr(state.get("marks")).map_or(&[][..], Vec::as_slice).iter().filter_map(|m| jv::str(m.get("id"))).collect();
+        for (id, sig) in r.iter().take(limits::MARKS) {
+            if let Some(sg) = sig.as_str().filter(|x| x.encode_utf16().count() <= 16)
+                && have.contains(id.as_str())
+            {
+                seen.insert(id.clone(), s(sg));
+            }
+        }
+    }
+    let handover = crate::estimate_signoff::clean_handover(j.get("handover").unwrap_or(&Value::Null));
+    let copy_of: Option<Value> = if handover.is_none()
+        && let Some(c) = j.get("copyOf").filter(|c| c.is_object())
+        && let Some(by) = jv::str(c.get("by"))
+        && let at = crate::signoff::parse_date(&jv::to_string(c.get("at")))
+        && !at.is_nan()
+        && let Some(iso) = crate::signoff::to_iso(at)
+    {
+        let clean: String = by.chars().map(|ch| if (ch as u32) < 0x20 || ch as u32 == 0x7f { ' ' } else { ch }).collect();
+        Some(json!({ "by": cc_m3d::js::slice16(clean.trim(), 120), "at": iso }))
+    } else {
+        None
+    };
+    let handover_full = handover.map(|h| {
+        let est = base_estimate(&state).to_json();
+        let total = jv::num(est.get("total")).unwrap_or(0.0);
+        let seal_ok = h.get("seal") == h.get("signoff").and_then(|so| so.get("print"))
+            && crate::signoff::holds(h.get("signoff"), &crate::estimate_signoff::estimate_lines(&est), total);
+        let mut o = h.as_object().cloned().unwrap_or_default();
+        o.insert("sealOk".into(), Value::Bool(seal_ok));
+        Value::Object(o)
+    });
+    if let Value::Object(st) = &mut state {
+        if !seen.is_empty() {
+            st.insert("reviewed".into(), Value::Object(seen));
+        }
+        if let Some(h) = handover_full {
+            st.insert("handover".into(), h);
+        }
+        if let Some(c) = copy_of {
+            st.insert("copyOf".into(), c);
         }
     }
     Ok(Read { state, warnings })
@@ -3337,11 +3445,29 @@ fn s_(x: &str) -> Value {
     Value::String(x.to_string())
 }
 
+/// `handoverOut(h)`: the hand-over record as it is written to the file (no `sealOk`: that is worked out when the file is read).
+pub fn handover_out(h: &Value) -> Value {
+    let mut o = Obj::new();
+    o.insert("format".into(), h.get("format").cloned().unwrap_or(Value::Null));
+    o.insert("version".into(), h.get("version").cloned().unwrap_or(Value::Null));
+    o.insert("by".into(), h.get("by").cloned().unwrap_or(Value::Null));
+    if jv::truthy(h.get("role")) {
+        o.insert("role".into(), h.get("role").cloned().unwrap_or(Value::Null));
+    }
+    o.insert("at".into(), h.get("at").cloned().unwrap_or(Value::Null));
+    o.insert("signoff".into(), h.get("signoff").cloned().unwrap_or_else(|| json!({})));
+    o.insert("review".into(), h.get("review").cloned().unwrap_or_else(|| json!({})));
+    o.insert("seal".into(), h.get("seal").cloned().unwrap_or(Value::Null));
+    Value::Object(o)
+}
+
 /// `toJSON(savedAt)` of a state.
 pub fn project_json(st: &Value, saved_at: &str) -> Value {
     let mut o = Obj::new();
     o.insert("format".into(), s_(FORMAT));
     o.insert("version".into(), n(FORMAT_VERSION));
+    // formatVersion (0.11 DC.27): ids from session blocks; older builds ignore it
+    o.insert("formatVersion".into(), n(ids::FILE_IDS));
     o.insert("app".into(), s_("TakeoffCraft"));
     o.insert("savedAt".into(), s_(saved_at));
     if let Some(v) = st.get("name") {
@@ -3406,8 +3532,41 @@ pub fn project_json(st: &Value, saved_at: &str) -> Value {
         let l: Vec<Value> = groups.iter().map(|g| json!({ "id": g.get("id"), "name": g.get("name"), "repeat": g.get("repeat") })).collect();
         o.insert("groups".into(), Value::Array(l));
     }
+    if let Some(l) = jv::arr(st.get("bids")).filter(|l| !l.is_empty()) {
+        let l: Vec<Value> = l
+            .iter()
+            .map(|b| {
+                let mut bo = b.as_object().cloned().unwrap_or_default();
+                if let Some(Value::Array(x)) = bo.get("excl").cloned() {
+                    bo.insert("excl".into(), Value::Array(x));
+                }
+                Value::Object(bo)
+            })
+            .collect();
+        o.insert("bids".into(), Value::Array(l));
+    }
+    if let Some(l) = jv::arr(st.get("awards")).filter(|l| !l.is_empty()) {
+        o.insert("awards".into(), Value::Array(l.iter().map(|a| json!({ "pkg": a.get("pkg"), "bid": a.get("bid") })).collect()));
+    }
+    if let Some(l) = jv::arr(st.get("bidreqs")).filter(|l| !l.is_empty()) {
+        o.insert("bidreqs".into(), Value::Array(l.clone()));
+    }
     if let Some(qc) = st.get("qchg").filter(|v| jv::truthy(Some(v))) {
         o.insert("qchg".into(), qc.clone());
+    }
+    // 0.10 BK.62: the estimate's sign-off (optional key, older builds ignore it)
+    if let Some(so) = st.get("signoff").filter(|v| jv::truthy(Some(v))) {
+        o.insert("signoff".into(), so.clone());
+    }
+    // MW.446: the sealed hand-over record, a working copy's origin, the marks seen while checking
+    if let Some(h) = st.get("handover").filter(|v| jv::truthy(Some(v))) {
+        o.insert("handover".into(), handover_out(h));
+    }
+    if let Some(c) = st.get("copyOf").filter(|v| jv::truthy(Some(v))) {
+        o.insert("copyOf".into(), json!({ "by": c.get("by"), "at": c.get("at") }));
+    }
+    if let Some(r) = st.get("reviewed").filter(|v| v.as_object().is_some_and(|m| !m.is_empty())) {
+        o.insert("reviewed".into(), r.clone());
     }
     if let Some(m) = st.get("method").filter(|m| jv::truthy(Some(m))).filter(|m| m.get("id").is_some_and(|id| jv::truthy(Some(id)))) {
         let mut mo = Obj::new();
@@ -3423,8 +3582,17 @@ pub fn project_json(st: &Value, saved_at: &str) -> Value {
     if let Some(c) = st.get("carbon").filter(|v| jv::truthy(Some(v))) {
         o.insert("carbon".into(), crate::carbon::write_carbon(c));
     }
+    // 0.8 shell modules' own JSON, kept as they save it; the shared issue history
+    for k in ["calcs", "reasons", "docinfo", "issuelog"] {
+        if let Some(v) = st.get(k).filter(|v| jv::truthy(Some(v))) {
+            o.insert(k.into(), v.clone());
+        }
+    }
     if let Some(sup) = st.get("supply").filter(|v| jv::truthy(Some(v))) {
         o.insert("supply".into(), crate::supply::write_supply(sup));
+    }
+    if let Some(acc) = jv::arr(st.get("problems").and_then(|p| p.get("accepted"))).filter(|l| !l.is_empty()) {
+        o.insert("problems".into(), json!({ "accepted": acc }));
     }
     // 0.8 SU.811 (model.js toJSON): what this takeoff learned travels in its file
     if let Some(l) = st.get("learn").filter(|v| jv::truthy(Some(v))) {

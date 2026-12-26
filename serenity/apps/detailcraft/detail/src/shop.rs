@@ -132,6 +132,12 @@ fn uniq(vals: impl IntoIterator<Item = f64>) -> Vec<f64> {
 }
 
 pub fn shop_drawing(part: &Part, info: &Info) -> Result<Shop, String> {
+    shop_drawing_in(part, info, (0.0, 0.0))
+}
+
+/// `shopDrawing(part, { ...info, sheet, sheets })`: the sheet's place in a set, `(sheet, sheets)` (0 = not in a set): the title block
+/// says "Sheet 2 of 5".
+pub fn shop_drawing_in(part: &Part, info: &Info, place: (f64, f64)) -> Result<Shop, String> {
     if let Some(r) = shop_refusal(Some(part)) {
         return Err(r);
     }
@@ -153,7 +159,7 @@ pub fn shop_drawing(part: &Part, info: &Info) -> Result<Shop, String> {
         if is_plate { vec![] } else { part.holes.iter().filter(|h| h.face == "top" || h.face == "bottom").collect() };
 
     if part.outline.is_some() && is_plate {
-        return Ok(shaped_drawing(part, info, &sheet, k, &thin, &center));
+        return Ok(shaped_drawing(part, info, place, &sheet, k, &thin, &center));
     }
     let x0 = 30.0;
     let y0 = sheet.h - 122.0 * k;
@@ -424,7 +430,12 @@ pub fn shop_drawing(part: &Part, info: &Info) -> Result<Shop, String> {
         vars.push(("count", F::N(c)));
     }
     b.t(&t(key, &vars), 30.0, sheet.h - 29.0, 3.0, To::left());
-    b.t(&crate::paper::key_label(sheet.key), tb[2] - 2.0, tb[1] + 2.5, 1.9, To::right());
+    let of = if place.0 != 0.0 && !place.0.is_nan() {
+        format!("{}   ", t("shopdwg.sheet-of", &[("n", F::N(place.0)), ("of", F::N(place.1))]))
+    } else {
+        String::new()
+    };
+    b.t(&format!("{of}{}", crate::paper::key_label(sheet.key)), tb[2] - 2.0, tb[1] + 2.5, 1.9, To::right());
     Ok(Shop { w: sheet.w, h: sheet.h, paper: sheet.key, items: b.items, dims: b.dims, scale: (nx, ny) })
 }
 
@@ -469,7 +480,7 @@ fn loop_pts(lp: &Value) -> Vec<[f64; 3]> {
         })
         .collect()
 }
-fn shaped_drawing(part: &Part, info: &Info, sheet: &crate::paper::Paper, k: f64, thin: &Pen, center: &Pen) -> Shop {
+fn shaped_drawing(part: &Part, info: &Info, place: (f64, f64), sheet: &crate::paper::Paper, k: f64, thin: &Pen, center: &Pen) -> Shop {
     let mut b = B { items: vec![], dims: vec![] };
     b.p(vec![[10.0, 10.0], [sheet.w - 10.0, 10.0], [sheet.w - 10.0, sheet.h - 10.0], [10.0, sheet.h - 10.0]], &Pen::new(0.5), true);
     let p = &part.profile;
@@ -649,10 +660,10 @@ fn shaped_drawing(part: &Part, info: &Info, sheet: &crate::paper::Paper, k: f64,
     b.t(&t("shopdwg.area", &[("area", F::S(format!("{:.4}", area / 1e6))), ("cut", F::S(fmt_len(cut)))]), nx0, ny, 2.4, To::left());
     ny -= 4.5;
     b.t(&t0("shopdwg.origin"), nx0, ny, 2.2, To::left());
-    title_block(&mut b, part, info, l, sheet, thin);
+    title_block(&mut b, part, info, place, l, sheet, thin);
     Shop { w: sheet.w, h: sheet.h, paper: sheet.key, items: b.items, dims: b.dims, scale: (n, n) }
 }
-fn title_block(b: &mut B, part: &Part, info: &Info, l: f64, sheet: &crate::paper::Paper, thin: &Pen) {
+fn title_block(b: &mut B, part: &Part, info: &Info, place: (f64, f64), l: f64, sheet: &crate::paper::Paper, thin: &Pen) {
     let tb = [sheet.w - 190.0, 10.0, sheet.w - 10.0, 64.0];
     b.p(vec![[tb[0], tb[1]], [tb[2], tb[1]], [tb[2], tb[3]], [tb[0], tb[3]]], &Pen::new(0.5), true);
     let count = info.count.filter(|c| *c != 0.0 && !c.is_nan()).unwrap_or(1.0);
@@ -691,7 +702,12 @@ fn title_block(b: &mut B, part: &Part, info: &Info, l: f64, sheet: &crate::paper
         vars.push(("count", F::N(c)));
     }
     b.t(&t(key, &vars), 30.0, sheet.h - 29.0, 3.0, To::left());
-    b.t(&crate::paper::key_label(sheet.key), tb[2] - 2.0, tb[1] + 2.5, 1.9, To::right());
+    let of = if place.0 != 0.0 && !place.0.is_nan() {
+        format!("{}   ", t("shopdwg.sheet-of", &[("n", F::N(place.0)), ("of", F::N(place.1))]))
+    } else {
+        String::new()
+    };
+    b.t(&format!("{of}{}", crate::paper::key_label(sheet.key)), tb[2] - 2.0, tb[1] + 2.5, 1.9, To::right());
 }
 
 /// The JSON of a shop drawing (or `{ refused }`).
@@ -715,6 +731,58 @@ pub fn shop_json(r: &Result<Shop, String>) -> Value {
             .set("scale", Obj::new().set("length", s.scale.0).set("depth", s.scale.1).done())
             .done(),
     }
+}
+
+/// One sheet of a shop set: the drawing and what the set says about its part mark.
+#[derive(Clone, Debug)]
+pub struct ShopSheet {
+    pub mark: String,
+    pub part_id: String,
+    pub ids: Vec<String>,
+    pub count: f64,
+    pub profile_name: String,
+    pub length: f64,
+    pub shop: Shop,
+}
+
+/// What `shopSet` makes: a sheet per part mark and the marks that cannot be drawn.
+#[derive(Clone, Debug, Default)]
+pub struct ShopSet {
+    pub sheets: Vec<ShopSheet>,
+    pub refused: Vec<String>,
+}
+
+/// `shopSet(built, marks, info)`: one shop drawing per part mark (numbered "sheet i of n" in the title block), and the marks that
+/// are refused. `info` carries the paper, model and date; `weld` gives a part's welds text (`info.weld(part)`).
+pub fn shop_set(built: &crate::build::Built, marks: &crate::marks::Marks, info: &Info, weld: Option<&dyn Fn(&Part) -> String>) -> ShopSet {
+    let rows: Vec<(&crate::marks::PartRow, &Part)> =
+        marks.parts.iter().filter_map(|r| r.ids.first().and_then(|id| built.get(id)).map(|p| (r, p))).collect();
+    let refused: Vec<String> = rows.iter().filter(|(_, p)| shop_refusal(Some(p)).is_some()).map(|(r, _)| r.mark.clone()).collect();
+    let good: Vec<&(&crate::marks::PartRow, &Part)> = rows.iter().filter(|(r, _)| !refused.contains(&r.mark)).collect();
+    let mut sheets = Vec::new();
+    for (i, (r, part)) in good.iter().map(|g| (g.0, g.1)).enumerate() {
+        let one = Info {
+            paper: info.paper.clone(),
+            mark: r.mark.clone(),
+            asm_mark: marks.asm_of(&part.id).and_then(|a| marks.asm_mark(a)).unwrap_or("").to_string(),
+            count: Some(r.count as f64),
+            weld: weld.map_or_else(String::new, |w| w(part)),
+            model: info.model.clone(),
+            date: info.date.clone(),
+        };
+        if let Ok(shop) = shop_drawing_in(part, &one, ((i + 1) as f64, good.len() as f64)) {
+            sheets.push(ShopSheet {
+                mark: r.mark.clone(),
+                part_id: part.id.clone(),
+                ids: r.ids.clone(),
+                count: r.count as f64,
+                profile_name: part.profile_name.clone(),
+                length: part.length,
+                shop,
+            });
+        }
+    }
+    ShopSet { sheets, refused }
 }
 
 #[cfg(test)]

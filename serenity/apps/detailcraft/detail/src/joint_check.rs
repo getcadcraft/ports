@@ -23,6 +23,16 @@ fn is_en(g: &str) -> bool {
 pub fn design_of(state: &Value) -> Value {
     clean_design(state.pointer("/analysis/design"))
 }
+/// `effectiveBoltClass(state, params)`: the bolt class a connection is checked with: the one typed, else the EN class when the model
+/// is designed to EN, else none.
+pub fn effective_bolt_class(state: &Value, params: Option<&Value>) -> String {
+    let typed = params.and_then(|p| p.get("boltClass")).filter(|v| crate::js::truthy(Some(*v)));
+    match typed {
+        Some(v) => crate::js::to_js_string(v),
+        None if design_of(state).get("code").and_then(Value::as_str) == Some("en") => EN_BOLT.to_string(),
+        None => String::new(),
+    }
+}
 /// `typedForces(conn)`: the person's typed forces VEd/NEd/MEd (kN, kN, kN·m).
 pub fn typed_forces(conn: &Value) -> Value {
     let p = conn.get("params").unwrap_or(&Value::Null);

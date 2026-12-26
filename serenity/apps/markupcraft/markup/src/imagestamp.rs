@@ -139,3 +139,103 @@ pub fn place_rect(c: [f64; 2], w: f64, h: f64, rot: f64) -> [f64; 4] {
     let (dx, dy) = if rot % 180.0 != 0.0 && !(rot % 180.0).is_nan() { (h, w) } else { (w, h) };
     [c[0] - dx / 2.0, c[1] - dy / 2.0, c[0] + dx / 2.0, c[1] + dy / 2.0]
 }
+
+/// `b64bytes(b64)`: base64 text → bytes (`b64_decode`; the data URL's text is checked before it gets here).
+pub fn b64bytes(b64: &str) -> Vec<u8> {
+    b64_decode(b64)
+}
+
+/// `pictureKind(name, type)`: what a picked or dropped file is, by its type or name: png, jpeg, svg, pdf or none.
+pub fn picture_kind(name: &str, ty: &str) -> Option<&'static str> {
+    let n = crate::js::lower(name);
+    let ty = crate::js::lower(ty);
+    let jpeg_name = n.ends_with(".jpg") || n.ends_with(".jpeg");
+    if ty == "image/png" || n.ends_with(".png") {
+        Some("png")
+    } else if ty == "image/jpeg" || jpeg_name {
+        Some("jpeg")
+    } else if ty == "image/svg+xml" || n.ends_with(".svg") {
+        Some("svg")
+    } else if ty == "application/pdf" || n.ends_with(".pdf") {
+        Some("pdf")
+    } else {
+        None
+    }
+}
+
+/// `clearPaper(px, { paper })`: paper made see-through in place. Each pixel's alpha becomes how much darker than the paper it is
+/// (lightness at or above `paper` = gone, black = solid) and its color is pulled to full strength, so a pen line keeps its color.
+/// `px` is RGBA bytes.
+pub fn clear_paper(px: &mut [u8], paper: f64) {
+    let ink = f64::max(1.0, paper - 40.0);
+    for c in px.chunks_exact_mut(4) {
+        let [r, g, b, a] = [f64::from(c[0]), f64::from(c[1]), f64::from(c[2]), f64::from(c[3])];
+        let a0 = a / 255.0;
+        let l = 0.299 * r + 0.587 * g + 0.114 * b;
+        let al = if l >= paper {
+            0.0
+        } else if l <= paper - ink {
+            1.0
+        } else {
+            (paper - l) / ink
+        };
+        if al > 0.0 && al < 1.0 {
+            for (k, v) in [r, g, b].into_iter().enumerate() {
+                if let Some(slot) = c.get_mut(k) {
+                    *slot = crate::js::round(255.0 - (255.0 - v) / al).clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+        if let Some(slot) = c.get_mut(3) {
+            *slot = crate::js::round(al * a0 * 255.0).clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+/// `inkBox(px, w, h)`: the box round every pixel that shows (alpha > 24), or none when nothing does.
+pub fn ink_box(px: &[u8], w: usize, h: usize) -> Option<[usize; 4]> {
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, None::<usize>, 0usize);
+    for y in 0..h {
+        for x in 0..w {
+            let a = px.get(y.saturating_mul(w).saturating_add(x).saturating_mul(4).saturating_add(3)).copied().unwrap_or(0);
+            if a <= 24 {
+                continue;
+            }
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = Some(x1.map_or(x, |v| v.max(x)));
+            y1 = y1.max(y);
+        }
+    }
+    x1.map(|x1| [x0, y0, x1.saturating_add(1), y1.saturating_add(1)])
+}
+
+pub const MAX_SIGNATURES: usize = 8;
+
+/// `cleanSignatures(list)`: the saved signatures read back from the browser (untrusted): checked pictures, short names, at most
+/// `MAX_SIGNATURES`. Each is `{ id, src, name, at }`.
+pub fn clean_signatures(list: &serde_json::Value) -> Vec<serde_json::Value> {
+    use serde_json::{Value, json};
+    let mut out: Vec<Value> = Vec::new();
+    for s in list.as_array().map_or(&[][..], Vec::as_slice) {
+        if !s.is_object() || clean_image_value(s.get("src")).is_empty() || out.len() >= MAX_SIGNATURES {
+            continue;
+        }
+        let id = match s.get("id").and_then(Value::as_str) {
+            Some(i) if (1..=40).contains(&i.len()) && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') => i.to_string(),
+            _ => format!("sig-{}", out.len()),
+        };
+        if out.iter().any(|x| x.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+            continue;
+        }
+        let name = match s.get("name") {
+            None | Some(Value::Null) => String::new(),
+            Some(v) => crate::js::to_js_string(v),
+        };
+        let name: String = name.chars().filter(|c| (*c as u32) > 0x1f && *c as u32 != 0x7f).collect();
+        let name = crate::js::slice16(crate::js::trim(&name), 60);
+        let at = s.get("at").and_then(Value::as_str).map_or_else(String::new, |a| crate::js::slice16(a, 40));
+        out.push(json!({ "id": id, "src": s.get("src"), "name": name, "at": at }));
+    }
+    out
+}
