@@ -132,7 +132,7 @@ pub fn world_faces(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corn
                 let t = m.triangulate(false);
                 for (k, f) in t.face.iter().enumerate() {
                     let g = |q: usize| t.tri.get(k * 3 + q).copied().unwrap_or(0);
-                    let base = rgb_of(m.face_paint(*f).as_deref().or(pc));
+                    let base = rgb_of(m.face_paint(*f).as_deref().filter(|p| !p.is_empty()).or(pc));
                     let seq = if mirror { [g(0), g(2), g(1)] } else { [g(0), g(1), g(2)] };
                     each(seq.iter().map(|h| corner(*h, base)).collect(), path);
                 }
@@ -145,7 +145,7 @@ pub fn world_faces(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corn
                     if cs.len() < 3 {
                         continue;
                     }
-                    let base = rgb_of(m.face_paint(f).as_deref().or(pc));
+                    let base = rgb_of(m.face_paint(f).as_deref().filter(|p| !p.is_empty()).or(pc));
                     if mirror {
                         cs.reverse();
                     }
@@ -155,7 +155,7 @@ pub fn world_faces(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corn
         } else {
             for (_, f) in d.faces.iter() {
                 let single = f.loops.len() == 1 && !triangles;
-                let base = rgb_of(f.color.as_deref().or(pc));
+                let base = rgb_of(f.color.as_deref().filter(|p| !p.is_empty()).or(pc));
                 let Some(n) = face_normal_of(d, f) else { continue };
                 let pieces: Vec<Vec<f64>> =
                     if single { f.loops.clone() } else { face_tris(d, f).into_iter().map(|t| t.to_vec()).collect() };
