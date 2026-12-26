@@ -32,5 +32,9 @@ fn trees() {
             assert!(size_tree_sliced(&m, &c["head"], 1, &mut || true).is_none(), "{label}: aborted");
         }
     }
-    same(&serde_json::json!([b64_bytes(0), b64_bytes(1), b64_bytes(3), b64_bytes(4), b64_bytes(100)]), &serde_json::json!([2, 6, 6, 10, 138]), "b64Bytes");
+    same(
+        &serde_json::json!([b64_bytes(0), b64_bytes(1), b64_bytes(3), b64_bytes(4), b64_bytes(100)]),
+        &serde_json::json!([2, 6, 6, 10, 138]),
+        "b64Bytes",
+    );
 }

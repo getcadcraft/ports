@@ -24,7 +24,7 @@ fn code(e: &cc_m3d::Error) -> String {
 }
 fn msg(e: &cc_m3d::Error) -> String {
     match e {
-        cc_m3d::Error::Msg(s) => s.splitn(2, ": ").nth(1).unwrap_or("").to_string(),
+        cc_m3d::Error::Msg(s) => s.split_once(": ").map_or("", |x| x.1).to_string(),
         _ => String::new(),
     }
 }
@@ -35,7 +35,11 @@ fn lay_json(l: &Layout) -> Value {
     json!({"cols": l.cols, "rows": l.rows, "cells": l.cells})
 }
 fn lay_of(v: &Value) -> Layout {
-    Layout { cols: v["cols"].as_i64().unwrap_or(0), rows: v["rows"].as_i64().unwrap_or(0), cells: list(&v["cells"]).iter().map(|r| list(r).iter().map(|x| x.as_i64().unwrap_or(0)).collect()).collect() }
+    Layout {
+        cols: v["cols"].as_i64().unwrap_or(0),
+        rows: v["rows"].as_i64().unwrap_or(0),
+        cells: list(&v["cells"]).iter().map(|r| list(r).iter().map(|x| x.as_i64().unwrap_or(0)).collect()).collect(),
+    }
 }
 fn num_in(v: &Value) -> f64 {
     match v {
@@ -59,13 +63,18 @@ fn layouts() {
         same(&res_json(even_layout(c, rr), |l| lay_json(&l)), &r[1], &format!("even {}", r[0]));
     }
     for r in list(&o["rects"]) {
-        let got = res_json(layout_rects(&r[1]), |v| json!(v.iter().map(|q| json!({"id": q.id, "c0": q.c0, "c1": q.c1, "r0": q.r0, "r1": q.r1})).collect::<Vec<_>>()));
+        let got = res_json(layout_rects(&r[1]), |v| {
+            json!(v.iter().map(|q| json!({"id": q.id, "c0": q.c0, "c1": q.c1, "r0": q.r0, "r1": q.r1})).collect::<Vec<_>>())
+        });
         same(&got, &r[2], &format!("rects {}", r[0]));
     }
     let rects = list(&o["rects"]);
     let find = |k: &Value| rects.iter().find(|r| &r[0] == k).map(|r| lay_of(&r[1])).unwrap_or(Layout { cols: 0, rows: 0, cells: vec![] });
     for r in list(&o["join"]) {
-        let (a, b) = ([r[1][0].as_i64().unwrap_or(0), r[1][1].as_i64().unwrap_or(0)], [r[2][0].as_i64().unwrap_or(0), r[2][1].as_i64().unwrap_or(0)]);
+        let (a, b) = (
+            [r[1][0].as_i64().unwrap_or(0), r[1][1].as_i64().unwrap_or(0)],
+            [r[2][0].as_i64().unwrap_or(0), r[2][1].as_i64().unwrap_or(0)],
+        );
         same(&res_json(join_cells(&find(&r[0]), a, b), |l| lay_json(&l)), &r[3], &format!("join {} {a:?} {b:?}", r[0]));
     }
     for r in list(&o["split"]) {
@@ -76,7 +85,11 @@ fn layouts() {
         }
     }
     for r in list(&o["resize"]) {
-        same(&res_json(resize_layout(&find(&r[0]), num_in(&r[1]), num_in(&r[2])), |l| lay_json(&l)), &r[3], &format!("resize {} {} {}", r[0], r[1], r[2]));
+        same(
+            &res_json(resize_layout(&find(&r[0]), num_in(&r[1]), num_in(&r[2])), |l| lay_json(&l)),
+            &r[3],
+            &format!("resize {} {} {}", r[0], r[1], r[2]),
+        );
     }
 }
 
@@ -92,7 +105,10 @@ fn words_and_prisms() {
     }
     for r in list(&o["prism"]) {
         let poly: Vec<[f64; 2]> = list(&r[0]).iter().map(|p| [p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0)]).collect();
-        let got: Vec<Value> = prism_xz(&poly, r[1].as_f64().unwrap_or(0.0), r[2].as_f64().unwrap_or(0.0)).iter().map(|t| json!(t.iter().map(|p| p.to_vec()).collect::<Vec<_>>())).collect();
+        let got: Vec<Value> = prism_xz(&poly, r[1].as_f64().unwrap_or(0.0), r[2].as_f64().unwrap_or(0.0))
+            .iter()
+            .map(|t| json!(t.iter().map(|p| p.to_vec()).collect::<Vec<_>>()))
+            .collect();
         same(&Value::Array(got), &r[3], "prismXZ");
     }
 }
@@ -107,8 +123,12 @@ impl LabelFont for Fake {
     fn solid(&self, s: &str, h: f64, _w: f64) -> Vec<[[f64; 3]; 3]> {
         let x1 = 0.6 * s.encode_utf16().count() as f64 * h;
         let (y0, y1) = (-0.3 * h, h);
-        let v = [[0.0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [0.0, y1, 0.0], [0.0, y0, 1.0], [x1, y0, 1.0], [x1, y1, 1.0], [0.0, y1, 1.0]];
-        [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].iter().map(|t| [v[t[0]], v[t[1]], v[t[2]]]).collect()
+        let v =
+            [[0.0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [0.0, y1, 0.0], [0.0, y0, 1.0], [x1, y0, 1.0], [x1, y1, 1.0], [0.0, y1, 1.0]];
+        [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
+            .iter()
+            .map(|t| [v[t[0]], v[t[1]], v[t[2]]])
+            .collect()
     }
 }
 struct Fake3;
@@ -155,7 +175,8 @@ fn label_plates() {
     let rows = list(&o["label"]);
     assert_eq!(rows.len(), cases.len());
     for (c, r) in cases.iter().zip(rows) {
-        let opts = LabelOpts { slot: c.0, pocket: c.1, lines: c.2.iter().map(|s| s.to_string()).collect(), style: c.3, height: c.4, weight: c.5 };
+        let opts =
+            LabelOpts { slot: c.0, pocket: c.1, lines: c.2.iter().map(|s| s.to_string()).collect(), style: c.3, height: c.4, weight: c.5 };
         let got = match label_solid(&opts, &Fake, &mut Fake3) {
             Ok((tris, st)) => {
                 let t: Vec<Value> = tris.iter().map(|t| json!(t.iter().map(|p| p.to_vec()).collect::<Vec<_>>())).collect();

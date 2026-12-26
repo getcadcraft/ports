@@ -252,7 +252,10 @@ pub fn picture_solid(grid: &Grid, o: &SolidOpts, union: Option<Union<'_>>) -> Re
     }
     let r_in = if curved { width / (angle * std::f64::consts::PI / 180.0) } else { 0.0 };
     if curved && !(r_in > t_max) {
-        return Err(refuse("tight", format!("the curve is too tight: the inside radius {} mm is not above the thickest part", fixed(r_in, 2))));
+        return Err(refuse(
+            "tight",
+            format!("the curve is too tight: the inside radius {} mm is not above the thickest part", fixed(r_in, 2)),
+        ));
     }
     if let Some(f) = &o.frame {
         if !(f.width > 0.0) || !(f.thickness >= t_min) || f.width * 2.0 >= width {

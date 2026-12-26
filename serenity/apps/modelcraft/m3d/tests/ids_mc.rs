@@ -79,7 +79,11 @@ fn history() {
         tags.sort_by(|a, b| a.total_cmp(b));
         tags.dedup(); // the JS keeps a Set
         same(&json!({"base": b.base, "raised": b.raised, "tag": b.tag, "used": tags}), &r[5], "block");
-        same(&json!([saved_counter(Some(&h), key, raised), saved_counter(Some(&h), key, raised + 1.0), saved_counter(Some(&h), key, c)]), &json!([r[6], r[7], r[8]]), "savedCounter");
+        same(
+            &json!([saved_counter(Some(&h), key, raised), saved_counter(Some(&h), key, raised + 1.0), saved_counter(Some(&h), key, c)]),
+            &json!([r[6], r[7], r[8]]),
+            "savedCounter",
+        );
     }
     let mut g = Lcg(99);
     for r in list(&o["hist"]["next"]) {
@@ -93,14 +97,25 @@ fn history() {
         };
         // a number or null is read as its text in the JS: 12 -> 12, null -> 'null' -> 0
         let want = r[1].as_f64().unwrap_or(0.0);
-        let got = if r[0].is_number() { id_number(&r[0].to_string()) } else if r[0].is_null() { id_number("null") } else { id_number(&s) };
+        let got = if r[0].is_number() {
+            id_number(&r[0].to_string())
+        } else if r[0].is_null() {
+            id_number("null")
+        } else {
+            id_number(&s)
+        };
         same(&json!(got), &json!(want), &format!("idNumber {}", r[0]));
     }
     let obj = json!({"id": "m5", "a": [{"id": "d7", "points": {"id": "z9"}}, {"id": 12}, {"id": "x"}], "b": {"id": 3.5}});
     same(&json!(id_numbers(&obj, true)), &o["hist"]["idNumbers"], "idNumbers numeric");
     same(&json!(id_numbers(&json!({"id": "m5", "a": [{"id": 12}]}), false)), &o["hist"]["idNumbersPlain"], "idNumbers");
     let cases: Vec<(Value, Option<Vec<f64>>, f64, bool)> = vec![
-        (json!({"a": "m4503599627370497", "b": [4503599627370497u64, 5], "c": {"k4503599627370498": "x4503599627370497y"}}), None, 999_999_999.0, true),
+        (
+            json!({"a": "m4503599627370497", "b": [4503599627370497u64, 5], "c": {"k4503599627370498": "x4503599627370497y"}}),
+            None,
+            999_999_999.0,
+            true,
+        ),
         (json!({"a": "m4503599627370497"}), None, 999_999_999.0, false),
         (json!({"id": "m4503599627370499", "n": "f4503599627370498.face@f12#2"}), None, 999_999_999.0, false),
         (json!({"a": 5}), Some(vec![5.0, 6.0, 7.0]), 3.0, false),
@@ -109,7 +124,11 @@ fn history() {
     for (i, (v, ids, limit, numeric)) in cases.iter().enumerate() {
         let want = &o["hist"]["narrow"][i];
         match narrow_ids(v, ids.as_deref(), *limit, *numeric) {
-            Ok(r) => same(&json!({"obj": r.obj, "map": r.map.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(), "floor": r.floor}), want, &format!("narrowIds {i}")),
+            Ok(r) => same(
+                &json!({"obj": r.obj, "map": r.map.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(), "floor": r.floor}),
+                want,
+                &format!("narrowIds {i}"),
+            ),
             Err(e) => assert_eq!(want["error"], json!(e), "narrowIds {i}"),
         }
     }

@@ -122,7 +122,11 @@ pub fn grid_tiles(g: &Grid, bbox: [f64; 4], res: f64, cap: usize) -> Option<(Mat
                 if tiles.len() >= cap {
                     break;
                 }
-                tiles.push(Tile { col: c, row: r, bounds: [g.origin[0] + c * tw, g.origin[1] - (r + 1.0) * th, g.origin[0] + (c + 1.0) * tw, g.origin[1] - r * th] });
+                tiles.push(Tile {
+                    col: c,
+                    row: r,
+                    bounds: [g.origin[0] + c * tw, g.origin[1] - (r + 1.0) * th, g.origin[0] + (c + 1.0) * tw, g.origin[1] - r * th],
+                });
                 c += 1.0;
             }
             r += 1.0;
@@ -232,7 +236,17 @@ pub fn plan_square(lat: f64, lon: f64, side: f64, max_px: Option<f64>, max_zoom:
         px,
         bbox,
         metres_per_pixel: side / px,
-        tiles: tiles.iter().map(|t| PlanTile { x: t.col, y: t.row, u: (t.bounds[0] - bbox[0]) * sx, v: (bbox[3] - t.bounds[3]) * sy, w: (t.bounds[2] - t.bounds[0]) * sx, h: (t.bounds[3] - t.bounds[1]) * sy }).collect(),
+        tiles: tiles
+            .iter()
+            .map(|t| PlanTile {
+                x: t.col,
+                y: t.row,
+                u: (t.bounds[0] - bbox[0]) * sx,
+                v: (bbox[3] - t.bounds[3]) * sy,
+                w: (t.bounds[2] - t.bounds[0]) * sx,
+                h: (t.bounds[3] - t.bounds[1]) * sy,
+            })
+            .collect(),
     })
 }
 

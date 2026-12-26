@@ -88,9 +88,7 @@ pub fn hole_facts(model: &Model) -> HoleFacts {
 /// `modelLessons(tr, mc)`: the lessons as data (`tr` = the app's `t`); a step is done by a probe or by an event the
 /// page sends ('print.check', 'print.read', 'print.export').
 pub fn model_lessons(tr: &dyn Fn(&str) -> String) -> Vec<Value> {
-    let step = |lesson: &str, id: &str, done: Value| {
-        json!({"id": id, "text": tr(&format!("mc.lesson.{lesson}.{id}")), "hints": [tr(&format!("mc.lesson.{lesson}.{id}.h1"))], "done": done})
-    };
+    let step = |lesson: &str, id: &str, done: Value| json!({"id": id, "text": tr(&format!("mc.lesson.{lesson}.{id}")), "hints": [tr(&format!("mc.lesson.{lesson}.{id}.h1"))], "done": done});
     let lesson = |id: &str, key: &str, steps: Vec<Value>| {
         json!({"id": format!("modelcraft.{id}"), "title": tr(&format!("mc.lesson.{key}.title")), "intro": tr(&format!("mc.lesson.{key}.intro")),
             "level": "beginner", "steps": steps, "badge": {"title": tr(&format!("mc.lesson.{key}.badge"))}})
@@ -98,12 +96,34 @@ pub fn model_lessons(tr: &dyn Fn(&str) -> String) -> Vec<Value> {
     let probe = |n: &str| json!({"probe": n});
     let event = |n: &str| json!({"event": n});
     vec![
-        lesson("first-model", "first", vec![step("first", "face", probe("mc-face")), step("first", "solid", probe("mc-solid")), step("first", "group", probe("mc-group")), step("first", "print", probe("mc-print"))]),
-        lesson("cut-a-hole", "hole", vec![step("hole", "solid", probe("mc-solid")), step("hole", "circle", probe("mc-outline")), step("hole", "through", probe("mc-through"))]),
+        lesson(
+            "first-model",
+            "first",
+            vec![
+                step("first", "face", probe("mc-face")),
+                step("first", "solid", probe("mc-solid")),
+                step("first", "group", probe("mc-group")),
+                step("first", "print", probe("mc-print")),
+            ],
+        ),
+        lesson(
+            "cut-a-hole",
+            "hole",
+            vec![
+                step("hole", "solid", probe("mc-solid")),
+                step("hole", "circle", probe("mc-outline")),
+                step("hole", "through", probe("mc-through")),
+            ],
+        ),
         lesson(
             "ready-to-print",
             "print",
-            vec![step("print", "solid", probe("mc-solid")), step("print", "check", event("print.check")), step("print", "read", event("print.read")), step("print", "export", event("print.export"))],
+            vec![
+                step("print", "solid", probe("mc-solid")),
+                step("print", "check", event("print.check")),
+                step("print", "read", event("print.read")),
+                step("print", "export", event("print.export")),
+            ],
         ),
     ]
 }

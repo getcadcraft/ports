@@ -81,7 +81,14 @@ fn make_entourage(m: &mut Model, c: &str, it: &crate::entourage::Item) -> Res<()
 
 /// `entourageParts(m, c, e, recolor, omit, scale)`: one entourage item's parts into component c; `recolor` is
 /// (part name, '#rrggbb') and `omit` part names, how a scene changes the season (0.8 EG.61); `scale` stretches the parts.
-pub fn entourage_parts(m: &mut Model, c: &str, it: &crate::entourage::Item, recolor: &[(&str, &str)], omit: &[&str], scale: Option<[f64; 3]>) -> Res<()> {
+pub fn entourage_parts(
+    m: &mut Model,
+    c: &str,
+    it: &crate::entourage::Item,
+    recolor: &[(&str, &str)],
+    omit: &[&str],
+    scale: Option<[f64; 3]>,
+) -> Res<()> {
     use cc_m3d::file::jn;
     for p in &it.parts {
         if omit.contains(&p.name) {
@@ -114,7 +121,14 @@ pub fn entourage_parts(m: &mut Model, c: &str, it: &crate::entourage::Item, reco
 
 /// `buildEntourage(model, slug, name, {recolor, omit, key})`: an entourage item as a new component (inside
 /// `Model::change`); `key` goes in the component's `starter` field ('scene:<slug>:<key>').
-pub fn build_entourage(model: &mut Model, slug: &str, name: Option<&str>, recolor: &[(&str, &str)], omit: &[&str], key: &str) -> Res<Option<String>> {
+pub fn build_entourage(
+    model: &mut Model,
+    slug: &str,
+    name: Option<&str>,
+    recolor: &[(&str, &str)],
+    omit: &[&str],
+    key: &str,
+) -> Res<Option<String>> {
     let Some(it) = crate::entourage::item(slug) else { return Ok(None) };
     let base = name.filter(|n| !n.is_empty()).unwrap_or(slug);
     let uname = model.unique_name(base);

@@ -25,34 +25,45 @@ fn mul4(a: &M4, b: &M4) -> M4 {
     o
 }
 
+/// What `walk_scene` calls for each definition: (def, matrix, path, colour) → false: do not go inside.
+pub type Visit<'a> = dyn FnMut(&Def, &M4, &[f64], Option<&str>) -> bool + 'a;
+
 /// `sceneModel(model, vis).walkShown(cb)`: every definition placed under the root as the scene would show it: its hidden
 /// placements and tags left out (`vis` None: what shows now). `cb(def, matrix, path, colour)` → false: do not go inside.
-pub fn walk_scene(model: &Model, vis: Option<&SceneVis>, cb: &mut dyn FnMut(&Def, &M4, &[f64], Option<&str>) -> bool) {
+pub fn walk_scene(model: &Model, vis: Option<&SceneVis>, cb: &mut Visit<'_>) {
     let Some(vis) = vis else {
         model.walk_shown("root", &IDENT, &mut |d, m, p, c| cb(d, m, p, c));
         return;
     };
     let hidden: HashSet<String> = vis.insts.iter().map(|p| p.iter().map(|x| num_str(*x)).collect::<Vec<_>>().join(".")).collect();
     let off: HashSet<String> = vis.tags.iter().map(|t| t.to_lowercase()).collect();
-    fn go(model: &Model, hidden: &HashSet<String>, off: &HashSet<String>, cb: &mut dyn FnMut(&Def, &M4, &[f64], Option<&str>) -> bool, def: &Def, m: &M4, path: &[f64], depth: u32, color: Option<&str>) {
-        if depth > 32 || !cb(def, m, path, color) {
-            return;
-        }
-        for (iid, inst) in def.insts.iter() {
-            let mut p = path.to_vec();
-            p.push(iid);
-            let key = p.iter().map(|x| num_str(*x)).collect::<Vec<_>>().join(".");
-            if hidden.contains(&key) || inst.tag.as_deref().is_some_and(|t| !t.is_empty() && off.contains(&t.to_lowercase())) {
-                continue;
+    struct Walk<'a> {
+        model: &'a Model,
+        hidden: HashSet<String>,
+        off: HashSet<String>,
+    }
+    impl Walk<'_> {
+        fn go(&self, cb: &mut Visit<'_>, def: &Def, m: &M4, path: &[f64], depth: u32, color: Option<&str>) {
+            if depth > 32 || !cb(def, m, path, color) {
+                return;
             }
-            if let Some(d) = model.def(&inst.def) {
-                let col = inst.color.as_deref().filter(|c| !c.is_empty()).or(color);
-                go(model, hidden, off, cb, d, &mul4(m, &inst.m), &p, depth + 1, col);
+            for (iid, inst) in def.insts.iter() {
+                let mut p = path.to_vec();
+                p.push(iid);
+                let key = p.iter().map(|x| num_str(*x)).collect::<Vec<_>>().join(".");
+                if self.hidden.contains(&key) || inst.tag.as_deref().is_some_and(|t| !t.is_empty() && self.off.contains(&t.to_lowercase()))
+                {
+                    continue;
+                }
+                if let Some(d) = self.model.def(&inst.def) {
+                    let col = inst.color.as_deref().filter(|c| !c.is_empty()).or(color);
+                    self.go(cb, d, &mul4(m, &inst.m), &p, depth + 1, col);
+                }
             }
         }
     }
     if let Some(root) = model.def("root") {
-        go(model, &hidden, &off, cb, root, &IDENT, &[], 0, None);
+        Walk { model, hidden, off }.go(cb, root, &IDENT, &[], 0, None);
     }
 }
 

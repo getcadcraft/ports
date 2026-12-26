@@ -30,7 +30,16 @@ fn style(v: &Value) -> Style {
 }
 fn map(r: &Value) -> ViewMap {
     let v = &r["v"];
-    ViewMap { k: 1000.0 / n(&v["scale"]), x: n(&v["x"]), y: n(&v["y"]), w: n(&v["w"]), h: n(&v["h"]), ext: p2(&v["ext"]), ax: [p3(&r["ax"]["x"]), p3(&r["ax"]["y"]), p3(&r["ax"]["z"])], target: p3(&v["target"]) }
+    ViewMap {
+        k: 1000.0 / n(&v["scale"]),
+        x: n(&v["x"]),
+        y: n(&v["y"]),
+        w: n(&v["w"]),
+        h: n(&v["h"]),
+        ext: p2(&v["ext"]),
+        ax: [p3(&r["ax"]["x"]), p3(&r["ax"]["y"]), p3(&r["ax"]["z"])],
+        target: p3(&v["target"]),
+    }
 }
 fn pts(v: &Value) -> Vec<[f64; 3]> {
     list(v).iter().map(p3).collect()
@@ -53,13 +62,26 @@ fn small() {
         assert_eq!(json!(end_mark(p2(&r[1]), p2(&r[2]), &style(&r[0]))), r[3], "endMark {} {}", r[0], r[1]);
     }
     for r in list(&o["bubble"]) {
-        assert_eq!(json!(bubble(p2(&r[0]), n(&r[1]), r[2].as_str().unwrap_or(""), r[3].as_str().unwrap_or(""), n(&r[4]))), r[5], "bubble {}", r[2]);
+        assert_eq!(
+            json!(bubble(p2(&r[0]), n(&r[1]), r[2].as_str().unwrap_or(""), r[3].as_str().unwrap_or(""), n(&r[4]))),
+            r[5],
+            "bubble {}",
+            r[2]
+        );
     }
     for r in list(&o["bubbleR"]) {
         same(&json!(bubble_r(&style(&r[0]))), &r[1], "bubbleR");
     }
     let sheets: Vec<SheetNotes> = vec![
-        SheetNotes { id: "s1".into(), notes: vec![("chain".into(), "a".into(), "".into()), ("callout".into(), "c1".into(), "v2".into()), ("note".into(), "n".into(), "".into()), ("callout".into(), "c2".into(), "v3".into())] },
+        SheetNotes {
+            id: "s1".into(),
+            notes: vec![
+                ("chain".into(), "a".into(), "".into()),
+                ("callout".into(), "c1".into(), "v2".into()),
+                ("note".into(), "n".into(), "".into()),
+                ("callout".into(), "c2".into(), "v3".into()),
+            ],
+        },
         SheetNotes { id: "s2".into(), notes: vec![] },
         SheetNotes { id: "s3".into(), notes: vec![("callout".into(), "c3".into(), "v2".into())] },
     ];
@@ -74,33 +96,60 @@ fn small() {
 #[test]
 fn maps() {
     let o = oracle(ORACLE);
-    let sections: Vec<(f64, Section)> = list(&o["sections"]).iter().map(|s| (n(&s[0]), Section { p: p3(&s[1]["p"]), n: p3(&s[1]["n"]), name: s[1]["name"].as_str().unwrap_or("").to_string() })).collect();
+    let sections: Vec<(f64, Section)> = list(&o["sections"])
+        .iter()
+        .map(|s| (n(&s[0]), Section { p: p3(&s[1]["p"]), n: p3(&s[1]["n"]), name: s[1]["name"].as_str().unwrap_or("").to_string() }))
+        .collect();
     for r in list(&o["maps"]) {
         let m = map(&r);
         for c in list(&r["chains"]) {
             let (p, axis, off) = (pts(&c[0]), c[1].as_str().unwrap_or(""), n(&c[2]));
             if c[3].is_null() {
                 let g = chain_geometry(&m, &p, axis, off);
-                same(&json!({"pts": g.pts, "on": g.on, "u": g.u, "n": g.n, "lengths": g.lengths}), &c[4], &format!("chainGeometry {} {axis} {off}", c[0]));
+                same(
+                    &json!({"pts": g.pts, "on": g.on, "u": g.u, "n": g.n, "lengths": g.lengths}),
+                    &c[4],
+                    &format!("chainGeometry {} {axis} {off}", c[0]),
+                );
                 same(&json!([chain_offset(&m, &p, axis, 8.0), chain_offset(&m, &p, axis, 3.5)]), &json!([c[5], c[6]]), "chainOffset");
             } else {
                 // the id the script gave: 'n<i>"<&>' is rebuilt from the svg's own data-note attribute
                 let svg = c[4].as_str().unwrap_or("");
-                let raw = svg.split("data-note=\"").nth(1).and_then(|s| s.split("\" data-kind").next()).unwrap_or("").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+                let raw = svg
+                    .split("data-note=\"")
+                    .nth(1)
+                    .and_then(|s| s.split("\" data-kind").next())
+                    .unwrap_or("")
+                    .replace("&quot;", "\"")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&amp;", "&");
                 assert_eq!(json!(chain_svg(&m, &raw, &p, axis, off, &style(&c[3]), &fmt)), c[4], "chainSvg {} {axis} {off}", c[0]);
             }
         }
         for c in list(&r["callout"]) {
-            assert_eq!(json!(callout_svg(&m, "c\"1", p3(&c[0]), n(&c[1]), &style(&c[2]), &num_text(&c[3]), c[4].as_str().unwrap_or(""))), c[5], "calloutSvg {}", c[0]);
+            assert_eq!(
+                json!(callout_svg(&m, "c\"1", p3(&c[0]), n(&c[1]), &style(&c[2]), &num_text(&c[3]), c[4].as_str().unwrap_or(""))),
+                c[5],
+                "calloutSvg {}",
+                c[0]
+            );
         }
         for c in list(&r["note"]) {
-            assert_eq!(json!(note_svg(&m, "n<1", p3(&c[0]), n(&c[1]), n(&c[2]), c[3].as_str().unwrap_or(""), &style(&c[4]))), c[5], "noteSvg {}", c[0]);
+            assert_eq!(
+                json!(note_svg(&m, "n<1", p3(&c[0]), n(&c[1]), n(&c[2]), c[3].as_str().unwrap_or(""), &style(&c[4]))),
+                c[5],
+                "noteSvg {}",
+                c[0]
+            );
         }
         for c in list(&r["marks"]) {
             let marks = section_marks::<()>(&sections, &m, n(&c[0]), &|_| None);
-            let got: Vec<Value> = marks.iter().map(|k| json!({"id": k.id, "code": k.code, "a": k.a, "b": k.b, "look": k.look, "place": null})).collect();
+            let got: Vec<Value> =
+                marks.iter().map(|k| json!({"id": k.id, "code": k.code, "a": k.a, "b": k.b, "look": k.look, "place": null})).collect();
             same(&Value::Array(got), &c[1], &format!("sectionMarks over {}", c[0]));
-            let svgs: Vec<Value> = marks.iter().map(|k| json!(mark_svg(k, &Style { text: 2.5, end: "tick".into(), size: 2.0 }, "7"))).collect();
+            let svgs: Vec<Value> =
+                marks.iter().map(|k| json!(mark_svg(k, &Style { text: 2.5, end: "tick".into(), size: 2.0 }, "7"))).collect();
             assert_eq!(Value::Array(svgs), c[2], "markSvg over {}", c[0]);
         }
     }

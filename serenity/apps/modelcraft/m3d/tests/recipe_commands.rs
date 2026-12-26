@@ -102,7 +102,9 @@ fn steps() {
         same(&ids[k], &o["ids"][k], &format!("id {k}"));
     }
     same(&json!(faces), &o["ids"]["faces"], "faces");
-    let sel_of = |v: &Value| -> Vec<Sel> { list(v).iter().map(|s| Sel { t: s["t"].as_str().unwrap_or("").to_string(), id: s["id"].as_f64().unwrap_or(f64::NAN) }).collect() };
+    let sel_of = |v: &Value| -> Vec<Sel> {
+        list(v).iter().map(|s| Sel { t: s["t"].as_str().unwrap_or("").to_string(), id: s["id"].as_f64().unwrap_or(f64::NAN) }).collect()
+    };
     for st in list(&o["steps"]) {
         let (label, args) = (st[0].as_str().unwrap_or(""), &st[1]);
         let got = match label {
@@ -127,7 +129,9 @@ fn steps() {
                 });
                 assert!(ch.is_ok());
                 match res {
-                    Some(Ok(r)) => json!({"iid": r.iid, "def": r.def, "how": match r.how { How::Wrapped => "wrapped", How::Started => "started", How::Added => "added" }}),
+                    Some(Ok(r)) => {
+                        json!({"iid": r.iid, "def": r.def, "how": match r.how { How::Wrapped => "wrapped", How::Started => "started", How::Added => "added" }})
+                    }
                     _ => json!({"error": "refused"}),
                 }
             }

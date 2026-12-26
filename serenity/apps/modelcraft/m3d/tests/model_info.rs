@@ -35,7 +35,10 @@ fn model() -> Model {
     m.change("s", |m| {
         let g1 = build_shape(m, "box", "g1")?;
         let g2 = build_shape(m, "sphere", "g2")?;
-        let names = ["b", "B", "a", "A", "a b", "a-b", "a_b", "a1", "a10", "a2", "Z", "z", "10", "2", "ab", "aB", "Ab", "a.b", "a,b", "a b c", "(x)", "[x]", "$", "#1", "1a"];
+        let names = [
+            "b", "B", "a", "A", "a b", "a-b", "a_b", "a1", "a10", "a2", "Z", "z", "10", "2", "ab", "aB", "Ab", "a.b", "a,b", "a b c",
+            "(x)", "[x]", "$", "#1", "1a",
+        ];
         let mut comps = Vec::new();
         for (i, n) in names.iter().enumerate() {
             let c = m.new_def("component", Some(n));

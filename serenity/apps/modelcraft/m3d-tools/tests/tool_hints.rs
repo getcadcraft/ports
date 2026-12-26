@@ -143,9 +143,15 @@ fn stopped_and_boxes() {
         }
     }
     for r in list(&en["box"]) {
-        let bb = (!r[0].is_null()).then(|| BBox { min: [nums(&r[0]["min"])[0], nums(&r[0]["min"])[1], nums(&r[0]["min"])[2]], max: [nums(&r[0]["max"])[0], nums(&r[0]["max"])[1], nums(&r[0]["max"])[2]] });
+        let bb = (!r[0].is_null()).then(|| BBox {
+            min: [nums(&r[0]["min"])[0], nums(&r[0]["min"])[1], nums(&r[0]["min"])[2]],
+            max: [nums(&r[0]["max"])[0], nums(&r[0]["max"])[1], nums(&r[0]["max"])[2]],
+        });
         let mm: [f64; 16] = nums(&r[1]).try_into().expect("16");
-        let got: Vec<Value> = box_lines(bb.as_ref(), &mm).iter().map(|l| json!({"a": l.a.to_vec(), "b": l.b.to_vec(), "kind": "axis", "dash": true})).collect();
+        let got: Vec<Value> = box_lines(bb.as_ref(), &mm)
+            .iter()
+            .map(|l| json!({"a": l.a.to_vec(), "b": l.b.to_vec(), "kind": "axis", "dash": true}))
+            .collect();
         same(&Value::Array(got), &r[2], "boxLines");
     }
 }

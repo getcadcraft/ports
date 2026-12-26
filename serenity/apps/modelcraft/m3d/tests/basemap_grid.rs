@@ -61,7 +61,11 @@ fn text() {
     }
     for r in l(&o["img"]) {
         let s = r[0].as_str().unwrap_or("");
-        let v = if let Some(len) = s.strip_prefix("LONG:") { format!("data:image/png;base64,{}", "A".repeat(len.parse::<usize>().unwrap_or(0) - 22)) } else { s.to_string() };
+        let v = if let Some(len) = s.strip_prefix("LONG:") {
+            format!("data:image/png;base64,{}", "A".repeat(len.parse::<usize>().unwrap_or(0) - 22))
+        } else {
+            s.to_string()
+        };
         assert_eq!(json!(check_image_data(&v)), r[1], "checkImageData {s}");
     }
     for r in l(&o["xyz"]) {
@@ -77,7 +81,11 @@ fn plans() {
         let opt = |k: &str| r[3].get(k).map(n);
         let p = plan_square(n(&r[0]), n(&r[1]), n(&r[2]), opt("maxPx"), opt("maxZoom")).expect("plan");
         let tiles: Vec<Value> = p.tiles.iter().map(|t| json!({"x": t.x, "y": t.y, "u": t.u, "v": t.v, "w": t.w, "h": t.h})).collect();
-        same(&json!({"z": p.z, "px": p.px, "box": p.bbox, "metresPerPixel": p.metres_per_pixel, "tiles": tiles}), &r[4], &format!("planSquare {} {} {}", r[0], r[1], r[2]));
+        same(
+            &json!({"z": p.z, "px": p.px, "box": p.bbox, "metresPerPixel": p.metres_per_pixel, "tiles": tiles}),
+            &r[4],
+            &format!("planSquare {} {} {}", r[0], r[1], r[2]),
+        );
         same(&json!(corner_lon_lats(&p)), &r[5], "cornerLonLats");
     }
 }

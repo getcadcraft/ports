@@ -12,7 +12,17 @@ use serde_json::{Value, json};
 const ORACLE: &str = include_str!("data/lights_solo_oracle.json");
 
 fn light(on: bool, name: &str) -> Light {
-    Light { kind: "point".into(), p: [1.0, 2.0, 3.0], dir: [0.0, 0.0, -1.0], color: "#fff".into(), lumens: 800.0, angle: 45.0, size: [1.0, 2.0], on, name: name.into() }
+    Light {
+        kind: "point".into(),
+        p: [1.0, 2.0, 3.0],
+        dir: [0.0, 0.0, -1.0],
+        color: "#fff".into(),
+        lumens: 800.0,
+        angle: 45.0,
+        size: [1.0, 2.0],
+        on,
+        name: name.into(),
+    }
 }
 fn list(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
@@ -27,7 +37,9 @@ fn solo() {
             lights.set(i as f64 + 1.0, light(on.as_bool().unwrap_or(false), &format!("L{i}")));
         }
         let id = r["id"].as_f64().unwrap_or(0.0);
-        let was: Option<Was> = r["was"].as_array().map(|a| a.iter().map(|p| (p[0].as_f64().unwrap_or(0.0).to_bits(), p[1].as_bool().unwrap_or(false))).collect());
+        let was: Option<Was> = r["was"]
+            .as_array()
+            .map(|a| a.iter().map(|p| (p[0].as_f64().unwrap_or(0.0).to_bits(), p[1].as_bool().unwrap_or(false))).collect());
         assert_eq!(json!(is_solo(&lights, id)), r["solo"], "isSolo {r}");
         let p = solo_plan(&lights, id, was.as_ref());
         same(&json!(p.patches.iter().map(|(k, on)| json!([k, on])).collect::<Vec<_>>()), &r["patches"], "patches");

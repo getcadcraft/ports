@@ -27,7 +27,15 @@ fn frames() {
     let o = oracle(ORACLE);
     for r in list(&o["frame"]) {
         let c = &r[0];
-        let got = frame_camera(p3(&c["eye"]), p3(&c["target"]), c["fov"].as_f64(), c["persp"].as_bool(), r[1]["cx"].as_f64().unwrap_or(0.0), r[1]["cy"].as_f64().unwrap_or(0.0), r[2].as_f64().unwrap_or(0.0));
+        let got = frame_camera(
+            p3(&c["eye"]),
+            p3(&c["target"]),
+            c["fov"].as_f64(),
+            c["persp"].as_bool(),
+            r[1]["cx"].as_f64().unwrap_or(0.0),
+            r[1]["cy"].as_f64().unwrap_or(0.0),
+            r[2].as_f64().unwrap_or(0.0),
+        );
         same(&got, &r[3], &format!("frameCamera {c}"));
     }
 }

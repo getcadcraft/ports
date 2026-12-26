@@ -282,7 +282,7 @@ pub fn distribute(m: &mut Model, ctx: &str, iids: &[f64], axis: usize) -> f64 {
     if boxes.len() < 3 {
         return 0.0;
     }
-    let (first, last) = (boxes[0].1.clone(), boxes[boxes.len() - 1].1.clone());
+    let (first, last) = (boxes[0].1, boxes[boxes.len() - 1].1);
     let sizes: f64 = boxes.iter().map(|(_, b)| b.max[axis] - b.min[axis]).sum();
     let gap = (last.max[axis].max(first.max[axis]) - first.min[axis] - sizes) / (boxes.len() as f64 - 1.0);
     let mut edge = first.max[axis] + gap;

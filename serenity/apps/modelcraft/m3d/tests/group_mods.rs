@@ -86,9 +86,14 @@ fn copy_arrays() {
         let kind = if spec["move"].is_array() {
             CopyKind::Move(v3(&spec["move"]))
         } else {
-            CopyKind::Turn { axis: v3(&spec["turn"]["axis"]), angle: spec["turn"]["angle"].as_f64().unwrap_or(0.0), center: v3(&spec["turn"]["center"]) }
+            CopyKind::Turn {
+                axis: v3(&spec["turn"]["axis"]),
+                angle: spec["turn"]["angle"].as_f64().unwrap_or(0.0),
+                center: v3(&spec["turn"]["center"]),
+            }
         };
-        let got = copy_array(&m, &kind, spec["n"].as_f64().unwrap_or(f64::NAN), spec["divide"].as_bool().unwrap_or(false)).unwrap_or(Value::Null);
+        let got =
+            copy_array(&m, &kind, spec["n"].as_f64().unwrap_or(f64::NAN), spec["divide"].as_bool().unwrap_or(false)).unwrap_or(Value::Null);
         same(&got, &r[2], &format!("copyArray {spec}"));
     }
 }
@@ -152,7 +157,13 @@ fn on_a_model() {
         let r4 = rj(m.change("w", |m| modifier_def(m, &target, &json!([]))).map(|_| ()), |_| json!("ok"));
         same(&jerr(&r4), &jerr(&r[6]), "modifierDef again");
         same(&dstate(&m), &r[7], &format!("final state {}", r[0]));
-        let can = [can_modify(m.defs.get(&src)), can_modify(derived.as_ref().and_then(|d| m.defs.get(d))), can_modify(m.defs.get("root")), can_modify(None), can_modify(m.defs.get(&empty))];
+        let can = [
+            can_modify(m.defs.get(&src)),
+            can_modify(derived.as_ref().and_then(|d| m.defs.get(d))),
+            can_modify(m.defs.get("root")),
+            can_modify(None),
+            can_modify(m.defs.get(&empty)),
+        ];
         assert_eq!(json!(can), r[8], "canModify {}", r[0]);
         let bj = |b: Option<BBox>| b.map_or(Value::Null, |b| json!({"min": b.min.to_vec(), "max": b.max.to_vec()}));
         same(&bj(stack_box(&m, &src)), &r[9], "stackBox");

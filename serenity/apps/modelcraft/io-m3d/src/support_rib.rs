@@ -2,8 +2,8 @@
 //! below its underside and touches it at a row of small teeth, so it snaps off after printing. No boolean: each rib is
 //! one closed prism built from its own polygons. Millimetres, Z up; triangles wound counter-clockwise seen from outside.
 
-use crate::print3d::Mesh;
 use crate::print_geom::{TriMesh, ray_nearest, tri_mesh};
+use crate::print3d::Mesh;
 use cc_m3d::js::{hypot3, max, min, round};
 use cc_m3d::jsmath::JsMath;
 use std::collections::HashMap;
@@ -196,7 +196,10 @@ fn simplify(pts: &[[f64; 3]], tol: f64) -> Vec<[f64; 3]> {
         let (mut worst, mut wd) = (None, tol);
         let (ax, az) = (pts[a][0], pts[a][1]);
         let (dx, dz) = (pts[b][0] - ax, pts[b][1] - az);
-        let l = { let h = cc_m3d::js::hypot2(dx, dz); if h == 0.0 { 1e-30 } else { h } };
+        let l = {
+            let h = cc_m3d::js::hypot2(dx, dz);
+            if h == 0.0 { 1e-30 } else { h }
+        };
         for i in a + 1..b {
             let d = ((pts[i][0] - ax) * dz - (pts[i][1] - az) * dx).abs() / l;
             if d > wd {
@@ -424,7 +427,11 @@ pub fn rib_solid(profile: &Profile, o: &SolidOpts) -> Result<(Vec<Tri>, RibStats
             let ([sa, za], [sb, zb2]) = (top[i], top[i + 1]);
             if sa == sb {
                 if zb2 != za {
-                    poly(&mut tris, &[[sa, -t2, za], [sa, t2, za], [sa, t2, zb2], [sa, -t2, zb2]], [if zb2 > za { -1.0 } else { 1.0 }, 0.0, 0.0]);
+                    poly(
+                        &mut tris,
+                        &[[sa, -t2, za], [sa, t2, za], [sa, t2, zb2], [sa, -t2, zb2]],
+                        [if zb2 > za { -1.0 } else { 1.0 }, 0.0, 0.0],
+                    );
                 }
                 continue;
             }
@@ -532,7 +539,11 @@ pub fn ribs(tris: &[Tri], o: &RibsOpts) -> Result<(Vec<Rib>, Totals), &'static s
     let mut k = 0.0;
     while k < o.count {
         let line = rib_line(tris, &o.direction, o.shift + (k - (o.count - 1.0) / 2.0) * o.spacing);
-        let prof = rib_profile(&t, &line, &ProfileOpts { step: o.step, bed_z: o.bed_z, gap: o.solid.gap, foot_height: o.solid.foot_height, min_len: 2.0 });
+        let prof = rib_profile(
+            &t,
+            &line,
+            &ProfileOpts { step: o.step, bed_z: o.bed_z, gap: o.solid.gap, foot_height: o.solid.foot_height, min_len: 2.0 },
+        );
         match rib_solid(&prof, &o.solid) {
             Err(c) => {
                 if c != "flat" {

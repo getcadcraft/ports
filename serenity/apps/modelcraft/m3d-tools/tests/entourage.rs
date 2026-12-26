@@ -58,11 +58,18 @@ fn merged_and_text() {
         assert_eq!(json!(parts_text(&ranges)), w["text"], "{slug}");
     }
     for r in list(&o["parts"]) {
-        let rs: Vec<Range> = list(&r[0]).iter().map(|x| Range { from: x["from"].as_f64().unwrap_or(0.0), to: x["to"].as_f64().unwrap_or(0.0), color: x["color"].as_str().unwrap_or("").to_string(), alpha: x["alpha"].as_f64().unwrap_or(1.0) }).collect();
+        let rs: Vec<Range> = list(&r[0])
+            .iter()
+            .map(|x| Range {
+                from: x["from"].as_f64().unwrap_or(0.0),
+                to: x["to"].as_f64().unwrap_or(0.0),
+                color: x["color"].as_str().unwrap_or("").to_string(),
+                alpha: x["alpha"].as_f64().unwrap_or(1.0),
+            })
+            .collect();
         assert_eq!(json!(parts_text(&rs)), r[1], "partsText {}", r[0]);
     }
 }
-
 
 #[test]
 fn read_texts() {

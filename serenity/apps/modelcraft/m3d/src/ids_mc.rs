@@ -149,7 +149,10 @@ pub fn older_copy(j: &Value) -> Result<Value, String> {
     if let Some(o) = obj.as_object_mut() {
         o.remove("formatVersion");
         if o.remove("filaments").is_some() {
-            let mesh = o.get("defs").and_then(Value::as_array).is_some_and(|d| d.iter().any(|x| crate::json::truthy(Some(x)) && crate::json::truthy(x.get("mesh"))));
+            let mesh = o
+                .get("defs")
+                .and_then(Value::as_array)
+                .is_some_and(|d| d.iter().any(|x| crate::json::truthy(Some(x)) && crate::json::truthy(x.get("mesh"))));
             o.insert("version".into(), Value::from(if mesh { 2 } else { 1 }));
         }
     }

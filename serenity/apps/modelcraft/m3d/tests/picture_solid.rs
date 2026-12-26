@@ -60,7 +60,13 @@ fn solids() {
     let cat = |l: &[Vec<Tri>]| l.concat();
     for s in list(&o["solids"]) {
         let g = &s["g"];
-        let grid = Grid { cols: f(&g["cols"]) as usize, rows: f(&g["rows"]) as usize, t: list(&g["t"]).iter().map(|x| f(x) as f32).collect(), src_w: 0, src_h: 0 };
+        let grid = Grid {
+            cols: f(&g["cols"]) as usize,
+            rows: f(&g["rows"]) as usize,
+            t: list(&g["t"]).iter().map(|x| f(x) as f32).collect(),
+            src_w: 0,
+            src_h: 0,
+        };
         let p = &s["o"];
         let opts = SolidOpts {
             width: f(&p["width"]),
@@ -73,7 +79,9 @@ fn solids() {
         };
         let u: Union<'_> = &cat;
         let got = match picture_solid(&grid, &opts, Some(u)) {
-            Ok((t, skin, st)) => json!({"tris": tris_json(&t), "skin": skin, "stats": {"width": st.width, "height": st.height, "depth": st.depth, "triangles": st.triangles, "cell": st.cell, "cols": st.cols, "rows": st.rows}}),
+            Ok((t, skin, st)) => {
+                json!({"tris": tris_json(&t), "skin": skin, "stats": {"width": st.width, "height": st.height, "depth": st.depth, "triangles": st.triangles, "cell": st.cell, "cols": st.cols, "rows": st.rows}})
+            }
             Err(e) => json!({"code": e.code, "msg": e.msg}),
         };
         let mut want = s["r"].clone();

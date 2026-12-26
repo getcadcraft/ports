@@ -83,7 +83,10 @@ fn shells_json(m: &Model) -> Value {
         m.defs
             .values()
             .map(|d| {
-                json!([d.id, shells(d).iter().map(|s| json!({"faces": s.faces, "closed": s.closed, "volume": s.volume})).collect::<Vec<_>>()])
+                json!([
+                    d.id,
+                    shells(d).iter().map(|s| json!({"faces": s.faces, "closed": s.closed, "volume": s.volume})).collect::<Vec<_>>()
+                ])
             })
             .collect(),
     )
@@ -98,7 +101,14 @@ fn guide() {
         let name = c["name"].as_str().unwrap_or("");
         let m = build(name);
         let got = shells_json(&m);
-        let want: Vec<Value> = c["shells"].as_array().cloned().unwrap_or_default().iter().zip(got.as_array().cloned().unwrap_or_default()).map(|(w, g)| json!([g[0], w[1]])).collect();
+        let want: Vec<Value> = c["shells"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .zip(got.as_array().cloned().unwrap_or_default())
+            .map(|(w, g)| json!([g[0], w[1]]))
+            .collect();
         same(&got, &Value::Array(want), &format!("shells {name}"));
         for fc in c["facts"].as_array().cloned().unwrap_or_default() {
             let ready = fc["ready"].as_bool().unwrap_or(false);

@@ -32,7 +32,8 @@ fn bodies_and_volumes() {
         let (ids, next) = smooth_ids(&tris, 7.0);
         same(&json!({"ids": ids, "next": next}), &c["smooth"], &format!("{name} smooth"));
         assert_eq!(json!(nothing(&tris)), c["nothing"], "{name} nothing");
-        let ins: Vec<Value> = [[0.5, 0.5, 0.5], [3.0, 3.0, 3.0], [0.0, 0.0, 0.0], [0.5, 0.5, 1.0]].iter().map(|p| json!(inside_body(*p, &tris))).collect();
+        let ins: Vec<Value> =
+            [[0.5, 0.5, 0.5], [3.0, 3.0, 3.0], [0.0, 0.0, 0.0], [0.5, 0.5, 1.0]].iter().map(|p| json!(inside_body(*p, &tris))).collect();
         assert_eq!(Value::Array(ins), c["inside"], "{name} inside");
     }
 }

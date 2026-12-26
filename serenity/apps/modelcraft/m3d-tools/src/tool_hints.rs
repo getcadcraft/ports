@@ -129,9 +129,19 @@ pub struct BoxLine {
 pub fn box_lines(bb: Option<&BBox>, m: &M4) -> Vec<BoxLine> {
     let Some(bb) = bb else { return vec![] };
     let corner = |i: usize| {
-        apply(m, [if i & 1 != 0 { bb.max[0] } else { bb.min[0] }, if i & 2 != 0 { bb.max[1] } else { bb.min[1] }, if i & 4 != 0 { bb.max[2] } else { bb.min[2] }])
+        apply(
+            m,
+            [
+                if i & 1 != 0 { bb.max[0] } else { bb.min[0] },
+                if i & 2 != 0 { bb.max[1] } else { bb.min[1] },
+                if i & 4 != 0 { bb.max[2] } else { bb.min[2] },
+            ],
+        )
     };
-    [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]].iter().map(|[a, b]| BoxLine { a: corner(*a), b: corner(*b) }).collect()
+    [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
+        .iter()
+        .map(|[a, b]| BoxLine { a: corner(*a), b: corner(*b) })
+        .collect()
 }
 
 /// A tool's preview, as far as `previewHint` reads it.

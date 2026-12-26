@@ -248,10 +248,23 @@ fn plans_and_work() {
             same(&json!(it.shared), &wt["shared"], &ctx);
             same(&json!(it.old), &wt["old"], &ctx);
             same(&json!(it.linear), &wt["linear"], &ctx);
-            let paints = it.tris.paints.as_ref().map(|p| json!({"n": p.len(), "distinct": p.iter().flatten().collect::<std::collections::HashSet<_>>().len()}));
+            let paints = it
+                .tris
+                .paints
+                .as_ref()
+                .map(|p| json!({"n": p.len(), "distinct": p.iter().flatten().collect::<std::collections::HashSet<_>>().len()}));
             check_tris(&it.tris.positions, &it.tris.indices, paints, it.tris.uvs.as_deref(), &wt["tris"], &ctx);
         }
-        let settings: [(&[f64], &str); 8] = [(&[], "none"), (&[0.5], "none"), (&[0.5, 0.25, 0.1], "box"), (&[0.3], "hull"), (&[], "pieces"), (&[0.9, 0.2, 0.2, 0.2, 0.2], "none"), (&[0.0001], "none"), (&[2.0], "none")];
+        let settings: [(&[f64], &str); 8] = [
+            (&[], "none"),
+            (&[0.5], "none"),
+            (&[0.5, 0.25, 0.1], "box"),
+            (&[0.3], "hull"),
+            (&[], "pieces"),
+            (&[0.9, 0.2, 0.2, 0.2, 0.2], "none"),
+            (&[0.0001], "none"),
+            (&[2.0], "none"),
+        ];
         for (ww, (shares, coll)) in list(&want["work"]).iter().zip(settings) {
             let ctx = format!("{label} work {shares:?} {coll}");
             match work_out(&plan, shares, coll) {

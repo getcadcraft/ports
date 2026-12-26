@@ -95,11 +95,7 @@ pub fn clean_group_ops(list: &Value) -> Vec<Value> {
 /// `radialStep(p)`: degrees from one copy of a radial array to the next.
 pub fn radial_step(p: &Value) -> f64 {
     let (angle, count) = (num(&p["angle"], f64::NAN), num(&p["count"], f64::NAN));
-    if p["fill"] == json!(false) {
-        angle
-    } else {
-        angle / if whole_turn(angle) { count } else { crate::js::max(1.0, count - 1.0) }
-    }
+    if p["fill"] == json!(false) { angle } else { angle / if whole_turn(angle) { count } else { crate::js::max(1.0, count - 1.0) } }
 }
 
 /// `copyCount(ops)`: how many copies the enabled items make (1 = just the source).
@@ -108,7 +104,9 @@ pub fn copy_count(ops: &[Value]) -> f64 {
         let on = m["on"].as_bool().unwrap_or(false);
         match m["type"].as_str() {
             Some("array") if on => n * num(&m["params"]["count"], f64::NAN),
-            Some("mirror") if on => n * 2f64.powi(["x", "y", "z"].iter().filter(|k| m["params"][**k].as_bool().unwrap_or(false)).count() as i32),
+            Some("mirror") if on => {
+                n * 2f64.powi(["x", "y", "z"].iter().filter(|k| m["params"][**k].as_bool().unwrap_or(false)).count() as i32)
+            }
             _ => n,
         }
     })
@@ -130,7 +128,11 @@ fn corners_of(b: &BBox) -> Vec<P3> {
     for i in 0..2 {
         for j in 0..2 {
             for k in 0..2 {
-                out.push([if i == 1 { b.max[0] } else { b.min[0] }, if j == 1 { b.max[1] } else { b.min[1] }, if k == 1 { b.max[2] } else { b.min[2] }]);
+                out.push([
+                    if i == 1 { b.max[0] } else { b.min[0] },
+                    if j == 1 { b.max[1] } else { b.min[1] },
+                    if k == 1 { b.max[2] } else { b.min[2] },
+                ]);
             }
         }
     }
@@ -328,7 +330,10 @@ pub fn copy_array(inst_m: &M4, kind: &CopyKind, n: f64, divide: bool) -> Option<
         CopyKind::Turn { axis, angle, center } => {
             let u = norm(apply_dir(&inv, *axis));
             let k = (0..3).find(|&i| u[i].abs() > 1.0 - 1e-9)?;
-            let deg = crate::js::to_precision(angle * 180.0 / std::f64::consts::PI * crate::js::sign(u[k]) * crate::js::sign(det3(inst_m)), 14).parse::<f64>().unwrap_or(f64::NAN);
+            let deg =
+                crate::js::to_precision(angle * 180.0 / std::f64::consts::PI * crate::js::sign(u[k]) * crate::js::sign(det3(inst_m)), 14)
+                    .parse::<f64>()
+                    .unwrap_or(f64::NAN);
             let fill = divide && !whole_turn(deg);
             let ang = if divide && !fill { deg / n } else { deg };
             let c: Vec<f64> = apply(&inv, *center).iter().map(|x| tidy(*x)).collect();

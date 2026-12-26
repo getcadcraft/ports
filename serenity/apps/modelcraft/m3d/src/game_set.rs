@@ -22,7 +22,8 @@ pub const MAX_LEVELS: usize = 4;
 
 /// `cleanBase(raw)`: letters, digits and _ only (by UTF-16 unit, at most 100), else "Object".
 pub fn clean_base(raw: &str) -> String {
-    let units: Vec<u16> = raw.encode_utf16().map(|u| if u < 128 && ((u as u8).is_ascii_alphanumeric() || u == 95) { u } else { 95 }).take(100).collect();
+    let units: Vec<u16> =
+        raw.encode_utf16().map(|u| if u < 128 && ((u as u8).is_ascii_alphanumeric() || u == 95) { u } else { 95 }).take(100).collect();
     let s = String::from_utf16_lossy(&units);
     if s.bytes().any(|b| b.is_ascii_alphanumeric()) { s } else { "Object".to_string() }
 }
@@ -202,7 +203,11 @@ pub fn plan_set(model: &Model, path: &[f64], sel: &[Sel]) -> Result<Vec<PlanItem
         // the set it already has, found by the names (not when another object beside it carries the same name)
         let twin = cdef.insts.iter().any(|(id, i)| id != iid && name_of_placement(model, i) == shown);
         let old: Vec<f64> = if is_set && !twin {
-            cdef.insts.iter().filter(|(id, i)| *id != iid && members.contains(id) && is_part_of(&name_of_placement(model, i), &raw)).map(|(id, _)| id).collect()
+            cdef.insts
+                .iter()
+                .filter(|(id, i)| *id != iid && members.contains(id) && is_part_of(&name_of_placement(model, i), &raw))
+                .map(|(id, _)| id)
+                .collect()
         } else {
             Vec::new()
         };
@@ -255,7 +260,7 @@ pub fn loose_pieces(positions: &[f64], indices: &[u32]) -> Vec<Vec<f64>> {
         }
         a
     }
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0.iter() {
         for k in 1..3 {
             let (a, b) = (find(&mut up, t[0] as usize), find(&mut up, t[k] as usize));
             if a != b {
@@ -316,11 +321,20 @@ pub fn work_out(plan: &[PlanItem], shares: &[f64], collision: &str) -> Result<Ve
             let back = invert(&it.linear);
             let paints: Option<Vec<String>> = it.tris.paints.as_ref().map(|p| p.iter().map(|x| x.clone().unwrap_or_default()).collect());
             for share in shares.iter().take(MAX_LEVELS) {
-                let input = ReduceInput { positions: &scaled, indices: &it.tris.indices, paints: paints.as_deref(), uvs: it.tris.uvs.as_deref() };
+                let input =
+                    ReduceInput { positions: &scaled, indices: &it.tris.indices, paints: paints.as_deref(), uvs: it.tris.uvs.as_deref() };
                 let Ok(r) = reduce(&input, Some(*share), None, true) else {
                     return Err(("small", it.shown.clone(), it.tris.indices.len() as f64 / 3.0));
                 };
-                levels.push(Level { positions: moved(&r.positions, &back), indices: r.indices, paints: r.paints, uvs: r.uvs, before: r.before, after: r.after, deviation: r.deviation });
+                levels.push(Level {
+                    positions: moved(&r.positions, &back),
+                    indices: r.indices,
+                    paints: r.paints,
+                    uvs: r.uvs,
+                    before: r.before,
+                    after: r.after,
+                    deviation: r.deviation,
+                });
             }
         }
         let mut shapes = Vec::new();

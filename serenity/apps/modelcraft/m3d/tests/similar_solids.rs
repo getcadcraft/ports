@@ -24,14 +24,26 @@ fn tris_of(v: &Value) -> Vec<Tri> {
     list(v).iter().map(|t| [p(&t[0]), p(&t[1]), p(&t[2])]).collect()
 }
 fn mj(m: &Option<Measure>) -> Value {
-    m.as_ref().map_or(Value::Null, |m| json!({"volume": m.volume, "area": m.area, "sizes": m.sizes.to_vec(), "box": m.bbox.to_vec(), "longest": m.longest}))
+    m.as_ref().map_or(
+        Value::Null,
+        |m| json!({"volume": m.volume, "area": m.area, "sizes": m.sizes.to_vec(), "box": m.bbox.to_vec(), "longest": m.longest}),
+    )
 }
 fn from_json(v: &Value) -> Option<Measure> {
     if v.is_null() {
         return None;
     }
-    let a = |k: &str| -> [f64; 3] { let x = &v[k]; [x[0].as_f64().unwrap_or(0.0), x[1].as_f64().unwrap_or(0.0), x[2].as_f64().unwrap_or(0.0)] };
-    Some(Measure { volume: v["volume"].as_f64()?, area: v["area"].as_f64()?, sizes: a("sizes"), bbox: a("box"), longest: v["longest"].as_f64()? })
+    let a = |k: &str| -> [f64; 3] {
+        let x = &v[k];
+        [x[0].as_f64().unwrap_or(0.0), x[1].as_f64().unwrap_or(0.0), x[2].as_f64().unwrap_or(0.0)]
+    };
+    Some(Measure {
+        volume: v["volume"].as_f64()?,
+        area: v["area"].as_f64()?,
+        sizes: a("sizes"),
+        bbox: a("box"),
+        longest: v["longest"].as_f64()?,
+    })
 }
 
 #[test]
@@ -48,7 +60,8 @@ fn measures_and_search() {
         let (a, b) = (by_name.get(r[0].as_str().unwrap_or("")), by_name.get(r[1].as_str().unwrap_or("")));
         assert_eq!(json!(alike(a.and_then(|x| x.as_ref()), b.and_then(|x| x.as_ref()), tol)), r[3], "alike {r}");
     }
-    let items: Vec<Item> = list(&o["find"]["items"]).iter().map(|x| Item { id: x[0].as_f64().unwrap_or(0.0), m: from_json(&x[1]) }).collect();
+    let items: Vec<Item> =
+        list(&o["find"]["items"]).iter().map(|x| Item { id: x[0].as_f64().unwrap_or(0.0), m: from_json(&x[1]) }).collect();
     let al = &o["find"]["alike"];
     for (n, i) in [1usize, 5, 6].iter().enumerate() {
         same(&json!(find_alike(&items[*i - 1..*i], &items, 0.0)), &al[0][n], "findAlike seed");

@@ -26,7 +26,13 @@ fn sc(x: f64, y: f64, z: f64) -> M4 {
 fn setup() -> Model {
     let mut m = Model::new();
     m.change("setup", |m| {
-        for (pos, s) in [([0.0, 0.0, 0.0], sc(60.0, 60.0, 60.0)), ([20.0, 0.0, 0.0], sc(80.0, 80.0, 2.0)), ([-15.0, 5.0, 0.0], sc(20.0, 20.0, 20.0)), ([40.0, 0.0, 0.0], sc(2.0, 2.0, 2.0)), ([0.0, 30.0, 4.0], sc(300.0, 300.0, 2.0))] {
+        for (pos, s) in [
+            ([0.0, 0.0, 0.0], sc(60.0, 60.0, 60.0)),
+            ([20.0, 0.0, 0.0], sc(80.0, 80.0, 2.0)),
+            ([-15.0, 5.0, 0.0], sc(20.0, 20.0, 20.0)),
+            ([40.0, 0.0, 0.0], sc(2.0, 2.0, 2.0)),
+            ([0.0, 30.0, 4.0], sc(300.0, 300.0, 2.0)),
+        ] {
             let d = build_shape(m, "box", "S")?;
             let root = m.def_mut("root").ok_or(cc_m3d::Error::Type)?;
             cc_m3d::model::place(root, &d, &mmul(&translation(pos), &s));
@@ -40,7 +46,15 @@ fn setup() -> Model {
     m
 }
 fn state(m: &Model) -> Value {
-    let insts: Vec<Value> = m.root().map(|r| r.insts.iter().map(|(id, i)| json!([id, i.m.to_vec(), m.defs.get(&i.def).and_then(|d| d.starter.clone()), i.tag, i.name])).collect()).unwrap_or_default();
+    let insts: Vec<Value> = m
+        .root()
+        .map(|r| {
+            r.insts
+                .iter()
+                .map(|(id, i)| json!([id, i.m.to_vec(), m.defs.get(&i.def).and_then(|d| d.starter.clone()), i.tag, i.name]))
+                .collect()
+        })
+        .unwrap_or_default();
     let c = scene_counts(m);
     json!({"insts": insts, "tags": m.tags.iter().map(|g| g.name.clone()).collect::<Vec<_>>(), "ndefs": m.defs.len(), "counts": {"trees": c.trees, "people": c.people, "umbrellas": c.umbrellas}})
 }
@@ -76,7 +90,12 @@ fn scene_steps() {
             }
             "region" => match region_for(&m, &where_of(args)) {
                 Ok(g) => {
-                    let inside = g.poly.as_ref().map(|_| g.with_region(|r| match r { cc_m3d_tools::scene_say::Region::Rect(_, Some(f)) => json!([f(-26.0, -27.0), f(0.0, 0.0)]), _ => Value::Null }));
+                    let inside = g.poly.as_ref().map(|_| {
+                        g.with_region(|r| match r {
+                            cc_m3d_tools::scene_say::Region::Rect(_, Some(f)) => json!([f(-26.0, -27.0), f(0.0, 0.0)]),
+                            _ => Value::Null,
+                        })
+                    });
                     let mut region = serde_json::Map::new();
                     if g.line.is_some() {
                         region.insert("line".into(), json!(g.line.map(|l| l.iter().map(|p| p.to_vec()).collect::<Vec<_>>())));
@@ -114,7 +133,8 @@ fn scene_steps() {
                 assert!(ch.is_ok());
                 match res {
                     Ok(p) => {
-                        let mut v = json!({"placed": p.placed, "short": p.short, "kind": t.kind, "season": t.season, "z": p.z, "where": p.label});
+                        let mut v =
+                            json!({"placed": p.placed, "short": p.short, "kind": t.kind, "season": t.season, "z": p.z, "where": p.label});
                         if p.warning {
                             v["warning"] = json!("That placement is taller than a person; the trees stand on its top.");
                         }

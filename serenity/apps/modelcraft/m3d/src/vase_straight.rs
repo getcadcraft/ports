@@ -225,7 +225,11 @@ pub fn straight_facts(o: &StraightOpts) -> Res<(Option<EndFacts>, Option<EndFact
     }
     let null = Value::Null;
     let sec_a = section(&v.section, n, if v.section_opt.is_null() { &null } else { &v.section_opt })?;
-    let sec_b = if !v.top.is_empty() && v.top != "same" { section(&v.top, n, if v.top_opt.is_null() { &null } else { &v.top_opt })? } else { sec_a.clone() };
+    let sec_b = if !v.top.is_empty() && v.top != "same" {
+        section(&v.top, n, if v.top_opt.is_null() { &null } else { &v.top_opt })?
+    } else {
+        sec_a.clone()
+    };
     let mk = MakeRing::new(v, n, &pf, &sec_a, &sec_b);
     let end = |f: f64, length: f64| -> Option<EndFacts> {
         if !(length > 0.0) {

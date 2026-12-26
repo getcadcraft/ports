@@ -132,7 +132,10 @@ pub fn copy_own_geometry(src: &Def, dst: &mut Def) -> Res<()> {
 /// `clipDefs(clip)`: a clipboard's definitions as loose Defs that belong to no model: (top, definitions by clip id). Checked
 /// like a file; refused on a bad clip.
 pub fn clip_defs(clip: &Value) -> Res<(Def, OMap<String, Def>)> {
-    let ok = crate::json::truthy(Some(clip)) && clip.get("format").and_then(Value::as_str) == Some("modelcraft-clip") && clip.get("version").and_then(Value::as_f64) == Some(1.0) && crate::json::truthy(clip.get("top"));
+    let ok = crate::json::truthy(Some(clip))
+        && clip.get("format").and_then(Value::as_str) == Some("modelcraft-clip")
+        && clip.get("version").and_then(Value::as_f64) == Some(1.0)
+        && crate::json::truthy(clip.get("top"));
     let Some(list) = clip.get("defs").and_then(Value::as_array).filter(|_| ok) else {
         return Err(msg("m3d.model.the_clipboard_does_not_hold_a"));
     };

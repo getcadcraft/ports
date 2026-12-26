@@ -16,10 +16,21 @@ const ORACLE: &str = include_str!("data/mesh_face_oracle.json");
 fn shells_and_axes() {
     let o = oracle(ORACLE);
     for (name, c) in o.as_object().expect("object") {
-        let pts: Vec<[f64; 3]> = c["p"].as_array().expect("p").iter().map(|q| [q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0), q[2].as_f64().unwrap_or(0.0)]).collect();
-        let faces: Vec<Vec<i32>> = c["f"].as_array().expect("f").iter().map(|f| f.as_array().expect("face").iter().map(|v| v.as_i64().unwrap_or(0) as i32).collect()).collect();
+        let pts: Vec<[f64; 3]> = c["p"]
+            .as_array()
+            .expect("p")
+            .iter()
+            .map(|q| [q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0), q[2].as_f64().unwrap_or(0.0)])
+            .collect();
+        let faces: Vec<Vec<i32>> = c["f"]
+            .as_array()
+            .expect("f")
+            .iter()
+            .map(|f| f.as_array().expect("face").iter().map(|v| v.as_i64().unwrap_or(0) as i32).collect())
+            .collect();
         let m = Mesh::from_lists(&pts, &faces).expect("mesh");
-        let shells: Vec<Value> = mesh_shells(&m).iter().map(|s| json!({"faces": s.faces, "closed": s.closed, "volume": s.volume})).collect();
+        let shells: Vec<Value> =
+            mesh_shells(&m).iter().map(|s| json!({"faces": s.faces, "closed": s.closed, "volume": s.volume})).collect();
         same(&Value::Array(shells), &c["shells"], &format!("{name} meshShells"));
         for a in c["axes"].as_array().expect("axes") {
             let f = a[0].as_f64().unwrap_or(f64::NAN);

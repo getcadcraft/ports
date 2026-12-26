@@ -108,9 +108,19 @@ fn copies() {
     same(&sum(m.def(&g1).expect("g1")), &o["copyMeta"]["g1"], "g1");
     same(&sum(m.def(&g2).expect("g2")), &o["copyMeta"]["g2"], "g2");
     let runs: Vec<Vec<(&str, M4, Option<&str>)>> = vec![
-        vec![(&g1, IDENT, None), (&g1, tr(1e-9, 0.0, 0.0), None), (&g1, tr(3.0, 0.0, 0.0), Some("#00ff00")), (&g1, s3(-1.0, 1.0, 1.0), Some("img:a|1,0,0,0,0,1,0,0|"))],
+        vec![
+            (&g1, IDENT, None),
+            (&g1, tr(1e-9, 0.0, 0.0), None),
+            (&g1, tr(3.0, 0.0, 0.0), Some("#00ff00")),
+            (&g1, s3(-1.0, 1.0, 1.0), Some("img:a|1,0,0,0,0,1,0,0|")),
+        ],
         vec![(&g2, IDENT, Some("#123456")), (&g2, tr(0.5, 0.0, 0.0), None), (&g1, s3(1.0, -2.0, 3.0), None)],
-        vec![(&g1, tr(1e-9, 1e-9, 0.0), None), (&g1, tr(4.9e-9, 0.0, 0.0), None), (&g1, tr(5e-9, 0.0, 0.0), None), (&g1, tr(1.5e-8, 0.0, 0.0), None)],
+        vec![
+            (&g1, tr(1e-9, 1e-9, 0.0), None),
+            (&g1, tr(4.9e-9, 0.0, 0.0), None),
+            (&g1, tr(5e-9, 0.0, 0.0), None),
+            (&g1, tr(1.5e-8, 0.0, 0.0), None),
+        ],
     ];
     for (i, (run, want)) in runs.iter().zip(list(&o["copy"])).enumerate() {
         let mut dst = Def::new("dst", "group", "");
@@ -157,7 +167,11 @@ fn clips() {
     let got = json!({"ok": true, "top": def_value(&top), "defs": defs.iter().map(|(k, d)| json!([k, def_value(d)])).collect::<Vec<_>>()});
     same(&got, &o["clip"][0], "clipDefs");
     for r in list(&o["clipBad"]) {
-        let clip = if r[0]["defs"] == json!("many") { json!({"format": "modelcraft-clip", "version": 1, "top": o["clipIn"]["top"], "defs": vec![json!({"id": "d1"}); 10001]}) } else { r[0].clone() };
+        let clip = if r[0]["defs"] == json!("many") {
+            json!({"format": "modelcraft-clip", "version": 1, "top": o["clipIn"]["top"], "defs": vec![json!({"id": "d1"}); 10001]})
+        } else {
+            r[0].clone()
+        };
         let Err(err) = clip_defs(&clip) else { panic!("clip {} was accepted", r[0]) };
         let key = r[1].as_str().unwrap_or_default();
         assert_eq!(err.to_string(), t(key, &[]), "clipDefs error for {}", r[0]);

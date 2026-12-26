@@ -78,7 +78,9 @@ pub fn file_text_checked(j: &Value) -> (String, Map<String, Value>) {
     let mut slots = Map::new();
     if let Some(defs) = j.get("defs").and_then(Value::as_array) {
         for d in defs {
-            let (Some(id), true) = (d.get("id").and_then(Value::as_str), d.get("kind").and_then(Value::as_str) == Some("mesh")) else { continue };
+            let (Some(id), true) = (d.get("id").and_then(Value::as_str), d.get("kind").and_then(Value::as_str) == Some("mesh")) else {
+                continue;
+            };
             if !crate::json::truthy(d.get("mesh")) {
                 continue;
             }

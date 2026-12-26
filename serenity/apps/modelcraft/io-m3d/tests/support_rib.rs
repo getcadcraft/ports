@@ -74,7 +74,12 @@ fn solid_opts(o: &Value) -> SolidOpts {
             *slot = x;
         }
     }
-    for (v, slot) in [(&o["tooth"]["width"], &mut s.tooth_width), (&o["tooth"]["every"], &mut s.tooth_every), (&o["foot"]["width"], &mut s.foot_width), (&o["foot"]["height"], &mut s.foot_height)] {
+    for (v, slot) in [
+        (&o["tooth"]["width"], &mut s.tooth_width),
+        (&o["tooth"]["every"], &mut s.tooth_every),
+        (&o["foot"]["width"], &mut s.foot_width),
+        (&o["foot"]["height"], &mut s.foot_height),
+    ] {
         if let Some(x) = v.as_f64() {
             *slot = x;
         }
@@ -146,8 +151,10 @@ fn wall_tops_and_ribs() {
         ro.bed_z = p["bedZ"].as_f64();
         ro.solid = solid_opts(p);
         let got = match ribs(&t, &ro) {
-            Ok((rs, tot)) => json!({"ok": true, "ribs": rs.iter().map(|x| json!({"tris": tsum(&x.tris), "stats": stats_json(&x.stats), "line": line_json(&x.line)})).collect::<Vec<_>>(),
-                "stats": {"length": tot.length, "height": tot.height, "volume": tot.volume, "teeth": tot.teeth, "spans": tot.spans, "ribs": tot.ribs}}),
+            Ok((rs, tot)) => {
+                json!({"ok": true, "ribs": rs.iter().map(|x| json!({"tris": tsum(&x.tris), "stats": stats_json(&x.stats), "line": line_json(&x.line)})).collect::<Vec<_>>(),
+                "stats": {"length": tot.length, "height": tot.height, "volume": tot.volume, "teeth": tot.teeth, "spans": tot.spans, "ribs": tot.ribs}})
+            }
             Err(c) => json!({"ok": false, "code": c}),
         };
         same(&got, &r[2], &format!("ribs {} {p}", r[0]));

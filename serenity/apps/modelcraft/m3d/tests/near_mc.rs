@@ -98,8 +98,10 @@ fn near_objects_oracle() {
             x => x.as_f64().unwrap_or(f64::NAN),
         };
         let got = match near_objects(&m, r[0].as_f64().unwrap_or(f64::NAN), dist, &nums(&r[2])) {
-            Ok(n) => json!({"rows": n.rows.iter().map(|w| json!({"id": w.id, "name": w.name, "distance": nn(w.distance), "pointA": w.point_a.to_vec(), "pointB": w.point_b.to_vec(), "touching": w.touching})).collect::<Vec<_>>(),
-                "checked": n.checked, "skipped": n.skipped, "found": n.found}),
+            Ok(n) => {
+                json!({"rows": n.rows.iter().map(|w| json!({"id": w.id, "name": w.name, "distance": nn(w.distance), "pointA": w.point_a.to_vec(), "pointB": w.point_b.to_vec(), "touching": w.touching})).collect::<Vec<_>>(),
+                "checked": n.checked, "skipped": n.skipped, "found": n.found})
+            }
             Err(_) => json!({"error": "refused"}),
         };
         let want = if r[3].get("error").is_some() { json!({"error": "refused"}) } else { r[3].clone() };

@@ -184,10 +184,20 @@ fn text(x: f64, y: f64, s: &str, mm: f64, extra: &str) -> String {
     format!("<text x=\"{}\" y=\"{}\" font-size=\"{}\" {} text-anchor=\"middle\"{}>{}</text>", f(x), f(y), f(mm / CAP), FONT, extra, esc(s))
 }
 fn ln(a: [f64; 2], b: [f64; 2], w: f64) -> String {
-    format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#000\" stroke-width=\"{}\"/>", f(a[0]), f(a[1]), f(b[0]), f(b[1]), cc_m3d::js::num_str(w))
+    format!(
+        "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#000\" stroke-width=\"{}\"/>",
+        f(a[0]),
+        f(a[1]),
+        f(b[0]),
+        f(b[1]),
+        cc_m3d::js::num_str(w)
+    )
 }
 fn poly(pts: &[[f64; 2]]) -> String {
-    format!("<polygon points=\"{}\" fill=\"#000\" stroke=\"none\"/>", pts.iter().map(|p| format!("{},{}", f(p[0]), f(p[1]))).collect::<Vec<_>>().join(" "))
+    format!(
+        "<polygon points=\"{}\" fill=\"#000\" stroke=\"none\"/>",
+        pts.iter().map(|p| format!("{},{}", f(p[0]), f(p[1]))).collect::<Vec<_>>().join(" ")
+    )
 }
 fn add(a: [f64; 2], d: [f64; 2], s: f64) -> [f64; 2] {
     [a[0] + d[0] * s, a[1] + d[1] * s]
@@ -220,14 +230,25 @@ pub fn chain_svg(map: &ViewMap, id: &str, pts: &[P3], axis: &str, off: f64, styl
     }
     let mut angle = g.u[1].jatan2(g.u[0]) * 180.0 / core::f64::consts::PI;
     if angle > 89.999 || angle <= -90.001 {
-        angle -= 180.0 * if angle > 0.0 { 1.0 } else if angle < 0.0 { -1.0 } else { angle };
+        angle -= 180.0
+            * if angle > 0.0 {
+                1.0
+            } else if angle < 0.0 {
+                -1.0
+            } else {
+                angle
+            };
     }
     let rad = angle * core::f64::consts::PI / 180.0;
     let up = [rad.jsin(), -rad.jcos()];
     for (i, m) in g.lengths.iter().enumerate() {
         let (a, b) = (g.on[i], g.on[i + 1]);
         let c = add([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], up, 0.8);
-        out += &format!("<g data-length=\"{}\">{}</g>", f(*m), text(c[0], c[1], &fmt(*m), style.text, &format!(" transform=\"rotate({} {} {})\"", f(angle), f(c[0]), f(c[1]))));
+        out += &format!(
+            "<g data-length=\"{}\">{}</g>",
+            f(*m),
+            text(c[0], c[1], &fmt(*m), style.text, &format!(" transform=\"rotate({} {} {})\"", f(angle), f(c[0]), f(c[1])))
+        );
     }
     for (i, q) in g.on.iter().enumerate() {
         if i > 0 {
@@ -245,7 +266,11 @@ pub fn chain_svg(map: &ViewMap, id: &str, pts: &[P3], axis: &str, off: f64, styl
 /// `bubble(c, r, upper, lower, mm)`: a circle split by a line: the upper word over the lower one.
 pub fn bubble(c: [f64; 2], r: f64, upper: &str, lower: &str, mm: f64) -> String {
     let fit = |s: &str, size: f64| {
-        if s.encode_utf16().count() as f64 * size * 0.8 > r * 1.8 { format!(" textLength=\"{}\" lengthAdjust=\"spacingAndGlyphs\"", f(r * 1.7)) } else { String::new() }
+        if s.encode_utf16().count() as f64 * size * 0.8 > r * 1.8 {
+            format!(" textLength=\"{}\" lengthAdjust=\"spacingAndGlyphs\"", f(r * 1.7))
+        } else {
+            String::new()
+        }
     };
     let small = mm * 0.75;
     format!(

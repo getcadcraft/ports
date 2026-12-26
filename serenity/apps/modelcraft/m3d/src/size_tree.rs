@@ -33,7 +33,19 @@ pub struct SizeNode {
 }
 impl SizeNode {
     fn new(name: &str, kind: &str, bytes: f64) -> SizeNode {
-        SizeNode { name: name.into(), kind: kind.into(), bytes, key: None, part: None, reference: None, thing: None, placed: None, mime: None, empty: None, children: Vec::new() }
+        SizeNode {
+            name: name.into(),
+            kind: kind.into(),
+            bytes,
+            key: None,
+            part: None,
+            reference: None,
+            thing: None,
+            placed: None,
+            mime: None,
+            empty: None,
+            children: Vec::new(),
+        }
     }
     /// The node as the JS object (properties that are undefined left out).
     pub fn to_value(&self) -> Value {
@@ -48,10 +60,13 @@ impl SizeNode {
             o.insert("key".into(), json!(k));
         }
         if let Some((t, id)) = &self.reference {
-            o.insert("ref".into(), match id {
-                Some(i) => json!({"t": t, "id": i}),
-                None => json!({"t": t}),
-            });
+            o.insert(
+                "ref".into(),
+                match id {
+                    Some(i) => json!({"t": t, "id": i}),
+                    None => json!({"t": t}),
+                },
+            );
         }
         if let Some(t) = self.thing {
             o.insert("thing".into(), json!(t));
@@ -133,7 +148,8 @@ pub fn def_node(d: &Def, placed_count: f64, name: &str) -> SizeNode {
 /// every `slice` definitions and answers true to abort (→ None).
 pub fn size_tree_sliced(model: &Model, head: &Value, slice: usize, hand_over: &mut dyn FnMut() -> bool) -> Option<SizeNode> {
     let used = model.instance_counts();
-    let (mut picture, mut component, mut group, mut mesh, mut top, mut parts, mut other) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut picture, mut component, mut group, mut mesh, mut top, mut parts, mut other) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut frame = 6.0; // the file's own braces, newlines and the last comma
     if let Some(h) = head.as_object() {
         for (key, v) in h {
@@ -144,7 +160,12 @@ pub fn size_tree_sliced(model: &Model, head: &Value, slice: usize, hand_over: &m
                 let empty = Vec::new();
                 let list = v.as_array().unwrap_or(&empty);
                 for im in list {
-                    let name = im.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).or_else(|| im.get("id").and_then(Value::as_str).filter(|s| !s.is_empty())).unwrap_or("picture");
+                    let name = im
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| im.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()))
+                        .unwrap_or("picture");
                     let bytes = 2.0 + 2.0 + 3.0 + 2.0 + im.as_object().map_or(0.0, |o| o.iter().map(|(k, x)| line_bytes(k, x, 3.0)).sum());
                     let mut n = SizeNode::new(name, "image", bytes);
                     n.reference = Some(("image".into(), im.get("id").and_then(Value::as_str).map(str::to_string)));
@@ -252,7 +273,9 @@ pub fn size_tree_sliced(model: &Model, head: &Value, slice: usize, hand_over: &m
     by_bytes(&mut tops);
     let mut root = folder("This file", "root", tops, "root");
     root.reference = Some(("root".into(), None));
-    root.empty = Some(picture.is_empty() && component.is_empty() && group.is_empty() && mesh.is_empty() && !top.first().is_some_and(|t| t.bytes > 0.0));
+    root.empty = Some(
+        picture.is_empty() && component.is_empty() && group.is_empty() && mesh.is_empty() && !top.first().is_some_and(|t| t.bytes > 0.0),
+    );
     Some(root)
 }
 

@@ -41,7 +41,10 @@ fn pivots() {
             (got, _) => panic!("{ctx}: {got:?} vs {}", r["sp"]),
         }
         same(&json!(move_to(&m, pv, b.as_ref(), [10.0, 20.0, 30.0]).to_vec()), &r["mt"], &ctx);
-        let t = [turn_about(&m, pv, b.as_ref(), [0.0, 0.0, 1.0], std::f64::consts::PI / 3.0), turn_about(&m, pv, b.as_ref(), [1.0, 1.0, 0.0], -2.5)];
+        let t = [
+            turn_about(&m, pv, b.as_ref(), [0.0, 0.0, 1.0], std::f64::consts::PI / 3.0),
+            turn_about(&m, pv, b.as_ref(), [1.0, 1.0, 0.0], -2.5),
+        ];
         same(&json!([t[0].to_vec(), t[1].to_vec()]), &r["ta"], &ctx);
     }
 }

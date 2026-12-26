@@ -39,7 +39,14 @@ fn scene() -> (Model, Vec<f64>) {
     let mut m = Model::new();
     let mut ids = Vec::new();
     m.change("s", |m| {
-        for (k, shape, pos, sc) in [("a", "box", [0.0, 0.0, 0.5], 1.0), ("b", "cylinder", [0.1, 0.05, 0.0], 2.0), ("c", "cone", [0.3, -0.02, 0.2], 1.0), ("d", "sphere", [0.25, 0.2, -0.1], 3.0), ("e", "roof", [-0.2, 0.1, 0.05], 1.5), ("f", "hole-box", [0.05, 0.3, 0.0], 1.0)] {
+        for (k, shape, pos, sc) in [
+            ("a", "box", [0.0, 0.0, 0.5], 1.0),
+            ("b", "cylinder", [0.1, 0.05, 0.0], 2.0),
+            ("c", "cone", [0.3, -0.02, 0.2], 1.0),
+            ("d", "sphere", [0.25, 0.2, -0.1], 3.0),
+            ("e", "roof", [-0.2, 0.1, 0.05], 1.5),
+            ("f", "hole-box", [0.05, 0.3, 0.0], 1.0),
+        ] {
             let d = build_shape(m, shape, k)?;
             let mat = mmul(&translation(pos), &[sc, 0.0, 0.0, 0.0, 0.0, sc, 0.0, 0.0, 0.0, 0.0, sc, 0.0, 0.0, 0.0, 0.0, 1.0]);
             ids.push(place(m.defs.get_mut("root").ok_or(cc_m3d::Error::Type)?, &d, &mat));
@@ -53,19 +60,29 @@ fn bbj(b: &Option<cc_m3d::vec::BBox>) -> Value {
     b.as_ref().map_or(Value::Null, |b| json!({"min": b.min.to_vec(), "max": b.max.to_vec()}))
 }
 fn insts(m: &Model) -> Value {
-    json!(m.defs.get("root").map(|r| r.insts.iter().map(|(id, i)| json!([id, i.m.to_vec(), i.color])).collect::<Vec<_>>()).unwrap_or_default())
+    json!(
+        m.defs
+            .get("root")
+            .map(|r| r.insts.iter().map(|(id, i)| json!([id, i.m.to_vec(), i.color])).collect::<Vec<_>>())
+            .unwrap_or_default()
+    )
 }
 fn defs_starter(m: &Model) -> Value {
-    json!(m.defs.values().map(|d| {
-        let mut cols: Vec<String> = Vec::new();
-        for f in d.faces.values() {
-            let c = f.color.clone().unwrap_or_default();
-            if !cols.contains(&c) {
-                cols.push(c);
-            }
-        }
-        json!([d.name, d.starter, cols])
-    }).collect::<Vec<_>>())
+    json!(
+        m.defs
+            .values()
+            .map(|d| {
+                let mut cols: Vec<String> = Vec::new();
+                for f in d.faces.values() {
+                    let c = f.color.clone().unwrap_or_default();
+                    if !cols.contains(&c) {
+                        cols.push(c);
+                    }
+                }
+                json!([d.name, d.starter, cols])
+            })
+            .collect::<Vec<_>>()
+    )
 }
 fn sels(v: &[cc_m3d::ops::Sel]) -> Value {
     json!(v.iter().map(|s| json!({"t": s.t, "id": s.id})).collect::<Vec<_>>())
@@ -136,7 +153,8 @@ fn operations() {
             "stackNoAnchor" => json!(m.change("a", |m| Ok(stack(m, "root", &all, 4242.0, "keep"))).expect("a")),
             "beside" => {
                 let p: Vec<&str> = name.split(' ').collect();
-                let (axis, side, gap): (usize, f64, f64) = (p[1].parse().unwrap_or(0), p[2].parse().unwrap_or(1.0), p[3].parse().unwrap_or(0.0));
+                let (axis, side, gap): (usize, f64, f64) =
+                    (p[1].parse().unwrap_or(0), p[2].parse().unwrap_or(1.0), p[3].parse().unwrap_or(0.0));
                 json!(m.change("a", |m| Ok(beside(m, "root", &all, c, axis, side, gap))).expect("a"))
             }
             "mirror" => {
@@ -146,7 +164,9 @@ fn operations() {
                 sels(&s)
             }
             "mirrorBad" => {
-                let s = m.change("a", |m| Ok((mirror_across(m, "root", &[a], 0, a, false), mirror_across(m, "root", &[a, b], 0, 4242.0, false)))).expect("a");
+                let s = m
+                    .change("a", |m| Ok((mirror_across(m, "root", &[a], 0, a, false), mirror_across(m, "root", &[a, b], 0, 4242.0, false))))
+                    .expect("a");
                 json!([sels(&s.0), sels(&s.1)])
             }
             "drop" => {

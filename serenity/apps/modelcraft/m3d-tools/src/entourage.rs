@@ -600,8 +600,13 @@ pub fn read_parts_text(text: &str) -> Option<Vec<Range>> {
         let alpha = match alpha {
             None => 1.0,
             Some(al) => {
-                let ok = |t: &str| t.strip_prefix('0').is_some_and(|d| d.is_empty() || (d.starts_with('.') && d.len() > 1 && d[1..].bytes().all(|c| c.is_ascii_digit())));
-                let one = al.strip_prefix("1").is_some_and(|d| d.is_empty() || (d.starts_with('.') && d.len() > 1 && d[1..].bytes().all(|c| c == b'0')));
+                let ok = |t: &str| {
+                    t.strip_prefix('0')
+                        .is_some_and(|d| d.is_empty() || (d.starts_with('.') && d.len() > 1 && d[1..].bytes().all(|c| c.is_ascii_digit())))
+                };
+                let one = al
+                    .strip_prefix("1")
+                    .is_some_and(|d| d.is_empty() || (d.starts_with('.') && d.len() > 1 && d[1..].bytes().all(|c| c == b'0')));
                 if !(ok(al) || one) {
                     return None;
                 }

@@ -22,12 +22,33 @@ fn num(v: &Value) -> f64 {
 }
 /// The oracle's option object over the JS defaults, as the Rust options.
 fn opts(c: &Value) -> StraightOpts {
-    let mut v = VaseOpts { body: "belly".into(), width: 90.0, height: 120.0, foot_w: Some(60.0), mouth_w: Some(70.0), wall: 2.0, rows: 40.0, n: 96.0, hollow: true, pat_count: 12.0, pat_depth: 0.0, ..VaseOpts::default() };
+    let mut v = VaseOpts {
+        body: "belly".into(),
+        width: 90.0,
+        height: 120.0,
+        foot_w: Some(60.0),
+        mouth_w: Some(70.0),
+        wall: 2.0,
+        rows: 40.0,
+        n: 96.0,
+        hollow: true,
+        pat_count: 12.0,
+        pat_depth: 0.0,
+        ..VaseOpts::default()
+    };
     let get = |k: &str| c.get(k);
     if let Some(x) = get("body").and_then(Value::as_str) {
         v.body = x.into();
     }
-    for (k, slot) in [("width", &mut v.width), ("height", &mut v.height), ("wall", &mut v.wall), ("n", &mut v.n), ("twist", &mut v.twist), ("patCount", &mut v.pat_count), ("patDepth", &mut v.pat_depth)] {
+    for (k, slot) in [
+        ("width", &mut v.width),
+        ("height", &mut v.height),
+        ("wall", &mut v.wall),
+        ("n", &mut v.n),
+        ("twist", &mut v.twist),
+        ("patCount", &mut v.pat_count),
+        ("patDepth", &mut v.pat_depth),
+    ] {
         if let Some(x) = get(k) {
             *slot = num(x);
         }
@@ -95,7 +116,11 @@ fn shaped_and_common() {
         same(&if g.is_nan() { json!("NaN") } else { json!(g) }, &r[1], &format!("shapedMin {}", r[0]));
     }
     for r in list(&o["common"]) {
-        let (hollow, wall, twist) = (r[0]["hollow"].as_bool().unwrap_or(true), num(&r[0]["wall"]), if r[0].get("twist").is_some() { num(&r[0]["twist"]) } else { 0.0 });
+        let (hollow, wall, twist) = (
+            r[0]["hollow"].as_bool().unwrap_or(true),
+            num(&r[0]["wall"]),
+            if r[0].get("twist").is_some() { num(&r[0]["twist"]) } else { 0.0 },
+        );
         let got = match check_common(hollow, wall, twist) {
             Ok(()) => "ok".to_string(),
             Err(e) => code(&e),
@@ -113,8 +138,13 @@ fn rings() {
         let pf = Profile::new(&so, so.vase.wall).expect("profile");
         let n = 24;
         let null = Value::Null;
-        let sec_a = section(&so.vase.section, n, if so.vase.section_opt.is_null() { &null } else { &so.vase.section_opt }).expect("section");
-        let sec_b = if !so.vase.top.is_empty() && so.vase.top != "same" { section(&so.vase.top, n, if so.vase.top_opt.is_null() { &null } else { &so.vase.top_opt }).expect("top") } else { sec_a.clone() };
+        let sec_a =
+            section(&so.vase.section, n, if so.vase.section_opt.is_null() { &null } else { &so.vase.section_opt }).expect("section");
+        let sec_b = if !so.vase.top.is_empty() && so.vase.top != "same" {
+            section(&so.vase.top, n, if so.vase.top_opt.is_null() { &null } else { &so.vase.top_opt }).expect("top")
+        } else {
+            sec_a.clone()
+        };
         let mk = MakeRing::new(&so.vase, n, &pf, &sec_a, &sec_b);
         let fs: Vec<f64> = list(&want["fs"]).iter().map(num).collect();
         let p = &want["part"];

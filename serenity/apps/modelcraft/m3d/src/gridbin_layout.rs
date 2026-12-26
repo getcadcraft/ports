@@ -152,7 +152,12 @@ pub fn join_cells(layout: &Layout, a: [i64; 2], b: [i64; 2]) -> Res<Layout> {
         .cells
         .iter()
         .enumerate()
-        .map(|(r, row)| row.iter().enumerate().map(|(c, id)| if (c as i64) >= c0 && (c as i64) <= c1 && (r as i64) >= r0 && (r as i64) <= r1 { -1 } else { *id }).collect())
+        .map(|(r, row)| {
+            row.iter()
+                .enumerate()
+                .map(|(c, id)| if (c as i64) >= c0 && (c as i64) <= c1 && (r as i64) >= r0 && (r as i64) <= r1 { -1 } else { *id })
+                .collect()
+        })
         .collect();
     Ok(Layout { cols: layout.cols, rows: layout.rows, cells: renumber(cells) })
 }
@@ -226,7 +231,8 @@ pub fn label_words(text: &str) -> Res<Vec<Vec<String>>> {
     let chars: Vec<char> = text.chars().collect();
     let mut parts: Vec<String> = vec![String::new()];
     for (i, c) in chars.iter().enumerate() {
-        let split = *c == ';' || (*c == ',' && !(i > 0 && chars[i - 1].is_ascii_digit() && chars.get(i + 1).is_some_and(char::is_ascii_digit)));
+        let split =
+            *c == ';' || (*c == ',' && !(i > 0 && chars[i - 1].is_ascii_digit() && chars.get(i + 1).is_some_and(char::is_ascii_digit)));
         if split {
             parts.push(String::new());
         } else if let Some(last) = parts.last_mut() {
@@ -374,6 +380,17 @@ pub fn label_solid(o: &LabelOpts<'_>, font: &dyn LabelFont, ops: &mut dyn BoolOp
         return Err(refuse("size", &format!("a label makes {} triangles, more than {MAX_TRIS} allowed", tris.len())));
     }
     let ext = extent(&tris);
-    let stats = LabelStats { ext, triangles: tris.len(), volume: volume(&tris) / 1000.0, style, letter: height, asked, shrunk, missing, room, weight };
+    let stats = LabelStats {
+        ext,
+        triangles: tris.len(),
+        volume: volume(&tris) / 1000.0,
+        style,
+        letter: height,
+        asked,
+        shrunk,
+        missing,
+        room,
+        weight,
+    };
     Ok((tris, stats))
 }

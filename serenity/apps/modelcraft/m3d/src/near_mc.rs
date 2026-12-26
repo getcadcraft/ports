@@ -66,7 +66,15 @@ pub fn closest_on_tri(p: P3, a: P3, b: P3, c: P3) -> P3 {
 pub fn closest_seg_seg(p1: P3, q1: P3, p2: P3, q2: P3) -> (P3, P3) {
     let (d1, d2, r) = (sub(q1, p1), sub(q2, p2), sub(p1, p2));
     let (a, e, f) = (dot(d1, d1), dot(d2, d2), dot(d2, r));
-    let clamp = |x: f64| if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x };
+    let clamp = |x: f64| {
+        if x < 0.0 {
+            0.0
+        } else if x > 1.0 {
+            1.0
+        } else {
+            x
+        }
+    };
     let (s, t);
     if a <= 1e-24 && e <= 1e-24 {
         s = 0.0;
@@ -365,7 +373,11 @@ pub fn near_objects(model: &Model, id: f64, distance: f64, level: &[f64]) -> Res
             continue;
         }
         let touching = r.hit || r.d < TOUCH;
-        let nm = name.clone().filter(|n| !n.is_empty()).or_else(|| model.defs.get(def).map(|d| d.name.clone()).filter(|n| !n.is_empty())).unwrap_or_default();
+        let nm = name
+            .clone()
+            .filter(|n| !n.is_empty())
+            .or_else(|| model.defs.get(def).map(|d| d.name.clone()).filter(|n| !n.is_empty()))
+            .unwrap_or_default();
         rows.push(Row { id: *iid, name: nm, distance: if touching { 0.0 } else { r.d }, point_a: r.pa, point_b: r.pb, touching });
     }
     rows.sort_by(|a, b| {

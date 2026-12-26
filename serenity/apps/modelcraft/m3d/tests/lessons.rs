@@ -38,7 +38,13 @@ fn draw(m: &mut Model, d: &str) -> cc_m3d::Res<Vec<f64>> {
     Ok(def
         .faces
         .iter()
-        .filter(|(_, f)| f.loops.len() == 1 && def.verts.get(f.loops[0][0]).is_some_and(|p| p[2] > 1.9) && f.loops[0].iter().all(|v| def.verts.get(*v).is_some_and(|p| (0.99..=3.01).contains(&p[0]) && (0.99..=3.01).contains(&p[1]))))
+        .filter(|(_, f)| {
+            f.loops.len() == 1
+                && def.verts.get(f.loops[0][0]).is_some_and(|p| p[2] > 1.9)
+                && f.loops[0]
+                    .iter()
+                    .all(|v| def.verts.get(*v).is_some_and(|p| (0.99..=3.01).contains(&p[0]) && (0.99..=3.01).contains(&p[1])))
+        })
         .map(|(id, _)| id)
         .collect())
 }
@@ -119,7 +125,15 @@ fn lessons_and_probes() {
     for r in list(&o["probes"]) {
         let (facts, model) = match &r[0] {
             Value::String(_) => (None, drawn),
-            f => (Some(Facts { face: truthy(&f["face"]), solid: truthy(&f["solid"]), group: truthy(&f["group"]), print: truthy(&f["print"]) }), tunnel),
+            f => (
+                Some(Facts {
+                    face: truthy(&f["face"]),
+                    solid: truthy(&f["solid"]),
+                    group: truthy(&f["group"]),
+                    print: truthy(&f["print"]),
+                }),
+                tunnel,
+            ),
         };
         let hole = || hole_facts(model);
         let want = r[1].as_object().cloned().unwrap_or_default();

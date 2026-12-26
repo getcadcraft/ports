@@ -29,7 +29,8 @@ pub fn set_members(model: &Model, def: &Def) -> Vec<f64> {
     }
     let names: Vec<(f64, String)> = def.insts.iter().map(|(id, i)| (id, name_of_placement(model, i))).collect();
     let units = |s: &str| s.encode_utf16().count();
-    let bases: HashSet<String> = names.iter().filter(|(_, n)| units(n) > 5 && n.ends_with("_LOD0")).map(|(_, n)| n[..n.len() - 5].to_string()).collect();
+    let bases: HashSet<String> =
+        names.iter().filter(|(_, n)| units(n) > 5 && n.ends_with("_LOD0")).map(|(_, n)| n[..n.len() - 5].to_string()).collect();
     if bases.is_empty() {
         return out;
     }

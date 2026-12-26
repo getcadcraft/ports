@@ -183,7 +183,12 @@ pub fn locale_compare(a: &str, b: &str) -> Ordering {
 /// `componentList(model)`: each component definition with how many placements it has, most used first (name order on ties).
 pub fn component_list(model: &Model) -> Vec<Comp> {
     let used = model.instance_counts();
-    let mut v: Vec<Comp> = model.defs.values().filter(|d| d.kind == "component").map(|d| Comp { id: d.id.clone(), name: d.name.clone(), n: used.get(&d.id).copied().unwrap_or(0.0) }).collect();
+    let mut v: Vec<Comp> = model
+        .defs
+        .values()
+        .filter(|d| d.kind == "component")
+        .map(|d| Comp { id: d.id.clone(), name: d.name.clone(), n: used.get(&d.id).copied().unwrap_or(0.0) })
+        .collect();
     v.sort_by(|a, b| b.n.partial_cmp(&a.n).unwrap_or(Ordering::Equal).then_with(|| locale_compare(&a.name, &b.name)));
     v
 }

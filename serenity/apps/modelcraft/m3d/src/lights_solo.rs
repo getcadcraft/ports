@@ -29,7 +29,8 @@ pub fn solo_plan(lights: &IdMap<Light>, id: f64, was: Option<&Was>) -> SoloPlan 
         return SoloPlan { patches: vec![], was: None };
     }
     if is_solo(lights, id) {
-        let patches = lights.iter().filter_map(|(k, l)| was.and_then(|w| w.get(&k.to_bits())).filter(|w| **w != l.on).map(|w| (k, *w))).collect();
+        let patches =
+            lights.iter().filter_map(|(k, l)| was.and_then(|w| w.get(&k.to_bits())).filter(|w| **w != l.on).map(|w| (k, *w))).collect();
         return SoloPlan { patches, was: None };
     }
     let prev: Was = lights.iter().map(|(k, l)| (k.to_bits(), l.on)).collect();

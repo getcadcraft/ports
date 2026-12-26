@@ -4,10 +4,10 @@
 //! takes them away without touching what the person drew. Call every function that changes the model inside
 //! `Model::change`. Refusals are [`ToolError`]s with the JS's code, text and next steps.
 
+use cc_m3d::Error;
 use cc_m3d::js::{max, min, round};
 use cc_m3d::model::{Model, Tag};
 use cc_m3d::vec::M4;
-use cc_m3d::Error;
 use serde_json::{Value, json};
 
 use crate::scene_say::{CLOTHES, PERSON_KINDS, Region, SpreadOpts, TREE_KINDS, UMBRELLAS, habit_of, placement, rng, spread, variants_for};
@@ -105,7 +105,8 @@ pub fn places_of(model: &Model, limit: f64) -> (Vec<Value>, f64) {
         let Some(bb) = box_of(model, inst) else { continue };
         let d = model.defs.get(&inst.def);
         let (height, dx, dy) = (bb.max[2] - bb.min[2], bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]);
-        let name = inst.name.clone().filter(|n| !n.is_empty()).or_else(|| d.map(|d| d.name.clone()).filter(|n| !n.is_empty())).unwrap_or_default();
+        let name =
+            inst.name.clone().filter(|n| !n.is_empty()).or_else(|| d.map(|d| d.name.clone()).filter(|n| !n.is_empty())).unwrap_or_default();
         out.push((
             dx * dy,
             json!({"instance": id, "name": name, "kind": if height <= 0.6 { "flat" } else { "standing" },
@@ -128,7 +129,8 @@ pub fn places_of(model: &Model, limit: f64) -> (Vec<Value>, f64) {
         let Some(pts) = cc_m3d::def::f_pts(root, f).into_iter().next() else { continue };
         let z = pts.first().map_or(f64::NAN, |p| p[2]);
         let fold = |g: fn(f64, f64) -> f64, s: f64, k: usize| pts.iter().fold(s, |a, p| g(a, p[k]));
-        let (x0, y0, x1, y1) = (fold(min, f64::INFINITY, 0), fold(min, f64::INFINITY, 1), fold(max, f64::NEG_INFINITY, 0), fold(max, f64::NEG_INFINITY, 1));
+        let (x0, y0, x1, y1) =
+            (fold(min, f64::INFINITY, 0), fold(min, f64::INFINITY, 1), fold(max, f64::NEG_INFINITY, 0), fold(max, f64::NEG_INFINITY, 1));
         out.push((
             area,
             json!({"face": id, "name": "", "kind": "flat", "bbox": {"min": [r3(x0), r3(y0), r3(z)], "max": [r3(x1), r3(y1), r3(z)]},
@@ -225,14 +227,23 @@ pub fn region_for(model: &Model, w: &Where) -> SRes<Ground> {
     if let Some(iid) = w.instance {
         let inst = root.insts.get(iid).filter(|i| scene_kind(model, &i.def).is_none());
         let Some(inst) = inst else {
-            return Err(tool("not_found", format!("There is no placement {} to stand things on.", cc_m3d::js::num_str(iid)), &["Call places_list for the ids."]));
+            return Err(tool(
+                "not_found",
+                format!("There is no placement {} to stand things on.", cc_m3d::js::num_str(iid)),
+                &["Call places_list for the ids."],
+            ));
         };
         let Some(bb) = box_of(model, inst) else {
             return Err(tool("not_found", "That placement has no geometry.".into(), &["Call places_list for the ids."]));
         };
         let z = w.z.unwrap_or(bb.max[2]);
         let d = model.defs.get(&inst.def);
-        let label = inst.name.clone().filter(|n| !n.is_empty()).or_else(|| d.map(|d| d.name.clone()).filter(|n| !n.is_empty())).unwrap_or_else(|| format!("placement {}", cc_m3d::js::num_str(iid)));
+        let label = inst
+            .name
+            .clone()
+            .filter(|n| !n.is_empty())
+            .or_else(|| d.map(|d| d.name.clone()).filter(|n| !n.is_empty()))
+            .unwrap_or_else(|| format!("placement {}", cc_m3d::js::num_str(iid)));
         return Ok(Ground {
             rect: [bb.min[0], bb.min[1], bb.max[0], bb.max[1]],
             poly: None,
@@ -245,14 +256,23 @@ pub fn region_for(model: &Model, w: &Where) -> SRes<Ground> {
     }
     if let Some(fid) = w.face {
         let Some(f) = root.faces.get(fid) else {
-            return Err(tool("not_found", format!("There is no loose face {} at the top level.", cc_m3d::js::num_str(fid)), &["Call places_list for ids of flat faces."]));
+            return Err(tool(
+                "not_found",
+                format!("There is no loose face {} at the top level.", cc_m3d::js::num_str(fid)),
+                &["Call places_list for ids of flat faces."],
+            ));
         };
         let pts = cc_m3d::def::f_pts(root, f).into_iter().next().ok_or(Error::Type)?;
         let fold = |g: fn(f64, f64) -> f64, s: f64, k: usize| pts.iter().fold(s, |a, p| g(a, p[k]));
         let poly: Vec<[f64; 2]> = pts.iter().map(|p| [p[0], p[1]]).collect();
         let z = w.z.unwrap_or_else(|| pts.first().map_or(f64::NAN, |p| p[2]));
         return Ok(Ground {
-            rect: [fold(min, f64::INFINITY, 0), fold(min, f64::INFINITY, 1), fold(max, f64::NEG_INFINITY, 0), fold(max, f64::NEG_INFINITY, 1)],
+            rect: [
+                fold(min, f64::INFINITY, 0),
+                fold(min, f64::INFINITY, 1),
+                fold(max, f64::NEG_INFINITY, 0),
+                fold(max, f64::NEG_INFINITY, 1),
+            ],
             poly: Some(poly),
             line: None,
             z,
@@ -264,7 +284,15 @@ pub fn region_for(model: &Model, w: &Where) -> SRes<Ground> {
     let z = w.z.unwrap_or(0.0);
     let avoid = clear(&standing(model, None), z);
     if let Some([x0, y0, x1, y1]) = w.rect {
-        return Ok(Ground { rect: [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)], poly: None, line: None, z, avoid, label: "the rectangle".into(), tall: false });
+        return Ok(Ground {
+            rect: [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)],
+            poly: None,
+            line: None,
+            z,
+            avoid,
+            label: "the rectangle".into(),
+            tall: false,
+        });
     }
     Ok(Ground { rect: [0.0; 4], poly: None, line: w.line, z, avoid, label: "the line".into(), tall: false })
 }
@@ -283,7 +311,10 @@ fn strip_group(slug: &str) -> String {
 /// A look: a key, the recolours and the omitted parts (what `variantsFor` gives).
 fn look_of(v: &Value) -> (String, Vec<(String, String)>, Vec<String>) {
     let key = v["key"].as_str().unwrap_or("").to_string();
-    let rc = v["recolor"].as_object().map(|m| m.iter().map(|(k, c)| (k.clone(), c.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+    let rc = v["recolor"]
+        .as_object()
+        .map(|m| m.iter().map(|(k, c)| (k.clone(), c.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
     let om = v["omit"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     (key, rc, om)
 }
@@ -355,7 +386,15 @@ pub struct TreeOpts {
 }
 impl Default for TreeOpts {
     fn default() -> Self {
-        Self { kind: "tree-deciduous-6m".into(), count: 5.0, where_: Where::default(), season: "summer".into(), seed: None, min_dist: None, jitter: None }
+        Self {
+            kind: "tree-deciduous-6m".into(),
+            count: 5.0,
+            where_: Where::default(),
+            season: "summer".into(),
+            seed: None,
+            min_dist: None,
+            jitter: None,
+        }
     }
 }
 /// What `plantTrees` returns.
@@ -387,10 +426,18 @@ fn crown_of(kind: &str) -> f64 {
 /// `plantTrees(model, opts)`.
 pub fn plant_trees(model: &mut Model, o: &TreeOpts) -> SRes<Planted> {
     if !TREE_KINDS.contains(&o.kind.as_str()) {
-        return Err(tool("invalid_argument", format!("Unknown tree kind \"{}\".", o.kind), &[&format!("Use one of: {}.", TREE_KINDS.join(", "))]));
+        return Err(tool(
+            "invalid_argument",
+            format!("Unknown tree kind \"{}\".", o.kind),
+            &[&format!("Use one of: {}.", TREE_KINDS.join(", "))],
+        ));
     }
     if scene_counts(model).trees + o.count > MAX_PLACED {
-        return Err(tool("too_large", format!("The scene holds at most {} trees.", MAX_PLACED), &["Call entourage_delete to clear some first."]));
+        return Err(tool(
+            "too_large",
+            format!("The scene holds at most {} trees.", MAX_PLACED),
+            &["Call entourage_delete to clear some first."],
+        ));
     }
     let g = region_for(model, &o.where_)?;
     let variants = variants_for(&o.kind, &o.season).map_err(plain)?;
@@ -433,7 +480,13 @@ pub struct PeopleOpts {
 }
 impl Default for PeopleOpts {
     fn default() -> Self {
-        Self { count: 6.0, where_: Where::default(), mix: PERSON_KINDS.iter().map(|s| (*s).to_string()).collect(), umbrellas: false, seed: None }
+        Self {
+            count: 6.0,
+            where_: Where::default(),
+            mix: PERSON_KINDS.iter().map(|s| (*s).to_string()).collect(),
+            umbrellas: false,
+            seed: None,
+        }
     }
 }
 /// What `plantPeople` returns.
@@ -454,14 +507,25 @@ pub fn plant_people(model: &mut Model, o: &PeopleOpts) -> SRes<PeoplePlanted> {
         return Err(tool("invalid_argument", "mix names no known figure.".into(), &[&format!("Use any of: {}.", PERSON_KINDS.join(", "))]));
     }
     if scene_counts(model).people + o.count > MAX_PLACED {
-        return Err(tool("too_large", format!("The scene holds at most {} people.", MAX_PLACED), &["Call entourage_delete to clear some first."]));
+        return Err(tool(
+            "too_large",
+            format!("The scene holds at most {} people.", MAX_PLACED),
+            &["Call entourage_delete to clear some first."],
+        ));
     }
     let g = region_for(model, &o.where_)?;
     let sd = match o.seed {
         Some(s) if s.is_finite() => s,
         _ => seed_of(model, o.count + 31.0),
     };
-    let so = SpreadOpts { min_dist: if o.umbrellas { 1.4 } else { 0.9 }, seed: sd, avoid: g.avoid.clone(), keep: vec![], margin: 0.4, jitter: 0.5 };
+    let so = SpreadOpts {
+        min_dist: if o.umbrellas { 1.4 } else { 0.9 },
+        seed: sd,
+        avoid: g.avoid.clone(),
+        keep: vec![],
+        margin: 0.4,
+        jitter: 0.5,
+    };
     let (points, short) = g.with_region(|r| spread(r, o.count, &so));
     let mut rnd = rng(xor32(sd, 0x85eb_ca6b));
     let tag = ensure_tag(model, SCENE_PEOPLE);
@@ -523,7 +587,10 @@ pub fn clear_scene(model: &mut Model, what: &str) -> f64 {
         "people" => &["person", "umbrella"],
         _ => &["tree", "person", "umbrella"],
     };
-    let ids: Vec<f64> = model.root().map(|r| r.insts.iter().filter(|(_, i)| scene_kind(model, &i.def).is_some_and(|k| kinds.contains(&k))).map(|(id, _)| id).collect()).unwrap_or_default();
+    let ids: Vec<f64> = model
+        .root()
+        .map(|r| r.insts.iter().filter(|(_, i)| scene_kind(model, &i.def).is_some_and(|k| kinds.contains(&k))).map(|(id, _)| id).collect())
+        .unwrap_or_default();
     if let Some(root) = model.def_mut("root") {
         for id in &ids {
             root.insts.delete(*id);

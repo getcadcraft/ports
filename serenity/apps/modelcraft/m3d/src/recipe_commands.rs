@@ -123,7 +123,11 @@ pub fn make_recipe(model: &mut Model, parent: &str, sel: &[Sel], kind: &str) -> 
 /// `backToOriginal(model, parent, iid)` → (iid, source definition id, how many other placements still use the recipe).
 pub fn back_to_original(model: &mut Model, parent: &str, iid: f64) -> Res<(f64, String, f64)> {
     let inst_def = model.defs.get(parent).and_then(|p| p.insts.get(iid)).map(|i| i.def.clone());
-    let d = inst_def.as_ref().and_then(|d| model.def(d)).filter(|d| is_stacked(d)).map(|d| (d.id.clone(), d.mods.as_ref().map(|m| m.src.clone()).unwrap_or_default()));
+    let d = inst_def
+        .as_ref()
+        .and_then(|d| model.def(d))
+        .filter(|d| is_stacked(d))
+        .map(|d| (d.id.clone(), d.mods.as_ref().map(|m| m.src.clone()).unwrap_or_default()));
     let Some((did, src_id)) = d else { return Err(bad("app.recipe.not_stacked")) };
     if model.def(&src_id).is_none() {
         return Err(bad("app.gmod.bool.src_gone"));
