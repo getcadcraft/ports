@@ -119,6 +119,7 @@ pub mod paint;
 pub mod part;
 pub mod photo_match;
 pub mod picture_solid;
+pub mod pivot;
 pub mod pictureframe;
 pub mod pinned_sizes;
 pub mod pt_adapt;
