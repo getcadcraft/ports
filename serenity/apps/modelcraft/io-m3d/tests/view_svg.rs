@@ -84,3 +84,17 @@ fn write_svg_oracle() {
         assert_eq!(c["res"]["ok"]["text"].as_str(), Some(got.as_str()), "{}", c["title"]);
     }
 }
+
+#[test]
+fn count_faces_counts_shown_polygons() {
+    // a cube of six quads (the number worldFaces hands out for it in the JavaScript: one polygon per face)
+    let mut model = cc_m3d::Model::new();
+    let ply = "ply\nformat ascii 1.0\nelement vertex 8\nproperty float x\nproperty float y\nproperty float z\nelement face 6\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n1 1 0\n0 1 0\n0 0 1\n1 0 1\n1 1 1\n0 1 1\n4 0 3 2 1\n4 4 5 6 7\n4 0 1 5 4\n4 1 2 6 5\n4 2 3 7 6\n4 3 0 4 7\n";
+    let p = cc_io_m3d::ply::read_ply(ply.as_bytes()).expect("ply");
+    let r = cc_io_m3d::ply::import_ply(&mut model, &p, "c");
+    assert_eq!(count_faces(&model), 0);
+    if let Some(root) = model.def_mut("root") {
+        cc_m3d::model::place(root, &r.def, &cc_m3d::vec::IDENT);
+    }
+    assert_eq!(count_faces(&model), 6);
+}

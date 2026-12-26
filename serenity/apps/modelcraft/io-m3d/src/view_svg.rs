@@ -484,3 +484,10 @@ pub fn write_svg(dw: &Drawing, title: &str) -> String {
     out.push(String::new());
     out.join("\n")
 }
+
+/// `countFaces(model)`: the number of polygons the view would hold (for the large-file warning).
+pub fn count_faces(model: &cc_m3d::Model) -> usize {
+    let mut n = 0;
+    crate::meshimp::world_faces_shown(model, false, &mut |_, _| n += 1);
+    n
+}

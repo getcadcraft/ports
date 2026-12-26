@@ -103,7 +103,16 @@ fn xd(wm: &M4, n: P3) -> P3 {
 /// (STL). `each(corners, path)`: `path` = the instance ids from the model down to the group or component the face is in
 /// (empty = loose in the model; 0.16 MW.1087).
 pub fn world_faces(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
-    model.walk("root", &IDENT, &mut |d, wm, path, pc| {
+    world_faces_in(model, false, triangles, each);
+}
+
+/// `worldFaces` over what is shown (`walkShown`: no hidden placements or hidden tags), as view-svg.js reads the model.
+pub fn world_faces_shown(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
+    world_faces_in(model, true, triangles, each);
+}
+
+fn world_faces_in(model: &Model, shown: bool, triangles: bool, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
+    let mut cb = |d: &Def, wm: &M4, path: &[f64], pc: Option<&str>| -> bool {
         let mirror = det3(wm) < 0.0;
         if let Some(m) = &d.mesh {
             let nc = m.corner_normals(false);
@@ -168,5 +177,10 @@ pub fn world_faces(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corn
             }
         }
         true
-    });
+    };
+    if shown {
+        model.walk_shown("root", &IDENT, &mut cb);
+    } else {
+        model.walk("root", &IDENT, &mut cb);
+    }
 }

@@ -40,6 +40,7 @@ pub mod gridbin_bool;
 pub mod i18n;
 pub mod ifc;
 pub mod jsx;
+pub mod limit_colors;
 pub mod mesh_writers;
 pub mod meshimp;
 pub mod meshup;
