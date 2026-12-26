@@ -66,6 +66,7 @@ pub mod sheet_export;
 pub mod site;
 pub mod skp;
 pub mod solids;
+pub mod step_import;
 pub mod stl;
 pub mod strokefont;
 pub mod swept;
