@@ -14,9 +14,9 @@ this is a port, and it does not have everything the apps have.
 | [`packaging/serenity/`](packaging/serenity/) | the package, its installers and the SerenityOS port recipe |
 | [`docs/`](docs/) | plans, gaps and progress; start with [`docs/gaps.md`](docs/gaps.md) |
 
-**Version 0.16.0** (2026-12-22): CadCraft carries chosen parts of the 0.14.0, 0.14.2, 0.15.0 and 0.16.0 releases, not all of
-any of them. Test packages have been built and run in guests; no package has been published. What a release takes is
-in [`tools/port/RELEASE.md`](tools/port/RELEASE.md).
+**Version 0.16.0** (2026-12-22; the 0.16.0 gap pass merged 2026-12-26): CadCraft carries chosen parts of the 0.14.0,
+0.14.2, 0.15.0 and 0.16.0 releases, not all of any of them. Test packages have been built and run in guests; no package
+has been published. What a release takes is in [`tools/port/RELEASE.md`](tools/port/RELEASE.md).
 
 ## Release notes
 
@@ -32,8 +32,18 @@ Chosen parts of CadCraft 0.16.0 ([plan and what is left for later](docs/forward-
 - **Fixes and additions:** DIMREBUILD reads angular dimensions; block matching can ignore a plain text; leaders draw dot
   and open arrowheads and curves; the snap list Tab steps through is in the snap search.
 - **Not in it:** pasting from the system clipboard, review links, embedding, text drawn by the graphics card, the new
-  dialogs (multileader styles, coordinate systems, template, size-table grid), the PDF import's curves and fills, and the
-  other seven apps' own changes.
+  dialogs (multileader styles, coordinate systems, template, size-table grid), and the PDF import's curves and fills.
+
+The 0.16.0 gap pass (pull request 4, merged `56b9f0b1` on 2026-12-26; its follow-up, REPO.22, `d230cf4a`, closed the
+gate) brought the other seven apps' 0.16.0 slices and CadCraft's CAD-012–015 (libitem and arrays) into `main`.
+MarkupCraft and TakeoffCraft's 0.16.0 queues are complete; ModelCraft (MOC-001–012), BimCraft (BIM-001–009, with
+analysis-bim 1/2), CivilCraft (CIV-001–004, 006–012, 017), DetailCraft (DET-022 ends the non-UI queue; UI slices remain)
+and PartCraft (PAR-001–012) carry part of 0.16.0. The merge stack, resolutions and verification are in
+[`docs/suite-0.16.md`](docs/suite-0.16.md).
+The REPO.22 local gate: `cargo fmt --all -- --check` clean; clippy 0 errors; 589 test binaries, 4,035 passed, 0 failed,
+6 ignored; assets, layers, wasm, deny (with network) and the fuzz smoke (63 targets) pass; the macOS and Windows edits
+were not run on the Linux host and need the remote result. What is still open is in [`docs/gaps.md`](docs/gaps.md),
+"Against 0.16.0", and each app's `docs/worklist-0.16/<app>.md`.
 
 ### 0.15.0 (2026-12-16)
 

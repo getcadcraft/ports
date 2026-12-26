@@ -1,6 +1,10 @@
 # Roadmap: CadCraft in Rust
 
-Last updated 2026-12-16 · Change: the 0.15.0 forward-port (FP15, chosen slices). Before that, 2026-12-13: the 0.14.2 forward-port (FP142). Before that, 2026-12-11: the 0.14.0 forward-port (FP14) and the PRO-cad1 layout in every app (FP14.96); the tree moved to `getcadcraft/ports` (REPO.1–REPO.11). Before that, 2026-10-27: web speed profiled and fixed (M15.3: the web allocator); DXF 2000 save speed measured again (S.5); all eight engines at parity; PartCraft and DetailCraft views; wasm threads measured and not shipped (M15.1).
+Last updated 2026-12-26 · Change: the 0.16.0 gap pass merged (pull request 4, 80 slices; REPO.22 gate fix); FP17 nine CadCraft core modules (2026-12-25); the 0.16.0 forward-port FP16 (2026-12-22). Before that: the 0.15.0 forward-port (FP15, chosen slices). Before that, 2026-12-13: the 0.14.2 forward-port (FP142). Before that, 2026-12-11: the 0.14.0 forward-port (FP14) and the PRO-cad1 layout in every app (FP14.96); the tree moved to `getcadcraft/ports` (REPO.1–REPO.11). Before that, 2026-10-27: web speed profiled and fixed (M15.3: the web allocator); DXF 2000 save speed measured again (S.5); all eight engines at parity; PartCraft and DetailCraft views; wasm threads measured and not shipped (M15.1).
+
+The dated rows and the milestone statuses below are the plan as it stood before the 0.16.0 gap pass. The current
+queue is [`replan-0.16.0.md`](replan-0.16.0.md) with [`worklist-0.16/`](worklist-0.16/), and the 0.16.0 gap pass's
+merge and verification are in [`suite-0.16.md`](suite-0.16.md).
 
 | Date | Change |
 |---|---|
@@ -15,6 +19,8 @@ Last updated 2026-12-16 · Change: the 0.15.0 forward-port (FP15, chosen slices)
 | 2026-12-11 | FP14: the 0.14.0 forward-port (chosen slices; `docs/forward-port-0.14.0.md`). The tree moved to `getcadcraft/ports` (REPO.1–REPO.11). FP14.96: the PRO-cad1 layout in every app. |
 | 2026-12-13 | FP142: the 0.14.2 forward-port (hole notes, UNITS, Report a problem, the new strings; `docs/forward-port-0.14.2.md`). |
 | 2026-12-16 | FP15: the 0.15.0 forward-port (chosen slices; `docs/forward-port-0.15.0.md`). |
+| 2026-12-25 | FP17: nine CadCraft core modules ported as libraries (`docs/port-worklist-0.16.md`). |
+| 2026-12-26 | The 0.16.0 gap pass merged: pull request 4, 80 slices; REPO.22 gate fix (`docs/suite-0.16.md`). |
 
 Speed decides. Every milestone is measured against the CadCraft 0.5 JavaScript build (reference:
 `getcadcraft.com/public_html/assets/apps/<app>/dev/`, `lib/{dwg,ifc,skp,shapes}`, `docs/apps/*.md`) with

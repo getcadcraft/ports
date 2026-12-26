@@ -1,7 +1,9 @@
 # Forward-porting to CadCraft 0.16.0
 
 Status: **the slices below are committed** (2026-12-21 to 2026-12-22); what each leaves open is in `docs/gaps.md`,
-"Against 0.16.0". 0.16.0 is a minor release and this is not all of it: the slices are commands a person types and fixes
+"Against 0.16.0". The 0.16.0 gap pass (pull request 4, merged into `main` as `56b9f0b1` on 2026-12-26) additionally
+landed CAD-012..015 (libitem, arrays); the nine FP17 core modules (2026-12-25) are on `main` with it. See
+`docs/suite-0.16.md`. 0.16.0 is a minor release and this is not all of it: the slices are commands a person types and fixes
 they can see, in the CadCraft engine. Everything else is listed under "Left for later". The rules are those of the
 earlier forward-ports (`docs/forward-port-0.12.1.md`, "Rules for every slice").
 
@@ -63,7 +65,8 @@ those two cases quietly, as LAYTRANS does, rather than print a key.
 | FP16.90 | the version a person sees is 0.16.0 | |
 
 Slices that turned out to have nothing to port: `tables.js` (`moveCols`), `keynotes.js`, `pdf-vector.js` (the features
-are absent from this port).
+are absent from this port; since then FP17, 2026-12-25, has landed `pdf-vector` as a library, see
+`docs/port-worklist-0.16.md`).
 
 ## ModelCraft 0.16.0 re-plan
 
@@ -236,14 +239,16 @@ and `sheetconvert` with their helpers, `sheet-rebend.js`, the `sheet-form.js` sh
 - PASTESPEC and pasting from the system clipboard (the SerenityOS windows do not read other programs' clipboard forms);
   REVIEWLINK, embedding in a web page (`embed-*`), the hosted connector, trusted folders and the support folder setting
   (all web or account features); text drawn by the graphics card (CARDTEXT, `gltext.js`); a sheet in a window of its own;
-  the light viewer for prerendered views; the screen tour.
+  the light viewer for prerendered views; the screen tour. (The hosted connector client is a library since FP17,
+  2026-12-25; it has no commands or dialogs.)
 - PDFIMPORT's curves and fills (`pdfimport-curves.js`, `pdfimport-fills.js`), hatch patterns made from lines
   (`hatch-capture.js`), TXTRECOVER's second reader (`textrecover-ocr.js`; TXTRECOVER itself is still not here).
 - The dialogs: multileader styles, coordinate systems, the new-drawing template, the size-table grid; the UCS icon's
   clicks, grips and menu; the Tab key and its status line for snap cycling; NEW starting from the template.
 - Ordinate dimensions in DIMREBUILD; BCONVERT's text-to-attribute plan; the multileader text style.
 - The other seven apps' own changes at 0.16.0 (the tags are recorded above), except TakeoffCraft's assistant tools
-  below.
+  below. (The 0.16.0 gap pass, pull request 4, has since landed chosen parts in the seven apps: MarkupCraft and
+  TakeoffCraft 0.16.0 queues complete, the rest partway; see `docs/worklist-0.16/`.)
 
 ## The other apps at 0.16.0: TakeoffCraft
 

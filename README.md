@@ -2,9 +2,9 @@
 
 [CadCraft](https://getcadcraft.com) on platforms the main apps do not reach. One directory per platform.
 
-| Platform | Directory | Version and state (2026-12-16) |
+| Platform | Directory | Version and state (2026-12-26) |
 |---|---|---|
-| [SerenityOS](https://serenityos.org) | [`serenity/`](serenity/) | CadCraft Studio's start screen and all eight apps run as one native program. **0.15.0** ([release notes](serenity/README.md#release-notes)). CadCraft carries chosen parts of 0.14.0, 0.14.2 and 0.15.0; the other seven apps are at the level they were ported at. Test builds only: no package has been published. |
+| [SerenityOS](https://serenityos.org) | [`serenity/`](serenity/) | CadCraft Studio's start screen and all eight apps run as one native program. **0.16.0** ([release notes](serenity/README.md#release-notes)). CadCraft carries chosen parts of 0.14.0, 0.14.2, 0.15.0 and 0.16.0. The 0.16.0 gap pass merged on 2026-12-26 ([merge and verification state](serenity/docs/suite-0.16.md)): MarkupCraft and TakeoffCraft's 0.16.0 queues are complete; ModelCraft, BimCraft, CivilCraft, DetailCraft, PartCraft and CadCraft carry part of 0.16.0. Test builds only: no package has been published. |
 
 Inside a platform's directory is the code people clone to build and run:
 

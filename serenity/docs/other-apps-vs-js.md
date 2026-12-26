@@ -1,9 +1,10 @@
 # The other apps against their JavaScript versions
 
-Status: measured 2026-12-14; **port status refreshed 2026-12-17**. The JavaScript measurements below are unchanged.
-Five of the seven non-CadCraft apps (ModelCraft, BimCraft, CivilCraft, DetailCraft and PartCraft) now have partial
-0.14.0 forward-port branches. MarkupCraft and TakeoffCraft are outside this update; their current gaps are in their own
-branch documents (`docs/forward-port-markupcraft-0.14.md`, `docs/forward-port-takeoffcraft-0.14.md`).
+Status: measured 2026-12-14; **port status refreshed 2026-12-17, then 2026-12-26**. The JavaScript measurements
+below are unchanged. The 0.14 branches and the 0.16.0 gap pass are merged on `main` (pull request 4, `56b9f0b1`).
+The 2026-12-17 status section below is a snapshot of the 0.14 branches (since merged). Current state: MarkupCraft and
+TakeoffCraft 0.16.0 queues are complete, the other five apps are partway (see [suite-0.16.md](suite-0.16.md),
+[worklist-0.16/](worklist-0.16/) and [gaps.md](gaps.md)).
 
 The Rust port's seven non-CadCraft apps started at their 0.5 JavaScript level
 ([`apps/README.md`](../apps/README.md); [`gaps.md`](gaps.md) items 4–7 record the 0.5 work).
@@ -50,6 +51,22 @@ that show up in several apps' help are `my-objects`, `split-view`, `usd`, `issue
 `reference-pictures`, the render-pages family and `vr-review`. Shared Rust pieces have started to land on the partial
 branches (unit tables/preferences, undo reporters, workspace/viewport state, live/presence helpers and the like), but
 each app still has open shared-shell, model/IFC, UI and wiring work; the per-app sections say what is landed.
+
+## Current port status (2026-12-26)
+
+The 0.16.0 gap pass (pull request 4, merged into `main` as `56b9f0b1` on 2026-12-26) landed slices in all seven apps;
+CadCraft's part is CAD-012..015 (libitem, arrays). The per-slice record is in [worklist-0.16/](worklist-0.16/), the
+merge in [suite-0.16.md](suite-0.16.md), and every open item in [gaps.md](gaps.md), "Against 0.16.0".
+
+| App | Landed in the 0.16.0 gap pass | Main remaining |
+|---|---|---|
+| MarkupCraft | MRK-001–008, 010–015 (engine + UI); **0.16.0 queue complete** | the honest gaps recorded in [gaps.md](gaps.md) (no microphone capture or audio playback in the egui shell, no image clipboard service, PDF flattening differences, some browser-only bits not built) |
+| TakeoffCraft | TAK-001–007 (engine + review fixes TAK-004 + UI); **0.16.0 queue complete** | the honest gaps recorded in [gaps.md](gaps.md) |
+| ModelCraft | MOC-001–012: print-split, model, block-build, channel-route, usd, mold, lamp, photo-match, scatter, comp-attrs | the queue continues at MOC-013 onward ([modelcraft.md](worklist-0.16/modelcraft.md)): agents, openings, infer, render-tools, support-rib, scale-zones, four-views, shapes-shelf, USD UI, etc. |
+| BimCraft | BIM-001–009: family-model, family-edit, drafting, family-ops, analysis-bim 1/2 | analysis-bim 2/2 and later modules |
+| CivilCraft | CIV-001–004, 006–012, 017: landxml, geotech, parcels, erosion, IFC civil model/corridors, site3d-landscape, river cluster, measure-tools | eg-agent (needs unported backing modules), ifc-civil/ifc-native, asbuilt, detention, drawing-arcs, featureline-pi, parcel-styles, site3d, civil-agent, river remainders, UIs |
+| DetailCraft | DET-003, 007–009, 013, 014, 017–019, 022: **non-UI queue complete**; only UI slices remain | UI slices DET-004–006, 010–012, 015, 016, 020, 021 and `olderCopy` |
+| PartCraft | PAR-001–012: ws-manufacture 1–6/6, sheet-mesh 1–5/5 + join/seam, manifold offset/slice | remaining sheet-mesh installers (sheetjog/bend/corner/rip/form/convert), sheet-form geometry, `outlineRectangle`, `Manifold::Project`, hardware, cam-paths, ws-manufacture panels |
 
 ## Current port status (2026-12-17)
 

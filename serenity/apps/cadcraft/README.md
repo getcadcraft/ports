@@ -15,7 +15,16 @@
 CadCraft's interface (panels, tools, ribbon) is in [`studio/ui-egui`](../../studio/ui-egui/), with the interface of the
 other apps; the code it shares with them is in [`lib/`](../../lib/). State on SerenityOS: [`../README.md`](../README.md).
 
-On SerenityOS CadCraft takes chosen parts of the 0.14.0 release, of the 0.14.2 patch and of the 0.15.0 release; what is in and what is not:
+On SerenityOS CadCraft takes chosen parts of the 0.14.0, 0.14.2, 0.15.0 and 0.16.0 releases, not all of any of them; what is in and what is not:
 [`docs/forward-port-0.14.0.md`](../../docs/forward-port-0.14.0.md),
 [`docs/forward-port-0.14.2.md`](../../docs/forward-port-0.14.2.md),
-[`docs/forward-port-0.15.0.md`](../../docs/forward-port-0.15.0.md) and [`docs/gaps.md`](../../docs/gaps.md).
+[`docs/forward-port-0.15.0.md`](../../docs/forward-port-0.15.0.md),
+[`docs/forward-port-0.16.0.md`](../../docs/forward-port-0.16.0.md) and [`docs/gaps.md`](../../docs/gaps.md).
+
+The 0.16.0 gap pass added CAD-012–015: libitem (variant and port catalog, preview, `validateItem`, packver) and
+associative arrays (`arrays.js` 1/2 and 2/2, `arrays-cmd.js`, ARRAYEDIT, grips, ARRAYPATH, the Properties rows; see
+[`docs/gaps.md`](../../docs/gaps.md), "Against 0.16.0"). The nine FP17 core modules (`classes`, `standards`, `tables-cad`,
+`hatch-gradient`, `diagram`, `pdf-vector`, `ole`, `metafile`, `hosted-client`) are in as libraries with oracle tests, but
+they have no commands or dialogs yet; diagram, metafile, ole and pdf-vector had already landed there, so their
+overlapping slices were not merged (see [`docs/suite-0.16.md`](../../docs/suite-0.16.md)). Open: the remaining
+[`docs/port-worklist-0.16.md`](../../docs/port-worklist-0.16.md) modules and [`docs/gaps.md`](../../docs/gaps.md).
