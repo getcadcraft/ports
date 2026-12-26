@@ -276,6 +276,7 @@ pub struct NearestOnTris {
     tri: Vec<i32>,
     tree: crate::bvh::BoxTree,
     size: f64,
+    last: i64,
 }
 
 impl NearestOnTris {
@@ -298,7 +299,40 @@ impl NearestOnTris {
             }
             _ => 1.0,
         };
-        NearestOnTris { pos: pos.to_vec(), tri: tri.to_vec(), tree, size }
+        NearestOnTris { pos: pos.to_vec(), tri: tri.to_vec(), tree, size, last: -1 }
+    }
+    /// `near.within(p, limit)` (MW.843, a mask's fade): only the distance, and no further than `limit`; the last hit bounds the
+    /// next, neighbouring, point.
+    pub fn within(&mut self, p: [f64; 3], limit: f64) -> f64 {
+        let v = |pos: &[f64], i: i32| -> [f64; 3] {
+            let i = i as usize * 3;
+            [pos[i], pos[i + 1], pos[i + 2]]
+        };
+        let far = |this: &NearestOnTris, t: usize| -> f64 {
+            let q = closest_on_tri(p, v(&this.pos, this.tri[t * 3]), v(&this.pos, this.tri[t * 3 + 1]), v(&this.pos, this.tri[t * 3 + 2]));
+            len3(sub3(q, p))
+        };
+        let best = std::cell::Cell::new(if self.last < 0 { limit } else { crate::js::min(limit, far(self, self.last as usize)) });
+        let last = std::cell::Cell::new(self.last);
+        {
+            let this: &NearestOnTris = self;
+            this.tree.walk(
+                |lo, hi| {
+                    let g = |k: usize| crate::js::max(crate::js::max(lo[k] - p[k], 0.0), p[k] - hi[k]);
+                    crate::js::hypot3(g(0), g(1), g(2)) < best.get()
+                },
+                |t| {
+                    let d = far(this, t as usize);
+                    if d < best.get() {
+                        best.set(d);
+                        last.set(i64::from(t));
+                    }
+                    false
+                },
+            );
+        }
+        self.last = last.get();
+        best.get()
     }
     /// `near(p)`: {q, d, t} of the closest triangle, or None when no triangle is near.
     pub fn nearest(&self, p: [f64; 3]) -> Option<NearHit> {
