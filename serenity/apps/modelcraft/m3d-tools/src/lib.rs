@@ -41,6 +41,7 @@ pub mod matlib;
 pub mod outj;
 pub mod overlay;
 pub mod scene;
+pub mod scene_say;
 pub mod session;
 pub mod starter;
 pub mod sun;
