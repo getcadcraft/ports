@@ -63,6 +63,7 @@ pub mod exr_util;
 pub mod exr_write;
 pub mod faceangle;
 pub mod file;
+pub mod firstmodel;
 pub mod frame_face;
 pub mod freehand;
 pub mod gridbin;
