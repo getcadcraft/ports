@@ -305,3 +305,58 @@ mod tests {
         assert!(lap_marks("side", [0.0; 3], [0.0; 3], [0.0; 3], 1.0).is_empty());
     }
 }
+
+/// `lapPlace(o)` (MW.631): where a lap dragged along its bar may go. The lap (length `lapL`, centre `from`) is asked to go to
+/// `want`; it moves in 5 mm steps and stops at the last place that keeps it out of a free zone (for its role), inside the bar's
+/// run `[x0, x1]`, and a lap length from the other laps. `o = { x0, x1, lapL, role, from, want, others, free }` →
+/// `{ at, stop }` (`stop` = what held it: `zone`, `end` or `lap`; null = it went all the way).
+pub fn lap_place(o: &Value) -> Value {
+    let f = |k: &str| o.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+    let (x0, x1, lap_l, from) = (f("x0"), f("x1"), f("lapL"), f("from"));
+    let role = match o.get("role") {
+        None | Some(Value::Null) => "all".to_string(),
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => crate::js::to_js_string(v),
+    };
+    let others: Vec<f64> = o.get("others").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+    let zones: Vec<Value> = o
+        .get("free")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter(|z| matches!(z.get("role").and_then(Value::as_str), Some(r) if r == "all" || r == role)).cloned().collect())
+        .unwrap_or_default();
+    let (lo, hi, step5) = (x0 + lap_l / 2.0, x1 - lap_l / 2.0, 5.0);
+    let why = |c: f64| -> Option<&'static str> {
+        if c < lo - TOL || c > hi + TOL {
+            return Some("end");
+        }
+        if hit(c, lap_l, &zones).is_some() {
+            return Some("zone");
+        }
+        if others.iter().any(|q| (q - c).abs() < lap_l - TOL) {
+            return Some("lap");
+        }
+        None
+    };
+    let want_n = match o.get("want") {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => crate::js::str_to_number(s),
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        _ => f64::NAN,
+    };
+    let want = round(want_n / step5) * step5;
+    if !want.is_finite() {
+        return json!({ "at": from, "stop": null });
+    }
+    let dir = if want >= from { 1.0 } else { -1.0 };
+    let (mut at, mut stop): (f64, Option<&str>) = (from, None);
+    while (want - at).abs() > 1e-9 {
+        let next = if dir > 0.0 { want.min(at + step5) } else { want.max(at - step5) };
+        if let Some(w) = why(next) {
+            stop = Some(w);
+            break;
+        }
+        at = next;
+    }
+    json!({ "at": round(at * 10.0) / 10.0, "stop": stop })
+}

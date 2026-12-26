@@ -318,6 +318,13 @@ pub fn clean_custom(c: &Value, saved: bool) -> Res<Value> {
             return Err(t0("prof.err.fillet-depth"));
         }
     }
+    // 0.8 round 3: a profile of another material (a placed timber panel, EG.6) says its density in kg/m³
+    if o.contains_key("density") {
+        let dn = num(o.get("density"));
+        if dn.is_finite() && (100.0..=8000.0).contains(&dn) {
+            out.insert("density".into(), Value::from(dn));
+        }
+    }
     if kind == "L" && gv("t") >= gv("b") {
         return Err(t0("prof.err.leg"));
     }
@@ -538,4 +545,23 @@ pub fn profile_json(p: &Profile, with_loops: bool) -> Value {
 /// `num` of profiles.js as text (`toFixed(2)` then `String(Number(…))`) — exposed for the plate names others make.
 pub fn fmt2(v: f64) -> String {
     num2(v)
+}
+
+/// `cleanLibrary(raw)`: my profiles (kept in the browser for every new model): an untrusted stored list → the valid, distinct
+/// entries (names compared without regard to case), at most 200.
+pub fn clean_library(raw: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let Some(list) = raw.as_array() else { return out };
+    for c in list {
+        if let Ok(p) = clean_custom(c, false) {
+            let name = upper(p.get("name").and_then(Value::as_str).unwrap_or(""));
+            if !out.iter().any(|x| upper(x.get("name").and_then(Value::as_str).unwrap_or("")) == name) {
+                out.push(p);
+            }
+        }
+        if out.len() >= 200 {
+            break;
+        }
+    }
+    out
 }
