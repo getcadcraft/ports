@@ -485,8 +485,8 @@ const RULE_WORDS: [&str; 7] = ["auto", "stretch", "start", "end", "move", "scale
 /// `defFromJSON(d, j, fail)`.
 pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
     if let Some(s) = json::str(j.get("starter"))
-        && (1..=32).contains(&s.len())
-        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && (1..=40).contains(&s.len())
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
     {
         d.starter = Some(s.to_string());
     }
@@ -698,8 +698,8 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
         }
     }
     if let Some(s) = src.starter()
-        && (1..=32).contains(&s.len())
-        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && (1..=40).contains(&s.len())
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
     {
         d.starter = Some(s.clone());
     }

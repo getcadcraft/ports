@@ -121,6 +121,7 @@ pub mod nurbs_vec;
 pub mod offset;
 pub mod lessons_data;
 pub mod model_info;
+pub mod model_kernel;
 pub mod near_mc;
 pub mod omap;
 pub mod recipe_commands;
