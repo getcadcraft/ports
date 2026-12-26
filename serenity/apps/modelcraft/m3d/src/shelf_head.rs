@@ -15,7 +15,15 @@ const FORWARD: f64 = 0.08;
 const LEAST: f64 = 0.001;
 
 fn power(v: f64) -> f64 {
-    let sign = if v.is_nan() { f64::NAN } else if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { v };
+    let sign = if v.is_nan() {
+        f64::NAN
+    } else if v > 0.0 {
+        1.0
+    } else if v < 0.0 {
+        -1.0
+    } else {
+        v
+    };
     sign * v.abs().jpow(2.0 / EXPONENT)
 }
 fn unit() -> Vec<[f64; 2]> {

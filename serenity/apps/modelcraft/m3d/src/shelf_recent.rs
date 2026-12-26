@@ -9,7 +9,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::shapesextra::{MINE_KEY, MineResult, MineStorage, MineShape, load_mine};
+use crate::shapesextra::{MINE_KEY, MineResult, MineShape, MineStorage, load_mine};
 
 pub const RECENT_KEY: &str = "cc-mc-recent-shapes";
 pub const RECENT_MAX: usize = 12;
@@ -175,7 +175,10 @@ impl Recent {
     /// `deleteMine(storage, id)` of 0.15: the shape goes, and off the Recently used list too.
     pub fn delete_mine(&mut self, st: &mut dyn MineStorage, id: &str, known: &Known) -> MineResult {
         let next: Vec<MineShape> = load_mine(st).into_iter().filter(|e| e.id != id).collect();
-        let v: Vec<Value> = next.iter().map(|m| json!({"id": m.id, "name": m.name, "clip": m.clip, "pic": m.pic.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>()})).collect();
+        let v: Vec<Value> = next
+            .iter()
+            .map(|m| json!({"id": m.id, "name": m.name, "clip": m.clip, "pic": m.pic.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>()}))
+            .collect();
         if !st.set_item(MINE_KEY, &Value::Array(v).to_string()) {
             return MineResult { ok: false, list: Vec::new(), id: None, error: Some("store") };
         }

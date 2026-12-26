@@ -6,8 +6,8 @@
 //! `planSquare`, `cornerLonLats`, `cleanRecord` and `readRecords` (they read the tile grid and the template checks).
 
 use crate::def::Def;
-use crate::jsmath::JsMath;
 use crate::error::{Error, Res};
+use crate::jsmath::JsMath;
 use crate::model::Model;
 use crate::ops::add_polygon;
 use crate::vec::{M4, ident};
@@ -123,11 +123,11 @@ pub fn place_square(model: &mut Model, key: &str, side: f64, height: f64, name: 
     let s = side / 2.0;
     let z = height;
     {
-        let c = model.defs.get_mut(&cid).ok_or_else(|| Error::Type)?;
+        let c = model.defs.get_mut(&cid).ok_or(Error::Type)?;
         add_polygon(c, &[[-s, -s, z], [s, -s, z], [s, s, z], [-s, s, z]], None)?;
         c.starter = Some(key.to_string());
     }
-    let root = model.context(&[]).map(|c| c.def).ok_or_else(|| Error::Type)?;
-    let rd = model.defs.get_mut(&root).ok_or_else(|| Error::Type)?;
+    let root = model.context(&[]).map(|c| c.def).ok_or(Error::Type)?;
+    let rd = model.defs.get_mut(&root).ok_or(Error::Type)?;
     Ok(crate::model::place(rd, &cid, &ident()))
 }

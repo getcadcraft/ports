@@ -194,7 +194,12 @@ fn typed_factors_and_boxes() {
     let m = build();
     let s = sel(&m);
     let bx = |b: Option<cc_m3d::vec::BBox>| b.map_or(Value::Null, |b| json!({"min": b.min.to_vec(), "max": b.max.to_vec()}));
-    let got = json!([bx(selection_box(&m, &[], &s)), bx(selection_box(&m, &[], &s[..3])), bx(selection_box(&m, &[], &[])), bx(selection_box(&m, &[99.0], &s))]);
+    let got = json!([
+        bx(selection_box(&m, &[], &s)),
+        bx(selection_box(&m, &[], &s[..3])),
+        bx(selection_box(&m, &[], &[])),
+        bx(selection_box(&m, &[99.0], &s))
+    ]);
     same(&got, &o["box"], "box");
     for r in list(&o["anchor"]) {
         same(&json!(anchor_point([1.0, 2.0, 3.0], [5.0, 6.0, 9.0], r[0].as_str().unwrap_or("")).to_vec()), &r[1], "anchor");

@@ -351,12 +351,8 @@ pub fn arch_plan(p: &Sizes) -> ArchPlan {
     let l = arch_layout(p);
     let rings: Vec<PlanRing> = l.rings.iter().map(|q| PlanRing { bricks: q.n, t_foot: q.a * q.brick, t_apex: q.b * q.brick }).collect();
     let bt = g(p, "brickt");
-    let uneven = rings
-        .iter()
-        .enumerate()
-        .filter(|(_, q)| q.t_foot < THIN * bt || q.t_apex > THICK * bt)
-        .map(|(i, _)| (i + 1) as f64)
-        .collect();
+    let uneven =
+        rings.iter().enumerate().filter(|(_, q)| q.t_foot < THIN * bt || q.t_apex > THICK * bt).map(|(i, _)| (i + 1) as f64).collect();
     ArchPlan {
         total: rings.iter().map(|q| q.bricks).sum(),
         capped: l.rings.iter().any(|q| q.capped),

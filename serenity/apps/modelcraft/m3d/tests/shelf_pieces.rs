@@ -25,7 +25,11 @@ fn grated_deck() {
     for (n, c) in list(&oracle(ORACLE)["deck"]).iter().enumerate() {
         let p = sizes(&c["p"]);
         let pl = deck_plan(&p);
-        same(&json!({"bars": pl.bars, "gap": pl.gap, "capped": pl.capped, "frame": pl.frame, "span": pl.span}), &c["plan"], &format!("plan{n}"));
+        same(
+            &json!({"bars": pl.bars, "gap": pl.gap, "capped": pl.capped, "frame": pl.frame, "span": pl.span}),
+            &c["plan"],
+            &format!("plan{n}"),
+        );
         let thin: Vec<Value> = deck_thin(&p).iter().map(|(a, b)| json!({"part": a, "size": b})).collect();
         same(&Value::Array(thin), &c["thin"], &format!("thin{n}"));
         let bx = deck_boxes(&p);
@@ -46,7 +50,8 @@ fn brick_arch() {
             &c["plan"],
             &format!("plan{n}"),
         );
-        let lay: Vec<Value> = arch_layout(&p).rings.iter().map(|r| json!([r.a, r.b, r.n, r.joint, r.brick, r.capped, r.edges.len()])).collect();
+        let lay: Vec<Value> =
+            arch_layout(&p).rings.iter().map(|r| json!([r.a, r.b, r.n, r.joint, r.brick, r.capped, r.edges.len()])).collect();
         same(&Value::Array(lay), &c["layoutRings"], &format!("layout{n}"));
         let s = brick_arch_solid(&p);
         same(&surf(&s.pts, &s.faces), &c["solid"], &format!("solid{n}"));

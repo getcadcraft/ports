@@ -21,7 +21,11 @@ fn entry_stair_solids() {
         let p = clamp_new("entryStair", &inp).expect("recipe");
         same(&obj(&p), &c["p"], &format!("clamp{n}"));
         let pl = stair_plan(&p);
-        same(&json!({"steps": pl.steps, "treads": pl.treads, "rise": pl.rise, "run": pl.run, "length": pl.length}), &c["plan"], &format!("plan{n}"));
+        same(
+            &json!({"steps": pl.steps, "treads": pl.treads, "rise": pl.rise, "run": pl.run, "length": pl.length}),
+            &c["plan"],
+            &format!("plan{n}"),
+        );
         let s = entry_stair(&p);
         same(&surf(&s.pts, &s.faces), &c["solid"], &format!("solid{n}"));
     }
@@ -56,9 +60,17 @@ fn plans() {
     same(&json!({"bars": d.bars, "gap": d.gap, "capped": d.capped, "frame": d.frame, "span": d.span}), &ps[0]["plan"], "deck0");
     assert_eq!(grated_deck_thin(&none).map(|v| v.len()), Some(ps[0]["thin"].as_array().map_or(0, |a| a.len())));
     let a = brick_arch_plan(&none).expect("arch");
-    same(&json!([a.total, a.radius, a.rise_len]), &json!([ps[3]["plan"]["total"], ps[3]["plan"]["radius"], ps[3]["plan"]["riseLen"]]), "arch");
+    same(
+        &json!([a.total, a.radius, a.rise_len]),
+        &json!([ps[3]["plan"]["total"], ps[3]["plan"]["radius"], ps[3]["plan"]["riseLen"]]),
+        "arch",
+    );
     let c = brick_cap_plan(&none).expect("cap");
     same(&json!([c.total, c.height, c.length]), &json!([ps[5]["plan"]["total"], ps[5]["plan"]["height"], ps[5]["plan"]["length"]]), "cap");
     let h = head_form_plan(&none).expect("head");
-    same(&json!([h.neck, h.flat, h.brow_z, h.total, h.round]), &json!([ps[7]["plan"]["neck"], ps[7]["plan"]["flat"], ps[7]["plan"]["browZ"], ps[7]["plan"]["total"], ps[7]["plan"]["round"]]), "head");
+    same(
+        &json!([h.neck, h.flat, h.brow_z, h.total, h.round]),
+        &json!([ps[7]["plan"]["neck"], ps[7]["plan"]["flat"], ps[7]["plan"]["browZ"], ps[7]["plan"]["total"], ps[7]["plan"]["round"]]),
+        "head",
+    );
 }

@@ -12,8 +12,8 @@
 use std::collections::HashMap;
 
 use crate::mesh_ws::{Bounds, Mesh};
-use crate::shapeshelf::{clamp_sizes, make_shape, shape_sizes};
 use crate::shapesextra::MineStorage;
+use crate::shapeshelf::{clamp_sizes, make_shape, shape_sizes};
 use crate::vec::{M4, P3, mmul, translation};
 
 pub const FROM_MIDDLE_KEY: &str = "cc-mc-size-from-middle";

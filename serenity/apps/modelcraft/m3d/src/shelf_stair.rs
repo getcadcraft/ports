@@ -38,7 +38,12 @@ pub fn new_sizes(id: &str) -> Option<Vec<Spec>> {
             ("handrail", 0.9, 0.3, 1.5, false),
             ("raildia", 0.05, 0.02, 0.2, false),
         ],
-        "trapezohedron" => vec![("sides", 5.0, 3.0, 24.0, true), ("width", 1.0, 0.001, 1000.0, false), ("depth", 1.0, 0.001, 1000.0, false), ("height", 1.0, 0.001, 1000.0, false)],
+        "trapezohedron" => vec![
+            ("sides", 5.0, 3.0, 24.0, true),
+            ("width", 1.0, 0.001, 1000.0, false),
+            ("depth", 1.0, 0.001, 1000.0, false),
+            ("height", 1.0, 0.001, 1000.0, false),
+        ],
         "gratedDeck" => vec![
             ("length", 2.0, 0.05, 100.0, false),
             ("width", 1.0, 0.05, 100.0, false),
@@ -151,11 +156,8 @@ pub struct StairPlan {
 
 /// `stairPlan(p)`: the steps an entry stair of these (clamped) sizes has.
 pub fn stair_plan(p: &Sizes) -> StairPlan {
-    let steps = if g(p, "steps") > 0.0 {
-        g(p, "steps")
-    } else {
-        STAIR_MAX_STEPS.min(1f64.max((g(p, "height") / g(p, "rise") - 1e-9).ceil()))
-    };
+    let steps =
+        if g(p, "steps") > 0.0 { g(p, "steps") } else { STAIR_MAX_STEPS.min(1f64.max((g(p, "height") / g(p, "rise") - 1e-9).ceil())) };
     let treads = steps - 1.0;
     let rise = g(p, "height") / steps;
     let run = treads * g(p, "tread");

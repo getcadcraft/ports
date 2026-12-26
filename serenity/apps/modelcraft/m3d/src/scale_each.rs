@@ -22,6 +22,7 @@ pub fn mulberry(seed: f64) -> Mulberry {
     Mulberry { a: n }
 }
 impl Mulberry {
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> f64 {
         self.a = self.a.wrapping_add(0x6D2B_79F5);
         let mut t = self.a;
@@ -41,7 +42,13 @@ pub enum FactorArg {
 /// `factorOf(v)`: a number above 0, or the text read by `parseFactor`; `None` when it is neither.
 pub fn factor_of(v: &FactorArg) -> Option<f64> {
     match v {
-        FactorArg::Num(x) => if x.is_finite() && *x > 0.0 { Some(*x) } else { None },
+        FactorArg::Num(x) => {
+            if x.is_finite() && *x > 0.0 {
+                Some(*x)
+            } else {
+                None
+            }
+        }
         FactorArg::Text(s) => parse_factor(s),
         FactorArg::Unset => None,
     }
@@ -72,7 +79,16 @@ pub struct EachOpts {
 }
 impl Default for EachOpts {
     fn default() -> Self {
-        Self { mode: None, from: FactorArg::Unset, to: FactorArg::Unset, seed: None, direction: None, radial: None, axes: None, anchor: None }
+        Self {
+            mode: None,
+            from: FactorArg::Unset,
+            to: FactorArg::Unset,
+            seed: None,
+            direction: None,
+            radial: None,
+            axes: None,
+            anchor: None,
+        }
     }
 }
 
@@ -119,7 +135,12 @@ pub fn scale_each_plan(objects: &[EachObject], o: &EachOpts) -> Result<Vec<EachP
                 let v = [dir[1][0] - dir[0][0], dir[1][1] - dir[0][1], dir[1][2] - dir[0][2]];
                 let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
                 if vv > 0.0 {
-                    d = Some(anchors.iter().map(|a| ((a[0] - dir[0][0]) * v[0] + (a[1] - dir[0][1]) * v[1] + (a[2] - dir[0][2]) * v[2]) / vv.sqrt()).collect());
+                    d = Some(
+                        anchors
+                            .iter()
+                            .map(|a| ((a[0] - dir[0][0]) * v[0] + (a[1] - dir[0][1]) * v[1] + (a[2] - dir[0][2]) * v[2]) / vv.sqrt())
+                            .collect(),
+                    );
                 }
             } else if let Some(p) = &o.radial {
                 d = Some(anchors.iter().map(|a| cc_m3d_hypot3(a[0] - p[0], a[1] - p[1], a[2] - p[2])).collect());
@@ -139,7 +160,8 @@ fn cc_m3d_hypot3(a: f64, b: f64, c: f64) -> f64 {
 
 /// `gradientChoice(objects, kind)`: where a gradient runs → `(direction, radial)`.
 pub fn gradient_choice(objects: &[EachObject], kind: &str) -> (Option<[P3; 2]>, Option<P3>) {
-    let mids: Vec<P3> = objects.iter().map(|o| [(o.min[0] + o.max[0]) / 2.0, (o.min[1] + o.max[1]) / 2.0, (o.min[2] + o.max[2]) / 2.0]).collect();
+    let mids: Vec<P3> =
+        objects.iter().map(|o| [(o.min[0] + o.max[0]) / 2.0, (o.min[1] + o.max[1]) / 2.0, (o.min[2] + o.max[2]) / 2.0]).collect();
     match kind {
         "x" => return (Some([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]), None),
         "y" => return (Some([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]), None),
@@ -302,7 +324,14 @@ pub fn each_objects(model: &Model, path: &[f64], sel: &[Sel]) -> (Vec<EachObject
         }
         let fs: Vec<Sel> = ids.iter().map(|id| Sel::new("f", *id)).collect();
         if let Some(b) = selection_box(model, path, &fs) {
-            objects.push(EachObject { id: format!("f{}", crate::js::num_str(fids[r])), kind: 'f', sel: fs, min: b.min, max: b.max, origin: [0.0, 0.0, 0.0] });
+            objects.push(EachObject {
+                id: format!("f{}", crate::js::num_str(fids[r])),
+                kind: 'f',
+                sel: fs,
+                min: b.min,
+                max: b.max,
+                origin: [0.0, 0.0, 0.0],
+            });
         }
     }
     (objects, loose)

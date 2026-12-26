@@ -6,6 +6,7 @@
 use cc_io_m3d::nametag::*;
 use serde_json::{Value, json};
 
+type Px = Box<dyn Fn(usize, usize, usize) -> u8>;
 const ORACLE: &str = include_str!("data/nametag_oracle.json");
 
 fn oracle() -> Value {
@@ -42,19 +43,31 @@ fn layout() {
         let side = r[2].as_str().unwrap_or("left");
         let l = tag_layout(bx(&r[0]), bx(&r[1]), side);
         let w = &r[3];
-        for (a, b) in [(l.w, &w["w"]), (l.h, &w["h"]), (l.name[0], &w["name"][0]), (l.name[1], &w["name"][1]), (l.logo[0], &w["logo"][0]), (l.logo[1], &w["logo"][1])] {
+        for (a, b) in [
+            (l.w, &w["w"]),
+            (l.h, &w["h"]),
+            (l.name[0], &w["name"][0]),
+            (l.name[1], &w["name"][1]),
+            (l.logo[0], &w["logo"][0]),
+            (l.logo[1], &w["logo"][1]),
+        ] {
             assert!(close(a, f(b)), "{r:?}: {a} vs {b}");
         }
     }
 }
 
 fn img(name: &str) -> Image {
-    let (w, h, ch, f): (usize, usize, usize, Box<dyn Fn(usize, usize, usize) -> u8>) = match name {
+    let (w, h, ch, f): (usize, usize, usize, Px) = match name {
         "block" => (40, 30, 1, Box::new(|x, y, _| if x > 10 && x < 30 && y > 5 && y < 20 { 0 } else { 255 })),
-        "rgb ring" => (60, 60, 3, Box::new(|x, y, c| {
-            let r = ((x as f64 - 30.0).powi(2) + (y as f64 - 30.0).powi(2)).sqrt();
-            if r < 25.0 && r > 12.0 { (20 + c * 10) as u8 } else { 240 }
-        })),
+        "rgb ring" => (
+            60,
+            60,
+            3,
+            Box::new(|x, y, c| {
+                let r = ((x as f64 - 30.0).powi(2) + (y as f64 - 30.0).powi(2)).sqrt();
+                if r < 25.0 && r > 12.0 { (20 + c * 10) as u8 } else { 240 }
+            }),
+        ),
         "noise" => {
             // the oracle's LCG: seed = (seed * 1103515245 + 12345) & 0x7fffffff, the value / 0x7fffffff < 0.4
             let mut seed: u64 = 12345;
@@ -107,7 +120,9 @@ fn dark_pixels_as_runs() {
         assert_eq!(rects.len() as f64, f(&w["count"]), "{name} count");
         let flat: f64 = rects.iter().flat_map(|q| q.iter().flat_map(|p| p.iter())).sum();
         assert!(close(flat, f(&w["flat"])), "{name} flat");
-        let hash = rects.iter().enumerate().fold(0.0f64, |h, (k, q)| (h * 31.0 + (k as f64 + 1.0) * (q[0][0] + 3.0 * q[0][1] + 7.0 * q[2][0] + 11.0 * q[2][1])) % 1000003.0);
+        let hash = rects.iter().enumerate().fold(0.0f64, |h, (k, q)| {
+            (h * 31.0 + (k as f64 + 1.0) * (q[0][0] + 3.0 * q[0][1] + 7.0 * q[2][0] + 11.0 * q[2][1])) % 1000003.0
+        });
         assert!(close(hash, f(&w["hash"])), "{name} hash");
         if let Some(fr) = rects.first() {
             for (k, p) in fr.iter().enumerate() {
@@ -129,7 +144,9 @@ fn size_readers() {
     png[20..24].copy_from_slice(&200u32.to_be_bytes());
     let mut png0 = png.clone();
     png0[16..20].copy_from_slice(&0u32.to_be_bytes());
-    let jpg: Vec<u8> = vec![0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x01, 0x2c, 0x02, 0x58, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xda];
+    let jpg: Vec<u8> = vec![
+        0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x01, 0x2c, 0x02, 0x58, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xda,
+    ];
     let mut jpg_p = jpg.clone();
     jpg_p[9] = 0xff;
     jpg_p[10] = 0xc2;
@@ -139,6 +156,11 @@ fn size_readers() {
         assert_eq!(json!(is_png(b)), r[1], "{}", r[0]);
         assert_eq!(json!(is_jpeg(b)), r[2], "{}", r[0]);
         assert_eq!(png_size(b).map_or(Value::Null, |(w, h)| json!({"w": w, "h": h})), r[3], "{}", r[0]);
-        assert_eq!(jpeg_size(b).map_or(Value::Null, |j| json!({"h": j.h, "w": j.w, "components": j.components, "progressive": j.progressive})), r[4], "{}", r[0]);
+        assert_eq!(
+            jpeg_size(b).map_or(Value::Null, |j| json!({"h": j.h, "w": j.w, "components": j.components, "progressive": j.progressive})),
+            r[4],
+            "{}",
+            r[0]
+        );
     }
 }

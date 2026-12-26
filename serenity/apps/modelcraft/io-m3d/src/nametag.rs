@@ -86,7 +86,12 @@ pub fn jpeg_size(b: &[u8]) -> Option<JpegSize> {
         }
         let len = ((at(i + 2)) << 8) | at(i + 3);
         if (0xc0..=0xcf).contains(&m) && m != 0xc4 && m != 0xc8 && m != 0xcc {
-            return Some(JpegSize { h: (at(i + 5) << 8) | at(i + 6), w: (at(i + 7) << 8) | at(i + 8), components: at(i + 9), progressive: m == 0xc2 });
+            return Some(JpegSize {
+                h: (at(i + 5) << 8) | at(i + 6),
+                w: (at(i + 7) << 8) | at(i + 8),
+                components: at(i + 9),
+                progressive: m == 0xc2,
+            });
         }
         if m == 0xda || len < 2 {
             return None;
@@ -284,7 +289,12 @@ pub fn dark_runs(img: &Image) -> Result<Vec<Rect>, String> {
         }
         for r in &open {
             let hh = h as f64;
-            rects.push([[r.0 as f64, hh - y as f64], [r.1 as f64, hh - y as f64], [r.1 as f64, hh - r.2 as f64], [r.0 as f64, hh - r.2 as f64]]);
+            rects.push([
+                [r.0 as f64, hh - y as f64],
+                [r.1 as f64, hh - y as f64],
+                [r.1 as f64, hh - r.2 as f64],
+                [r.0 as f64, hh - r.2 as f64],
+            ]);
         }
         if rects.len() + next.len() > MAX_RUNS {
             return Err(err("detail"));

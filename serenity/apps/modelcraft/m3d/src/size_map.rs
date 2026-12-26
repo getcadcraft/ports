@@ -13,7 +13,13 @@ pub fn str_bytes_units(units: &[u16]) -> f64 {
     while i < units.len() {
         let c = units[i];
         if c < 0x80 {
-            n += if c < 0x20 { if matches!(c, 8 | 9 | 10 | 12 | 13) { 2.0 } else { 6.0 } } else if c == 34 || c == 92 { 2.0 } else { 1.0 };
+            n += if c < 0x20 {
+                if matches!(c, 8 | 9 | 10 | 12 | 13) { 2.0 } else { 6.0 }
+            } else if c == 34 || c == 92 {
+                2.0
+            } else {
+                1.0
+            };
         } else if c < 0x800 {
             n += 2.0;
         } else if (0xd800..0xdc00).contains(&c) && i + 1 < units.len() {
@@ -42,7 +48,13 @@ fn num_len(v: &Value) -> f64 {
 pub fn json_bytes(v: &Value, depth: f64) -> f64 {
     match v {
         Value::Null => 4.0,
-        Value::Bool(b) => if *b { 4.0 } else { 5.0 },
+        Value::Bool(b) => {
+            if *b {
+                4.0
+            } else {
+                5.0
+            }
+        }
         Value::Number(_) => num_len(v),
         Value::String(s) => str_bytes(s),
         Value::Array(a) => {
@@ -127,7 +139,11 @@ pub fn squarify(values: &[f64], mut x: f64, mut y: f64, mut w: f64, mut h: f64) 
         for (k, v) in row.iter().enumerate() {
             let len = (v * scale) / thick;
             let idx = i - row.len() + k;
-            out.push(if horiz { Box4 { i: idx, x, y: y + pos, w: thick, h: len } } else { Box4 { i: idx, x: x + pos, y, w: len, h: thick } });
+            out.push(if horiz {
+                Box4 { i: idx, x, y: y + pos, w: thick, h: len }
+            } else {
+                Box4 { i: idx, x: x + pos, y, w: len, h: thick }
+            });
             pos += len;
         }
         if horiz {

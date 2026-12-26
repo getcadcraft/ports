@@ -87,7 +87,9 @@ fn recently_used_and_my_shapes() {
     for s in &steps {
         let name = s["name"].as_str().unwrap_or("");
         let got: Value = match name {
-            "note box" => res_json(&rc.note(&mut st, "shape", "box", &json!({"width": 2, "depth": "x", "height": 99999, "bogus": 1}), &known)),
+            "note box" => {
+                res_json(&rc.note(&mut st, "shape", "box", &json!({"width": 2, "depth": "x", "height": 99999, "bogus": 1}), &known))
+            }
             "note star" => res_json(&rc.note(&mut st, "shape", "star", &json!({"points": 6, "size": 1.5}), &known)),
             "note star int" => res_json(&rc.note(&mut st, "shape", "star", &json!({"points": 6.5}), &known)),
             "note letter" => res_json(&rc.note(&mut st, "letter", "A", &json!({"height": 0.5, "depth": -1}), &known)),
@@ -140,12 +142,18 @@ fn recently_used_and_my_shapes() {
         let mut want = s["r"].clone();
         if name == "keep" || name == "delete" {
             // the JS result carries more (the list); compare what the port returns
-            want = if name == "keep" { json!({"ok": want["ok"], "id": want["id"]}) } else { json!({"ok": want["ok"], "list": want["list"].as_array().map_or(0, |a| a.len())}) };
+            want = if name == "keep" {
+                json!({"ok": want["ok"], "id": want["id"]})
+            } else {
+                json!({"ok": want["ok"], "list": want["list"].as_array().map_or(0, |a| a.len())})
+            };
         }
         same(&got, &want, name);
         if !matches!(name, "damaged" | "foreign" | "too long") {
             let mut want_store = match s["store"].as_object() {
-                Some(o) => Value::Object(o.iter().map(|(k, v)| (k.clone(), serde_json::from_str(v.as_str().unwrap_or("")).unwrap_or(v.clone()))).collect()),
+                Some(o) => Value::Object(
+                    o.iter().map(|(k, v)| (k.clone(), serde_json::from_str(v.as_str().unwrap_or("")).unwrap_or(v.clone()))).collect(),
+                ),
                 None => Value::Null,
             };
             if name == "clear" {

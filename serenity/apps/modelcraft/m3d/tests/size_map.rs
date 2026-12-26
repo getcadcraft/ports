@@ -39,15 +39,24 @@ fn boxes() {
     for r in list(&o["sq"]) {
         let a = &r[0];
         let vals: Vec<f64> = list(&a[0]).iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
-        let got: Vec<Value> = squarify(&vals, a[1].as_f64().unwrap_or(0.0), a[2].as_f64().unwrap_or(0.0), a[3].as_f64().unwrap_or(0.0), a[4].as_f64().unwrap_or(0.0))
-            .iter()
-            .map(|b| json!({"i": b.i, "x": b.x, "y": b.y, "w": b.w, "h": b.h}))
-            .collect();
+        let got: Vec<Value> = squarify(
+            &vals,
+            a[1].as_f64().unwrap_or(0.0),
+            a[2].as_f64().unwrap_or(0.0),
+            a[3].as_f64().unwrap_or(0.0),
+            a[4].as_f64().unwrap_or(0.0),
+        )
+        .iter()
+        .map(|b| json!({"i": b.i, "x": b.x, "y": b.y, "w": b.w, "h": b.h}))
+        .collect();
         same(&Value::Array(got), &r[1], &format!("squarify {a}"));
     }
     let kids: Vec<Node> = [500.0, 300.0, 100.0, 50.0, 20.0, 10.0, 1.0, 1.0, 0.0].iter().map(|b| tree(*b, vec![], true)).collect();
     let t1 = tree(981.0, kids.clone(), false);
-    let got: Vec<Value> = layout(&t1, 100.0, 60.0).iter().map(|(n, b)| json!({"name": n.name, "bytes": n.bytes, "n": n.children.len(), "x": b.x, "y": b.y, "w": b.w, "h": b.h})).collect();
+    let got: Vec<Value> = layout(&t1, 100.0, 60.0)
+        .iter()
+        .map(|(n, b)| json!({"name": n.name, "bytes": n.bytes, "n": n.children.len(), "x": b.x, "y": b.y, "w": b.w, "h": b.h}))
+        .collect();
     same(&Value::Array(got), &o["layout"][0], "layout");
     assert_eq!(layout(&tree(0.0, kids, false), 5.0, 5.0).len(), 0);
     assert_eq!(layout(&tree(5.0, vec![], false), 5.0, 5.0).len(), 0);

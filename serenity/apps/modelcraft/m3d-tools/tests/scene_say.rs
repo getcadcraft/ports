@@ -32,7 +32,15 @@ fn when(v: &Value) -> When {
     }
 }
 fn sun_in(v: &Value) -> SunIn {
-    SunIn { month: n(&v["month"]), day: n(&v["day"]), hour: n(&v["hour"]), lat: n(&v["lat"]), lon: n(&v["lon"]), tz: n(&v["tz"]), year: n(&v["year"]) }
+    SunIn {
+        month: n(&v["month"]),
+        day: n(&v["day"]),
+        hour: n(&v["hour"]),
+        lat: n(&v["lat"]),
+        lon: n(&v["lon"]),
+        tz: n(&v["tz"]),
+        year: n(&v["year"]),
+    }
 }
 fn opt(x: Option<f64>) -> Value {
     x.map_or(Value::Null, |v| json!(v))
@@ -65,7 +73,8 @@ fn the_day() {
             Value::String(s) => TimeArg::Name(s.clone()),
             v => TimeArg::Hour(v.as_f64().unwrap_or(f64::NAN)),
         };
-        let got = hour_for(&t, &full(&r[0])).map(|h| json!({"hour": h.hour, "sky": h.sky, "exposure": h.exposure, "night": h.night, "notes": h.notes}));
+        let got = hour_for(&t, &full(&r[0]))
+            .map(|h| json!({"hour": h.hour, "sky": h.sky, "exposure": h.exposure, "night": h.night, "notes": h.notes}));
         same(&res(got), &r[2], &format!("hour {} {}", r[0], r[1]));
     }
 }
@@ -97,7 +106,11 @@ fn looks() {
             Value::Number(x) => x.as_f64().map(TimeArg::Hour),
             _ => None,
         };
-        let date = if l["date"].is_object() { Some((n(&l["date"]["month"]).unwrap_or(f64::NAN), n(&l["date"]["day"]).unwrap_or(f64::NAN))) } else { None };
+        let date = if l["date"].is_object() {
+            Some((n(&l["date"]["month"]).unwrap_or(f64::NAN), n(&l["date"]["day"]).unwrap_or(f64::NAN)))
+        } else {
+            None
+        };
         let inp = LookIn {
             time,
             date,
@@ -131,7 +144,12 @@ fn spreading_and_random() {
         let sp = SpreadOpts {
             min_dist: n(&opts["minDist"]).unwrap_or(1.0),
             seed: n(&opts["seed"]).unwrap_or(1.0),
-            avoid: list(&opts["avoid"]).iter().map(|b| [b[0].as_f64().unwrap_or(0.0), b[1].as_f64().unwrap_or(0.0), b[2].as_f64().unwrap_or(0.0), b[3].as_f64().unwrap_or(0.0)]).collect(),
+            avoid: list(&opts["avoid"])
+                .iter()
+                .map(|b| {
+                    [b[0].as_f64().unwrap_or(0.0), b[1].as_f64().unwrap_or(0.0), b[2].as_f64().unwrap_or(0.0), b[3].as_f64().unwrap_or(0.0)]
+                })
+                .collect(),
             keep: if opts["keep"].is_array() { vec![[5.0, 5.0]] } else { vec![] },
             margin: n(&opts["margin"]).unwrap_or(0.3),
             jitter: n(&opts["jitter"]).unwrap_or(0.3),

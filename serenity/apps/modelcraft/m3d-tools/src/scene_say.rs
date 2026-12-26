@@ -52,6 +52,7 @@ fn to_u32(x: f64) -> u32 {
     (x.trunc().rem_euclid(4294967296.0)) as u32
 }
 impl Rng {
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> f64 {
         self.a = self.a.wrapping_add(0x6d2b_79f5);
         let mut t = self.a;
@@ -99,7 +100,8 @@ pub struct DayTimes {
 }
 /// `dayTimes(sun)`.
 pub fn day_times(sun: &When) -> DayTimes {
-    let (mut rise, mut set, mut noon, mut max_alt, mut prev): (Option<f64>, Option<f64>, f64, f64, Option<f64>) = (None, None, 12.0, -90.0, None);
+    let (mut rise, mut set, mut noon, mut max_alt, mut prev): (Option<f64>, Option<f64>, f64, f64, Option<f64>) =
+        (None, None, 12.0, -90.0, None);
     for i in 0..=480 {
         let h = (f64::from(i) * 0.05).min(23.99);
         let a = altitude(&When { hour: h, ..*sun });
@@ -213,7 +215,9 @@ pub fn hour_for(time: &TimeArg, sun: &When) -> Result<HourFor, String> {
     hour = r2(23.99f64.min(0f64.max(hour)));
     let night = altitude(&When { hour, ..*sun }) <= 0.0;
     if night {
-        notes.push("The sun is down: the sky is the dark night sky and only lamps (Render › lamps) and lit windows light the picture.".to_string());
+        notes.push(
+            "The sun is down: the sky is the dark night sky and only lamps (Render › lamps) and lit windows light the picture.".to_string(),
+        );
     }
     Ok(HourFor { hour, sky: if name == "dusk" { Some("dusk") } else { None }, exposure: time_exposure(name), night, notes })
 }
@@ -295,7 +299,10 @@ pub fn engine_notes(weather: &str, engine: &str) -> Vec<String> {
         out.push("Fog and the soft light in it show in the high-quality render (the path tracer, Render › Mode). The quick render and the outside engines (Blender, Unreal) draw the gray sky, the light and the wet surfaces, not the haze.".to_string());
     }
     if w.rain {
-        out.push("Rain is shown by the overcast sky, the dim light, the haze, shiny wet paving and umbrellas; falling streaks are not drawn.".to_string());
+        out.push(
+            "Rain is shown by the overcast sky, the dim light, the haze, shiny wet paving and umbrellas; falling streaks are not drawn."
+                .to_string(),
+        );
     }
     if !engine.is_empty() && !["", "fast", "pt"].contains(&engine) {
         out.push(format!("The render engine is \"{engine}\": it receives the sun, the sky and the wet surfaces in the hand-off package; the haze stays in the built-in path tracer."));
@@ -323,7 +330,7 @@ pub fn look_for(o: &LookIn) -> Result<Value, String> {
     let mut day = (base.month, base.day);
     if let Some((dm, dd)) = o.date {
         let (m, d) = (round(dm), round(dd));
-        if !(m >= 1.0 && m <= 12.0 && d >= 1.0 && d <= 31.0) {
+        if !((1.0..=12.0).contains(&m) && (1.0..=31.0).contains(&d)) {
             return Err("date is {month: 1–12, day: 1–31}.".to_string());
         }
         day = (m, d);
@@ -350,7 +357,10 @@ pub fn look_for(o: &LookIn) -> Result<Value, String> {
     notes.extend(engine_notes(&w_name, &o.engine));
     let mut out = Map::new();
     out.insert("sun".into(), json!({"month": day.0, "day": day.1, "hour": r2(hour)}));
-    out.insert("patch".into(), json!({"sky": sky, "exposure": r2(w.exposure + expo), "fog": w.fog.map_or(json!({"on": false}), fog_json), "sun": Value::Null}));
+    out.insert(
+        "patch".into(),
+        json!({"sky": sky, "exposure": r2(w.exposure + expo), "fog": w.fog.map_or(json!({"on": false}), fog_json), "sun": Value::Null}),
+    );
     out.insert("wet".into(), json!(w.wet));
     out.insert("rain".into(), json!(w.rain));
     out.insert("season".into(), json!(seas.clone().unwrap_or_else(|| season_of(day.0, base.lat).to_string())));
@@ -497,14 +507,15 @@ pub fn clean_say(x: &Value) -> Option<Value> {
     let t = o.get("time");
     let time = match t {
         Some(Value::String(s)) if TIMES.contains(&s.as_str()) => json!(s),
-        Some(Value::Number(n)) if n.as_f64().is_some_and(|v| v >= 0.0 && v < 24.0) => t.cloned().unwrap_or(Value::Null),
+        Some(Value::Number(n)) if n.as_f64().is_some_and(|v| (0.0..24.0).contains(&v)) => t.cloned().unwrap_or(Value::Null),
         _ => Value::Null,
     };
     let pick = |k: &str, list: &[&str]| match o.get(k) {
         Some(Value::String(s)) if list.contains(&s.as_str()) => json!(s),
         _ => Value::Null,
     };
-    let hex = |s: &str| s == "default" || (s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+    let hex =
+        |s: &str| s == "default" || (s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
     let wet: Vec<Value> = o
         .get("wet")
         .and_then(Value::as_array)

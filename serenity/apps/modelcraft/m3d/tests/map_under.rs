@@ -59,11 +59,7 @@ fn lon_lat_both_ways() {
 }
 
 fn state(m: &Model) -> Value {
-    let defs: Vec<Value> = m
-        .defs
-        .values()
-        .map(|d| json!([d.id, d.name, d.starter, d.faces.len(), d.verts.len()]))
-        .collect();
+    let defs: Vec<Value> = m.defs.values().map(|d| json!([d.id, d.name, d.starter, d.faces.len(), d.verts.len()])).collect();
     let sq: Vec<Value> = shown_squares(m).iter().map(|(k, mm)| json!({"key": k, "m": mm.to_vec()})).collect();
     json!([defs, placed_keys(m), sq])
 }
