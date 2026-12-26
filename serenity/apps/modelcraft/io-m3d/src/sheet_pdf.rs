@@ -65,7 +65,7 @@ pub fn sheets_pdf(
     pages: &[Page],
     font: &Ttf,
     image: &mut dyn FnMut(&str) -> Option<PdfImage>,
-    deflate: Option<&dyn Fn(&[u8]) -> Vec<u8>>,
+    deflate: Option<crate::pdf_font::Pack<'_>>,
     title: &str,
 ) -> Result<SheetsPdf, String> {
     let mut used = FontUse::new(font);

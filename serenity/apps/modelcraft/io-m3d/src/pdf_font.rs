@@ -847,7 +847,10 @@ fn utf16hex(s: &str) -> String {
     h
 }
 
-fn stream_parts(extra: &str, bytes: &[u8], pack: Option<&dyn Fn(&[u8]) -> Vec<u8>>) -> PdfParts {
+/// A deflate function for a stream.
+pub type Pack<'a> = &'a dyn Fn(&[u8]) -> Vec<u8>;
+
+fn stream_parts(extra: &str, bytes: &[u8], pack: Option<Pack<'_>>) -> PdfParts {
     let packed: Option<Vec<u8>> = pack.map(|p| p(bytes));
     let data: &[u8] = match &packed {
         Some(v) => v.as_slice(),
@@ -860,7 +863,7 @@ fn stream_parts(extra: &str, bytes: &[u8], pack: Option<&dyn Fn(&[u8]) -> Vec<u8
 /// The PDF objects for the font a FontUse collected, numbered from `first`: Type0 (first) → CIDFontType2 →
 /// FontDescriptor → FontFile2 (the subset; `pack` = a deflate, or None to store it plain) and the ToUnicode CMap
 /// (code → the character).
-pub fn font_objects(use_: &mut FontUse, first: usize, pack: Option<&dyn Fn(&[u8]) -> Vec<u8>>) -> Result<FontObjects, String> {
+pub fn font_objects(use_: &mut FontUse, first: usize, pack: Option<Pack<'_>>) -> Result<FontObjects, String> {
     let font = use_.font;
     let sub = subset_ttf(font, &use_.order);
     let k = 1000.0 / f64::from(font.units_per_em);

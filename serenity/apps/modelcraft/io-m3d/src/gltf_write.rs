@@ -450,7 +450,7 @@ impl W<'_> {
             let uv1 = m.attr_array("uv.1");
             let col = m.attr_array("color");
             let at = |a: &[f64], h: usize, k: usize| a.get(h * 2 + k).copied().unwrap_or(f64::NAN);
-            for (k, hs) in tr.tri.chunks_exact(3).enumerate() {
+            for (k, hs) in tr.tri.as_chunks::<3>().0.iter().enumerate() {
                 let f = tr.face.get(k).copied().unwrap_or(0);
                 let paint = m.face_paint(f).filter(|s| !s.is_empty()).or_else(|| dflt_s.map(str::to_string));
                 let bi = slot(&paint, &mut by_paint);

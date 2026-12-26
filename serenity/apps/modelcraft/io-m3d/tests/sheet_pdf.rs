@@ -110,7 +110,7 @@ fn sheets_pdf_matches() {
             "b.png" => Some(PdfImage { w: 1.0, h: 1.0, rgb: vec![9, 8, 7] }),
             _ => None,
         };
-        let deflate: Option<&dyn Fn(&[u8]) -> Vec<u8>> = if c["deflate"].as_bool().expect("deflate") { Some(&rev) } else { None };
+        let deflate: Option<cc_io_m3d::pdf_font::Pack<'_>> = if c["deflate"].as_bool().expect("deflate") { Some(&rev) } else { None };
         let r = sheets_pdf(&pages, &font, &mut image, deflate, c["title"].as_str().expect("title")).expect(&label);
         let want = &c["r"]["ok"];
         assert_eq!(r.bytes.len() as u64, want["len"].as_u64().expect("len"), "{label}: length");

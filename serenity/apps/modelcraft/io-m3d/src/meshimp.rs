@@ -113,12 +113,10 @@ pub fn world_faces_shown(model: &Model, triangles: bool, each: &mut dyn FnMut(Ve
 
 /// What `worldFaces` hands a proxy `walk` in view-svg.js's `collect`: `on_def(def, path, inherited colour)` is called for each
 /// definition the walk reaches, before the faces of that definition are handed to `each`.
-pub fn world_faces_shown_with(
-    model: &Model,
-    triangles: bool,
-    on_def: &mut dyn FnMut(&Def, &[f64], Option<&str>),
-    each: &mut dyn FnMut(Vec<Corner>, &[f64]),
-) {
+/// A hook called with each definition a walk reaches: the definition, its path and the colour it inherits.
+pub type DefHook<'a> = dyn FnMut(&Def, &[f64], Option<&str>) + 'a;
+
+pub fn world_faces_shown_with(model: &Model, triangles: bool, on_def: &mut DefHook<'_>, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
     world_faces_in(model, true, triangles, Some(on_def), each);
 }
 
@@ -126,7 +124,7 @@ fn world_faces_in(
     model: &Model,
     shown: bool,
     triangles: bool,
-    mut on_def: Option<&mut dyn FnMut(&Def, &[f64], Option<&str>)>,
+    mut on_def: Option<&mut DefHook<'_>>,
     each: &mut dyn FnMut(Vec<Corner>, &[f64]),
 ) {
     let mut cb = |d: &Def, wm: &M4, path: &[f64], pc: Option<&str>| -> bool {

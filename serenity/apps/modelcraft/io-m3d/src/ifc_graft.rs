@@ -43,7 +43,7 @@ pub fn mesh_of(shape: &IfcShape) -> Mesh {
         remap.push(v);
     }
     let mut fi: Vec<i32> = Vec::new();
-    for t in shape.idx.chunks_exact(3) {
+    for t in shape.idx.as_chunks::<3>().0 {
         let (Some(a), Some(b), Some(c)) = (remap.get(t[0]), remap.get(t[1]), remap.get(t[2])) else { continue };
         if a != b && b != c && a != c {
             fi.extend_from_slice(&[*a as i32, *b as i32, *c as i32]);

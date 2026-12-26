@@ -533,6 +533,9 @@ pub struct HatchSpec {
     pub lines: Option<Vec<Family>>,
 }
 
+/// `hatch(matId)`: the hatch a material's section cap gets.
+pub type HatchFn<'a> = dyn Fn(Option<&str>) -> Option<HatchSpec> + 'a;
+
 /// The options of `viewSvg`.
 pub struct ViewOpts<'a> {
     pub scale: f64,
@@ -541,7 +544,7 @@ pub struct ViewOpts<'a> {
     pub outline_width: f64,
     pub planes: Vec<Plane>,
     /// `hatch(matId)`
-    pub hatch: Option<&'a dyn Fn(Option<&str>) -> Option<HatchSpec>>,
+    pub hatch: Option<&'a HatchFn<'a>>,
     /// the pens from a file or a dialog (checked by `clean_pens`); None = the defaults with the two edge widths
     pub pens: Option<Value>,
     pub hidden: String,
@@ -714,7 +717,7 @@ fn triangles(pts: &[P3], n: P3) -> Vec<[P3; 3]> {
         }
     }
     let mut out = Vec::new();
-    for k in idx.chunks_exact(3) {
+    for k in idx.as_chunks::<3>().0 {
         if let (Some(a), Some(b), Some(c)) = (pts.get(k[0]), pts.get(k[1]), pts.get(k[2])) {
             out.push([*a, *b, *c]);
         }

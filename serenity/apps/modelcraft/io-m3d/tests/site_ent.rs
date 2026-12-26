@@ -16,6 +16,9 @@ use serde_json::{Map, Value, json};
 mod common;
 use common::same;
 
+type Follow = Vec<(String, Vec<(f64, String)>)>;
+type FollowRef<'a> = Vec<(String, Vec<(f64, &'a str)>)>;
+
 const ORACLE: &str = include_str!("data/site_ent_oracle.json");
 
 fn n(x: f64) -> Value {
@@ -178,7 +181,7 @@ fn dxf_entities() {
         let g: Vec<(f64, String)> =
             c["g"].as_array().expect("g").iter().map(|p| (p[0].as_f64().expect("code"), p[1].as_str().expect("v").to_string())).collect();
         let gr: Vec<(f64, &str)> = g.iter().map(|(c, v)| (*c, v.as_str())).collect();
-        let follow: Option<Vec<(String, Vec<(f64, String)>)>> = c["follow"].as_array().map(|a| {
+        let follow: Option<Follow> = c["follow"].as_array().map(|a| {
             a.iter()
                 .map(|f| {
                     (
@@ -192,7 +195,7 @@ fn dxf_entities() {
                 })
                 .collect()
         });
-        let fr: Option<Vec<(String, Vec<(f64, &str)>)>> =
+        let fr: Option<FollowRef<'_>> =
             follow.as_ref().map(|f| f.iter().map(|(t, g)| (t.clone(), g.iter().map(|(c, v)| (*c, v.as_str())).collect())).collect());
         let top = c["top"].as_bool().expect("top");
         // dxf_ent0 has no layer or handle: the expectation of dxfEnt0 has none either

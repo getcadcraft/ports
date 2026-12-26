@@ -66,12 +66,13 @@ pub struct ScResult {
     pub error: Option<Option<String>>,
 }
 
+/// What runs one body's bytes (with the positions it may use).
+pub type ScRun<'a> = dyn FnMut(&[u8], Option<&[f64]>) -> ScResult + 'a;
+/// What is told after each body: its index, its result and how many are done.
+pub type ScOnBody<'a> = dyn FnMut(usize, &ScResult, usize) + 'a;
+
 /// `buildBodies(design, {run, onBody})`: every body, the largest first; `on_body(index, result, done)` after each.
-pub fn build_bodies(
-    design: &ScDesign,
-    run: &mut dyn FnMut(&[u8], Option<&[f64]>) -> ScResult,
-    mut on_body: Option<&mut dyn FnMut(usize, &ScResult, usize)>,
-) -> Vec<ScResult> {
+pub fn build_bodies(design: &ScDesign, run: &mut ScRun<'_>, mut on_body: Option<&mut ScOnBody<'_>>) -> Vec<ScResult> {
     let mut order: Vec<usize> = (0..design.bodies.len()).collect();
     order.sort_by(|a, b| design.bodies[*b].bytes.len().cmp(&design.bodies[*a].bytes.len()));
     let mut results: Vec<Option<ScResult>> = vec![None; design.bodies.len()];
@@ -186,7 +187,7 @@ pub fn import_sc(model: &mut Model, design: &ScDesign, results: &[Option<ScResul
         }
         let mut keep: Vec<i32> = Vec::new();
         let mut keep_face: Vec<i32> = Vec::new();
-        for (ti, c) in r.indices.chunks_exact(3).enumerate() {
+        for (ti, c) in r.indices.as_chunks::<3>().0.iter().enumerate() {
             let (a, b, cc) = (map[c[0]], map[c[1]], map[c[2]]);
             if a != b && b != cc && a != cc {
                 keep.extend_from_slice(&[a as i32, b as i32, cc as i32]);

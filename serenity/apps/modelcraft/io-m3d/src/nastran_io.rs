@@ -109,7 +109,7 @@ fn triangles(cs: &[Corner]) -> Vec<[usize; 3]> {
     let data: Vec<f64> = cs.iter().flat_map(|c| [c.pos[u], c.pos[v]]).collect();
     let tri = earcut(&data, &[]);
     let mut out = Vec::new();
-    for t3 in tri.chunks_exact(3) {
+    for t3 in tri.as_chunks::<3>().0 {
         let (a, b, c) = (t3[0], t3[1], t3[2]);
         let pa = cs.get(a).map_or([f64::NAN; 3], |c| c.pos);
         let pb = cs.get(b).map_or([f64::NAN; 3], |c| c.pos);
