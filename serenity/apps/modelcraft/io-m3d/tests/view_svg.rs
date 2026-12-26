@@ -37,7 +37,11 @@ fn merge_faces_oracle() {
             .expect("polys")
             .iter()
             .map(|p| {
-                let mut q = CutPoly::new(f(&p["obj"]), p["pts"].as_array().expect("pts").iter().map(p3).collect(), p["col"].as_array().map(|a| p3(&json!(a))));
+                let mut q = CutPoly::new(
+                    f(&p["obj"]),
+                    p["pts"].as_array().expect("pts").iter().map(p3).collect(),
+                    p["col"].as_array().map(|a| p3(&json!(a))),
+                );
                 q.cap = p["cap"].as_u64().map(|x| x as usize);
                 q
             })
@@ -57,7 +61,12 @@ fn merge_faces_oracle() {
 fn topo_order_oracle() {
     let o: Value = serde_json::from_str(ORACLE).expect("oracle");
     for c in o["topo"].as_array().expect("topo") {
-        let edges: Vec<(usize, usize)> = c["edges"].as_array().expect("e").iter().map(|e| (e[0].as_u64().expect("a") as usize, e[1].as_u64().expect("b") as usize)).collect();
+        let edges: Vec<(usize, usize)> = c["edges"]
+            .as_array()
+            .expect("e")
+            .iter()
+            .map(|e| (e[0].as_u64().expect("a") as usize, e[1].as_u64().expect("b") as usize))
+            .collect();
         let far: Vec<f64> = c["far"].as_array().expect("far").iter().map(f).collect();
         let (order, cycles) = topo_order(c["count"].as_u64().expect("n") as usize, &edges, &far);
         let want = &c["res"]["ok"];
@@ -82,7 +91,12 @@ fn objfaces(v: &Value) -> Vec<ObjFaces> {
         .map(|g| ObjFaces {
             obj: f(&g["obj"]),
             name: g["name"].as_str().expect("n").into(),
-            paths: g["paths"].as_array().expect("paths").iter().map(|p| FacePath { loops: loops2(&p["loops"]), color: p["color"].as_str().expect("c").into() }).collect(),
+            paths: g["paths"]
+                .as_array()
+                .expect("paths")
+                .iter()
+                .map(|p| FacePath { loops: loops2(&p["loops"]), color: p["color"].as_str().expect("c").into() })
+                .collect(),
             kind: g["kind"].as_str().map(str::to_string),
             hatch_color: g["hatchColor"].as_str().map(str::to_string),
             hatch: g.get("hatch").map_or(Vec::new(), segs),
@@ -90,7 +104,11 @@ fn objfaces(v: &Value) -> Vec<ObjFaces> {
         .collect()
 }
 fn objlines(v: &Value) -> Vec<ObjLines> {
-    v.as_array().expect("l").iter().map(|g| ObjLines { obj: f(&g["obj"]), name: g["name"].as_str().expect("n").into(), segs: segs(&g["segs"]) }).collect()
+    v.as_array()
+        .expect("l")
+        .iter()
+        .map(|g| ObjLines { obj: f(&g["obj"]), name: g["name"].as_str().expect("n").into(), segs: segs(&g["segs"]) })
+        .collect()
 }
 
 #[test]
@@ -103,9 +121,27 @@ fn write_svg_oracle() {
         let dw = Drawing {
             width: f(&d["width"]),
             height: f(&d["height"]),
-            labels: Labels { ground: s("ground"), faces: s("faces"), fill: s("fill"), edges: s("edges"), outline: s("outline"), cut: s("cut"), hidden: s("hidden") },
-            pens: Pens { crease: pen(&d["pens"]["crease"]), outline: pen(&d["pens"]["outline"]), cut: pen(&d["pens"]["cut"]), hidden: pen(&d["pens"]["hidden"]) },
-            shadows: d["shadows"].as_array().expect("sh").iter().map(|g| Shadow { obj: f(&g["obj"]), name: g["name"].as_str().expect("n").into(), loops: loops2(&g["loops"]) }).collect(),
+            labels: Labels {
+                ground: s("ground"),
+                faces: s("faces"),
+                fill: s("fill"),
+                edges: s("edges"),
+                outline: s("outline"),
+                cut: s("cut"),
+                hidden: s("hidden"),
+            },
+            pens: Pens {
+                crease: pen(&d["pens"]["crease"]),
+                outline: pen(&d["pens"]["outline"]),
+                cut: pen(&d["pens"]["cut"]),
+                hidden: pen(&d["pens"]["hidden"]),
+            },
+            shadows: d["shadows"]
+                .as_array()
+                .expect("sh")
+                .iter()
+                .map(|g| Shadow { obj: f(&g["obj"]), name: g["name"].as_str().expect("n").into(), loops: loops2(&g["loops"]) })
+                .collect(),
             shadow_opacity: f(&d["shadowOpacity"]),
             faces: objfaces(&d["faces"]),
             fills: objfaces(&d["fills"]),

@@ -395,19 +395,32 @@ pub fn write_svg(dw: &Drawing, title: &str) -> String {
         format!("{}-{}", js::slice16(t, 60), js::num_str(i))
     };
     let pt = |v: &[f64; 2]| format!("{} {}", num(v[0]), num(v[1]));
-    let line_d = |segs: &[[f64; 4]]| segs.iter().map(|s| format!("M{} {}L{} {}", num(s[0]), num(s[1]), num(s[2]), num(s[3]))).collect::<String>();
-    let loop_d = |loops: &[Vec<[f64; 2]>]| loops.iter().map(|lp| format!("M{}Z", lp.iter().map(pt).collect::<Vec<_>>().join("L"))).collect::<String>();
+    let line_d =
+        |segs: &[[f64; 4]]| segs.iter().map(|s| format!("M{} {}L{} {}", num(s[0]), num(s[1]), num(s[2]), num(s[3]))).collect::<String>();
+    let loop_d = |loops: &[Vec<[f64; 2]>]| {
+        loops.iter().map(|lp| format!("M{}Z", lp.iter().map(pt).collect::<Vec<_>>().join("L"))).collect::<String>()
+    };
     let layer = |lid: &str, name: &str, inner: &str, extra: &str| {
         format!("<g id=\"{lid}\" data-name=\"{n}\" inkscape:groupmode=\"layer\" inkscape:label=\"{n}\"{extra}>{inner}</g>", n = esc(name))
     };
-    let group = |lid: &str, obj: f64, name: &str, inner: &str| format!("<g id=\"{}\" data-name=\"{}\">{inner}</g>", id(lid, obj), esc(name));
-    let face_path = |p: &FacePath| format!("<path d=\"{}\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"0.05\" fill-rule=\"evenodd\"/>", loop_d(&p.loops), c = p.color);
+    let group =
+        |lid: &str, obj: f64, name: &str, inner: &str| format!("<g id=\"{}\" data-name=\"{}\">{inner}</g>", id(lid, obj), esc(name));
+    let face_path = |p: &FacePath| {
+        format!("<path d=\"{}\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"0.05\" fill-rule=\"evenodd\"/>", loop_d(&p.loops), c = p.color)
+    };
     let mut parts: Vec<String> = Vec::new();
     if !dw.shadows.is_empty() {
-        let inner: String = dw.shadows.iter().map(|g| group("shadow", g.obj, &g.name, &format!("<path d=\"{}\"/>", loop_d(&g.loops)))).collect();
-        parts.push(layer("shadows-ground", &dw.labels.ground, &inner, &format!(" fill=\"#000000\" fill-opacity=\"{}\" stroke=\"none\"", num100(dw.shadow_opacity))));
+        let inner: String =
+            dw.shadows.iter().map(|g| group("shadow", g.obj, &g.name, &format!("<path d=\"{}\"/>", loop_d(&g.loops)))).collect();
+        parts.push(layer(
+            "shadows-ground",
+            &dw.labels.ground,
+            &inner,
+            &format!(" fill=\"#000000\" fill-opacity=\"{}\" stroke=\"none\"", num100(dw.shadow_opacity)),
+        ));
     }
-    let faces: String = dw.faces.iter().map(|g| group("faces", g.obj, &g.name, &g.paths.iter().map(face_path).collect::<String>())).collect();
+    let faces: String =
+        dw.faces.iter().map(|g| group("faces", g.obj, &g.name, &g.paths.iter().map(face_path).collect::<String>())).collect();
     parts.push(layer("faces", &dw.labels.faces, &faces, ""));
     if !dw.fills.is_empty() {
         let inner: String = dw
@@ -430,14 +443,23 @@ pub fn write_svg(dw: &Drawing, title: &str) -> String {
     }
     let mut line_layer = |lid: &str, name: &str, pen: &Pen, lines: &[ObjLines], hidden_attr: &str| {
         let dash = dash_of(pen);
-        let inner: String = lines.iter().filter(|g| !g.segs.is_empty()).map(|g| group(lid, g.obj, &g.name, &format!("<path d=\"{}\"{hidden_attr}/>", line_d(&g.segs)))).collect();
+        let inner: String = lines
+            .iter()
+            .filter(|g| !g.segs.is_empty())
+            .map(|g| group(lid, g.obj, &g.name, &format!("<path d=\"{}\"{hidden_attr}/>", line_d(&g.segs))))
+            .collect();
         if !inner.is_empty() {
             let da = dash.map_or(String::new(), |d| format!(" stroke-dasharray=\"{} {}\"", num(d[0]), num(d[1])));
             parts.push(layer(
                 lid,
                 name,
                 &inner,
-                &format!(" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{da} stroke-linecap=\"{}\" stroke-linejoin=\"round\"", pen.color, num100(pen.w), if pen.style == "dashed" { "butt" } else { "round" }),
+                &format!(
+                    " fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{da} stroke-linecap=\"{}\" stroke-linejoin=\"round\"",
+                    pen.color,
+                    num100(pen.w),
+                    if pen.style == "dashed" { "butt" } else { "round" }
+                ),
             ));
         }
     };

@@ -48,7 +48,11 @@ fn split_ws(s: &str) -> Vec<&str> {
             in_ws = false;
         }
     }
-    if in_ws { out.push("") } else { out.push(&s[start..]) }
+    if in_ws {
+        out.push("")
+    } else {
+        out.push(&s[start..])
+    }
     out
 }
 
