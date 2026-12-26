@@ -297,6 +297,27 @@ impl Markup {
     }
 }
 
+/// `cleanDim(v, type)`: what a callout measures, `length` or `area`; nothing for any other markup or value.
+pub fn clean_dim(v: Option<&str>, kind: &str) -> Option<&'static str> {
+    match (kind, v) {
+        ("callout", Some("length")) => Some("length"),
+        ("callout", Some("area")) => Some("area"),
+        _ => None,
+    }
+}
+
+/// `DIM_TOOLS`: the two tools that place a measuring callout: tool id → what the note carries.
+pub const DIM_TOOLS: [(&str, &str); 2] = [("lengthnote", "length"), ("areanote", "area")];
+
+/// `cleanScope(s)`: `note` or `private`; nothing for a regular markup.
+pub fn clean_scope(s: Option<&str>) -> Option<&'static str> {
+    match s {
+        Some("note") => Some("note"),
+        Some("private") => Some("private"),
+        _ => None,
+    }
+}
+
 /// `roughBox(m)` (model.js): the box around a markup's `rect` and `pts`, without its style's width or a curve's
 /// sweep; None when it has neither (a point-less note).
 pub fn rough_box(m: &Markup) -> Option<[f64; 4]> {

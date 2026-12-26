@@ -311,6 +311,28 @@ fn replace_words(s: &str, words: &[&str], rep: char) -> String {
     out
 }
 
+/// `s.replace(/(\d),(\d)/g, '$1.$2')`: a comma between two digits is a decimal point.
+fn comma_decimal(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < c.len() {
+        if let (Some(a), Some(','), Some(b)) = (c.get(i), c.get(i + 1), c.get(i + 2))
+            && a.is_ascii_digit()
+            && b.is_ascii_digit()
+        {
+            out.push(*a);
+            out.push('.');
+            out.push(*b);
+            i += 3;
+        } else {
+            out.extend(c.get(i));
+            i += 1;
+        }
+    }
+    out
+}
+
 /// `parseLength(text, unit)` → millimeters (None when it is not a length).
 pub fn parse_length(text: &str, unit: &str) -> Option<f64> {
     let mut s = lower(trim(text));
@@ -369,7 +391,9 @@ pub fn parse_length(text: &str, unit: &str) -> Option<f64> {
     }
     let n = num(&s);
     if !n.is_finite() {
-        return None;
+        // every other length mark of the shared table (0.7 UNITS): 3 yd, 2 ch, 10 US ft, 1.5 km, 12 pt — as typed (case matters)
+        let r = crate::unittable::parse_to(&comma_decimal(text), "length", "mm", None);
+        return if r.get("ok") == Some(&serde_json::Value::Bool(true)) { r.get("value").and_then(serde_json::Value::as_f64).and_then(pos) } else { None };
     }
     let k = match unit_mm(unit) {
         Some(Some(k)) => k,
@@ -529,5 +553,57 @@ mod tests {
         assert_eq!(measure_area(&[[0.0, 0.0], [72.0, 0.0], [0.0, 72.0]], Some(&m), &[]).0, "3.226 sq m");
         assert_eq!(format_area(92903.04 * 2.5, "ft"), "2.50 sq ft");
         assert_eq!(format_area(645.16 * 3.0, "in"), "3.0 sq in");
+    }
+}
+
+/// What `parseLengthCalc` answers: a length in millimeters, or why it is none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LengthCalc {
+    /// the length in mm (`None` when it is not one)
+    pub value: Option<f64>,
+    /// the language key of why not (`calc.err.<code>` or `calc.err.not_positive`)
+    pub error: Option<String>,
+    /// where in the text the arithmetic went wrong (-1 when it did not)
+    pub pos: f64,
+    /// the offending text of the arithmetic's refusal (`""` otherwise)
+    pub text: String,
+}
+
+/// `parseLengthCalc(text, unit)`: a typed length, or arithmetic over lengths (`3' + 4"`, `2 * (4-7/16)`), in millimeters. A
+/// bare number inside arithmetic is millimeters; the answer of arithmetic must be positive.
+pub fn parse_length_calc(text: &str, unit: &str) -> LengthCalc {
+    let s = lower(trim(text))
+        .replace(['\u{2019}', '\u{2032}'], "'")
+        .replace(['\u{201d}', '\u{2033}'], "\"")
+        .replace("''", "\"")
+        .replace(['\u{2212}', '\u{2013}', '\u{2014}'], "-");
+    if !crate::lencalc::has_arithmetic(&s) {
+        return LengthCalc { value: parse_length(&s, unit), error: None, pos: -1.0, text: String::new() };
+    }
+    let atom = |x: &str| -> Option<crate::lencalc::Atom> {
+        let bare = !x.is_empty() && x.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '/' | '-') || crate::js::is_ws(c));
+        let v = parse_length(x, if bare { "mm" } else { unit })?;
+        Some(crate::lencalc::Atom { value: v, unit: !bare })
+    };
+    let plain = match unit_mm(unit) {
+        Some(Some(v)) => v,
+        Some(None) => f64::NAN,
+        None => 1.0,
+    };
+    let opt = crate::lencalc::Opt { plain, ..Default::default() };
+    let r = crate::lencalc::calc(&s, &atom, &opt);
+    let ok = r.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let value = r.get("value").and_then(serde_json::Value::as_f64);
+    if ok && value.is_some_and(|v| v > 0.0) {
+        return LengthCalc { value, error: None, pos: -1.0, text: String::new() };
+    }
+    if ok {
+        return LengthCalc { value: None, error: Some("calc.err.not_positive".into()), pos: -1.0, text: String::new() };
+    }
+    LengthCalc {
+        value: None,
+        error: Some(format!("calc.err.{}", r.get("code").and_then(serde_json::Value::as_str).unwrap_or(""))),
+        pos: r.get("pos").and_then(serde_json::Value::as_f64).unwrap_or(-1.0),
+        text: r.get("text").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
     }
 }

@@ -76,6 +76,15 @@ pub struct CsvColumn {
     pub name: String,
 }
 
+/// `colValue(c, m)`: one custom column's cell for a markup. A column with a `value` callback answers with it (`None` = it gave
+/// null or undefined, or threw: an empty cell); a column without one gives the markup's field of that key.
+pub fn col_value(c: &CsvColumn, m: &Markup, value: Option<&dyn Fn(&Markup) -> Option<Cell>>) -> Cell {
+    match value {
+        None => Cell::S(m.fields.get(&c.key).cloned().unwrap_or_default()),
+        Some(f) => f(m).unwrap_or_else(|| Cell::S(String::new())),
+    }
+}
+
 /// `markupRows(markups, sheetOf, measureOf, spaceOf, columns)`.
 pub fn markup_rows(
     markups: &[&Markup],
@@ -146,7 +155,7 @@ pub fn markup_rows(
             row.push(Cell::S(sp(m)));
         }
         for c in columns {
-            row.push(Cell::S(m.fields.get(&c.key).cloned().unwrap_or_default()));
+            row.push(col_value(c, m, None));
         }
         rows.push(row);
     }
