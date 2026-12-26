@@ -74,6 +74,7 @@ pub mod ids_values;
 pub mod ids_xml;
 pub mod ids_xsd_regex;
 pub mod ifc_outline;
+pub mod interfaces;
 pub mod ifc_schema;
 pub mod issue_history;
 pub mod issues;
