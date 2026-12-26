@@ -309,6 +309,101 @@ fn potted(slug: &'static str, seed: u32) -> Item {
     Item { slug, cat: "site/landscape", parts: vec![pot, leaf] }
 }
 
+fn rock(slug: &'static str, w: f64, h: f64, seed: u32, color: &'static str) -> Item {
+    let mut r = Rng::new(seed);
+    let mut stone = Part::new("stone", color, 1.0);
+    stone.blob([0.0, 0.0, h * 0.42], w / 2.0, w * 0.42, h * 0.6, 1, 0.22, &mut r);
+    stone.ground();
+    for _ in 0..2 {
+        let a = r.next() * 2.0 * PI;
+        let d = w * 0.32;
+        stone.blob([d * a.jcos(), d * a.jsin(), h * 0.2], w * 0.22, w * 0.2, h * 0.3, 1, 0.25, &mut r);
+        stone.ground();
+    }
+    // the JS draws the plan outline from the same stream after the blobs; the parts are all that is kept here
+    Item { slug, cat: "site/landscape", parts: vec![stone] }
+}
+
+fn grass_tuft(slug: &'static str, h: f64, seed: u32) -> Item {
+    let mut r = Rng::new(seed);
+    let mut blades = Part::new("grass", "#6f8f3c", 1.0);
+    for k in 0..9 {
+        let a = (2.0 * PI * f64::from(k)) / 9.0 + r.next() * 0.5;
+        let lean = 0.25 + r.next() * 0.35;
+        let bh = h * (0.7 + r.next() * 0.3);
+        let w = h * 0.07;
+        let (bx, by) = (a.jcos(), a.jsin());
+        let (px, py) = (-by, bx);
+        let p0 = blades.v(px * w, py * w, 0.0);
+        let p1 = blades.v(-px * w, -py * w, 0.0);
+        let tip = blades.v(bx * bh * lean, by * bh * lean, bh);
+        blades.tri(p0, p1, tip);
+        blades.tri(p1, p0, tip);
+    }
+    Item { slug, cat: "site/landscape", parts: vec![blades] }
+}
+
+fn ground_cover(slug: &'static str, w: f64, seed: u32, leaf: &'static str, flower: &'static str) -> Item {
+    let mut r = Rng::new(seed);
+    let (mut leaves, mut flowers) = (Part::new("leaves", leaf, 1.0), Part::new("flowers", flower, 1.0));
+    leaves.blob([0.0, 0.0, w * 0.12], w / 2.0, w / 2.0, w * 0.18, 1, 0.15, &mut r);
+    leaves.ground();
+    for _ in 0..7 {
+        let a = r.next() * 2.0 * PI;
+        let d = r.next() * w * 0.35;
+        flowers.blob([d * a.jcos(), d * a.jsin(), w * 0.27], w * 0.06, w * 0.06, w * 0.04, 0, 0.0, &mut r);
+    }
+    Item { slug, cat: "site/landscape", parts: vec![leaves, flowers] }
+}
+
+fn birch(slug: &'static str, h: f64, seed: u32) -> Item {
+    let mut r = Rng::new(seed);
+    let (mut trunk, mut crown) = (Part::new("trunk", "#d9d4c7", 1.0), Part::new("leaves", "#7c9a45", 1.0));
+    let tr = h * 0.022;
+    trunk.loft(&[ring(0.0, tr * 1.2), ring(h * 0.4, tr), ring(h * 0.75, tr * 0.6)], 8);
+    let (cz, cr) = (h * 0.66, h * 0.19);
+    crown.blob([0.0, 0.0, cz], cr, cr, cr * 1.6, 2, 0.12, &mut r);
+    for k in 0..3 {
+        let a = (2.0 * PI * f64::from(k)) / 3.0 + r.next();
+        let c = [cr * 0.5 * a.jcos(), cr * 0.5 * a.jsin(), cz - cr * 0.6 + r.next() * cr];
+        crown.blob(c, cr * 0.55, cr * 0.55, cr * 0.7, 1, 0.15, &mut r);
+    }
+    Item { slug, cat: "site/landscape", parts: vec![trunk, crown] }
+}
+
+fn palm(slug: &'static str, h: f64, seed: u32) -> Item {
+    let mut r = Rng::new(seed);
+    let (mut trunk, mut fronds) = (Part::new("trunk", "#8a7350", 1.0), Part::new("fronds", "#4f7a3a", 1.0));
+    let (tr, lean) = (h * 0.03, h * 0.06);
+    let at = |z: f64, rr: f64, cx: f64| Ring { z, r: rr, cx, ..Ring::default() };
+    trunk.loft(&[ring(0.0, tr * 1.4), at(h * 0.3, tr, lean * 0.2), at(h * 0.65, tr * 0.9, lean * 0.6), at(h * 0.92, tr * 0.85, lean)], 10);
+    let top = [lean, 0.0, h * 0.92];
+    let l = h * 0.32;
+    for k in 0..9 {
+        let a = (2.0 * PI * f64::from(k)) / 9.0 + r.next() * 0.3;
+        let (bx, by) = (a.jcos(), a.jsin());
+        let (px, py, th) = (-by * l * 0.09, bx * l * 0.09, l * 0.012);
+        let q = [
+            [top[0] + bx * tr, top[1] + by * tr, top[2]],
+            [top[0] + bx * l * 0.55 + px, top[1] + by * l * 0.55 + py, top[2] + l * 0.12],
+            [top[0] + bx * l, top[1] + by * l, top[2] - l * 0.35],
+            [top[0] + bx * l * 0.55 - px, top[1] + by * l * 0.55 - py, top[2] + l * 0.12],
+        ];
+        let up: Vec<usize> = q.iter().map(|p| fronds.v(p[0], p[1], p[2])).collect();
+        let dn: Vec<usize> = q.iter().map(|p| fronds.v(p[0], p[1], p[2] - th)).collect();
+        fronds.tri(up[0], up[3], up[2]);
+        fronds.tri(up[0], up[2], up[1]);
+        fronds.tri(dn[0], dn[1], dn[2]);
+        fronds.tri(dn[0], dn[2], dn[3]);
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            fronds.tri(up[i], up[j], dn[j]);
+            fronds.tri(up[i], dn[j], dn[i]);
+        }
+    }
+    Item { slug, cat: "site/landscape", parts: vec![trunk, fronds] }
+}
+
 struct Who {
     h: f64,
     walk: f64,
@@ -391,7 +486,7 @@ fn car(slug: &'static str, l: f64, w: f64, h: f64, color: &'static str, suv: boo
 }
 
 /// The slugs, in entourage()'s order (the starter library lists them as `ent-<slug>`).
-pub const SLUGS: [&str; 15] = [
+pub const SLUGS: [&str; 22] = [
     "tree-deciduous-6m",
     "tree-deciduous-10m",
     "tree-ornamental-4m",
@@ -407,6 +502,13 @@ pub const SLUGS: [&str; 15] = [
     "child-standing",
     "car-sedan",
     "car-suv",
+    "rock-small",
+    "rock-large",
+    "grass-tuft",
+    "flowers-yellow",
+    "flowers-purple",
+    "tree-birch-9m",
+    "tree-palm-8m",
 ];
 
 /// One item by slug (entourage().find).
@@ -429,8 +531,98 @@ pub fn item(slug: &str) -> Option<Item> {
         "child-standing" => person("child-standing", &Who { h: 1200.0, top: "#3e7a5c", legs: "#3a3d42", seed: 204, ..WHO }),
         "car-sedan" => car("car-sedan", 4700.0, 1820.0, 1450.0, "#8a1f24", false),
         "car-suv" => car("car-suv", 4800.0, 1900.0, 1750.0, "#4b5560", true),
+        "rock-small" => rock("rock-small", 500.0, 300.0, 301, "#8a8781"),
+        "rock-large" => rock("rock-large", 1400.0, 900.0, 302, "#7d7a72"),
+        "grass-tuft" => grass_tuft("grass-tuft", 350.0, 303),
+        "flowers-yellow" => ground_cover("flowers-yellow", 600.0, 304, "#4f7a3a", "#e3c13b"),
+        "flowers-purple" => ground_cover("flowers-purple", 600.0, 305, "#3f6b35", "#8a5bb0"),
+        "tree-birch-9m" => birch("tree-birch-9m", 9000.0, 306),
+        "tree-palm-8m" => palm("tree-palm-8m", 8000.0, 307),
         _ => return None,
     })
+}
+
+/// One range of `merged(e)`: triangles from..=to in one colour and alpha.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Range {
+    pub from: f64,
+    pub to: f64,
+    pub color: String,
+    pub alpha: f64,
+}
+
+/// `merged(e)`: one mesh (positions, indices) and each part's triangle range.
+pub fn merged(it: &Item) -> (Vec<f64>, Vec<usize>, Vec<Range>) {
+    let (mut pos, mut idx, mut ranges) = (Vec::new(), Vec::new(), Vec::new());
+    for p in &it.parts {
+        let (base, from) = (pos.len() / 3, idx.len() / 3);
+        pos.extend_from_slice(&p.p);
+        idx.extend(p.i.iter().map(|i| base + i));
+        ranges.push(Range { from: from as f64, to: (idx.len() / 3) as f64 - 1.0, color: p.color.to_string(), alpha: p.alpha });
+    }
+    (pos, idx, ranges)
+}
+
+/// `partsText(ranges)`: '0-319 #4f7a3a;320-359 #6b4a2f;…/0.55' (the CC-RENDER-PARTS source attribute).
+pub fn parts_text(ranges: &[Range]) -> String {
+    ranges
+        .iter()
+        .map(|r| {
+            let a = if r.alpha < 1.0 { format!("/{}", cc_m3d::js::num_str(round(r.alpha * 100.0) / 100.0)) } else { String::new() };
+            format!("{}-{} {}{}", cc_m3d::js::num_str(r.from), cc_m3d::js::num_str(r.to), r.color, a)
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// `readPartsText(text)` (untrusted): the ranges, or None for anything that is not exactly the format.
+pub fn read_parts_text(text: &str) -> Option<Vec<Range>> {
+    if text.encode_utf16().count() > 2000 {
+        return None;
+    }
+    let mut out: Vec<Range> = Vec::new();
+    for s in text.split(';') {
+        // JS `\s` set around the item
+        let s = cc_m3d::js::trim(s);
+        let (nums, rest) = s.split_once(' ')?;
+        let (a, b) = nums.split_once('-')?;
+        let digits = |x: &str| (1..=7).contains(&x.len()) && x.bytes().all(|c| c.is_ascii_digit());
+        if !digits(a) || !digits(b) {
+            return None;
+        }
+        let (col, alpha) = match rest.split_once('/') {
+            Some((c, al)) => (c, Some(al)),
+            None => (rest, None),
+        };
+        if col.len() != 7 || !col.starts_with('#') || !col[1..].bytes().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let alpha = match alpha {
+            None => 1.0,
+            Some(al) => {
+                let ok = |t: &str| {
+                    t.strip_prefix('0')
+                        .is_some_and(|d| d.is_empty() || (d.starts_with('.') && d.len() > 1 && d[1..].bytes().all(|c| c.is_ascii_digit())))
+                };
+                let one = al
+                    .strip_prefix("1")
+                    .is_some_and(|d| d.is_empty() || (d.starts_with('.') && d.len() > 1 && d[1..].bytes().all(|c| c == b'0')));
+                if !(ok(al) || one) {
+                    return None;
+                }
+                al.parse::<f64>().ok()?
+            }
+        };
+        let (from, to) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
+        if to < from || out.last().is_some_and(|l| from <= l.to) {
+            return None;
+        }
+        out.push(Range { from, to, color: col.to_lowercase(), alpha });
+        if out.len() > 64 {
+            return None;
+        }
+    }
+    if out.is_empty() { None } else { Some(out) }
 }
 
 #[cfg(test)]

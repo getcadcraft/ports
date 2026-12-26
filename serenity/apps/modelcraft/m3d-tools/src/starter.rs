@@ -76,9 +76,27 @@ pub fn starter_list() -> Vec<(String, &'static str, bool)> {
 /// starter.js MAKE['ent-' + slug]: each part a group of its triangles (metres) in its colour (see-through parts the
 /// library's tinted glass), its edges softened at 75° (vehicles 25°), placed in the component.
 fn make_entourage(m: &mut Model, c: &str, it: &crate::entourage::Item) -> Res<()> {
+    entourage_parts(m, c, it, &[], &[], None)
+}
+
+/// `entourageParts(m, c, e, recolor, omit, scale)`: one entourage item's parts into component c; `recolor` is
+/// (part name, '#rrggbb') and `omit` part names, how a scene changes the season (0.8 EG.61); `scale` stretches the parts.
+pub fn entourage_parts(
+    m: &mut Model,
+    c: &str,
+    it: &crate::entourage::Item,
+    recolor: &[(&str, &str)],
+    omit: &[&str],
+    scale: Option<[f64; 3]>,
+) -> Res<()> {
     use cc_m3d::file::jn;
     for p in &it.parts {
-        let color = if p.alpha < 1.0 { "mat:glass-tinted" } else { p.color };
+        if omit.contains(&p.name) {
+            continue;
+        }
+        // `recolor[p.name] || p.color`: an empty colour falls through
+        let own = recolor.iter().find(|(n, _)| *n == p.name).map(|(_, c)| *c).filter(|c| !c.is_empty());
+        let color = if p.alpha < 1.0 { "mat:glass-tinted" } else { own.unwrap_or(p.color) };
         let at = |k: usize| -> Value {
             let base = k.saturating_mul(3);
             let g = |o: usize| p.p.get(base.saturating_add(o)).copied().unwrap_or(f64::NAN) / 1000.0;
@@ -91,10 +109,50 @@ fn make_entourage(m: &mut Model, c: &str, it: &crate::entourage::Item) -> Res<()
             let all = def.edges.key_vec();
             cc_m3d::edges::soften_edges(def, &all, if it.cat == "site/vehicles" { 25.0 } else { 75.0 });
         }
+        let at_m: M4 = match scale {
+            Some(s) => [s[0], 0.0, 0.0, 0.0, 0.0, s[1], 0.0, 0.0, 0.0, 0.0, s[2], 0.0, 0.0, 0.0, 0.0, 1.0],
+            None => IDENT,
+        };
         let comp = m.def_mut(c).ok_or(Error::Type)?;
-        place(comp, &d, &IDENT);
+        place(comp, &d, &at_m);
     }
     Ok(())
+}
+
+/// `buildEntourage(model, slug, name, {recolor, omit, key})`: an entourage item as a new component (inside
+/// `Model::change`); `key` goes in the component's `starter` field ('scene:<slug>:<key>').
+pub fn build_entourage(
+    model: &mut Model,
+    slug: &str,
+    name: Option<&str>,
+    recolor: &[(&str, &str)],
+    omit: &[&str],
+    key: &str,
+) -> Res<Option<String>> {
+    let Some(it) = crate::entourage::item(slug) else { return Ok(None) };
+    let base = name.filter(|n| !n.is_empty()).unwrap_or(slug);
+    let uname = model.unique_name(base);
+    let c = model.new_def("component", Some(&uname));
+    entourage_parts(model, &c, &it, recolor, omit, None)?;
+    if let Some(d) = model.def_mut(&c) {
+        d.starter = Some(format!("scene:{slug}:{key}"));
+    }
+    Ok(Some(c))
+}
+
+/// `buildUmbrella(model, color, name = 'Umbrella')`: a person's umbrella, standing to the side of a 1.75 m figure at
+/// the origin: a shaft and a shallow dome (0.8 EG.61).
+pub fn build_umbrella(model: &mut Model, color: &str, name: Option<&str>) -> Res<String> {
+    let uname = model.unique_name(name.unwrap_or("Umbrella"));
+    let c = model.new_def("component", Some(&uname));
+    let mut k = Mk { m: model, c: c.clone() };
+    k.cyl("Stem", [0.14, 0.0, 1.2], 0.012, 0.95, DARK, 6.0)?;
+    k.cone("Top", [0.14, 0.0, 1.95], 0.5, 0.2, color, 12)?;
+    let tail: String = color.chars().skip(1).collect();
+    if let Some(d) = model.def_mut(&c) {
+        d.starter = Some(format!("scene:umbrella:{tail}"));
+    }
+    Ok(c)
 }
 
 /// A part's name in the page's language.

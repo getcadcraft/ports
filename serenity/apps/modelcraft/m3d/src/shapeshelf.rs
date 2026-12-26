@@ -175,7 +175,7 @@ pub fn make_shape(id: &str, sizes: Option<&HashMap<String, f64>>) -> Option<Shap
 
 // ---- 2D helpers ----
 
-type P2 = [f64; 2];
+pub(crate) type P2 = [f64; 2];
 fn area2(l: &[P2]) -> f64 {
     let mut a = 0.0;
     for i in 0..l.len() {
@@ -200,7 +200,7 @@ fn arc(cx: f64, cy: f64, rx: f64, ry: f64, a0: f64, a1: f64, n: usize) -> Vec<P2
         })
         .collect()
 }
-fn circle(r: f64, n: usize, phase: f64) -> Vec<P2> {
+pub(crate) fn circle(r: f64, n: usize, phase: f64) -> Vec<P2> {
     (0..n)
         .map(|i| {
             let a = phase + TAU * i as f64 / n as f64;
@@ -225,7 +225,7 @@ fn fit(loop_: &[P2], w: f64, h: f64) -> Vec<P2> {
     loop_.iter().map(|p| [(p[0] - cx) * sx, (p[1] - y0) * sy]).collect()
 }
 
-fn extrude(loop_: &[P2], h: f64) -> Shape {
+pub(crate) fn extrude(loop_: &[P2], h: f64) -> Shape {
     let p = ccw(loop_);
     let n = p.len();
     let mut pts = Vec::new();
@@ -244,7 +244,7 @@ fn extrude(loop_: &[P2], h: f64) -> Shape {
     }
     Shape { pts, faces }
 }
-fn extrude_xz(loop_: &[P2], d: f64) -> Shape {
+pub(crate) fn extrude_xz(loop_: &[P2], d: f64) -> Shape {
     let s = extrude(loop_, d);
     Shape {
         pts: s.pts.iter().map(|p| [p[0], p[2] - d / 2.0, p[1]]).collect(),
