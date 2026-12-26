@@ -29,6 +29,7 @@
 #![allow(clippy::cast_precision_loss)]
 
 #[allow(unused_imports)]
+pub mod abc;
 pub mod cad;
 pub mod channel_route;
 pub mod collada;
