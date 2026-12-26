@@ -5,12 +5,17 @@ A one-page handoff for whoever picks the port up next (Richard). Everything belo
 Last reviewed 2026-12-06, at SER247 · branch `serenity-port` (the re-sliced branch: 12 area commits, with the review
 passes recorded in `ROADMAP.md`).
 
+Later state (2026-12-26): the tree is at version 0.16.0 and carries the chosen 0.14.0, 0.14.2, 0.15.0 and 0.16.0
+forward-ports and the 0.16.0 gap pass (pull request 4, merged `56b9f0b1`; REPO.22 `d230cf4a`); the merge record is
+[`docs/suite-0.16.md`](../../docs/suite-0.16.md). The status row and About read 0.16.0 from `Cargo.toml`. The guest
+evidence below is from 2026-12-06 and was not re-run for the later releases.
+
 ## Where the port is
 
 CadCraft's **drafting surface** runs on SerenityOS as one native `LibGUI` window: the engine, the CPU raster and the
 chrome are all this repository's Rust, and `std` is built for `x86_64-unknown-serenity` from this tree.
 
-- **Feature state: at the 0.12.1 forward-port's target.** All ten slices of [`docs/forward-port-0.12.1.md`](../../docs/forward-port-0.12.1.md)
+- **Feature state (as of this note, 2026-12-06): at the 0.12.1 forward-port's target.** All ten slices of [`docs/forward-port-0.12.1.md`](../../docs/forward-port-0.12.1.md)
   (S1–S10) are in with ported tests, and the plan's status line says so. What is left is the *documented* tail in
   [`docs/gaps.md`](../../docs/gaps.md) — named records and reference surfaces, not slices.
 - **0.14.0 forward-port, 2026-12-11 (after this note's review date; added by the merge session).** The slices of
@@ -35,8 +40,8 @@ chrome are all this repository's Rust, and `std` is built for `x86_64-unknown-se
   one arrived with the merge (`fa461f9a` and after); its record is [`RELEASE.md`](RELEASE.md),
   [`softgl/README.md`](softgl/README.md) and `softgl/build.sh`, and the package carries it when built
   (`EGUI=require` for a release).
-- **Version 0.14.2** on the status row and in About, from one source (`Cargo.toml`); 0.14.0 until 2026-12-13, 0.12.1
-  until 2026-12-11.
+- **Version 0.16.0** on the status row and in About, from one source (`Cargo.toml`); 0.15.0 until the 0.16.0
+  forward-port (2026-12-22), 0.14.2 until 2026-12-16, 0.14.0 until 2026-12-13, 0.12.1 until 2026-12-11.
 
 ## Evidence
 

@@ -4,6 +4,19 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-26 — documentation state pass
+
+- `DOCS.1`: the READMEs and status documents are brought to the post-merge 0.16.0 state (docs only, no code): the root
+  and `serenity` READMEs and the release notes now say 0.16.0 with the 0.16.0 gap pass merged (pull request 4,
+  `56b9f0b1`; REPO.22 `d230cf4a`) and its gate result; `apps/README.md` and the eight app READMEs state what each app
+  has of 0.16.0 and what stays open; `studio/README.md` notes the 0.16.0 tiles and MarkupCraft's Start with a blank
+  page; `docs/suite-0.16.md` gains its Result section; `docs/replan-0.16.0.md` is marked executed and its wave table a
+  2026-12-24/25 snapshot; `docs/worklist-0.16/slice-queue.md` gains the execution note and `markupcraft.md` the
+  landed `tasks-ui` row; `docs/port-worklist-0.16.md` gets the 2026-12-26 update and the completed `arrays.js` row;
+  `docs/other-apps-vs-js.md` gets the 2026-12-26 status table; `docs/roadmap.md`, `docs/progress.md`, `docs/gaps.md`
+  (header and title), `docs/forward-port-0.16.0.md`, `ROADMAP.md` (stage line and log) and `tools/port/STATUS.md`
+  are updated to match.
+
 ## 2026-12-26 — pull request 4 (the 0.16.0 gap pass) merged
 
 - `REPO.22`: the 0.16.0 gap pass for all eight applications (96 commits) is merged into main with its fixes: the

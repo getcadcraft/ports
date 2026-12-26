@@ -10,7 +10,11 @@ Steel and rebar detailing. This directory is DetailCraft's own code: its engine 
 DetailCraft's interface (panels, tools, ribbon) is in [`studio/ui-egui`](../../studio/ui-egui/), with the interface of the
 other apps; the code it shares with them is in [`lib/`](../../lib/). State on SerenityOS: [`../README.md`](../README.md).
 
-DetailCraft here is at the level it was ported at, from the 0.5 app: see [`docs/roadmap.md`](../../docs/roadmap.md).
+State: the 0.14.0 forward-port is merged ([`docs/forward-port-detailcraft-0.14.md`](../../docs/forward-port-detailcraft-0.14.md),
+[`docs/suite-0.14.md`](../../docs/suite-0.14.md)). The 0.16.0 gap pass added DET-003, 007–009, 013, 014, 017–019 and 022
+(notes below; [`docs/gaps.md`](../../docs/gaps.md), "Against 0.16.0"). DET-022 ends the non-UI queue: only UI slices
+remain (DET-004–006, 010–012, 015, 016, 020, 021) and `olderCopy`
+([`docs/worklist-0.16/detailcraft.md`](../../docs/worklist-0.16/detailcraft.md)).
 
 DetailCraft's assistant tools (`agents.js` `detailTools`, 0.16.0) are in [`detail/src/agents.rs`](detail/src/agents.rs):
 all 32 tools, with their 0.16.0 definitions. `frame_break`, `connection_autopilot` and `usd_export` are registered but

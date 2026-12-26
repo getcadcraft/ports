@@ -1,8 +1,16 @@
 # CadCraft 0.16.0 gap pass — suite integration
 
-Branch `feat/fp-suite-0.16-gaps` merges the 0.16.0 gap-pass slice branches into one suite branch on `main`
+Branch `feat/fp-suite-0.16-gaps` merged the 0.16.0 gap-pass slice branches into one suite branch on `main`
 (`df41cd4b`, which carries the 0.16.0 slices and the FP17 CadCraft modules). The slice branches stay where they are;
 this pass did not delete or rewrite them.
+
+## Result
+
+The pass is merged. Pull request 4 merged the branch into `main` as `56b9f0b1` on 2026-12-26; the follow-up
+`d230cf4a` (REPO.22) closed the gate. The REPO.22 local gate result: `cargo fmt --all -- --check` clean; clippy 0
+errors; 589 test binaries, 4,035 passed, 0 failed, 6 ignored; assets, layers, wasm, deny (with network) and the
+fuzz smoke (63 targets) all pass. Open: the macOS and Windows edits could not be run on the Linux host and need the
+remote result. The slice branches and the task-id commits remain as history.
 
 ## Merge stack
 

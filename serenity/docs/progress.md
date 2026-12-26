@@ -1,5 +1,8 @@
 # Session log (fork-rust)
 
+This file is the earlier session log (last entry 2026-11-05). Later work is logged in
+[ROADMAP.md](../ROADMAP.md) and [CHANGELOG.md](../CHANGELOG.md).
+
 Newest first. One entry per working session: what was done, numbers, what is next.
 
 ## 2026-11-05 — the last 0.5 exceptions: Tile with several drawings open, pictures beyond 34, the film's inter frames, DetailCraft's clipboard between windows, local-time dates, words, the look (agent, work/closeb)

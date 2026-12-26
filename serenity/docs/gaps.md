@@ -1,4 +1,9 @@
-# Gaps against CadCraft 0.5, 0.12.1, 0.14.0, 0.14.2 and 0.15.0
+# Gaps against CadCraft 0.5, 0.12.1, 0.14.0, 0.14.2, 0.15.0 and 0.16.0
+
+> **0.16.0 gap pass (2026-12-26).** Pull request 4 merged the 0.16.0 gap pass into `main` as `56b9f0b1`; the
+> follow-up `d230cf4a` (REPO.22) closed the gate. MarkupCraft and TakeoffCraft 0.16.0 queues are complete and the
+> other apps carry part of 0.16.0. The merge record is [suite-0.16.md](suite-0.16.md), the per-slice open items are in
+> "Against 0.16.0" (below) and the queue is in [worklist-0.16/](worklist-0.16/).
 
 > **Suite integration (2026-12-19).** `feat/fp-suite-0.14` merges all seven 0.14 forward-port branches; the merge stack
 > and resolution are in [suite-0.14.md](suite-0.14.md), and the per-app plans and status are linked from
