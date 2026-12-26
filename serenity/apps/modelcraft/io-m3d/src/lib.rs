@@ -32,6 +32,8 @@
 pub mod cad;
 pub mod channel_route;
 pub mod collada;
+pub mod fbx_parse;
+pub mod fbx_write;
 pub mod formats_small;
 pub mod gltf;
 pub mod gltf_import;
@@ -39,6 +41,7 @@ pub mod gltf_read;
 pub mod gridbin_bool;
 pub mod i18n;
 pub mod ifc;
+pub mod inflate;
 pub mod jsx;
 pub mod limit_colors;
 pub mod mesh_writers;
