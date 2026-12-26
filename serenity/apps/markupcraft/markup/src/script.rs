@@ -43,7 +43,7 @@ pub fn shape_env(v: Option<&Value>) -> ShapeEnv {
     let legend = o
         .and_then(|o| o.get("legend"))
         .and_then(Value::as_array)
-        .map(|rows| rows.iter().map(|r| LegendRow { color: s(r.get("color")), label: s(r.get("label")), n: num(r.get("n")) }).collect());
+        .map(|rows| rows.iter().map(|r| LegendRow { color: s(r.get("color")), kind: s(r.get("type")), label: s(r.get("label")), n: num(r.get("n")) }).collect());
     ShapeEnv { cal, badge: if badge.is_nan() { 0.0 } else { badge }, legend }
 }
 

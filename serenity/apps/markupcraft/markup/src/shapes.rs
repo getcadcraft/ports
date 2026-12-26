@@ -81,6 +81,8 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegendRow {
     pub color: String,
+    /// the markup type the row stands for (the swatch is drawn in that shape; `""` draws a plain box)
+    pub kind: String,
     pub label: String,
     pub n: f64,
 }
@@ -437,6 +439,81 @@ fn path(
     }
 }
 
+/// `legendSwatch(row, at, x, y, w, h)`: the small picture of a legend row's markup type (WB.4: the shape the markup really has),
+/// drawn in the box (x, y, w, h) of the legend's own frame and mapped by `at` onto the page.
+pub fn legend_swatch(color: &str, kind: &str, at: &dyn Fn(f64, f64) -> P, x: f64, y: f64, w: f64, h: f64) -> Vec<PathItem> {
+    let p = |fx: f64, fy: f64| at(x + fx * w, y + fy * h);
+    let line_path = |d: Vec<Seg>| path(d, Some(color), None, 1.2, 1.0, 1.0, "round", "round");
+    let solid = |d: Vec<Seg>| path(d, Some(color), Some(color), 0.6, 1.0, 0.35, "butt", "miter");
+    let line = |a: P, b: P| line_path(vec![Seg::M(a[0], a[1]), Seg::L(b[0], b[1])]);
+    let poly_of = |list: &[[f64; 2]], closed: bool| poly(&list.iter().map(|q| p(q[0], q[1])).collect::<Vec<P>>(), closed);
+    let bbox = || {
+        let (a, b) = (p(0.0, 0.0), p(1.0, 1.0));
+        [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+    };
+    match kind {
+        "arrow" => {
+            let (a, tip, base, t1, t2) = (p(0.02, 0.5), p(0.98, 0.5), p(0.62, 0.5), p(0.6, 0.05), p(0.6, 0.95));
+            let mut shaft = line(a, base);
+            shaft.cap = "butt";
+            let mut head = line_path(vec![Seg::M(tip[0], tip[1]), Seg::L(t1[0], t1[1]), Seg::L(t2[0], t2[1]), Seg::Z]);
+            head.fill = Some(color.to_string());
+            head.w = 0.6;
+            head.join = "miter";
+            vec![shaft, head]
+        }
+        "line" => vec![line(p(0.02, 0.5), p(0.98, 0.5))],
+        "highlight" => {
+            let mut l = line(p(0.02, 0.5), p(0.98, 0.5));
+            l.w = max(2.0, h * 0.7);
+            l.alpha = 0.45;
+            l.cap = "butt";
+            l.blend = Some("multiply");
+            vec![l]
+        }
+        "measure" => {
+            let (a, b) = (p(0.04, 0.5), p(0.96, 0.5));
+            let (t1a, t1b, t2a, t2b) = (p(0.04, 0.1), p(0.04, 0.9), p(0.96, 0.1), p(0.96, 0.9));
+            let mut m = line_path(vec![Seg::M(a[0], a[1]), Seg::L(b[0], b[1]), Seg::M(t1a[0], t1a[1]), Seg::L(t1b[0], t1b[1]), Seg::M(t2a[0], t2a[1]), Seg::L(t2b[0], t2b[1])]);
+            m.cap = "butt";
+            vec![m]
+        }
+        "polyline" | "pen" => vec![line_path(poly_of(&[[0.02, 0.85], [0.35, 0.15], [0.65, 0.85], [0.98, 0.15]], false))],
+        "arc" => {
+            let (a, m, b) = (p(0.04, 0.9), p(0.5, 0.0), p(0.96, 0.9));
+            vec![line_path(vec![
+                Seg::M(a[0], a[1]),
+                Seg::C(a[0] + (m[0] - a[0]) * 0.9, a[1] + (m[1] - a[1]) * 0.9, b[0] + (m[0] - b[0]) * 0.9, b[1] + (m[1] - b[1]) * 0.9, b[0], b[1]),
+            ])]
+        }
+        "angle" => {
+            let mut a = line_path(poly_of(&[[0.04, 0.1], [0.2, 0.9], [0.96, 0.9]], false));
+            a.join = "miter";
+            vec![a]
+        }
+        "ellipse" => vec![solid(ellipse(bbox()))],
+        "count" => {
+            let (o, r) = (p(0.5, 0.5), min(w, h) * 0.5);
+            let mut c = solid(circle(o[0], o[1], r));
+            c.falpha = 1.0;
+            vec![c]
+        }
+        "polygon" | "area" | "space" => vec![solid(poly_of(&[[0.1, 0.9], [0.0, 0.4], [0.45, 0.0], [1.0, 0.25], [0.9, 0.9]], true))],
+        "cloud" | "cloudrect" => {
+            let b = bbox();
+            let mut c = line_path(cloud_path(&[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], max(2.0, w / 4.0)));
+            c.w = 0.9;
+            vec![c]
+        }
+        "note" => {
+            let mut n = solid(rect(bbox()));
+            n.falpha = 1.0;
+            vec![n]
+        }
+        _ => vec![solid(rect(bbox()))],
+    }
+}
+
 /// `stroke(d, s)` with the round caps and joins (callers change cap / join / blend / dash after).
 fn stroke(d: Vec<Seg>, color: &str, width: f64, opacity: f64) -> PathItem {
     path(d, Some(color), None, max(0.1, width), opacity, 1.0, "round", "round")
@@ -528,8 +605,7 @@ pub fn shapes(m: &Markup, env: &ShapeEnv) -> Vec<Item> {
             for (i, row) in shown.iter().enumerate() {
                 #[allow(clippy::cast_precision_loss)]
                 let y = pad * 0.6 + size * 1.8 + i as f64 * lh;
-                let sw = bx(pad, y + lh * 0.2, pad + size * 1.6, y + lh * 0.75);
-                out.push(Item::Path(path(rect(sw), Some(&row.color), Some(&row.color), 0.6, 1.0, 0.35, "butt", "miter")));
+                out.extend(legend_swatch(&row.color, &row.kind, &at, pad, y + lh * 0.2, size * 1.6, lh * 0.55).into_iter().map(Item::Path));
                 let mut a = text_item(bx(pad + size * 2.2, y, f.w - pad - size * 3.0, y + lh), vec![row.label.clone()], size);
                 a.valign = "middle";
                 a.pad = 0.0;
