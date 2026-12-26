@@ -162,6 +162,7 @@ pub mod shelf_place;
 pub mod shelf_recent;
 pub mod shelf_stair;
 pub mod size_map;
+pub mod solid_tris;
 pub mod soften;
 pub mod solids;
 pub mod sort;
