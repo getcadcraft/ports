@@ -75,81 +75,11 @@ fn topo_order_oracle() {
     }
 }
 
-fn pen(v: &Value) -> Pen {
-    Pen { w: f(&v["w"]), style: v["style"].as_str().expect("s").into(), color: v["color"].as_str().expect("c").into() }
-}
-fn loops2(v: &Value) -> Vec<Vec<[f64; 2]>> {
-    v.as_array().expect("loops").iter().map(|l| l.as_array().expect("l").iter().map(|p| [f(&p[0]), f(&p[1])]).collect()).collect()
-}
-fn segs(v: &Value) -> Vec<[f64; 4]> {
-    v.as_array().expect("segs").iter().map(|s| [f(&s[0]), f(&s[1]), f(&s[2]), f(&s[3])]).collect()
-}
-fn objfaces(v: &Value) -> Vec<ObjFaces> {
-    v.as_array()
-        .expect("g")
-        .iter()
-        .map(|g| ObjFaces {
-            obj: f(&g["obj"]),
-            name: g["name"].as_str().expect("n").into(),
-            paths: g["paths"]
-                .as_array()
-                .expect("paths")
-                .iter()
-                .map(|p| FacePath { loops: loops2(&p["loops"]), color: p["color"].as_str().expect("c").into() })
-                .collect(),
-            kind: g["kind"].as_str().map(str::to_string),
-            hatch_color: g["hatchColor"].as_str().map(str::to_string),
-            hatch: g.get("hatch").map_or(Vec::new(), segs),
-        })
-        .collect()
-}
-fn objlines(v: &Value) -> Vec<ObjLines> {
-    v.as_array()
-        .expect("l")
-        .iter()
-        .map(|g| ObjLines { obj: f(&g["obj"]), name: g["name"].as_str().expect("n").into(), segs: segs(&g["segs"]) })
-        .collect()
-}
-
 #[test]
 fn write_svg_oracle() {
     let o: Value = serde_json::from_str(ORACLE).expect("oracle");
     for c in o["svg"].as_array().expect("svg") {
-        let d = &c["dw"];
-        let l = &d["labels"];
-        let s = |k: &str| l[k].as_str().expect("label").to_string();
-        let dw = Drawing {
-            width: f(&d["width"]),
-            height: f(&d["height"]),
-            labels: Labels {
-                ground: s("ground"),
-                faces: s("faces"),
-                fill: s("fill"),
-                edges: s("edges"),
-                outline: s("outline"),
-                cut: s("cut"),
-                hidden: s("hidden"),
-            },
-            pens: Pens {
-                crease: pen(&d["pens"]["crease"]),
-                outline: pen(&d["pens"]["outline"]),
-                cut: pen(&d["pens"]["cut"]),
-                hidden: pen(&d["pens"]["hidden"]),
-            },
-            shadows: d["shadows"]
-                .as_array()
-                .expect("sh")
-                .iter()
-                .map(|g| Shadow { obj: f(&g["obj"]), name: g["name"].as_str().expect("n").into(), loops: loops2(&g["loops"]) })
-                .collect(),
-            shadow_opacity: f(&d["shadowOpacity"]),
-            faces: objfaces(&d["faces"]),
-            fills: objfaces(&d["fills"]),
-            crease: objlines(&d["lines"]["crease"]),
-            outline: objlines(&d["lines"]["outline"]),
-            cut: objlines(&d["lines"]["cut"]),
-            hidden: objlines(&d["lines"]["hidden"]),
-        };
+        let dw = common::drawing_from(&c["dw"]);
         let got = write_svg(&dw, c["title"].as_str().expect("title"));
         assert_eq!(c["res"]["ok"]["text"].as_str(), Some(got.as_str()), "{}", c["title"]);
     }

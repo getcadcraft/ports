@@ -272,7 +272,7 @@ pub fn read_ply(b: &[u8]) -> Res<Ply> {
                 for p in &el.props {
                     if p.list {
                         let c = rd.read(p.count)?;
-                        if !(c >= 0.0 && c <= 1000.0) {
+                        if !(0.0..=1000.0).contains(&c) {
                             return Err(fail(&t("ply.why.count", &[])));
                         }
                         for _ in 0..(c as usize) {
@@ -348,7 +348,7 @@ pub fn read_ply(b: &[u8]) -> Res<Ply> {
                 for (pi, p) in el.props.iter().enumerate() {
                     if p.list {
                         let c = rd.read(p.count)?;
-                        if !(c >= 0.0 && c <= 100_000.0) {
+                        if !(0.0..=100_000.0).contains(&c) {
                             return Err(fail(&t("ply.why.count", &[])));
                         }
                         for _ in 0..(c as usize) {
@@ -391,7 +391,7 @@ pub fn read_ply(b: &[u8]) -> Res<Ply> {
                 for p in &el.props {
                     if p.list {
                         let c = rd.read(p.count)?;
-                        if !(c >= 0.0 && c <= 100_000.0) {
+                        if !(0.0..=100_000.0).contains(&c) {
                             return Err(fail(&t("ply.why.count", &[])));
                         }
                         for _ in 0..(c as usize) {

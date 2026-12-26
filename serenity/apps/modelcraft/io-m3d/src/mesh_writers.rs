@@ -260,7 +260,7 @@ pub fn vrml_text(objects: &[WObject], o: &WriteOpts) -> Res<String> {
         let g = |i: usize| ob.positions.get(i).copied().unwrap_or(f64::NAN);
         let pts: Vec<String> =
             (0..ob.positions.len()).step_by(3).map(|i| format!("{} {} {}", fmt(g(i) * k), fmt(g(i + 1) * k), fmt(g(i + 2) * k))).collect();
-        let faces: Vec<String> = ob.indices.chunks_exact(3).map(|t| format!("{},{},{},-1", t[0], t[1], t[2])).collect();
+        let faces: Vec<String> = ob.indices.as_chunks::<3>().0.iter().map(|t| format!("{},{},{},-1", t[0], t[1], t[2])).collect();
         out.push(format!("    DEF {def} Shape {{"));
         if let Some(c) = rgb {
             let cl: Vec<String> = c.iter().map(|v| fmt(js::round(v * 1e6) / 1e6)).collect();
@@ -359,7 +359,7 @@ pub fn amf_text(objects: &[WObject], o: &WriteOpts) -> Res<String> {
         }
         out.push("      </vertices>".into());
         out.push("      <volume>".into());
-        for t in ob.indices.chunks_exact(3) {
+        for t in ob.indices.as_chunks::<3>().0 {
             out.push(format!("        <triangle><v1>{}</v1><v2>{}</v2><v3>{}</v3></triangle>", t[0], t[1], t[2]));
         }
         out.push("      </volume>".into());
@@ -441,7 +441,7 @@ pub fn open_edges(positions: &[f64], indices: &[u32], k: f64) -> f64 {
     }
     let mut dir: HashMap<(usize, usize), f64> = HashMap::new();
     let at = |i: u32| id.get(i as usize).copied().unwrap_or(usize::MAX);
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0 {
         for e in 0..3 {
             let (a, b) = (at(t[e]), at(t[(e + 1) % 3]));
             if a == b {
@@ -718,7 +718,7 @@ pub fn export_scad(model: &Model, name: &str) -> Exported {
             }
             let mut ix = o.indices.clone();
             if flip {
-                for t in ix.chunks_exact_mut(3) {
+                for t in ix.as_chunks_mut::<3>().0 {
                     t.swap(1, 2);
                 }
             }

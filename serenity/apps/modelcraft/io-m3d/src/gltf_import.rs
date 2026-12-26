@@ -32,6 +32,9 @@ use crate::meshimp::mark_sharp;
 use crate::pbr::gltf_to_open_pbr;
 use crate::util::skip as skip_into;
 
+/// A skin as `build_mesh` takes it: joint node indices, weights and the inverse bind matrices.
+type SkinArg<'a> = Option<(&'a [usize], Option<&'a [f32]>, &'a [Option<M4>])>;
+
 /// Y up → Z up.
 const C: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 /// Z up → Y up.
@@ -166,11 +169,7 @@ struct SkinCtx<'a> {
 
 /// `posed(p, weights, skin)`: a primitive's positions (and normals, turned to Z up) as the scene shows them: morph weights,
 /// then the skin; in glTF space.
-pub fn posed(
-    p: &Primitive,
-    weights: Option<&[f64]>,
-    skin: Option<(&[usize], Option<&[f32]>, &[Option<M4>])>,
-) -> (Vec<f32>, Option<Vec<f32>>) {
+pub fn posed(p: &Primitive, weights: Option<&[f64]>, skin: SkinArg<'_>) -> (Vec<f32>, Option<Vec<f32>>) {
     let mut pos: Vec<f32> = p.positions.clone();
     let mut nm: Option<Vec<f32>> = p.normals.clone();
     if let Some(w) = weights.filter(|_| !p.targets.is_empty()) {
@@ -294,7 +293,7 @@ fn build_mesh(
     paint_of: &[String],
     materials: &[Material],
     weights: Option<&[f64]>,
-    skin: Option<(&[usize], Option<&[f32]>, &[Option<M4>])>,
+    skin: SkinArg<'_>,
     morphs: &mut f64,
     skip: Skip,
 ) -> Option<Mesh> {

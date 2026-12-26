@@ -127,7 +127,7 @@ pub fn ry(a: f64) -> M4 {
 }
 
 /// `parseInt(s, 16)`.
-fn parse_int16(s: &str) -> f64 {
+pub(crate) fn parse_int16(s: &str) -> f64 {
     let t = s.trim_start_matches(js::is_ws);
     let (neg, r) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),

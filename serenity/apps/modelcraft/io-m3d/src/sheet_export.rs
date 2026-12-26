@@ -630,7 +630,7 @@ impl Walker<'_> {
             }
             "polygon" | "polyline" => {
                 let v = nums(a.get("points").map_or("", String::as_str));
-                let pts: Vec<[f64; 2]> = v.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+                let pts: Vec<[f64; 2]> = v.as_chunks::<2>().0.iter().map(|c| [c[0], c[1]]).collect();
                 if pts.len() > 1 {
                     cmds = Some(run(&pts, tag == "polygon"));
                 }
@@ -656,7 +656,7 @@ impl Walker<'_> {
                         continue;
                     }
                     let v = nums(&d[st..e].iter().collect::<String>());
-                    for (k, c) in v.chunks_exact(2).enumerate() {
+                    for (k, c) in v.as_chunks::<2>().0.iter().enumerate() {
                         let [x, y] = p(c[0], c[1]);
                         out.push(if cmd == 'M' && k == 0 { Cmd::M(x, y) } else { Cmd::L(x, y) });
                     }

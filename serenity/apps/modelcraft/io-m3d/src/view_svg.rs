@@ -241,16 +241,15 @@ pub fn topo_order(count: usize, edges: &[(usize, usize)], far: &[f64]) -> (Vec<u
     let mut by_far: Vec<usize> = (0..count).collect();
     js::sort_by(&mut by_far, |a, b| fa(*b) - fa(*a));
     while order.len() < count {
-        let x;
-        if !heap.is_empty() {
-            x = pop(&mut heap, &fa);
-        } else {
+        let x = if heap.is_empty() {
             cycles += 1;
             while done[by_far[cursor]] {
                 cursor += 1;
             }
-            x = by_far[cursor];
-        }
+            by_far[cursor]
+        } else {
+            pop(&mut heap, &fa)
+        };
         if done[x] {
             continue;
         }
@@ -330,6 +329,8 @@ pub struct Labels {
 /// The pens of the four kinds of line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pens {
+    /// The colour of a plain section fill (`pens.fill.color`).
+    pub fill_color: String,
     pub crease: Pen,
     pub outline: Pen,
     pub cut: Pen,
@@ -338,6 +339,8 @@ pub struct Pens {
 /// The drawing as plain data in page mm.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {
+    /// 1:N of a parallel view (0 for a perspective view: not a scale).
+    pub scale: f64,
     pub width: f64,
     pub height: f64,
     pub labels: Labels,

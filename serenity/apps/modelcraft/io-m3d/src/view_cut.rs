@@ -247,8 +247,7 @@ fn open_loops(kept: &[&CutPoly], on_plane: &dyn Fn(P3) -> bool) -> Vec<Vec<P3>> 
     let mut loops = Vec::new();
     let starts: Vec<String> = out.iter().map(|(k, _)| k.clone()).collect();
     for start in starts {
-        loop {
-            let Some(mut cur) = out.get_mut(&start).and_then(Vec::pop) else { break };
+        while let Some(mut cur) = out.get_mut(&start).and_then(Vec::pop) {
             let mut lp: Vec<P3> = vec![at.get(&start).copied().unwrap_or([f64::NAN; 3])];
             let mut guard = 0;
             let mut closed = false;

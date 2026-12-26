@@ -124,3 +124,88 @@ pub fn wrap<E: std::fmt::Display>(r: Result<Value, E>) -> Value {
         Err(e) => json!({"err": e.to_string()}),
     }
 }
+
+use cc_io_m3d::view_svg::{FacePath, ObjFaces, ObjLines, Pen};
+
+pub fn num_of(v: &Value) -> f64 {
+    match v {
+        Value::String(s) if s == "__NaN" => f64::NAN,
+        _ => v.as_f64().unwrap_or(f64::NAN),
+    }
+}
+fn pen_from(v: &Value) -> Pen {
+    Pen { w: num_of(&v["w"]), style: v["style"].as_str().expect("s").into(), color: v["color"].as_str().expect("c").into() }
+}
+pub fn loops2(v: &Value) -> Vec<Vec<[f64; 2]>> {
+    v.as_array().expect("loops").iter().map(|l| l.as_array().expect("l").iter().map(|p| [num_of(&p[0]), num_of(&p[1])]).collect()).collect()
+}
+fn segs_from(v: &Value) -> Vec<[f64; 4]> {
+    v.as_array().expect("segs").iter().map(|s| [num_of(&s[0]), num_of(&s[1]), num_of(&s[2]), num_of(&s[3])]).collect()
+}
+fn objfaces_from(v: &Value) -> Vec<ObjFaces> {
+    v.as_array()
+        .expect("g")
+        .iter()
+        .map(|g| ObjFaces {
+            obj: num_of(&g["obj"]),
+            name: g["name"].as_str().expect("n").into(),
+            paths: g["paths"]
+                .as_array()
+                .expect("paths")
+                .iter()
+                .map(|p| FacePath { loops: loops2(&p["loops"]), color: p["color"].as_str().expect("c").into() })
+                .collect(),
+            kind: g["kind"].as_str().map(str::to_string),
+            hatch_color: g["hatchColor"].as_str().map(str::to_string),
+            hatch: g.get("hatch").map_or(Vec::new(), segs_from),
+        })
+        .collect()
+}
+fn objlines_from(v: &Value) -> Vec<ObjLines> {
+    v.as_array()
+        .expect("l")
+        .iter()
+        .map(|g| ObjLines { obj: num_of(&g["obj"]), name: g["name"].as_str().expect("n").into(), segs: segs_from(&g["segs"]) })
+        .collect()
+}
+
+/// A drawing (view-svg.js's `drawing`) from the JSON the oracle scripts write (non-finite numbers are the text `__NaN`).
+pub fn drawing_from(d: &Value) -> cc_io_m3d::view_svg::Drawing {
+    use cc_io_m3d::view_svg::*;
+    let l = &d["labels"];
+    let s = |k: &str| l[k].as_str().expect("label").to_string();
+    Drawing {
+        scale: d.get("scale").map_or(0.0, num_of),
+        width: num_of(&d["width"]),
+        height: num_of(&d["height"]),
+        labels: Labels {
+            ground: s("ground"),
+            faces: s("faces"),
+            fill: s("fill"),
+            edges: s("edges"),
+            outline: s("outline"),
+            cut: s("cut"),
+            hidden: s("hidden"),
+        },
+        pens: Pens {
+            fill_color: d["pens"]["fill"]["color"].as_str().expect("fc").into(),
+            crease: pen_from(&d["pens"]["crease"]),
+            outline: pen_from(&d["pens"]["outline"]),
+            cut: pen_from(&d["pens"]["cut"]),
+            hidden: pen_from(&d["pens"]["hidden"]),
+        },
+        shadows: d["shadows"]
+            .as_array()
+            .expect("sh")
+            .iter()
+            .map(|g| Shadow { obj: num_of(&g["obj"]), name: g["name"].as_str().expect("n").into(), loops: loops2(&g["loops"]) })
+            .collect(),
+        shadow_opacity: num_of(&d["shadowOpacity"]),
+        faces: objfaces_from(&d["faces"]),
+        fills: objfaces_from(&d["fills"]),
+        crease: objlines_from(&d["lines"]["crease"]),
+        outline: objlines_from(&d["lines"]["outline"]),
+        cut: objlines_from(&d["lines"]["cut"]),
+        hidden: objlines_from(&d["lines"]["hidden"]),
+    }
+}
