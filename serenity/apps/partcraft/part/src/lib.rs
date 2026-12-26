@@ -102,6 +102,7 @@ pub mod font;
 pub mod form;
 pub mod gdt;
 pub mod gear;
+pub mod gear_math;
 pub mod hardware;
 pub mod helix;
 pub mod i18n;
