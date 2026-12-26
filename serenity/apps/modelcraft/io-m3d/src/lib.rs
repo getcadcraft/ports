@@ -65,6 +65,7 @@ pub mod tga;
 pub mod util;
 pub mod view_cut;
 pub mod view_hatch;
+pub mod view_svg;
 pub mod woodjoint_solid;
 pub mod xml;
 
