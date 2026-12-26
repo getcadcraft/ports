@@ -50,6 +50,7 @@ pub mod bvh_core;
 pub mod bvh_scene;
 pub mod bvh_wide;
 pub mod cutlist;
+pub mod decimate_guard;
 pub mod def;
 pub mod dense;
 pub mod dims;
