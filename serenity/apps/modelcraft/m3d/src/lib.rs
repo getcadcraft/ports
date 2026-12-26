@@ -139,6 +139,7 @@ pub mod pt_spec;
 pub mod pt_tables;
 pub mod pt_volume;
 pub mod report;
+pub mod scale_each;
 pub mod scale_factors;
 pub mod scatter_copies;
 pub mod script;
