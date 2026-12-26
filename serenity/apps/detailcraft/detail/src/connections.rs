@@ -399,8 +399,29 @@ pub struct SpliceJoint {
 pub fn find_splices(ms: &[Mem], ids: Option<&[String]>) -> Vec<SpliceJoint> {
     let sel: Vec<&Mem> = ms.iter().filter(|m| ids.is_none_or(|ids| ids.contains(&m.id))).collect();
     let mut out = Vec::new();
-    for (i, a) in sel.iter().enumerate() {
-        for b in sel.iter().skip(i.saturating_add(1)) {
+    // 0.10 PERF.36: only a pair with two ends within 50 mm can splice, so the pairs come from a grid of the ends, in the order the
+    // double loop gave them
+    let mut ends = PointGrid::new(50.0);
+    for (i, m) in sel.iter().enumerate() {
+        ends.add(i, m.start);
+        ends.add(i, m.end);
+    }
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    for (i, m) in sel.iter().enumerate() {
+        let mut js: Vec<usize> = Vec::new();
+        for e in [m.start, m.end] {
+            for j in ends.near(e) {
+                if j > i && !js.contains(&j) {
+                    js.push(j);
+                }
+            }
+        }
+        pairs.extend(js.into_iter().map(|j| (i, j)));
+    }
+    pairs.sort();
+    for (i, j) in pairs {
+        let (Some(a), Some(b)) = (sel.get(i), sel.get(j)) else { continue };
+        {
             let da = norm(sub(a.end, a.start));
             let db = norm(sub(b.end, b.start));
             if dot(da, db).abs() < 0.9999 {
@@ -2167,5 +2188,50 @@ mod cst_tests {
         let mvj = json!({ "type": "mitre", "a": "m1", "b": "m2" });
         let mv = crate::state::members_of_v(&mvj);
         assert_eq!(mv.iter().map(|x| x.and_then(|v| v.as_str())).collect::<Vec<_>>(), vec![Some("m1"), Some("m2")]);
+    }
+}
+
+/// `pointGrid(cell)` (0.10 PERF.36): a hash of points in cubes of side `cell`: [`PointGrid::add`], then [`PointGrid::near`] gives the
+/// indices added from the cube of a point and its 26 neighbours (every point within `cell` of it, and a few more).
+#[derive(Debug, Clone)]
+pub struct PointGrid {
+    cell: f64,
+    g: std::collections::HashMap<[u64; 3], Vec<usize>>,
+}
+
+fn grid_bits(v: f64) -> u64 {
+    // the cube number as a JS number: NaN is one key, and -0 is 0
+    let c = (v).floor();
+    if c.is_nan() { f64::NAN.to_bits() } else if c == 0.0 { 0.0f64.to_bits() } else { c.to_bits() }
+}
+
+impl PointGrid {
+    pub fn new(cell: f64) -> Self {
+        PointGrid { cell, g: std::collections::HashMap::new() }
+    }
+    fn cube(&self, p: [f64; 3]) -> [f64; 3] {
+        [(p[0] / self.cell).floor(), (p[1] / self.cell).floor(), (p[2] / self.cell).floor()]
+    }
+    pub fn add(&mut self, i: usize, p: [f64; 3]) {
+        let c = self.cube(p);
+        self.g.entry([grid_bits(c[0]), grid_bits(c[1]), grid_bits(c[2])]).or_default().push(i);
+    }
+    pub fn near(&self, p: [f64; 3]) -> Vec<usize> {
+        let c = self.cube(p);
+        let mut out = Vec::new();
+        // a NaN coordinate: the JS loops `a <= x + 1` never run
+        if c.iter().any(|v| v.is_nan()) {
+            return out;
+        }
+        for a in [c[0] - 1.0, c[0], c[0] + 1.0] {
+            for b in [c[1] - 1.0, c[1], c[1] + 1.0] {
+                for d in [c[2] - 1.0, c[2], c[2] + 1.0] {
+                    if let Some(l) = self.g.get(&[grid_bits(a), grid_bits(b), grid_bits(d)]) {
+                        out.extend_from_slice(l);
+                    }
+                }
+            }
+        }
+        out
     }
 }
