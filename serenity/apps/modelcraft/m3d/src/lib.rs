@@ -155,6 +155,7 @@ pub mod shading_wgsl;
 pub mod shapesextra;
 pub mod shapeshelf;
 pub mod shapesplace;
+pub mod soft;
 pub mod soften;
 pub mod solids;
 pub mod sort;
