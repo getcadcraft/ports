@@ -131,9 +131,9 @@ fn class_record(name: &str) -> Vec<Option<u8>> {
     v
 }
 
-/// `asciiBytes(s)`: the character codes of `s` (each taken as one byte, as `charCodeAt(i)` in an array of bytes).
+/// `asciiBytes(s)`: the character codes of `s` as bytes (class names are ASCII; a code over 255 has no byte and gives 0).
 fn ascii_bytes(s: &str) -> Vec<u8> {
-    s.chars().map(|c| c as u32 as u8).collect()
+    s.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(0)).collect()
 }
 
 fn hex(b: &[u8]) -> String {

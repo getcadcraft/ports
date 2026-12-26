@@ -1435,11 +1435,10 @@ pub fn stats(f: &[Vec<usize>]) -> (usize, usize) {
 
 /// `buildMesh(pts, faces, notes)`: the half-edge mesh of the faces (the JavaScript throws when it will not join, noting `lost`).
 pub fn build_mesh(pts: &[f64], faces: &[Vec<usize>], notes: &mut Vec<String>) -> Result<Mesh, &'static str> {
-    let p: Vec<[f64; 3]> = pts.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let p: Vec<[f64; 3]> = pts.as_chunks::<3>().0.to_vec();
     let f: Vec<Vec<i32>> = faces.iter().map(|f| f.iter().map(|&v| v as i32).collect()).collect();
-    Mesh::from_lists(&p, &f).map_err(|e| {
+    Mesh::from_lists(&p, &f).inspect_err(|_| {
         notes.push("lost".to_string());
-        e
     })
 }
 
@@ -1614,7 +1613,7 @@ pub fn quad_remesh(mesh: &Mesh, raw: &Value) -> Result<QuadOut, QuadError> {
 pub enum QuadJob {
     Cancelled,
     Error(&'static str),
-    Done { mesh: MeshArrays, faces: usize, quads: usize, tris: usize, edge: f64, runs: usize, notes: Vec<String>, ms: u128 },
+    Done { mesh: Box<MeshArrays>, faces: usize, quads: usize, tris: usize, edge: f64, runs: usize, notes: Vec<String>, ms: u128 },
 }
 
 /// `quadRemesh(args, ctx)` of quad-job.js: the mesh as arrays in, the result as arrays out. `Err` is what the JavaScript
@@ -1629,7 +1628,7 @@ pub fn quad_job(mesh: &MeshArrays, opts: &Value, cancelled: Option<&dyn Fn() -> 
         Err(QuadError::Failed(e)) => Err(e),
         Err(e) => Ok(QuadJob::Error(e.code())),
         Ok(r) => Ok(QuadJob::Done {
-            mesh: r.mesh.to_arrays(),
+            mesh: Box::new(r.mesh.to_arrays()),
             faces: r.faces,
             quads: r.quads,
             tris: r.tris,

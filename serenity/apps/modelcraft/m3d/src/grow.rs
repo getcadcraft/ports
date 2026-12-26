@@ -34,7 +34,7 @@ impl Rng {
         let mut t = self.a.wrapping_add(self.b);
         self.a = self.b ^ (self.b >> 9);
         self.b = self.c.wrapping_add(self.c << 3);
-        self.c = (self.c << 21) | (self.c >> 11);
+        self.c = self.c.rotate_right(11);
         self.d = self.d.wrapping_add(1);
         t = t.wrapping_add(self.d);
         self.c = self.c.wrapping_add(t);
