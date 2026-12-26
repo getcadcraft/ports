@@ -55,6 +55,7 @@ pub mod print3d;
 pub mod print_geom;
 pub mod print_split;
 pub mod printmc;
+pub mod sc_import;
 pub mod sheet_export;
 pub mod site;
 pub mod site_ent;
