@@ -29,19 +29,35 @@
 #![allow(clippy::cast_precision_loss)]
 
 #[allow(unused_imports)]
+pub mod abc;
 pub mod cad;
 pub mod channel_route;
 pub mod collada;
+pub mod dm3_import;
+pub mod fbx_export;
+pub mod fbx_import;
+pub mod fbx_parse;
+pub mod fbx_write;
+pub mod formats_small;
 pub mod gltf;
+pub mod gltf_import;
 pub mod gltf_read;
 pub mod gridbin_bool;
 pub mod i18n;
 pub mod ifc;
+pub mod inflate;
 pub mod jsx;
+pub mod limit_colors;
+pub mod mesh_writers;
+pub mod meshimp;
+pub mod meshup;
 pub mod mold_solid;
 pub mod native;
 pub mod num;
 pub mod obj;
+pub mod obj_mtl;
+pub mod pbr;
+pub mod ply;
 pub mod print3d;
 pub mod print_cage;
 pub mod print_geom;
@@ -53,14 +69,22 @@ pub mod print_split;
 pub mod print_supports;
 pub mod printmc;
 pub mod printprep;
+pub mod sheet_export;
 pub mod site;
 pub mod skp;
 pub mod solids;
+pub mod step_import;
 pub mod stl;
 pub mod strokefont;
 pub mod swept;
 pub mod text3d;
+pub mod tga;
 pub mod util;
+pub mod view_cut;
+pub mod view_dxf;
+pub mod view_hatch;
+pub mod view_pdf;
+pub mod view_svg;
 pub mod woodjoint_solid;
 pub mod xml;
 
