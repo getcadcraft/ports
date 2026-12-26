@@ -66,7 +66,8 @@ fn arrays_check(what: &str, a: &MeshArrays, want: &Value) {
 
 fn build(s: &Value) -> Mesh {
     let pts: Vec<[f64; 3]> = s["pts"].as_array().unwrap().iter().map(|p| [f(&p[0]), f(&p[1]), f(&p[2])]).collect();
-    let faces: Vec<Vec<i32>> = s["faces"].as_array().unwrap().iter().map(|fc| fc.as_array().unwrap().iter().map(|x| f(x) as i32).collect()).collect();
+    let faces: Vec<Vec<i32>> =
+        s["faces"].as_array().unwrap().iter().map(|fc| fc.as_array().unwrap().iter().map(|x| f(x) as i32).collect()).collect();
     let mut m = Mesh::from_lists(&pts, &faces).unwrap();
     for (fi, p) in s["paint"].as_array().unwrap().iter().enumerate() {
         if let Some(p) = p.as_str().filter(|p| !p.is_empty()) {
@@ -123,7 +124,8 @@ fn pieces_match_js() {
         let m = build(&d["specs"][name]);
         arrays_check(&format!("{name} before"), &m.to_arrays(), &row["before"]);
         let pf = piece_faces(&m);
-        let want: Vec<Vec<i32>> = row["pieceFaces"].as_array().unwrap().iter().map(|g| g.as_array().unwrap().iter().map(|x| f(x) as i32).collect()).collect();
+        let want: Vec<Vec<i32>> =
+            row["pieceFaces"].as_array().unwrap().iter().map(|g| g.as_array().unwrap().iter().map(|x| f(x) as i32).collect()).collect();
         assert_eq!(pf, want, "{name} pieceFaces");
         for (key, max) in [("splitInfinity", None), ("split1", Some(1)), ("split2", Some(2))] {
             let key = if key == "splitInfinity" { "splitnull" } else { key };

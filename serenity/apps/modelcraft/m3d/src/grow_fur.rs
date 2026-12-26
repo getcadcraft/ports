@@ -550,7 +550,16 @@ pub fn strand_segments(g: &FurGrown) -> Vec<f32> {
     for i in 0..g.n {
         for k in 0..g.segs {
             let a = (i * k1 + k) * 3;
-            out.extend_from_slice(&[g.pts[a], g.pts[a + 1], g.pts[a + 2], g.radius[k], g.pts[a + 3], g.pts[a + 4], g.pts[a + 5], g.radius[k + 1]]);
+            out.extend_from_slice(&[
+                g.pts[a],
+                g.pts[a + 1],
+                g.pts[a + 2],
+                g.radius[k],
+                g.pts[a + 3],
+                g.pts[a + 4],
+                g.pts[a + 5],
+                g.radius[k + 1],
+            ]);
         }
     }
     out
@@ -623,7 +632,9 @@ pub fn strand_ribbons(g: &FurGrown) -> Ribbons {
         for k in 0..g.segs {
             let a = (i * k1 + k) * 3;
             let (r0, r1) = (f64::from(g.radius[k]), f64::from(g.radius[k + 1]));
-            let q = |e: usize, side: f64| -> V3 { [0usize, 1, 2].map(|c| f64::from(p[a + e * 3 + c]) + s[c] * side * if e == 1 { r1 } else { r0 }) };
+            let q = |e: usize, side: f64| -> V3 {
+                [0usize, 1, 2].map(|c| f64::from(p[a + e * 3 + c]) + s[c] * side * if e == 1 { r1 } else { r0 })
+            };
             let t = [f64::from(p[a + 3] - p[a]), f64::from(p[a + 4] - p[a + 1]), f64::from(p[a + 5] - p[a + 2])];
             let nv = [s[1] * t[2] - s[2] * t[1], s[2] * t[0] - s[0] * t[2], s[0] * t[1] - s[1] * t[0]];
             let nl = js::hypot3(nv[0], nv[1], nv[2]);

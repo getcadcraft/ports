@@ -405,8 +405,8 @@ impl Sculptor {
         }
         best
     }
-    /// Vertices within r of p → [(v, falloff weight)].
-    pub fn near(&mut self, mesh: &Mesh, p: [f64; 3], r: f64) -> Vec<(i32, f64)> {
+    /// Vertices within r of p → [(v, falloff weight, distance over r)] (`near(p, r)`: `{v, w, x}`).
+    pub fn near_x(&mut self, mesh: &Mesh, p: [f64; 3], r: f64) -> Vec<(i32, f64, f64)> {
         let r2 = r * r;
         let s = self.slack;
         self.tick = self.tick.wrapping_add(1);
@@ -415,7 +415,7 @@ impl Sculptor {
         }
         let tk = self.tick;
         let mut stamp = std::mem::take(&mut self.stamp);
-        let mut out: Vec<(i32, f64)> = Vec::new();
+        let mut out: Vec<(i32, f64, f64)> = Vec::new();
         let tree = &self.tree;
         let tri_h = &self.tri.tri;
         tree.box_query([p[0] - r - s, p[1] - r - s, p[2] - r - s], [p[0] + r + s, p[1] + r + s, p[2] + r + s], |i| {
@@ -437,13 +437,17 @@ impl Sculptor {
                 let dz = pv[2] - p[2];
                 let d2 = dx * dx + dy * dy + dz * dz;
                 if d2 <= r2 {
-                    out.push((v, falloff(d2.sqrt() / r)));
+                    out.push((v, falloff(d2.sqrt() / r), d2.sqrt() / r));
                 }
             }
             false
         });
         self.stamp = stamp;
         out
+    }
+    /// Vertices within r of p → [(v, falloff weight)].
+    pub fn near(&mut self, mesh: &Mesh, p: [f64; 3], r: f64) -> Vec<(i32, f64)> {
+        self.near_x(mesh, p, r).into_iter().map(|(v, w, _)| (v, w)).collect()
     }
     /// Grab: the vertices under the brush and their weights at the stroke's start (they follow the pointer from there).
     pub fn grab_start(&mut self, mesh: &Mesh, p: [f64; 3], r: f64, sym: &str) {
@@ -1034,4 +1038,17 @@ pub fn split_edge(mesh: &mut Mesh, h: i32) -> i32 {
     }
     let _ = mesh.replace_faces(&remove, &add, true);
     mid
+}
+
+/// `symAxes(s)` of sculpt-tool.js: the mirror axes a setting names: `true` is "x", a string keeps its x, y and z letters (in
+/// that order, any case), anything else none.
+pub fn sym_axes(s: &serde_json::Value) -> String {
+    match s {
+        serde_json::Value::Bool(true) => "x".into(),
+        serde_json::Value::String(t) => {
+            let lower = t.to_lowercase();
+            ['x', 'y', 'z'].iter().filter(|a| lower.contains(**a)).collect()
+        }
+        _ => String::new(),
+    }
 }

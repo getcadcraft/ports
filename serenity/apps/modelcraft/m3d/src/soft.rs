@@ -143,7 +143,17 @@ pub fn clean_soft(x: &Value) -> Option<Soft> {
 fn rotation(rot: P3) -> [f64; 9] {
     let [a, b, c] = rot.map(|d| (d * std::f64::consts::PI) / 180.0);
     let (ca, sa, cb, sb, cc, sc) = (a.jcos(), a.jsin(), b.jcos(), b.jsin(), c.jcos(), c.jsin());
-    [cc * cb, cc * sb * sa - sc * ca, cc * sb * ca + sc * sa, sc * cb, sc * sb * sa + cc * ca, sc * sb * ca - cc * sa, -sb, cb * sa, cb * ca]
+    [
+        cc * cb,
+        cc * sb * sa - sc * ca,
+        cc * sb * ca + sc * sa,
+        sc * cb,
+        sc * sb * sa + cc * ca,
+        sc * sb * ca - cc * sa,
+        -sb,
+        cb * sa,
+        cb * ca,
+    ]
 }
 
 /// A shape's distance function (`shapeField(s)`).
@@ -183,7 +193,12 @@ pub fn shape_field(s: &Shape) -> ShapeField {
             let d = [s.q[0] - s.p[0], s.q[1] - s.p[1], s.q[2] - s.p[2]];
             ShapeField::Capsule { p: s.p, d, l: d[0] * d[0] + d[1] * d[1] + d[2] * d[2], r: s.r }
         }
-        _ => ShapeField::Box { p: s.p, m: rotation(s.rot), round: s.round, h: [s.half[0] - s.round, s.half[1] - s.round, s.half[2] - s.round] },
+        _ => ShapeField::Box {
+            p: s.p,
+            m: rotation(s.rot),
+            round: s.round,
+            h: [s.half[0] - s.round, s.half[1] - s.round, s.half[2] - s.round],
+        },
     }
 }
 
@@ -264,7 +279,8 @@ pub fn next_id(soft: &Soft) -> i64 {
 }
 /// `newShape(type, p, size, id)`: a shape of about `size` (its radius) at p.
 pub fn new_shape(ty: &str, p: P3, size: f64, id: i64) -> Shape {
-    let mut o = Shape { id, ty: ty.into(), op: "add".into(), p, blend: None, half: [0.0; 3], round: 0.0, rot: [0.0; 3], r: 0.0, q: [0.0; 3] };
+    let mut o =
+        Shape { id, ty: ty.into(), op: "add".into(), p, blend: None, half: [0.0; 3], round: 0.0, rot: [0.0; 3], r: 0.0, q: [0.0; 3] };
     if ty == "box" {
         o.half = [size, size, size];
         o.round = size * 0.15;
@@ -322,7 +338,8 @@ pub struct CaseLoop {
 /// `CASES`: for each of the 256 corner sets (bit = inside), its loops.
 pub fn cases() -> Vec<Vec<CaseLoop>> {
     let edges = edges_table();
-    let edge_at = |a: usize, b: usize| edges.iter().position(|e| (e[0] == a && e[1] == b) || (e[0] == b && e[1] == a)).unwrap_or(usize::MAX);
+    let edge_at =
+        |a: usize, b: usize| edges.iter().position(|e| (e[0] == a && e[1] == b) || (e[0] == b && e[1] == a)).unwrap_or(usize::MAX);
     let face_edges: Vec<Vec<usize>> = FACES.iter().map(|f| (0..4).map(|i| edge_at(f[i], f[(i + 1) % 4])).collect()).collect();
     let same_face = |a: usize, b: usize| face_edges.iter().any(|f| f.contains(&a) && f.contains(&b));
     (0..256usize)
@@ -428,7 +445,11 @@ impl Mc<'_> {
     fn add_point(&mut self, x: f64, y: f64, z: f64) -> u32 {
         let e = self.eps;
         let f = &self.f;
-        let (gx, gy, gz) = (f.eval(x + e, y, z) - f.eval(x - e, y, z), f.eval(x, y + e, z) - f.eval(x, y - e, z), f.eval(x, y, z + e) - f.eval(x, y, z - e));
+        let (gx, gy, gz) = (
+            f.eval(x + e, y, z) - f.eval(x - e, y, z),
+            f.eval(x, y + e, z) - f.eval(x, y - e, z),
+            f.eval(x, y, z + e) - f.eval(x, y, z - e),
+        );
         let l = js::or(js::hypot3(gx, gy, gz), 1.0);
         self.pos.extend_from_slice(&[x, y, z]);
         self.nor.extend_from_slice(&[(gx / l) as f32, (gy / l) as f32, (gz / l) as f32]);
@@ -460,7 +481,8 @@ impl Mc<'_> {
                     Some(&id) => id,
                     None => {
                         let t = js::max(0.001, js::min(0.999, v8[a] / (v8[a] - v8[b])));
-                        let mut p = [self.origin[0] + x as f64 * self.h, self.origin[1] + y as f64 * self.h, self.origin[2] + z as f64 * self.h];
+                        let mut p =
+                            [self.origin[0] + x as f64 * self.h, self.origin[1] + y as f64 * self.h, self.origin[2] + z as f64 * self.h];
                         p[axis] += t * self.h;
                         let id = self.add_point(p[0], p[1], p[2]);
                         self.on_edge.insert(key, id);
@@ -496,11 +518,8 @@ impl Mc<'_> {
         }
         let c = span / 2;
         let h = self.h;
-        let d = self.f.eval(
-            self.origin[0] + (i0 + c) as f64 * h,
-            self.origin[1] + (j0 + c) as f64 * h,
-            self.origin[2] + (k0 + c) as f64 * h,
-        );
+        let d =
+            self.f.eval(self.origin[0] + (i0 + c) as f64 * h, self.origin[1] + (j0 + c) as f64 * h, self.origin[2] + (k0 + c) as f64 * h);
         if d.abs() > c as f64 * h * 3f64.sqrt() * 1.001 + h * 0.01 {
             return;
         }
@@ -606,13 +625,19 @@ pub fn soft_mesh(soft: &Soft, fineness: Option<f64>, normals: bool) -> Mesh {
 pub fn axes(rot: P3) -> [P3; 3] {
     let [a, b, c] = rot.map(|d| (d * std::f64::consts::PI) / 180.0);
     let (ca, sa, cb, sb, cc, sc) = (a.jcos(), a.jsin(), b.jcos(), b.jsin(), c.jcos(), c.jsin());
-    [[cc * cb, sc * cb, -sb], [cc * sb * sa - sc * ca, sc * sb * sa + cc * ca, cb * sa], [cc * sb * ca + sc * sa, sc * sb * ca - cc * sa, cb * ca]]
+    [
+        [cc * cb, sc * cb, -sb],
+        [cc * sb * sa - sc * ca, sc * sb * sa + cc * ca, cb * sa],
+        [cc * sb * ca + sc * sa, sc * sb * ca - cc * sa, cb * ca],
+    ]
 }
 
 /// `shapeWire(s, out)`: line segments that draw a shape as a wire; appended to `out` (six numbers a segment).
 pub fn shape_wire(s: &Shape, out: &mut Vec<f64>) {
     let ring = |out: &mut Vec<f64>, c: P3, r: f64, u: P3, v: P3| {
-        let at = |i: f64| add(c, add(mul(u, r * (i * std::f64::consts::PI / 16.0).jcos()), mul(v, r * (i * std::f64::consts::PI / 16.0).jsin())));
+        let at = |i: f64| {
+            add(c, add(mul(u, r * (i * std::f64::consts::PI / 16.0).jcos()), mul(v, r * (i * std::f64::consts::PI / 16.0).jsin())))
+        };
         for i in 0..32 {
             out.extend_from_slice(&at(i as f64));
             out.extend_from_slice(&at(i as f64 + 1.0));

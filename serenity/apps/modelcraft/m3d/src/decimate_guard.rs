@@ -158,7 +158,9 @@ pub fn conflict(ia: [usize; 3], a: &[f64], va: [usize; 3], ib: [usize; 3], b: &[
             put(&mut pa, 0, a, va[i0]);
             put(&mut pa, 1, a, va[i1]);
             // with a repeated corner id the index can fall outside 0..3: the JavaScript reads undefined (NaN positions)
-            let third = |ids: [usize; 3], x: usize, y: usize| -> Option<usize> { usize::try_from(3 - x as i64 - y as i64).ok().and_then(|k| ids.get(k).copied()) };
+            let third = |ids: [usize; 3], x: usize, y: usize| -> Option<usize> {
+                usize::try_from(3 - x as i64 - y as i64).ok().and_then(|k| ids.get(k).copied())
+            };
             put_opt(&mut pa, 2, a, third(va, i0, i1));
             put_opt(&mut pb, 0, b, third(vb, j0, j1));
             let (sx, sy, sz) = (pa[0], pa[1], pa[2]);
@@ -228,7 +230,14 @@ fn meeting(
     found: &mut dyn FnMut(usize) -> bool,
 ) -> bool {
     tree.walk(
-        |a, b| a[0] <= bx[3] + eps && b[0] >= bx[0] - eps && a[1] <= bx[4] + eps && b[1] >= bx[1] - eps && a[2] <= bx[5] + eps && b[2] >= bx[2] - eps,
+        |a, b| {
+            a[0] <= bx[3] + eps
+                && b[0] >= bx[0] - eps
+                && a[1] <= bx[4] + eps
+                && b[1] >= bx[1] - eps
+                && a[2] <= bx[5] + eps
+                && b[2] >= bx[2] - eps
+        },
         |i| {
             let Some(&u) = ids.get(i as usize) else { return false };
             if !alive[u] || skip.contains(&u) {
@@ -306,7 +315,17 @@ impl WallGuard {
     /// `g.blocks(before, after, a, b, p)`: true when the collapse of `b` into `a` at place `at` must not happen. `before`: the
     /// triangles round the edge; `after`: the vertex ids of the ones that stay.
     #[allow(clippy::too_many_arguments)]
-    pub fn blocks(&mut self, p: &[f64], corners: Corners, alive: &[bool], before: &[usize], after: &[[usize; 3]], a: usize, b: usize, at: [f64; 3]) -> bool {
+    pub fn blocks(
+        &mut self,
+        p: &[f64],
+        corners: Corners,
+        alive: &[bool],
+        before: &[usize],
+        after: &[[usize; 3]],
+        a: usize,
+        b: usize,
+        at: [f64; 3],
+    ) -> bool {
         for v in [a, b] {
             for k in 0..3 {
                 self.q[v * 3 + k] = at[k];
@@ -500,7 +519,11 @@ pub fn decimate_tris_ex(pos: &[f64], tri: &[i32], target: usize, lock: Option<&[
             + o[7] * z * z
             + 2.0 * o[8] * z
             + o[9];
-        let tie = if guard { 1e-9 * ((p[a * 3] - p[b * 3]).powi(2) + (p[a * 3 + 1] - p[b * 3 + 1]).powi(2) + (p[a * 3 + 2] - p[b * 3 + 2]).powi(2)) } else { 0.0 };
+        let tie = if guard {
+            1e-9 * ((p[a * 3] - p[b * 3]).powi(2) + (p[a * 3 + 1] - p[b * 3 + 1]).powi(2) + (p[a * 3 + 2] - p[b * 3 + 2]).powi(2))
+        } else {
+            0.0
+        };
         (js::max(0.0, e) + tie, [x, y, z])
     };
     let mut heap: Vec<(f64, usize, usize)> = vec![];
@@ -653,7 +676,9 @@ pub fn decimate_tris_ex(pos: &[f64], tri: &[i32], target: usize, lock: Option<&[
                     }
                     let qv: Vec<[f64; 3]> = vs.iter().map(|&x| if x == a || x == b { at } else { vp(p, x) }).collect();
                     let before: Vec<[f64; 3]> = vs.iter().map(|&x| vp(p, x)).collect();
-                    if dot3(cross3(sub3(qv[1], qv[0]), sub3(qv[2], qv[0])), cross3(sub3(before[1], before[0]), sub3(before[2], before[0]))) <= 0.0 {
+                    if dot3(cross3(sub3(qv[1], qv[0]), sub3(qv[2], qv[0])), cross3(sub3(before[1], before[0]), sub3(before[2], before[0])))
+                        <= 0.0
+                    {
                         return true;
                     }
                 }

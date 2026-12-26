@@ -2305,3 +2305,14 @@ pub fn grid_fill(m: &mut Mesh, edges: &[i32], verts: &[i32], span: usize, offset
     let res = m.replace_faces(&[], &adds, true)?;
     Ok(res.faces)
 }
+
+/// `asSet(list)` of ops.js: the list's members as a set.
+pub fn as_set<T: std::hash::Hash + Eq + Clone>(list: &[T]) -> std::collections::HashSet<T> {
+    list.iter().cloned().collect()
+}
+
+/// `blendCorner(h, nx, s)` of ops.js: blend of the two corners an edge point lies between: for corner layers
+/// ([[corner, weight], …]).
+pub fn blend_corner(h: i32, nx: i32, s: f64) -> [(i32, f64); 2] {
+    [(h, 1.0 - s), (nx, s)]
+}

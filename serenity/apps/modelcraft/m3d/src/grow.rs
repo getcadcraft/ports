@@ -437,7 +437,8 @@ pub fn grow_blades_clean(s: &Blades) -> BladesGrown {
         let w = (s.width / 2.0) * (0.7 + r.next() * 0.6);
         let paint = (r.next() * 3.0).floor() as i32;
         let mut at = |f: f64, sd: f64| -> usize {
-            let q = [0usize, 1, 2].map(|k| p[k] + n[k] * h * f * (1.0 - 0.3 * 1.0f64.min(lean) * f) + fwd[k] * h * lean * f * f * 0.6 + side[k] * sd);
+            let q = [0usize, 1, 2]
+                .map(|k| p[k] + n[k] * h * f * (1.0 - 0.3 * 1.0f64.min(lean) * f) + fwd[k] * h * lean * f * f * 0.6 + side[k] * sd);
             out.point_v(q)
         };
         let r0 = [at(0.0, -w), at(0.0, w)];
@@ -1064,9 +1065,25 @@ pub struct GrowMesh {
 pub fn grow_mesh(grow: &Value) -> GrowMesh {
     if grow.get("kind").and_then(Value::as_str) == Some("blades") {
         let r = grow_blades(grow);
-        GrowMesh { mesh: r.arrays.to_mesh(), triangles: r.arrays.triangles, blades: Some(r.blades), wanted: Some(r.wanted), area: Some(r.area), branches: None, leaves: None }
+        GrowMesh {
+            mesh: r.arrays.to_mesh(),
+            triangles: r.arrays.triangles,
+            blades: Some(r.blades),
+            wanted: Some(r.wanted),
+            area: Some(r.area),
+            branches: None,
+            leaves: None,
+        }
     } else {
         let r = grow_plant(grow);
-        GrowMesh { mesh: r.arrays.to_mesh(), triangles: r.arrays.triangles, blades: None, wanted: None, area: None, branches: Some(r.branches), leaves: Some(r.leaves) }
+        GrowMesh {
+            mesh: r.arrays.to_mesh(),
+            triangles: r.arrays.triangles,
+            blades: None,
+            wanted: None,
+            area: None,
+            branches: Some(r.branches),
+            leaves: Some(r.leaves),
+        }
     }
 }

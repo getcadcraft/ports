@@ -142,18 +142,30 @@ fn sheet_matches_js() {
 fn mesh_of(name: &str, maps: &Value, shown: bool) -> Mesh {
     let (pts, faces): (Vec<[f64; 3]>, Vec<Vec<i32>>) = match name {
         "quad" => (vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]], vec![vec![0, 1, 2, 3]]),
-        "tetra" => (vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]], vec![vec![0, 2, 1], vec![0, 1, 3], vec![1, 2, 3], vec![2, 0, 3]]),
+        "tetra" => {
+            (vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]], vec![vec![0, 2, 1], vec![0, 1, 3], vec![1, 2, 3], vec![2, 0, 3]])
+        }
         _ => (
             vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]],
             vec![vec![0, 3, 2, 1], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]],
         ),
     };
-    let pts: Vec<[f64; 3]> = pts.iter().enumerate().map(|(i, p)| if shown { [p[0] + 0.1 * (i as f64).sin(), p[1] * 1.3, p[2] + 0.2 * (i % 2) as f64] } else { *p }).collect();
+    let pts: Vec<[f64; 3]> = pts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| if shown { [p[0] + 0.1 * (i as f64).sin(), p[1] * 1.3, p[2] + 0.2 * (i % 2) as f64] } else { *p })
+        .collect();
     let mut m = Mesh::from_lists(&pts, &faces).unwrap();
     for n in maps.as_array().unwrap() {
         let n = n.as_str().unwrap();
         m.add_attr(n, Domain::Vertex, 1, AttrType::F32, 0.0).unwrap();
-        let vals: [f64; 4] = if n == "fur.length" && maps.as_array().unwrap().len() == 2 { [1., 0.5, 0.2, 0.] } else if n == "fur.density" { [1., 1., 0.5, 0.1] } else { [0.01; 4] };
+        let vals: [f64; 4] = if n == "fur.length" && maps.as_array().unwrap().len() == 2 {
+            [1., 0.5, 0.2, 0.]
+        } else if n == "fur.density" {
+            [1., 1., 0.5, 0.1]
+        } else {
+            [0.01; 4]
+        };
         for v in 0..m.nv {
             m.set_attr(n, v as i32, &[vals[v.min(3)]]).unwrap();
         }
