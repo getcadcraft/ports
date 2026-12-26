@@ -139,6 +139,7 @@ const EN: &[(&str, &str)] = &[
     ("m3d.xml.no_root_element", "no root element"),
     ("m3d.xml.this_file_is_not_text", "This file is not text."),
     ("m3d.xml.toobig", "This file has more than {n} XML elements: too big to read here."),
+    ("obj.note.maps", "texture maps other than the color map (bump, normal, …)"),
     ("ply.bad", "This PLY file is damaged: {why}."),
     ("ply.not_ply", "This is not a PLY file."),
     ("ply.note.element", "elements named \"{name}\" (left out)"),

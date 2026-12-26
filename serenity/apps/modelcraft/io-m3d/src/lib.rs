@@ -40,6 +40,7 @@ pub mod i18n;
 pub mod ifc;
 pub mod jsx;
 pub mod mesh_writers;
+pub mod obj_mtl;
 pub mod meshimp;
 pub mod meshup;
 pub mod mold_solid;
