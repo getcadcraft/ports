@@ -127,8 +127,13 @@ fn find(b: &[u8], needle: &[Option<u8>], start: usize, end: usize) -> Option<usi
 /// A new-class record for `name`: FF FF <schema u16> <len u16> name.
 fn class_record(name: &str) -> Vec<Option<u8>> {
     let mut v = vec![Some(0xff), Some(0xff), None, None, Some(u8::try_from(name.len()).unwrap_or(0)), Some(0)];
-    v.extend(name.bytes().map(Some));
+    v.extend(ascii_bytes(name).into_iter().map(Some));
     v
+}
+
+/// `asciiBytes(s)`: the character codes of `s` (each taken as one byte, as `charCodeAt(i)` in an array of bytes).
+fn ascii_bytes(s: &str) -> Vec<u8> {
+    s.chars().map(|c| c as u32 as u8).collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -591,12 +596,7 @@ impl<'a> Archive<'a> {
                 self.r.u32()?;
                 Ok(Val::Curve)
             }
-            C_ARC_CURVE => {
-                self.preamble()?;
-                self.r.skip(5)?;
-                self.r.skip(14 * 8)?;
-                Ok(Val::Curve)
-            }
+            C_ARC_CURVE => self.read_arc_curve(),
             C_EDGE_USE => self.read_edge_use(),
             C_LOOP => self.read_loop(),
             C_FACE => self.read_face(),
@@ -605,52 +605,17 @@ impl<'a> Archive<'a> {
             C_DIB => self.read_dib(),
             C_ATTR_CONTAINER => self.read_attr_container(),
             C_ATTR_NAMED => self.read_attr_named(),
-            C_CAMERA => {
-                self.r.skip(137)?;
-                self.r.u16()?;
-                self.str()?;
-                self.r.skip(33)?;
-                Ok(Val::Camera)
-            }
-            C_THUMBNAIL => {
-                self.preamble()?;
-                if self.lay.v3 {
-                    self.r.skip(129)?;
-                    return Ok(Val::Thumbnail);
-                }
-                self.obj(Some(C_CAMERA))?;
-                self.obj(Some(C_DIB))?;
-                Ok(Val::Thumbnail)
-            }
-            C_RELATIONSHIP => {
-                self.preamble()?;
-                self.entity_ref()?;
-                self.entity_ref()?;
-                Ok(Val::Rel)
-            }
+            C_CAMERA => self.read_camera(),
+            C_THUMBNAIL => self.read_thumbnail(),
+            C_RELATIONSHIP => self.read_relationship(),
             C_DEFINITION => self.read_definition(),
             C_IMAGE => self.read_image(),
             C_INSTANCE | C_GROUP => self.read_instance(),
             C_FTC => self.read_ftc(),
             C_CLINE => self.read_construction_line(),
-            C_CPOINT => {
-                self.preamble()?;
-                self.drawbase()?;
-                self.r.skip(48)?;
-                self.r.u8()?;
-                self.skipped.guides = self.skipped.guides.saturating_add(1);
-                Ok(Val::Guide)
-            }
+            C_CPOINT => self.read_construction_point(),
             C_SECTION => self.read_section_plane(),
-            C_SKFONT => {
-                self.obj(Some(C_ATTR_CONTAINER))?;
-                if self.lay.pid {
-                    self.r.u8()?;
-                }
-                self.str()?;
-                self.r.skip(15)?;
-                Ok(Val::Font)
-            }
+            C_SKFONT => self.read_sk_font(),
             C_DIM_LINEAR => self.read_dim_linear(),
             C_TEXT => self.read_text(),
             _ => {
@@ -658,6 +623,64 @@ impl<'a> Archive<'a> {
                 Err(mis("ccskp.legacy.type_unknown", &[("type", &t), ("at", &self.r.pos.to_string())]))
             }
         }
+    }
+
+    /// `readArcCurve(ar, r)`.
+    fn read_arc_curve(&mut self) -> LRes<Val> {
+        self.preamble()?;
+        self.r.skip(5)?;
+        self.r.skip(14 * 8)?;
+        Ok(Val::Curve)
+    }
+
+    /// `readCamera(ar, r)`.
+    fn read_camera(&mut self) -> LRes<Val> {
+        self.r.skip(137)?;
+        self.r.u16()?;
+        self.str()?;
+        self.r.skip(33)?;
+        Ok(Val::Camera)
+    }
+
+    /// `readThumbnail(ar, r)`.
+    fn read_thumbnail(&mut self) -> LRes<Val> {
+        self.preamble()?;
+        if self.lay.v3 {
+            self.r.skip(129)?;
+            return Ok(Val::Thumbnail);
+        }
+        self.obj(Some(C_CAMERA))?;
+        self.obj(Some(C_DIB))?;
+        Ok(Val::Thumbnail)
+    }
+
+    /// `readRelationship(ar, r)`.
+    fn read_relationship(&mut self) -> LRes<Val> {
+        self.preamble()?;
+        self.entity_ref()?;
+        self.entity_ref()?;
+        Ok(Val::Rel)
+    }
+
+    /// `readConstructionPoint(ar, r)`.
+    fn read_construction_point(&mut self) -> LRes<Val> {
+        self.preamble()?;
+        self.drawbase()?;
+        self.r.skip(48)?;
+        self.r.u8()?;
+        self.skipped.guides = self.skipped.guides.saturating_add(1);
+        Ok(Val::Guide)
+    }
+
+    /// `readSkFont(ar, r)`.
+    fn read_sk_font(&mut self) -> LRes<Val> {
+        self.obj(Some(C_ATTR_CONTAINER))?;
+        if self.lay.pid {
+            self.r.u8()?;
+        }
+        self.str()?;
+        self.r.skip(15)?;
+        Ok(Val::Font)
     }
 
     /// A file index → our numbering, through the burn bands; None when it points INTO a band.
@@ -2381,5 +2404,17 @@ mod tests {
         let m = matrix_of(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 5.0, 6.0, 7.0, 0.5]).unwrap();
         assert_eq!(m[12], 10.0);
         assert_eq!(m[15], 1.0);
+    }
+}
+
+#[cfg(test)]
+mod ascii_tests {
+    use super::ascii_bytes;
+
+    // Expected values from node: `Array.from('CVertex', (c) => c.charCodeAt(0))`
+    #[test]
+    fn ascii_bytes_matches_js() {
+        assert_eq!(ascii_bytes("CVertex"), [67, 86, 101, 114, 116, 101, 120]);
+        assert!(ascii_bytes("").is_empty());
     }
 }
