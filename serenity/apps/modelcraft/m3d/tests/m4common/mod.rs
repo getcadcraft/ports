@@ -67,5 +67,9 @@ pub fn surf(pts: &[[f64; 3]], faces: &[Vec<usize>]) -> Value {
 }
 
 pub fn sizes(v: &Value) -> HashMap<String, f64> {
-    v.as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.as_f64().unwrap_or(0.0))).collect()).unwrap_or_default()
+    v.as_object().map(|o| o.iter().filter_map(|(k, x)| x.as_f64().map(|f| (k.clone(), f))).collect()).unwrap_or_default()
+}
+
+pub fn obj(m: &HashMap<String, f64>) -> Value {
+    Value::Object(m.iter().map(|(k, v)| (k.clone(), json!(v))).collect())
 }
