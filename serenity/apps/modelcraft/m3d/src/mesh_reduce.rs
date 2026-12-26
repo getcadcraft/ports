@@ -150,7 +150,7 @@ fn read(input: &ReduceInput) -> Option<Read> {
             mx[k] = x;
         }
     }
-    let diag = ((mx[0] - mn[0]).powi(2) + (mx[1] - mn[1]).powi(2) + (mx[2] - mn[2]).powi(2)).sqrt();
+    let diag = crate::js::hypot3(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
     if !(diag > 0.0) {
         return None;
     }
@@ -504,7 +504,7 @@ fn simplify(m: &mut Read, target: usize, keep_borders: bool) -> Done {
             vf[f[ff * 3 + k]].push(ff);
         }
         let Some(n) = face_normal2(ff, &p, &f) else { continue };
-        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let l = crate::js::hypot3(n[0], n[1], n[2]);
         if !(l > 0.0) {
             continue;
         }
@@ -552,7 +552,7 @@ fn simplify(m: &mut Read, target: usize, keep_borders: bool) -> Done {
             for &ff in fs {
                 let Some(n) = face_normal2(ff, &p, &f) else { continue };
                 let (mut px, mut py, mut pz) = (ey * n[2] - ez * n[1], ez * n[0] - ex * n[2], ex * n[1] - ey * n[0]);
-                let l = (px * px + py * py + pz * pz).sqrt();
+                let l = crate::js::hypot3(px, py, pz);
                 if !(l > 0.0) {
                     continue;
                 }
@@ -673,7 +673,7 @@ fn deviation_of(a: &[f64], b: &[f64]) -> f64 {
     for t in 0..n_a {
         let o = t * 9;
         let n = normal_at(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8]);
-        total += (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        total += crate::js::hypot3(n[0], n[1], n[2]);
         area[t] = total;
     }
     let (mut mn, mut mx) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);

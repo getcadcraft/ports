@@ -70,6 +70,7 @@ pub mod freehand;
 pub mod gridbin;
 pub mod gridbin_layout;
 pub mod group_mods;
+pub mod game_set;
 pub mod hull;
 pub mod i18n;
 pub mod js;
