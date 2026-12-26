@@ -105,6 +105,90 @@ pub fn solids(state: &crate::store::State, built: &Built, phases: Option<&[f64]>
     out
 }
 
+/// `solidIndex(S, { cell, margin })` (0.11 PERF.36): a hash of the solids' boxes in cubes of side `cell` (a box is in every cube its
+/// reach, grown by `margin`, touches). A cube's key is one number (16 bits a coordinate: ±32,768 cubes, 32.7 km at 1 m cubes; a
+/// model past that only aliases far cubes, which adds candidates the box test drops).
+#[derive(Debug, Clone)]
+pub struct SolidIndex {
+    cell: f64,
+    n: usize,
+    grid: std::collections::HashMap<u64, Vec<usize>>,
+    /// the cubes in the order the JS Map holds them (first use first)
+    order: Vec<u64>,
+}
+
+fn cube_key(x: f64, y: f64, z: f64) -> u64 {
+    const O: f64 = 32768.0;
+    let k = ((x + O) * 65536.0 + (y + O)) * 65536.0 + (z + O);
+    if k == 0.0 { 0.0f64.to_bits() } else { k.to_bits() }
+}
+
+impl SolidIndex {
+    /// The index of boxes (`S[i].box`), `cell` 1000 and `margin` 3 in the JS defaults.
+    pub fn new(boxes: &[Obb], cell: f64, margin: f64) -> Self {
+        let mut grid: std::collections::HashMap<u64, Vec<usize>> = std::collections::HashMap::new();
+        let mut order = Vec::new();
+        for (i, q) in boxes.iter().enumerate() {
+            let (a, h, c) = (&q.ax, &q.h, &q.c);
+            let reach = |k: usize| a[0][k].abs() * h[0] + a[1][k].abs() * h[1] + a[2][k].abs() * h[2] + margin;
+            let (ex, ey, ez) = (reach(0), reach(1), reach(2));
+            let r = |c: f64, e: f64| ((c - e) / cell).floor() as i64..=((c + e) / cell).floor() as i64;
+            for x in r(c[0], ex) {
+                for y in r(c[1], ey) {
+                    for z in r(c[2], ez) {
+                        let k = cube_key(x as f64, y as f64, z as f64);
+                        let l = grid.entry(k).or_default();
+                        if l.is_empty() {
+                            order.push(k);
+                        }
+                        l.push(i);
+                    }
+                }
+            }
+        }
+        SolidIndex { cell, n: boxes.len(), grid, order }
+    }
+    /// The solids in the cube of `p`.
+    pub fn near(&self, p: V3) -> Vec<usize> {
+        let f = |v: f64| (v / self.cell).floor();
+        self.grid.get(&cube_key(f(p[0]), f(p[1]), f(p[2]))).cloned().unwrap_or_default()
+    }
+    /// The solids whose box can reach the axis-aligned box `[lo, hi]` (grown by `reach`), once each, in the list's order: what a
+    /// check that looks `reach` away must see.
+    pub fn within(&self, lo: V3, hi: V3, reach: f64) -> Vec<usize> {
+        let a: Vec<i64> = (0..3).map(|k| ((lo[k] - reach) / self.cell).floor() as i64).collect();
+        let b: Vec<i64> = (0..3).map(|k| ((hi[k] + reach) / self.cell).floor() as i64).collect();
+        let mut ids = std::collections::BTreeSet::new();
+        for x in a[0]..=b[0] {
+            for y in a[1]..=b[1] {
+                for z in a[2]..=b[2] {
+                    if let Some(l) = self.grid.get(&cube_key(x as f64, y as f64, z as f64)) {
+                        ids.extend(l.iter().copied());
+                    }
+                }
+            }
+        }
+        ids.into_iter().collect()
+    }
+    /// Every pair of solids that share a cube, once, `i < j`, sorted.
+    pub fn pairs(&self) -> Vec<(usize, usize)> {
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for k in &self.order {
+            let Some(l) = self.grid.get(k) else { continue };
+            for (ai, &i) in l.iter().enumerate() {
+                for &j in l.iter().skip(ai + 1) {
+                    if seen.insert(i * self.n + j) {
+                        out.push((i, j));
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+}
+
 /// `obbOverlap(A, B, tol)`.
 pub fn obb_overlap(a: &Obb, b: &Obb, tol: f64) -> bool {
     let t = sub(b.c, a.c);
@@ -328,8 +412,10 @@ pub fn clash_check(state: &crate::store::State, built: &Built, tol: f64, phases:
     let skip = intended(state.list("connections"), built);
     let mut clashes = Vec::new();
     let mut pairs = 0usize;
-    for (i, a) in s.iter().enumerate() {
-        for b in s.iter().skip(i.saturating_add(1)) {
+    let boxes: Vec<Obb> = s.iter().map(|q| q.bx).collect();
+    for (i, j) in SolidIndex::new(&boxes, 1000.0, tol + 1.0).pairs() {
+        let (Some(a), Some(b)) = (s.get(i), s.get(j)) else { continue };
+        {
             if a.concrete && b.concrete {
                 continue;
             }
