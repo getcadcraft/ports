@@ -72,6 +72,7 @@ pub mod cam_machlib;
 pub mod cam_materials;
 pub mod cam_offset;
 pub mod cam_origins;
+pub mod cam_paths;
 pub mod cam_pattern;
 pub mod cam_postdef;
 pub mod cam_tabs;
