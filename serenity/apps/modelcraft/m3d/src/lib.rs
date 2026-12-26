@@ -118,6 +118,7 @@ pub mod nurbs_fit;
 pub mod nurbs_surface;
 pub mod nurbs_vec;
 pub mod offset;
+pub mod near_mc;
 pub mod omap;
 pub mod ops;
 pub mod paint;
