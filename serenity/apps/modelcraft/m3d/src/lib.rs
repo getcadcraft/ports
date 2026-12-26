@@ -72,6 +72,7 @@ pub mod jsmath;
 pub mod json;
 pub mod keep_copy;
 pub mod lamp_solid;
+pub mod lights_solo;
 pub mod lencalc;
 pub mod looks;
 pub mod loopcut;
