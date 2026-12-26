@@ -41,3 +41,31 @@ pub fn same(got: &Value, want: &Value, at: &str) {
 pub fn oracle(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
 }
+
+use serde_json::json;
+use std::collections::HashMap;
+
+/// The oracle's compact stand-in for a long surface: counts, coordinate sums, an order-sensitive hash of the faces
+/// (`h = (h * 31 + index + 1) % 1000003` over every index of every face, a `-1` between faces) and the first and
+/// last points. The Node script computes the same summary (`summary()` in its source).
+pub fn surf(pts: &[[f64; 3]], faces: &[Vec<usize>]) -> Value {
+    let mut h: u64 = 0;
+    for f in faces {
+        for i in f {
+            h = (h * 31 + (*i as u64) + 1) % 1_000_003;
+        }
+        h = (h * 31 + 1_000_002) % 1_000_003;
+    }
+    let mut s = [0.0f64; 3];
+    for p in pts {
+        for k in 0..3 {
+            s[k] += p[k];
+        }
+    }
+    json!({"np": pts.len(), "nf": faces.len(), "sum": s.to_vec(), "fhash": h,
+           "first": pts.first().map(|p| p.to_vec()), "last": pts.last().map(|p| p.to_vec())})
+}
+
+pub fn sizes(v: &Value) -> HashMap<String, f64> {
+    v.as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.as_f64().unwrap_or(0.0))).collect()).unwrap_or_default()
+}
