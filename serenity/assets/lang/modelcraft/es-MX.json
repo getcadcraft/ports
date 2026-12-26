@@ -8396,5 +8396,13 @@
   "app.undo.beams": "Mostrar u ocultar haces",
   "app.undo.beams.haze": "Cambiar la neblina",
   "app.beams.on": "Los haces se ven en la vista 3D. Mueva el control Neblina para hacerlos más fuertes o más tenues.",
-  "app.beams.off": "Haces ocultos."
+  "app.beams.off": "Haces ocultos.",
+  "nas.skip.bad": "nodos o elementos ilegibles",
+  "nas.err.too_big": "El archivo pesa más de {mb} MB.",
+  "nas.err.binary": "No es un archivo de malla de texto. Los datos NASTRAN son texto simple.",
+  "nas.err.too_many": "La malla tiene más de {max} nodos o elementos.",
+  "nas.err.no_grid": "No se encontraron nodos (tarjetas GRID) en el archivo.",
+  "nas.err.no_elements": "No se encontraron elementos que esta app lea.",
+  "nas.err.not_finite": "Una coordenada no es un número.",
+  "nas.err.element": "No se puede escribir un elemento con {n} nodos."
 }

@@ -11594,6 +11594,14 @@
     "one": "{n} R10 / R12 record could not be placed: {what}",
     "other": "{n} R10 / R12 records could not be placed: {what}"
   },
-    "gridbin.err.bedd": "Error: the bed depth is not a length.",
-    "gridbin.err.bedw": "Error: the bed width is not a length."
+  "gridbin.err.bedd": "Error: the bed depth is not a length.",
+  "gridbin.err.bedw": "Error: the bed width is not a length.",
+  "nas.skip.bad": "unreadable nodes or elements",
+  "nas.err.too_big": "The file is larger than {mb} MB.",
+  "nas.err.binary": "This is not a text mesh file. NASTRAN bulk data is plain text.",
+  "nas.err.too_many": "The mesh has more than {max} nodes or elements.",
+  "nas.err.no_grid": "No nodes (GRID cards) were found in the file.",
+  "nas.err.no_elements": "No elements this app reads were found in the file.",
+  "nas.err.not_finite": "A coordinate is not a number.",
+  "nas.err.element": "An element with {n} nodes cannot be written."
 }
