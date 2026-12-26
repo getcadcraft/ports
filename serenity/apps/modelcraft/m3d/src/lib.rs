@@ -118,6 +118,7 @@ pub mod nurbs_fit;
 pub mod nurbs_surface;
 pub mod nurbs_vec;
 pub mod offset;
+pub mod lessons_data;
 pub mod model_info;
 pub mod near_mc;
 pub mod omap;
