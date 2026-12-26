@@ -5,8 +5,8 @@
 use cc_m3d::Model;
 use cc_m3d::def::{Def, face_normal, face_tris};
 use cc_m3d::js;
-use cc_m3d::mesh_paint::{linear_to_srgb, srgb_to_linear};
 use cc_m3d::mesh_ws::{FL_DEAD, FL_SHARP, Mesh};
+use cc_m3d::pt_spec::{linear_to_srgb, srgb_to_linear};
 use cc_m3d::vec::{IDENT, M4, P3, det3};
 
 use crate::util::paint_hex;
