@@ -525,7 +525,7 @@ impl Default for VaseOpts {
     }
 }
 impl VaseOpts {
-    fn body_opts(&self) -> BodyOpts {
+    pub(crate) fn body_opts(&self) -> BodyOpts {
         BodyOpts {
             body: self.body.clone(),
             width: self.width,
@@ -696,7 +696,7 @@ pub fn volume_tris(tris: &[[[f64; 3]; 3]]) -> f64 {
     }
     v
 }
-fn seg_dist(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn seg_dist(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     let (abx, aby, abz) = (b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     let l = abx * abx + aby * aby + abz * abz;
     let t = if l > 0.0 { (((p[0] - a[0]) * abx + (p[1] - a[1]) * aby + (p[2] - a[2]) * abz) / l).clamp(0.0, 1.0) } else { 0.0 };

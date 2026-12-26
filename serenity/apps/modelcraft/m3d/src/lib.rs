@@ -194,6 +194,7 @@ pub mod unit_table;
 pub mod units;
 pub mod variables;
 pub mod vase;
+pub mod vase_straight;
 pub mod vec;
 pub mod weld;
 pub mod woodjoint;
