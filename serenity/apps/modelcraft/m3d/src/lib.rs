@@ -96,6 +96,8 @@ pub mod mesh_pattern;
 pub mod mesh_pick;
 pub mod mesh_pieces;
 pub mod mesh_primitives;
+pub mod mesh_quad;
+pub mod mesh_quad_field;
 pub mod mesh_reduce;
 pub mod mesh_relief;
 pub mod mesh_remesh;
