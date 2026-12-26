@@ -99,6 +99,7 @@ pub mod problems;
 pub mod progress;
 pub mod records;
 pub mod redline;
+pub mod rotate;
 pub mod report_outline;
 pub mod review_link;
 pub mod script;
