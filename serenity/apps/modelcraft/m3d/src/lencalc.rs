@@ -520,3 +520,8 @@ pub fn calc<'a>(
 pub fn name_key(s: &str) -> String {
     s.nfc().collect::<String>().to_lowercase().nfc().collect::<String>()
 }
+
+/// `s.normalize('NFC')`.
+pub fn nfc(s: &str) -> String {
+    s.nfc().collect()
+}

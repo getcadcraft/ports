@@ -26,7 +26,7 @@ use crate::obj::Imported;
 use crate::strokefont::{clean_dxf_text, clean_mtext, text_strokes, text_width};
 use crate::util::{clean_name, skip};
 
-type P2 = [f64; 2];
+pub(crate) type P2 = [f64; 2];
 
 const CIRCLE_SEGS: f64 = 48.0;
 const SPLINE_PER_SPAN: f64 = 12.0;
@@ -450,14 +450,14 @@ fn loop_points(l: LoopIn<'_>) -> Res<Vec<P2>> {
 // ---------------------------------------------------------------------------------------------------------------
 // DXF
 
-type Pair<'t> = (f64, &'t str);
+pub(crate) type Pair<'t> = (f64, &'t str);
 
 /// `val(g, code)`: the first value of that code, trimmed.
-fn val<'t>(g: &[Pair<'t>], code: f64) -> Option<&'t str> {
+pub(crate) fn val<'t>(g: &[Pair<'t>], code: f64) -> Option<&'t str> {
     g.iter().find(|(c, _)| *c == code).map(|(_, v)| js::trim(v))
 }
 /// `num(g, code, d)`.
-fn num(g: &[Pair<'_>], code: f64, d: f64) -> f64 {
+pub(crate) fn num(g: &[Pair<'_>], code: f64, d: f64) -> f64 {
     match val(g, code) {
         None => d,
         Some(v) => {
@@ -467,7 +467,7 @@ fn num(g: &[Pair<'_>], code: f64, d: f64) -> f64 {
     }
 }
 /// `parseInt(val(g, code) ?? dflt, 10)`.
-fn pint(g: &[Pair<'_>], code: f64, dflt: &str) -> f64 {
+pub(crate) fn pint(g: &[Pair<'_>], code: f64, dflt: &str) -> f64 {
     parse_int(val(g, code).unwrap_or(dflt))
 }
 
@@ -619,7 +619,7 @@ fn dxf_hatch_loops(g: &[Pair<'_>]) -> Res<Vec<Vec<P2>>> {
 
 /// `dxfEnt(type, g, follow, top)`.
 #[allow(clippy::too_many_lines)]
-fn dxf_ent(typ: &str, g: &[Pair<'_>], follow: Option<&[(String, Vec<Pair<'_>>)]>, top: bool) -> Res<Ent> {
+pub(crate) fn dxf_ent(typ: &str, g: &[Pair<'_>], follow: Option<&[(String, Vec<Pair<'_>>)]>, top: bool) -> Res<Ent> {
     if top && val(g, 67.0) == Some("1") {
         return Ok(Ent::Paper);
     }
@@ -965,14 +965,14 @@ pub fn import_dxf(model: &mut Model, text: &str, name: &str, unit: Option<&str>)
 // ---------------------------------------------------------------------------------------------------------------
 // DWG (the cc-dwg drawing model as JSON)
 
-fn xy(p: Option<&Value>) -> Option<P2> {
+pub(crate) fn xy(p: Option<&Value>) -> Option<P2> {
     match (crate::jsx::finite(get(p, "x")), crate::jsx::finite(get(p, "y"))) {
         (Some(x), Some(y)) if truthy(p) => Some([x, y]),
         _ => None,
     }
 }
 /// `Number(v)` for a JSON value (a relational comparison's ToNumber).
-fn tonum(v: Option<&Value>) -> f64 {
+pub(crate) fn tonum(v: Option<&Value>) -> f64 {
     cc_m3d::file::to_number(v)
 }
 /// JS truthiness of `v.flags & bit`.
@@ -982,7 +982,7 @@ fn flag(v: Option<&Value>, bit: i32) -> bool {
 
 /// `dwgEnt(e)`.
 #[allow(clippy::too_many_lines)]
-fn dwg_ent(e: &Value) -> Res<Ent> {
+pub(crate) fn dwg_ent(e: &Value) -> Res<Ent> {
     let ev = Some(e);
     if !matches!(e, Value::Object(_) | Value::Array(_)) || truthy(get(ev, "invisible")) {
         return Ok(Ent::Nothing);

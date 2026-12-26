@@ -103,16 +103,34 @@ fn xd(wm: &M4, n: P3) -> P3 {
 /// (STL). `each(corners, path)`: `path` = the instance ids from the model down to the group or component the face is in
 /// (empty = loose in the model; 0.16 MW.1087).
 pub fn world_faces(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
-    world_faces_in(model, false, triangles, each);
+    world_faces_in(model, false, triangles, None, each);
 }
 
 /// `worldFaces` over what is shown (`walkShown`: no hidden placements or hidden tags), as view-svg.js reads the model.
 pub fn world_faces_shown(model: &Model, triangles: bool, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
-    world_faces_in(model, true, triangles, each);
+    world_faces_in(model, true, triangles, None, each);
 }
 
-fn world_faces_in(model: &Model, shown: bool, triangles: bool, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
+/// What `worldFaces` hands a proxy `walk` in view-svg.js's `collect`: `on_def(def, path, inherited colour)` is called for each
+/// definition the walk reaches, before the faces of that definition are handed to `each`.
+/// A hook called with each definition a walk reaches: the definition, its path and the colour it inherits.
+pub type DefHook<'a> = dyn FnMut(&Def, &[f64], Option<&str>) + 'a;
+
+pub fn world_faces_shown_with(model: &Model, triangles: bool, on_def: &mut DefHook<'_>, each: &mut dyn FnMut(Vec<Corner>, &[f64])) {
+    world_faces_in(model, true, triangles, Some(on_def), each);
+}
+
+fn world_faces_in(
+    model: &Model,
+    shown: bool,
+    triangles: bool,
+    mut on_def: Option<&mut DefHook<'_>>,
+    each: &mut dyn FnMut(Vec<Corner>, &[f64]),
+) {
     let mut cb = |d: &Def, wm: &M4, path: &[f64], pc: Option<&str>| -> bool {
+        if let Some(h) = on_def.as_deref_mut() {
+            h(d, path, pc);
+        }
         let mirror = det3(wm) < 0.0;
         if let Some(m) = &d.mesh {
             let nc = m.corner_normals(false);
