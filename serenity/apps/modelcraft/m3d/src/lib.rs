@@ -42,8 +42,10 @@ pub mod acis_cdt;
 pub mod acis_geom;
 pub mod acis_tess;
 pub mod anim_constraints;
+pub mod anim_graph;
 pub mod anim_math;
 pub mod anim_physics;
+pub mod anim_retarget;
 pub mod anim_rig;
 #[allow(unused_imports)]
 pub mod attrs;
