@@ -121,6 +121,11 @@ const FLAG_SOFT: u8 = 0x08;
 const FLAG_SMOOTH: u8 = 0x10;
 const NEWEST_KNOWN: f64 = 26.0;
 
+/// `tagHex(t)`: a record tag as four upper-case hex digits.
+fn tag_hex(t: u16) -> String {
+    format!("{t:04X}")
+}
+
 // ---------------------------------------------------------------- model.dat walker
 
 /// The records in [p, e) of one buffer. Strict: a record running past e = damaged (and the walk ends there).
@@ -1936,7 +1941,7 @@ fn read_entities_inner(ctx: &Ctx<'_>, s: usize, e: usize, limits: &Limits, notes
         }
     }
     for (t, n) in unknown {
-        notes.add_fill("ccskp.note.other_lists", n, Some(("record", format!("{t:04X}"))));
+        notes.add_fill("ccskp.note.other_lists", n, Some(("record", tag_hex(t))));
     }
 
     // Each edge's end points, looked up once (the JS looks them up per coedge; same values).
@@ -2022,5 +2027,16 @@ mod tests {
         assert_eq!(unit_word("Millimeter"), Some("mm"));
         assert_eq!(unit_word("Metres"), Some("m"));
         assert_eq!(guid_text(&[0x1b; 16]).unwrap().len(), 36);
+    }
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::tag_hex;
+
+    // Expected values from node: `[0, 15, 0xa20f, 0xffff].map((t) => t.toString(16).toUpperCase().padStart(4, '0'))`
+    #[test]
+    fn tag_hex_matches_js() {
+        assert_eq!([0u16, 15, 0xa20f, 0xffff].map(tag_hex), ["0000", "000F", "A20F", "FFFF"]);
     }
 }

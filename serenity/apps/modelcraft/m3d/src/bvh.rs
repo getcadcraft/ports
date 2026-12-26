@@ -167,6 +167,36 @@ impl BoxTree {
         (&self.nb, &self.kid, &self.idx)
     }
 
+    /// The number of nodes in use (`tree.count`).
+    pub fn node_count(&self) -> usize {
+        self.count
+    }
+    /// Sets item `i`'s box in place (`tree.boxes[i * 6 ...] = ...`), as decimate-guard's `moved` does; the nodes above it are
+    /// stretched by `stretch_node`.
+    pub fn set_item_box(&mut self, i: usize, b: [f64; 6]) {
+        if let Some(s) = self.boxes.get_mut(i * 6..i * 6 + 6) {
+            s.copy_from_slice(&b);
+        }
+    }
+    /// Item `i`'s box (`tree.boxes[i * 6 ...]`).
+    pub fn item_box(&self, i: usize) -> [f64; 6] {
+        let mut o = [0.0; 6];
+        if let Some(s) = self.boxes.get(i * 6..i * 6 + 6) {
+            o.copy_from_slice(s);
+        }
+        o
+    }
+    /// Grows node `n`'s box (`nb`) to hold the box `b`.
+    pub fn stretch_node(&mut self, n: usize, b: [f64; 6]) {
+        for k in 0..3 {
+            if b[k] < self.nb[n * 6 + k] {
+                self.nb[n * 6 + k] = b[k];
+            }
+            if b[3 + k] > self.nb[n * 6 + 3 + k] {
+                self.nb[n * 6 + 3 + k] = b[3 + k];
+            }
+        }
+    }
     /// `box(min, max, cb)`: cb(i) for items whose box touches [min, max].
     pub fn box_query<G: FnMut(u32) -> bool>(&self, min: [f64; 3], max: [f64; 3], cb: G) -> bool {
         self.walk(

@@ -10,6 +10,9 @@ use crate::mesh_ws::{Bounds, Mesh};
 use serde_json::Value;
 
 pub const PATTERNS: [&str; 7] = ["grooves", "knurl", "honeycomb", "bumps", "cells", "bricks", "picture"];
+/// `PATTERNS` of 0.16.0: the seven above, with `woodgrain` (MW.1158) before `picture`. (`PATTERNS` itself stays the 0.14
+/// list, which an existing test pins.)
+pub const PATTERNS_016: [&str; 8] = ["grooves", "knurl", "honeycomb", "bumps", "cells", "bricks", "woodgrain", "picture"];
 const R3: f64 = 1.7320508075688772;
 const CELLS: f64 = 8.0;
 
@@ -19,6 +22,7 @@ pub fn period(pattern: &str) -> [f64; 2] {
         "honeycomb" => [1.0, R3],
         "cells" => [CELLS, CELLS],
         "bricks" => [1.0, 2.0 / 3.0],
+        "woodgrain" => [4.0, 1.0],
         _ => [1.0, 1.0],
     }
 }
@@ -90,6 +94,67 @@ pub fn sample_picture(im: &Picture, u: f64, v: f64) -> f64 {
     ((p00 * (1.0 - tx) + p10 * tx) * (1.0 - ty) + (p01 * (1.0 - tx) + p11 * tx) * ty) / 255.0
 }
 
+// MW.1158 wood grain: lines of constant s = LINES·v + wobble(u, v) (whole-number frequencies over the 4 × 1 period, so it
+// tiles) with a ridge across each line; one or two knots per period bend the lines round a smooth bump of limited reach.
+const GRAIN_LINES: f64 = 5.0;
+const TAU: f64 = 2.0 * core::f64::consts::PI;
+
+/// `mod(a, n)` of relief.js: `((a % n) + n) % n`.
+pub fn mod_(a: f64, n: f64) -> f64 {
+    fmod(a, n)
+}
+
+/// What `grainSetup(seed)` fills in: the phases, the number of knots and each knot's place, strength and reach.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grain {
+    pub ph: [f64; 5],
+    pub n: usize,
+    pub cu: [f64; 2],
+    pub cv: [f64; 2],
+    pub kk: [f64; 2],
+    pub kr: [f64; 2],
+}
+/// `grainSetup(seed)`.
+pub fn grain_setup(seed: i32) -> Grain {
+    let mut g = Grain { ph: [0.0; 5], n: 1, cu: [0.0; 2], cv: [0.0; 2], kk: [0.0; 2], kr: [0.0; 2] };
+    for k in 0..5 {
+        g.ph[k] = TAU * hash(k as f64, 7.0, seed, 11);
+    }
+    g.n = if hash(0.0, 1.0, seed, 12) < 0.5 { 1 } else { 2 };
+    for k in 0..2 {
+        let kf = k as f64;
+        g.cu[k] = (if k == 1 { 2.4 } else { 0.8 }) + 0.8 * hash(kf, 2.0, seed, 13);
+        g.cv[k] = 0.35 + 0.3 * hash(kf, 3.0, seed, 14);
+        g.kk[k] = 2.0 + 1.2 * hash(kf, 4.0, seed, 15);
+        g.kr[k] = 0.24 + 0.06 * hash(kf, 5.0, seed, 16);
+    }
+    g
+}
+/// `grain(u, v, seed)`: the wood grain's height 0…1.
+pub fn grain(u: f64, v: f64, seed: i32) -> f64 {
+    let g = grain_setup(seed);
+    let ph = g.ph;
+    let uq = u / 4.0;
+    let mut s = GRAIN_LINES * v
+        + 0.55 * (TAU * (uq + v) + ph[0]).jsin()
+        + 0.35 * (TAU * (2.0 * uq - 2.0 * v) + ph[1]).jsin()
+        + 0.2 * (TAU * (3.0 * uq + v) + ph[2]).jsin()
+        + 0.4 * (TAU * (uq * 4.0) + ph[3] + 1.3 * (TAU * v + ph[4]).jsin()).jsin();
+    let uu = u - 4.0 * uq.floor();
+    let vv = v - v.floor();
+    for k in 0..g.n {
+        let dx = (uu - g.cu[k]) / 2.0;
+        let dy = vv - g.cv[k];
+        let q = (dx * dx + dy * dy) / (g.kr[k] * g.kr[k]);
+        if q < 1.0 {
+            s += g.kk[k] * (1.0 - q) * (1.0 - q);
+        }
+    }
+    let r = wave(s);
+    let t = clamp01(1.0 - r * 1.15);
+    t * t * (3.0 - 2.0 * t)
+}
+
 fn base_height(pattern: &str, u: f64, v: f64, seed: i32) -> f64 {
     match pattern {
         "knurl" => js::min(wave(u + v), wave(u - v)),
@@ -137,6 +202,7 @@ fn base_height(pattern: &str, u: f64, v: f64, seed: i32) -> f64 {
             }
             clamp01((f2 - f1) / 0.35)
         }
+        "woodgrain" => grain(u, v, seed),
         "bricks" => {
             let k = (v * 3.0).floor();
             let fu = frac(u + fmod(k, 2.0) / 2.0);
@@ -290,6 +356,8 @@ pub struct ReliefOut {
     pub longest: f64,
     pub no_uv: bool,
     pub ball: Option<BallInfo>,
+    /// `out.part` (MW.1158): the raised pattern as a closed mesh of its own, when asked for (`part`) and something stands up.
+    pub part: Option<Mesh>,
 }
 
 fn pnum(p: &Value, key: &str, d: f64) -> f64 {
@@ -301,9 +369,87 @@ fn pstr<'a>(p: &'a Value, key: &str, d: &'a str) -> &'a str {
 
 /// `relief(mesh, params, image)`: the mesh with the pattern raised from (or sunk into) its surface.
 pub fn relief(mesh: &Mesh, p: &Value, image: Option<&Picture>) -> ReliefOut {
+    relief_with(mesh, p, image, None)
+}
+
+/// `PART_MIN`: smallest height (0…1, after the mask) that belongs to the part.
+pub const PART_MIN: f64 = 0.05;
+
+/// `reliefPart(m, N, H, W, depth)` (MW.1158): the raised pattern as a closed mesh of its own: the triangles whose three
+/// points all stand above `PART_MIN`, moved out along the normals by depth × height (the top), a copy on the body's surface
+/// turned the other way (the floor), and a wall of two triangles along every border edge. Every edge then has two faces.
+/// None when nothing stands up. `m` is not changed.
+pub fn relief_part(m: &Mesh, n_: &[f64], h: &[f64], w: Option<&[f64]>, depth: f64) -> Option<Mesh> {
+    let t = m.triangulate(true);
+    let hh = |v: usize| match w {
+        Some(w) => h[v] * w[v],
+        None => h[v],
+    };
+    let mut keep: Vec<usize> = vec![];
+    for ti in 0..t.n {
+        let a = m.half_edge_vertex(t.tri[ti * 3]) as usize;
+        let b = m.half_edge_vertex(t.tri[ti * 3 + 1]) as usize;
+        let c = m.half_edge_vertex(t.tri[ti * 3 + 2]) as usize;
+        if hh(a) > PART_MIN && hh(b) > PART_MIN && hh(c) > PART_MIN {
+            keep.extend([a, b, c]);
+        }
+    }
+    if keep.is_empty() {
+        return None;
+    }
+    let mut id: std::collections::HashMap<usize, usize> = Default::default();
+    let mut ids: Vec<usize> = vec![];
+    for &v in &keep {
+        if !id.contains_key(&v) {
+            id.insert(v, ids.len());
+            ids.push(v);
+        }
+    }
+    let n = ids.len();
+    let mut pts: Vec<[f64; 3]> = vec![];
+    let mut faces: Vec<Vec<i32>> = vec![];
+    for &v in &ids {
+        let d = depth * hh(v);
+        let p = m.pos(v as i32);
+        pts.push([p[0] + n_[v * 3] * d, p[1] + n_[v * 3 + 1] * d, p[2] + n_[v * 3 + 2] * d]);
+    }
+    for &v in &ids {
+        pts.push(m.pos(v as i32));
+    }
+    let mut dir: std::collections::HashSet<usize> = Default::default();
+    let mut order: Vec<usize> = vec![];
+    let mut set = |dir: &mut std::collections::HashSet<usize>, k: usize| {
+        if dir.insert(k) {
+            order.push(k);
+        }
+    };
+    let mut i = 0;
+    while i < keep.len() {
+        let (a, b, c) = (id[&keep[i]], id[&keep[i + 1]], id[&keep[i + 2]]);
+        faces.push(vec![a as i32, b as i32, c as i32]);
+        faces.push(vec![(n + a) as i32, (n + c) as i32, (n + b) as i32]);
+        set(&mut dir, a * n + b);
+        set(&mut dir, b * n + c);
+        set(&mut dir, c * n + a);
+        i += 3;
+    }
+    for &k in &order {
+        let (a, b) = (k / n, k % n);
+        if dir.contains(&(b * n + a)) {
+            continue;
+        }
+        faces.push(vec![b as i32, a as i32, (n + a) as i32]);
+        faces.push(vec![b as i32, (n + a) as i32, (n + b) as i32]);
+    }
+    Mesh::from_lists(&pts, &faces).ok()
+}
+
+/// `relief(mesh, params, image, weights)`: with the 0.16 `weights(mesh)` (0…1 per vertex, multiplied into the depth: a mask,
+/// `mesh_mask`) and the `part` parameter (MW.1158: the pattern as a part of its own; the body's points stay).
+pub fn relief_with(mesh: &Mesh, p: &Value, image: Option<&Picture>, weights: Option<&dyn Fn(&Mesh) -> Vec<f64>>) -> ReliefOut {
     let mut m = mesh.clone_mesh();
     let (edge, longest) = edge_lengths(&m);
-    let mut out = ReliefOut { mesh: m.clone_mesh(), edge, longest, no_uv: false, ball: None };
+    let mut out = ReliefOut { mesh: m.clone_mesh(), edge, longest, no_uv: false, ball: None, part: None };
     let pattern = pstr(p, "pattern", "knurl").to_string();
     let size = pnum(p, "size", 0.005);
     let depth = pnum(p, "depth", 0.0005);
@@ -429,11 +575,30 @@ pub fn relief(mesh: &Mesh, p: &Value, image: Option<&Picture>) -> ReliefOut {
                     + (if wz > 1e-3 * all { wz } else { 0.0 }));
         }
     }
+    let w = weights.map(|f| f(&m));
+    let part_asked = match p.get("part") {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(x)) => x.as_f64().is_some_and(js::truthy),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_)) | Some(Value::Object(_)) => true,
+        _ => false,
+    };
+    if part_asked && depth > 0.0 {
+        out.part = relief_part(&m, &n, &hval, w.as_deref(), depth);
+        if m.has_attr("normal") {
+            let _ = m.remove_attr("normal");
+        }
+        out.mesh = m;
+        return out;
+    }
     for v in 0..m.nv {
         if m.vert_dead(v as i32) {
             continue;
         }
-        let d = depth * hval[v];
+        let d = match &w {
+            Some(w) => depth * hval[v] * w[v],
+            None => depth * hval[v],
+        };
         let pv = m.pos(v as i32);
         m.set_pos(v as i32, pv[0] + n[v * 3] * d, pv[1] + n[v * 3 + 1] * d, pv[2] + n[v * 3 + 2] * d);
     }

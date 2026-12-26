@@ -14,6 +14,19 @@ use crate::mesh_ws::{AttrType, Domain, Mesh};
 
 pub const MODES: [&str; 4] = ["paint", "blend", "smooth", "erase"];
 pub const EDGES: [&str; 3] = ["soft", "even", "hard"];
+/// `EDGES` of 0.16.0: the brush edges with "linear" (an even slope from the middle to the rim) added.
+pub const EDGES_016: [&str; 4] = ["soft", "linear", "even", "hard"];
+/// `edgeWeight(edge, n)` (MW.1145): the weight one brush edge gives a vertex (`w`: the soft falloff, `x`: distance over radius);
+/// Linear is the plain 1 - x.
+pub fn edge_weight(edge: &str, x: f64, w: f64) -> f64 {
+    if edge == "even" {
+        1.0
+    } else if edge == "linear" {
+        crate::js::max(0.0, 1.0 - x)
+    } else {
+        w
+    }
+}
 pub const WHITE: [f64; 4] = [1.0, 1.0, 1.0, 1.0];
 
 /// `srgbToLinear(c)`: one sRGB channel to linear.
@@ -252,12 +265,12 @@ fn corners(s: &mut Sculptor, mesh: &Mesh, at: &PaintDab) -> Vec<(i32, f64)> {
                 }
             }
         } else {
-            let near = s.near(mesh, c.p, at.r);
-            for (v, w) in near {
+            let near = s.near_x(mesh, c.p, at.r);
+            for (v, w, x) in near {
                 if mesh.vertex_half_edge(v) < 0 {
                     continue;
                 }
-                let k = if at.edge == "even" { 1.0 } else { w };
+                let k = edge_weight(&at.edge, x, w);
                 if k > 0.0 {
                     for h in mesh.outgoing_ro(v) {
                         take_corner(&mut out, h, k);
@@ -342,9 +355,9 @@ fn paint_smooth(s: &mut Sculptor, mesh: &mut Mesh, at: &PaintDab) -> usize {
     let nb = s.nb.clone();
     let mut weight: Vec<(i32, f64)> = Vec::new();
     for c in centres(s, mesh, at) {
-        let near = s.near(mesh, c.p, at.r);
-        for (v, w) in near {
-            let k = if at.edge == "soft" || at.edge.is_empty() { w } else { 1.0 };
+        let near = s.near_x(mesh, c.p, at.r);
+        for (v, w, x) in near {
+            let k = if at.edge == "soft" || at.edge == "linear" || at.edge.is_empty() { edge_weight(&at.edge, x, w) } else { 1.0 };
             if mesh.vertex_half_edge(v) >= 0 {
                 if let Some(e) = weight.iter_mut().find(|(vv, _)| *vv == v) {
                     if k > e.1 {
@@ -593,4 +606,80 @@ pub fn color_view(mesh: &Mesh, show: ColorShow) -> Option<ColorView<'_>> {
         return None;
     }
     Some(ColorView { alone: show == ColorShow::Alone, mesh })
+}
+
+/// `SHAPES` (0.15 MW.746): what the drag paints: the round brush, every face inside a lasso loop, or every face in a height band.
+pub const SHAPES: [&str; 3] = ["brush", "lasso", "band"];
+
+/// `facesInBand(mesh, world, z0, z1)` (0.15 MW.746): the faces whose middle is between two heights (world Z, model meters;
+/// either order). `world` places the mesh.
+pub fn faces_in_band(mesh: &Mesh, world: &crate::vec::M4, z0: f64, z1: f64) -> Vec<i32> {
+    let (lo, hi) = (js::min(z0, z1), js::max(z0, z1));
+    let eps = 1e-9 * js::max(js::max(1.0, lo.abs()), hi.abs());
+    let mut out = vec![];
+    for f in 0..mesh.nf as i32 {
+        if mesh.face_dead(f) {
+            continue;
+        }
+        let z = crate::vec::apply(world, mesh.face_center(f))[2];
+        if z >= lo - eps && z <= hi + eps {
+            out.push(f);
+        }
+    }
+    out
+}
+
+/// `BRUSH_MAX` of paint-export.js: colors a brushed model is brought down to.
+pub const BRUSH_MAX: usize = 16;
+const WHITE_AT: f64 = 0.999;
+
+/// What `brushedTriangles` returns: the triangulation and a colour per triangle (None: nobody brushed it).
+pub struct Brushed {
+    pub t: crate::mesh_ws::Triangulated,
+    pub hex: Vec<Option<String>>,
+}
+
+/// `brushedTriangles(mesh, baseHex)` (0.15 MW.746): brushed colors (the `color` layer) as one color per triangle, for files
+/// that hold a color per triangle or per face. A triangle's color is the mean of its three corners (in linear light), over
+/// the face's own paint as the view draws it (`base_hex(face)` → '#rrggbb' | None). None for a triangle nobody brushed (all
+/// corners white), and for a face whose paint only stands in for imported corner colors (`stand_in`). → None when nothing
+/// was brushed.
+pub fn brushed_triangles(mesh: &Mesh, base_hex: &dyn Fn(i32) -> Option<String>) -> Option<Brushed> {
+    if !mesh.has_attr("color") {
+        return None;
+    }
+    let a = mesh.attr_array("color")?;
+    let t = mesh.triangulate(false);
+    let mut hex: Vec<Option<String>> = vec![None; t.n];
+    let mut c = [0.0f64; 4];
+    let mut bases: HashMap<i32, [f64; 3]> = HashMap::new();
+    let mut stands: HashMap<i32, bool> = HashMap::new();
+    let mut any = false;
+    for i in 0..t.n {
+        let f = t.face[i];
+        let (mut r, mut g, mut b, mut painted) = (0.0, 0.0, 0.0, false);
+        for k in 0..3 {
+            corner_color(a, t.tri[i * 3 + k] as usize, &mut c);
+            r += c[0];
+            g += c[1];
+            b += c[2];
+            if c[0] < WHITE_AT || c[1] < WHITE_AT || c[2] < WHITE_AT {
+                painted = true;
+            }
+        }
+        if !painted {
+            continue;
+        }
+        if !*stands.entry(f).or_insert_with(|| stand_in(mesh, f)) {
+            let m = *bases.entry(f).or_insert_with(|| match base_hex(f) {
+                Some(h) if h.len() == 7 && h.starts_with('#') && h[1..].chars().all(|c| c.is_ascii_hexdigit()) => {
+                    [1usize, 3, 5].map(|o| srgb_to_linear(f64::from(u8::from_str_radix(&h[o..o + 2], 16).unwrap_or(0)) / 255.0))
+                }
+                _ => [1.0, 1.0, 1.0],
+            });
+            hex[i] = Some(color_to_hex([(r / 3.0) * m[0], (g / 3.0) * m[1], (b / 3.0) * m[2], 1.0]));
+            any = true;
+        }
+    }
+    if any { Some(Brushed { t, hex }) } else { None }
 }
