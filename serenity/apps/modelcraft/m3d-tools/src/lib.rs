@@ -45,6 +45,7 @@ pub mod scene_entourage;
 pub mod scene_say;
 pub mod session;
 pub mod starter;
+pub mod tool_hints;
 pub mod sun;
 pub mod terrain;
 pub mod tools;
