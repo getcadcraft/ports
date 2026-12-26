@@ -43,6 +43,7 @@ pub mod carbon_factors;
 pub mod casings;
 pub mod chunks;
 pub mod clipboard;
+pub mod countmarker;
 pub mod collate;
 pub mod countall;
 pub mod curtains;
