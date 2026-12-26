@@ -48,6 +48,8 @@ pub mod meshfmt_import;
 pub mod meshimp;
 pub mod meshup;
 pub mod mold_solid;
+pub mod nastran;
+pub mod nastran_io;
 pub mod native;
 pub mod num;
 pub mod obj;
