@@ -26,6 +26,11 @@ fn type_label_known(ty: &str) -> String {
     if TYPES.contains(&ty) { type_label(ty) } else { String::new() }
 }
 
+/// `officeStandard()`: the office standard for schedules and the estimate (`defaults::schedule_standard()`).
+pub fn office_standard() -> Value {
+    schedule_standard()
+}
+
 /// `estimateTable(state, est)` → the estimate as a `tables` table (type column, money formats, the subcontract group).
 pub fn estimate_table(state: &Value, est: &Value) -> Value {
     let type_of: HashMap<String, String> = state

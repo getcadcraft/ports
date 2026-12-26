@@ -24,6 +24,7 @@
 #![allow(clippy::cast_precision_loss)]
 
 pub mod arcmethods;
+pub mod agents;
 pub mod arcs;
 pub mod autosave;
 pub mod bid;
