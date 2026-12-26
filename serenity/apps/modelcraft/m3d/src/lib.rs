@@ -46,6 +46,7 @@ pub mod attrs;
 pub mod beginner;
 pub mod bclass;
 pub mod block_build;
+pub mod basemap_grid;
 pub mod bvh;
 pub mod bvh_core;
 pub mod bvh_scene;
