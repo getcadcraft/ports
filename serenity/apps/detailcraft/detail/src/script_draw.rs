@@ -161,6 +161,8 @@ pub fn handle(reg: &mut Registry, c: &Call) -> R {
                     weld: str_opt(o, "weld"),
                     model: str_opt(o, "model"),
                     date: str_opt(o, "date"),
+                    sheet: o.and_then(|o| o.get("sheet")).filter(|v| !v.is_null()).map_or(0.0, |v| num(Some(v))),
+                    sheets: o.and_then(|o| o.get("sheets")).filter(|v| !v.is_null()).map_or(0.0, |v| num(Some(v))),
                 };
                 let r = match b.get(c.str(1)) {
                     Some(p) => crate::shop::shop_drawing(p, &info),

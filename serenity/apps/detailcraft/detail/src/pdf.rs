@@ -221,6 +221,15 @@ pub struct Utc {
     pub second: u32,
 }
 
+/// `needsFont(lists, title)`: whether the title or any text of the lists has a character the standard font has no glyph for (so a
+/// font has to be embedded).
+pub fn needs_font(lists: &[List], title: &str) -> bool {
+    if win_ansi(title).1 > 0 {
+        return true;
+    }
+    lists.iter().any(|l| l.items.iter().any(|it| matches!(it, Item::Text { s, .. } if win_ansi(s).1 > 0)))
+}
+
 /// `toPdf(lists, { title, compress })` → (bytes, missing).
 pub fn to_pdf(lists: &[List], title: &str, compress: bool, now: Utc) -> (Vec<u8>, usize) {
     let mut pages = Vec::with_capacity(lists.len());
