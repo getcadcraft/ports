@@ -60,6 +60,7 @@ pub mod swept;
 pub mod text3d;
 pub mod tga;
 pub mod util;
+pub mod sheet_export;
 pub mod view_cut;
 pub mod view_hatch;
 pub mod woodjoint_solid;
