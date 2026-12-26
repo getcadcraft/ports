@@ -161,6 +161,8 @@ pub mod shelf_head;
 pub mod shelf_place;
 pub mod shelf_recent;
 pub mod shelf_stair;
+pub mod game_set_names;
+pub mod similar_solids;
 pub mod size_map;
 pub mod solid_tris;
 pub mod soften;
