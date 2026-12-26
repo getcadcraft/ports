@@ -33,6 +33,7 @@ pub mod abc;
 pub mod cad;
 pub mod channel_route;
 pub mod collada;
+pub mod dm3_import;
 pub mod fbx_export;
 pub mod fbx_import;
 pub mod fbx_parse;
