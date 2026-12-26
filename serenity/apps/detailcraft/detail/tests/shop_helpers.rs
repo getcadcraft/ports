@@ -104,8 +104,8 @@ fn a_font_is_needed_for_characters_the_standard_one_lacks() {
                     .cloned()
                     .unwrap_or_default()
                     .iter()
-                    .filter_map(|it| match it["k"].as_str() {
-                        Some("text") => Some(Item::Text {
+                    .map(|it| match it["k"].as_str() {
+                        Some("text") => Item::Text {
                             s: it["s"].as_str().unwrap_or("").to_string(),
                             x: 0.0,
                             y: 0.0,
@@ -113,8 +113,8 @@ fn a_font_is_needed_for_characters_the_standard_one_lacks() {
                             align: "left",
                             rot: 0.0,
                             bold: false,
-                        }),
-                        _ => Some(Item::Path { pts: vec![[0.0, 0.0], [1.0, 1.0]], w: 0.2, dash: None, closed: false, fill: false }),
+                        },
+                        _ => Item::Path { pts: vec![[0.0, 0.0], [1.0, 1.0]], w: 0.2, dash: None, closed: false, fill: false },
                     })
                     .collect(),
             })

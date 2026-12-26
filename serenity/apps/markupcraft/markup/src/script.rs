@@ -40,11 +40,10 @@ pub fn shape_env(v: Option<&Value>) -> ShapeEnv {
     let o = v.and_then(Value::as_object);
     let cal = o.and_then(|o| o.get("cal")).filter(|c| c.is_object()).and_then(cal_of);
     let badge = o.and_then(|o| o.get("badge")).map_or(0.0, crate::js::to_number);
-    let legend = o.and_then(|o| o.get("legend")).and_then(Value::as_array).map(|rows| {
-        rows.iter()
-            .map(|r| LegendRow { color: s(r.get("color")), kind: s(r.get("type")), label: s(r.get("label")), n: num(r.get("n")) })
-            .collect()
-    });
+    let legend = o
+        .and_then(|o| o.get("legend"))
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().map(|r| LegendRow { color: s(r.get("color")), label: s(r.get("label")), n: num(r.get("n")) }).collect());
     ShapeEnv { cal, badge: if badge.is_nan() { 0.0 } else { badge }, legend }
 }
 

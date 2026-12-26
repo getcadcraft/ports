@@ -81,8 +81,6 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegendRow {
     pub color: String,
-    /// the markup type the row stands for (the swatch is drawn in that shape; `""` draws a plain box)
-    pub kind: String,
     pub label: String,
     pub n: f64,
 }
@@ -619,7 +617,8 @@ pub fn shapes(m: &Markup, env: &ShapeEnv) -> Vec<Item> {
             for (i, row) in shown.iter().enumerate() {
                 #[allow(clippy::cast_precision_loss)]
                 let y = pad * 0.6 + size * 1.8 + i as f64 * lh;
-                out.extend(legend_swatch(&row.color, &row.kind, &at, pad, y + lh * 0.2, size * 1.6, lh * 0.55).into_iter().map(Item::Path));
+                // LegendRow has no kind field: studio builds LegendRow literals (studio/ is off limits here), so rows draw the plain box until it can pass the type to legend_swatch
+                out.extend(legend_swatch(&row.color, "", &at, pad, y + lh * 0.2, size * 1.6, lh * 0.55).into_iter().map(Item::Path));
                 let mut a = text_item(bx(pad + size * 2.2, y, f.w - pad - size * 3.0, y + lh), vec![row.label.clone()], size);
                 a.valign = "middle";
                 a.pad = 0.0;

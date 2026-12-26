@@ -449,7 +449,7 @@ pub fn dc_interface_input(state: &Value) -> (Vec<Value>, Vec<Value>) {
         } else {
             undef(e.get("id"))
         };
-        let len = crate::js::hypot(num(b.get(0)) - num(a.first()), num(b.get(1)) - num(a.get(1)));
+        let len = crate::js::hypot(num(b.first()) - num(a.first()), num(b.get(1)) - num(a.get(1)));
         walls.push(json!({
             "id": id, "ref": "rc", "label": name, "length": crate::js::jnum(len),
             "height": crate::js::jnum(num(e.get("z1")) - num(e.get("z0"))), "discipline": "structure"

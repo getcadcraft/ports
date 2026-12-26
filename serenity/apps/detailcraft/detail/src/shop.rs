@@ -35,9 +35,6 @@ pub struct Info {
     pub weld: String,
     pub model: String,
     pub date: String,
-    /// the sheet's place in a set (`sheet` of `sheets`; 0 = not in a set): the title block says "Sheet 2 of 5"
-    pub sheet: f64,
-    pub sheets: f64,
 }
 
 /// A shop-drawing dimension.
@@ -135,6 +132,12 @@ fn uniq(vals: impl IntoIterator<Item = f64>) -> Vec<f64> {
 }
 
 pub fn shop_drawing(part: &Part, info: &Info) -> Result<Shop, String> {
+    shop_drawing_in(part, info, (0.0, 0.0))
+}
+
+/// `shopDrawing(part, { ...info, sheet, sheets })`: the sheet's place in a set, `(sheet, sheets)` (0 = not in a set): the title block
+/// says "Sheet 2 of 5".
+pub fn shop_drawing_in(part: &Part, info: &Info, place: (f64, f64)) -> Result<Shop, String> {
     if let Some(r) = shop_refusal(Some(part)) {
         return Err(r);
     }
@@ -156,7 +159,7 @@ pub fn shop_drawing(part: &Part, info: &Info) -> Result<Shop, String> {
         if is_plate { vec![] } else { part.holes.iter().filter(|h| h.face == "top" || h.face == "bottom").collect() };
 
     if part.outline.is_some() && is_plate {
-        return Ok(shaped_drawing(part, info, &sheet, k, &thin, &center));
+        return Ok(shaped_drawing(part, info, place, &sheet, k, &thin, &center));
     }
     let x0 = 30.0;
     let y0 = sheet.h - 122.0 * k;
@@ -427,8 +430,8 @@ pub fn shop_drawing(part: &Part, info: &Info) -> Result<Shop, String> {
         vars.push(("count", F::N(c)));
     }
     b.t(&t(key, &vars), 30.0, sheet.h - 29.0, 3.0, To::left());
-    let of = if info.sheet != 0.0 && !info.sheet.is_nan() {
-        format!("{}   ", t("shopdwg.sheet-of", &[("n", F::N(info.sheet)), ("of", F::N(info.sheets))]))
+    let of = if place.0 != 0.0 && !place.0.is_nan() {
+        format!("{}   ", t("shopdwg.sheet-of", &[("n", F::N(place.0)), ("of", F::N(place.1))]))
     } else {
         String::new()
     };
@@ -477,7 +480,7 @@ fn loop_pts(lp: &Value) -> Vec<[f64; 3]> {
         })
         .collect()
 }
-fn shaped_drawing(part: &Part, info: &Info, sheet: &crate::paper::Paper, k: f64, thin: &Pen, center: &Pen) -> Shop {
+fn shaped_drawing(part: &Part, info: &Info, place: (f64, f64), sheet: &crate::paper::Paper, k: f64, thin: &Pen, center: &Pen) -> Shop {
     let mut b = B { items: vec![], dims: vec![] };
     b.p(vec![[10.0, 10.0], [sheet.w - 10.0, 10.0], [sheet.w - 10.0, sheet.h - 10.0], [10.0, sheet.h - 10.0]], &Pen::new(0.5), true);
     let p = &part.profile;
@@ -657,10 +660,10 @@ fn shaped_drawing(part: &Part, info: &Info, sheet: &crate::paper::Paper, k: f64,
     b.t(&t("shopdwg.area", &[("area", F::S(format!("{:.4}", area / 1e6))), ("cut", F::S(fmt_len(cut)))]), nx0, ny, 2.4, To::left());
     ny -= 4.5;
     b.t(&t0("shopdwg.origin"), nx0, ny, 2.2, To::left());
-    title_block(&mut b, part, info, l, sheet, thin);
+    title_block(&mut b, part, info, place, l, sheet, thin);
     Shop { w: sheet.w, h: sheet.h, paper: sheet.key, items: b.items, dims: b.dims, scale: (n, n) }
 }
-fn title_block(b: &mut B, part: &Part, info: &Info, l: f64, sheet: &crate::paper::Paper, thin: &Pen) {
+fn title_block(b: &mut B, part: &Part, info: &Info, place: (f64, f64), l: f64, sheet: &crate::paper::Paper, thin: &Pen) {
     let tb = [sheet.w - 190.0, 10.0, sheet.w - 10.0, 64.0];
     b.p(vec![[tb[0], tb[1]], [tb[2], tb[1]], [tb[2], tb[3]], [tb[0], tb[3]]], &Pen::new(0.5), true);
     let count = info.count.filter(|c| *c != 0.0 && !c.is_nan()).unwrap_or(1.0);
@@ -699,8 +702,8 @@ fn title_block(b: &mut B, part: &Part, info: &Info, l: f64, sheet: &crate::paper
         vars.push(("count", F::N(c)));
     }
     b.t(&t(key, &vars), 30.0, sheet.h - 29.0, 3.0, To::left());
-    let of = if info.sheet != 0.0 && !info.sheet.is_nan() {
-        format!("{}   ", t("shopdwg.sheet-of", &[("n", F::N(info.sheet)), ("of", F::N(info.sheets))]))
+    let of = if place.0 != 0.0 && !place.0.is_nan() {
+        format!("{}   ", t("shopdwg.sheet-of", &[("n", F::N(place.0)), ("of", F::N(place.1))]))
     } else {
         String::new()
     };
@@ -766,10 +769,8 @@ pub fn shop_set(built: &crate::build::Built, marks: &crate::marks::Marks, info: 
             weld: weld.map_or_else(String::new, |w| w(part)),
             model: info.model.clone(),
             date: info.date.clone(),
-            sheet: (i + 1) as f64,
-            sheets: good.len() as f64,
         };
-        if let Ok(shop) = shop_drawing(part, &one) {
+        if let Ok(shop) = shop_drawing_in(part, &one, ((i + 1) as f64, good.len() as f64)) {
             sheets.push(ShopSheet {
                 mark: r.mark.clone(),
                 part_id: part.id.clone(),
