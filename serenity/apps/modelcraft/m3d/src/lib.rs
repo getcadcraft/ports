@@ -68,6 +68,7 @@ pub mod firstmodel;
 pub mod frame_face;
 pub mod freehand;
 pub mod gridbin;
+pub mod gridbin_layout;
 pub mod group_mods;
 pub mod hull;
 pub mod i18n;
