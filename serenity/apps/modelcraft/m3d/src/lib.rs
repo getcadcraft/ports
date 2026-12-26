@@ -120,6 +120,7 @@ pub mod nurbs_vec;
 pub mod offset;
 pub mod near_mc;
 pub mod omap;
+pub mod recipe_commands;
 pub mod ops;
 pub mod paint;
 pub mod part;
