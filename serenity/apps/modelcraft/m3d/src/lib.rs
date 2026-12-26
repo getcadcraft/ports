@@ -121,6 +121,8 @@ pub mod offset;
 pub mod near_mc;
 pub mod omap;
 pub mod recipe_commands;
+pub mod scene_pictures;
+pub mod select_look_mc;
 pub mod ops;
 pub mod paint;
 pub mod part;
