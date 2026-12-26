@@ -434,6 +434,26 @@ impl Manifold {
         a.min_gap(&b, search_length).unwrap_or(search_length)
     }
 
+    /// `Warp(warpFunc)`: the same topology with every vertex position moved by `warp_func` (the 64-bit vertex position
+    /// goes in and out, as the C++ callback sees `vertPos_`). A failed solid passes its status on.
+    pub fn warp(&self, warp_func: &dyn Fn([f64; 3]) -> [f64; 3]) -> Manifold {
+        Manifold::from_impl(self.leaf_impl().warp(&|p| {
+            let q = warp_func([p.x, p.y, p.z]);
+            v3(q[0], q[1], q[2])
+        }))
+    }
+
+    /// `Slice(height)` (face_op.cpp `Manifold::Impl::Slice`) as manifold-3d's JavaScript `slice` returns it: the
+    /// cross section parallel to the X-Y plane at Z = `height`, made into a `CrossSection` with the Positive fill
+    /// rule. Every triangle with min z ≤ height < max z is cut; each contour is followed around the mesh through
+    /// paired halfedges with the crossing interpolated along the edge. A height at the bottom of the bounding box
+    /// gives the bottom faces; a height at the top gives empty.
+    pub fn slice(&self, height: f64) -> crate::CrossSection {
+        let imp = self.leaf_impl();
+        let polys = slice_polys(&imp, height).unwrap_or_default();
+        crate::CrossSection::new(&polys, crate::FillRule::Positive)
+    }
+
     /// `Cube(size, center)`.
     pub fn cube(size: [f64; 3], center: bool) -> Manifold {
         crate::constructors::cube(v3(size[0], size[1], size[2]), center)
@@ -442,6 +462,100 @@ impl Manifold {
     /// `Sphere(radius, circularSegments)`.
     pub fn sphere(radius: f64, circular_segments: i32) -> Manifold {
         crate::constructors::sphere(radius, circular_segments)
+    }
+
+    /// `Cylinder(height, radiusLow, radiusHigh, circularSegments, center)`.
+    pub fn cylinder(height: f64, radius_low: f64, radius_high: f64, circular_segments: i32, center: bool) -> Manifold {
+        crate::constructors::cylinder(height, radius_low, radius_high, circular_segments, center)
+    }
+
+    /// `SplitByPlane(normal, originOffset)`: the part on the normal's side of the plane and the part on the other
+    /// side. The plane is `normal · x = originOffset` for a unit `normal`.
+    pub fn split_by_plane(&self, normal: [f64; 3], origin_offset: f64) -> (Manifold, Manifold) {
+        let above = self.trim_by_plane(normal, origin_offset);
+        let below = self.trim_by_plane([-normal[0], -normal[1], -normal[2]], -origin_offset);
+        (above, below)
+    }
+
+    /// `Decompose()`: the vertex-connected components that have at least one triangle, in the order their first
+    /// triangle appears in the mesh. Each piece is a Manifold of its own; an error or empty mesh gives none.
+    pub fn decompose(&self) -> Vec<Manifold> {
+        let imp = self.leaf_impl();
+        if imp.status != Status::NoError || imp.is_empty() {
+            return Vec::new();
+        }
+        let Ok(mesh) = crate::export::get_mesh(&imp) else { return Vec::new() };
+        let np = usize::try_from(mesh.num_prop).unwrap_or(3);
+        if np < 3 {
+            return Vec::new();
+        }
+        let nv = mesh.vert_properties.len() / np;
+        let ntri = mesh.tri_verts.len() / 3;
+        let vert = |t: usize, k: usize| -> Option<usize> {
+            mesh.tri_verts.get(t.saturating_mul(3).saturating_add(k)).copied().and_then(|v| usize::try_from(v).ok()).filter(|&v| v < nv)
+        };
+        let mut uf = match crate::disjoint::DisjointSets::new(nv) {
+            Ok(u) => u,
+            Err(_) => return Vec::new(),
+        };
+        for t in 0..ntri {
+            let (Some(a), Some(b), Some(c)) = (vert(t, 0), vert(t, 1), vert(t, 2)) else { return Vec::new() };
+            if uf.unite(a, b).is_err() || uf.unite(b, c).is_err() {
+                return Vec::new();
+            }
+        }
+        let mut labels = Vec::new();
+        let n = match uf.connected_components(&mut labels) {
+            Ok(n) => usize::try_from(n).unwrap_or(0),
+            Err(_) => return Vec::new(),
+        };
+        let mut slot: Vec<Option<usize>> = vec![None; n];
+        let mut comps: Vec<Vec<usize>> = Vec::new();
+        for t in 0..ntri {
+            let Some(v0) = vert(t, 0) else { return Vec::new() };
+            let Some(&lv) = labels.get(v0) else { return Vec::new() };
+            let Ok(r) = usize::try_from(lv) else { return Vec::new() };
+            let Some(cell) = slot.get_mut(r) else { return Vec::new() };
+            match cell {
+                Some(ci) => {
+                    if let Some(list) = comps.get_mut(*ci) {
+                        list.push(t);
+                    } else {
+                        return Vec::new();
+                    }
+                }
+                None => {
+                    *cell = Some(comps.len());
+                    comps.push(vec![t]);
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(comps.len());
+        for tris in comps {
+            let mut remap: Vec<u32> = vec![u32::MAX; nv];
+            let mut verts: Vec<f32> = Vec::new();
+            let mut idx: Vec<u32> = Vec::with_capacity(tris.len().saturating_mul(3));
+            for &t in &tris {
+                for k in 0..3 {
+                    let Some(vi) = vert(t, k) else { return Vec::new() };
+                    let Some(slotv) = remap.get_mut(vi) else { return Vec::new() };
+                    let ni = if *slotv == u32::MAX {
+                        let ni = u32::try_from(verts.len() / 3).unwrap_or(u32::MAX);
+                        *slotv = ni;
+                        for c in 0..3 {
+                            verts.push(mesh.vert_properties.get(vi.saturating_mul(np).saturating_add(c)).copied().unwrap_or(0.0));
+                        }
+                        ni
+                    } else {
+                        *slotv
+                    };
+                    idx.push(ni);
+                }
+            }
+            let sub = Mesh::new(3, verts, idx);
+            out.push(Manifold::from_mesh_unchecked(&sub));
+        }
+        out
     }
 
     /// `Extrude(polygons, height, nDivisions, twistDegrees, scaleTop)`.
@@ -453,6 +567,72 @@ impl Manifold {
     pub fn revolve(polys: &[Vec<[f64; 2]>], circular_segments: i32, revolve_degrees: f64) -> Manifold {
         crate::constructors::revolve(polys, circular_segments, revolve_degrees)
     }
+}
+
+/// `Impl::Slice`: the cut polygons (each a closed contour in the X-Y plane), walking triangles in index order.
+fn slice_polys(imp: &Impl, height: f64) -> R<Vec<Vec<[f64; 2]>>> {
+    let nt = imp.num_tri();
+    let mut tris = vec![false; nt];
+    let z = |i: i32| -> R<f64> { Ok(imp.vert_pos.at(i)?.z) };
+    for tri in 0..nt {
+        let mut mn = f64::INFINITY;
+        let mut mx = f64::NEG_INFINITY;
+        for j in 0..3 {
+            let v = z(imp.halfedge.start((3 * tri + j) as i32)?)?;
+            mn = std_min(mn, v);
+            mx = std_max(mx, v);
+        }
+        if mn <= height
+            && mx > height
+            && let Some(t) = tris.get_mut(tri)
+        {
+            *t = true;
+        }
+    }
+    let mut polys: Vec<Vec<[f64; 2]>> = Vec::new();
+    while let Some(start_tri) = tris.iter().position(|t| *t) {
+        let mut poly: Vec<[f64; 2]> = Vec::new();
+        // the first edge of the start triangle that runs from above the plane to at or below it, then the next one
+        let mut k = 0usize;
+        for j in 0..3 {
+            let edge = (3 * start_tri + j) as i32;
+            if z(imp.halfedge.start(edge)?)? > height && z(imp.halfedge.end(edge)?)? <= height {
+                k = crate::halfedge::next3(j);
+                break;
+            }
+        }
+        let mut tri = start_tri;
+        let mut guard = 0usize;
+        loop {
+            guard += 1;
+            if guard > nt + 1 {
+                return Err(Fault::Index);
+            }
+            if let Some(t) = tris.get_mut(tri) {
+                *t = false;
+            }
+            let mut edge = (3 * tri + k) as i32;
+            if z(imp.halfedge.end(edge)?)? <= height {
+                k = crate::halfedge::next3(k);
+                edge = (3 * tri + k) as i32;
+            }
+            let below = imp.vert_pos.at(imp.halfedge.start(edge)?)?;
+            let above = imp.vert_pos.at(imp.halfedge.end(edge)?)?;
+            let a = (height - below.z) / (above.z - below.z);
+            poly.push([below.x + (above.x - below.x) * a, below.y + (above.y - below.y) * a]);
+            let pair = imp.halfedge.pair(edge)?;
+            if pair < 0 {
+                return Err(Fault::Index);
+            }
+            tri = (pair / 3) as usize;
+            k = crate::halfedge::next3((pair % 3) as usize);
+            if tri == start_tri {
+                break;
+            }
+        }
+        polys.push(poly);
+    }
+    Ok(polys)
 }
 
 /// `CsgNode::Rotate` matrix: `mat3x4(rZ * rY * rX, vec3())`.
