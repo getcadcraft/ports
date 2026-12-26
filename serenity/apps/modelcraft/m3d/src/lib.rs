@@ -43,6 +43,7 @@ pub mod acis_geom;
 pub mod acis_tess;
 #[allow(unused_imports)]
 pub mod attrs;
+pub mod beginner;
 pub mod bclass;
 pub mod block_build;
 pub mod bvh;
