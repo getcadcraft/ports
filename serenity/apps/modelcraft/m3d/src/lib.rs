@@ -100,6 +100,7 @@ pub mod model;
 pub mod model_extra;
 pub mod myobjects_folders;
 pub mod nurbs_analysis;
+pub mod nurbs_analytic;
 pub mod nurbs_basis;
 pub mod nurbs_construct;
 pub mod nurbs_curve;
