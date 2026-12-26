@@ -1398,3 +1398,47 @@ pub fn record_json(rec: &Record) -> String {
     o.ch('}');
     o.s
 }
+
+/// The key of the catalog entry that holds the notes (pdf-write.js `NOTES_KEY`): a stream of JSON no page refers to.
+pub const NOTES_KEY: &str = "MarkupCraftNotes";
+
+/// What a file's notes stream holds (`readNotesStream`): notes (data, untrusted), sealed private notes (blobs) and the file's uid.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NotesStream {
+    pub notes: Vec<Value>,
+    pub sealed: Vec<Value>,
+    pub uid: Option<String>,
+}
+
+/// `readNotesStream(lib, ldoc)`: the file's notes stream → at most 5000 notes and 200 sealed blobs; anything unreadable reads as none.
+pub fn read_notes_stream(doc: &LibDoc) -> NotesStream {
+    let read = || -> Option<NotesStream> {
+        let cat = doc.get(doc.root_ref()?)?.as_dict()?;
+        let Obj::Stream(st) = doc.lookup(cat.get(NOTES_KEY)?) else { return None };
+        let bytes = crate::libdoc::decode_stream(st)?;
+        let v: Value = serde_json::from_slice(&bytes).ok()?;
+        let take = |k: &str, max: usize| v.get(k).and_then(Value::as_array).map(|a| a.iter().take(max).cloned().collect()).unwrap_or_default();
+        let uid = v.get("uid").and_then(Value::as_str).filter(|u| u.len() == 32 && u.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).map(str::to_string);
+        Some(NotesStream { notes: take("notes", 5000), sealed: take("sealed", 200), uid })
+    };
+    read().unwrap_or_default()
+}
+
+/// `noteFromData(d, sheet, scope)`: one note read from a file or a sealed payload (untrusted) → a markup of that scope with its
+/// thread; None when it is not usable (0.9 NOTES.1).
+pub fn note_from_data(env: &mut Env, d: &Value, sheet: &str, scope: &str) -> Option<Markup> {
+    if !d.is_object() && !d.is_array() {
+        return None;
+    }
+    let mut o = d.as_object().cloned().unwrap_or_default();
+    o.insert("v".into(), json!(1));
+    o.remove("ar");
+    let text = serde_json::to_string(&Value::Object(o)).ok()?;
+    let mut m = from_private(env, &text, None, sheet)?;
+    m.scope = Some(scope.to_string());
+    m.replies = match d.get("replies").and_then(Value::as_array) {
+        Some(a) => a.iter().filter_map(|r| clean_reply(env, r)).collect(),
+        None => Vec::new(),
+    };
+    Some(m)
+}

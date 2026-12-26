@@ -67,6 +67,17 @@ pub fn type_subject(t: &str) -> String {
     if t == "foreign" || !is_type(t) { String::new() } else { crate::i18n::t0(&format!("subject.{t}")) }
 }
 
+/// `rawSubject(v)` (pdf-read.js): an annotation's /Subj that is only a language key (`subject.rect`) reads as the type's subject
+/// text; any other text is kept as it is; a value that is not text is `""`.
+pub fn raw_subject(v: Option<&str>) -> String {
+    let Some(v) = v else { return String::new() };
+    let t = crate::js::trim(v);
+    match t.strip_prefix("subject.") {
+        Some(k) if !k.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase()) && k != "foreign" && is_type(k) => type_subject(k),
+        _ => v.to_string(),
+    }
+}
+
 fn key_of(s: &str) -> String {
     // String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_')
     let l = crate::js::lower(s);

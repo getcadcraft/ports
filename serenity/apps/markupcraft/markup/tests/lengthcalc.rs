@@ -63,3 +63,14 @@ fn dims_scopes_and_columns() {
     assert_eq!(col_value(&c, &m, Some(&|_| Some(Cell::N(4.5)))), Cell::N(4.5));
     assert_eq!(col_value(&c, &m, Some(&|_| None)), Cell::S(String::new()));
 }
+
+#[test]
+fn raw_subject_reads_a_language_key() {
+    use cc_markup::model::raw_subject;
+    assert_eq!(raw_subject(Some(" subject.rect ")), cc_markup::model::type_subject("rect"));
+    assert_eq!(raw_subject(Some("subject.foreign")), "subject.foreign");
+    assert_eq!(raw_subject(Some("subject.nope")), "subject.nope");
+    assert_eq!(raw_subject(Some("subject.Rect")), "subject.Rect");
+    assert_eq!(raw_subject(Some("Wall")), "Wall");
+    assert_eq!(raw_subject(None), "");
+}
