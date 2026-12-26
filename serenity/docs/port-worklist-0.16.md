@@ -87,3 +87,164 @@ Of the 19, 9 are missing outright, 2 are partial, 4 were false alarms because th
 | `spline-cmd.js` | 0.10.0 | 141 | 126 | mep_write intersection mep_layout |
 | `shx.js` | 0.10.0 | 268 | 125 | exr_write mod edit |
 | `plan2d-open.js` | 0.12.1 | 124 | 123 | usd_codec |
+
+## Refresh 2026-12-26 (after pull request 4)
+
+The same method re-run on the merged main (`docs/port-worklist-0.16.csv` is now this run's table; 666 modules, 467 logic). These rows are from name matching only, not hand-checked.
+
+- Across the pure-logic modules, function-line match is 59% at 0.10.0 and **52% at 0.16.0** (it was 54% and 45% before pull request 4 and the nine FP17 modules; the 0.10.0 figure rose too because Rust functions elsewhere now match older names).
+- Unmatched logic lines at 0.16.0: 21,989 (was 25,493).
+- 103 logic modules still have no matching Rust function at all (first list below).
+
+### Logic modules with no matching Rust function
+
+- `draft-small.js` (241 lines, from 0.10.0)
+- `dyn-values.js` (237 lines, from 0.12.1)
+- `conic.js` (175 lines, from 0.12.1)
+- `cadui-cmdline.js` (159 lines, from 0.11.0)
+- `register.js` (158 lines, from 0.10.0)
+- `smartblocks-cmd.js` (157 lines, from 0.10.0)
+- `cadui-textedit.js` (151 lines, from 0.11.0)
+- `session-file.js` (149 lines, from 0.14.0)
+- `acis-plan.js` (138 lines, from 0.12.1)
+- `pdf-geo-read.js` (134 lines, from 0.15.0)
+- `highlight.js` (125 lines, from 0.15.0)
+- `overkill-cmd.js` (111 lines, from 0.10.0)
+- `hatch-real.js` (103 lines, from 0.12.1)
+- `picture-adjust.js` (103 lines, from 0.13.0)
+- `tween-cmd.js` (93 lines, from 0.12.1)
+- `dyngrips.js` (84 lines, from 0.10.0)
+- `pdf-textfont.js` (83 lines, from 0.12.1)
+- `draft-small-cmd.js` (82 lines, from 0.10.0)
+- `viewport-adjust.js` (81 lines, from 0.14.0)
+- `plot-pictures.js` (76 lines, from 0.14.0)
+- `plot-windows.js` (73 lines, from 0.14.0)
+- `blockthumb.js` (71 lines, from 0.10.0)
+- `dynin.js` (71 lines, from 0.10.0)
+- `gds.js` (67 lines, from 0.10.0)
+- `cmdnames.js` (65 lines, from 0.15.0)
+- `pdf-systemfonts.js` (64 lines, from 0.12.1)
+- `cadui-panes.js` (62 lines, from 0.11.0)
+- `cadui-toolbar.js` (60 lines, from 0.11.0)
+- `xref-watch.js` (59 lines, from 0.14.0)
+- `textrecover-refs.js` (58 lines, from 0.15.0)
+- `asbuilt.js` (58 lines, from 0.10.0)
+- `rulers-cmd.js` (54 lines, from 0.15.0)
+- `mline-cmd.js` (52 lines, from 0.10.0)
+- `plan2d-aids-cmd.js` (49 lines, from 0.12.1)
+- `fx-cad.js` (48 lines, from 0.15.0)
+- `conic-cmd.js` (48 lines, from 0.12.1)
+- `blend-file.js` (47 lines, from 0.15.0)
+- `propsui-sections.js` (46 lines, from 0.11.0)
+- `classes-cmd.js` (45 lines, from 0.10.0)
+- `sortents.js` (44 lines, from 0.12.1)
+- `addons-file.js` (42 lines, from 0.10.0)
+- `curves.js` (42 lines, from 0.15.0)
+- `pdf-emit.js` (40 lines, from 0.10.0)
+- `mleader-edit-cmd.js` (39 lines, from 0.10.0)
+- `plot-tiles.js` (39 lines, from 0.13.0)
+- `laser-file.js` (38 lines, from 0.10.0)
+- `clip-geom.js` (37 lines, from 0.15.0)
+- `fx-cmd.js` (37 lines, from 0.15.0)
+- `draworder.js` (33 lines, from 0.10.0)
+- `hatch-extras-cmd.js` (31 lines, from 0.10.0)
+- `review-file.js` (29 lines, from 0.14.0)
+- `new-drawing-policy.js` (27 lines, from 0.10.0)
+- `xlink-file.js` (27 lines, from 0.14.0)
+- `dimtext-grip.js` (26 lines, from 0.12.1)
+- `objectscale-cmd.js` (26 lines, from 0.10.0)
+- `cleanup-tools-cmd.js` (25 lines, from 0.10.0)
+- `addon-needed.js` (24 lines, from 0.14.0)
+- `fills-store.js` (24 lines, from 0.16.0)
+- `vault-compare.js` (24 lines, from 0.10.0)
+- `revcloud-scale.js` (23 lines, from 0.14.0)
+- `bconstruct.js` (21 lines, from 0.12.1)
+- `guides-file.js` (21 lines, from 0.15.0)
+- `cadui-settings.js` (20 lines, from 0.11.0)
+- `selectpoly-cmd.js` (20 lines, from 0.12.1)
+- `publish-set.js` (18 lines, from 0.10.0)
+- `drawaids-cmd.js` (17 lines, from 0.12.1)
+- `wblock.js` (17 lines, from 0.10.0)
+- `seltotals.js` (16 lines, from 0.10.0)
+- `compare-file.js` (15 lines, from 0.14.0)
+- `inside-rest.js` (15 lines, from 0.13.0)
+- `sheetset-ps.js` (15 lines, from 0.14.2)
+- `lockedlayers.js` (14 lines, from 0.10.0)
+- `tracking.js` (14 lines, from 0.10.0)
+- `vault-block.js` (13 lines, from 0.10.0)
+- `cbor.js` (12 lines, from 0.11.0)
+- `plotreport.js` (11 lines, from 0.12.1)
+- `bundle-cad.js` (10 lines, from 0.10.0)
+- `credits-cmd.js` (10 lines, from 0.10.0)
+- `lwdisplay.js` (10 lines, from 0.10.0)
+- `audit-cmd.js` (10 lines, from 0.10.0)
+- `addon-job-worker.js` (8 lines, from 0.12.1)
+- `selwords-cmd.js` (8 lines, from 0.12.1)
+- `legacy-text-cmd.js` (8 lines, from 0.10.0)
+- `plotshow.js` (6 lines, from 0.15.0)
+- `clipexport.js` (5 lines, from 0.12.1)
+- `textpath-cmd.js` (5 lines, from 0.12.1)
+- `touch-crosshair.js` (4 lines, from 0.10.0)
+- `vault-cmd.js` (4 lines, from 0.10.0)
+- `mleader-file.js` (4 lines, from 0.10.0)
+- `sheetviews-io.js` (2 lines, from 0.14.2)
+- `access-cmd.js` (2 lines, from 0.10.0)
+- `isodraft-cmd.js` (2 lines, from 0.10.0)
+- `toolpalettes-cmd.js` (2 lines, from 0.14.0)
+- `cheatsheet.js` (1 lines, from 0.10.0)
+- `lispedit-cmd.js` (1 lines, from 0.10.0)
+- `makeviewport-cmd.js` (1 lines, from 0.12.1)
+- `objhide-cmd.js` (1 lines, from 0.10.0)
+- `sheetviews-panel.js` (1 lines, from 0.14.2)
+- `ucs-face-cmd.js` (1 lines, from 0.14.0)
+- `ui-util.js` (1 lines, from 0.10.0)
+- `undo-report.js` (1 lines, from 0.10.0)
+- `usd-cadcraft.js` (1 lines, from 0.10.0)
+- `leader-cmd.js` (1 lines, from 0.16.0)
+
+### The 40 largest gaps (logic modules, by unmatched lines)
+
+| Module | From | Function lines | Matched | Unmatched lines | Before |
+|---|---|---|---|---|---|
+| `geom.js` | 0.10.0 | 2181 | 73% | 580 | 580 |
+| `pcommands.js` | 0.10.0 | 499 | 6% | 467 | 467 |
+| `layertools.js` | 0.10.0 | 497 | 19% | 402 | 402 |
+| `commands3d.js` | 0.10.0 | 427 | 1% | 397 | 397 |
+| `blockforms.js` | 0.14.0 | 433 | 8% | 396 | 397 |
+| `dyn-eval.js` | 0.12.1 | 419 | 17% | 320 | 320 |
+| `walk.js` | 0.10.0 | 452 | 32% | 308 | 308 |
+| `anno-scale-cad.js` | 0.10.0 | 274 | 7% | 254 | 254 |
+| `acis-cad.js` | 0.10.0 | 302 | 14% | 243 | 243 |
+| `draft-small.js` | 0.10.0 | 241 | 0% | 241 | 241 |
+| `tables.js` | 0.10.0 | 402 | 28% | 241 | 245 |
+| `tables-cad.js` | 0.10.0 | 351 | 37% | 222 | 295 |
+| `textrecover.js` | 0.15.0 | 493 | 48% | 189 | 213 |
+| `bomzones-cad.js` | 0.10.0 | 254 | 26% | 187 | 187 |
+| `pdfimport-curves.js` | 0.16.0 | 236 | 16% | 183 | 201 |
+| `drawing-content.js` | 0.14.0 | 237 | 10% | 182 | 182 |
+| `dyn-values.js` | 0.12.1 | 237 | 0% | 180 | 180 |
+| `floors.js` | 0.10.0 | 216 | 12% | 180 | 188 |
+| `walls-tools.js` | 0.10.0 | 211 | 12% | 180 | 180 |
+| `region2d.js` | 0.10.0 | 233 | 22% | 175 | 175 |
+| `walls-joins.js` | 0.10.0 | 183 | 4% | 175 | 175 |
+| `blockparams.js` | 0.10.0 | 818 | 78% | 173 | 173 |
+| `dimkinds.js` | 0.10.0 | 204 | 14% | 173 | 173 |
+| `mline-edit.js` | 0.15.0 | 345 | 15% | 166 | 166 |
+| `tables-cmd.js` | 0.10.0 | 179 | 5% | 166 | 166 |
+| `autocomplete.js` | 0.10.0 | 286 | 20% | 163 | 163 |
+| `cadui-cmdline.js` | 0.11.0 | 159 | 0% | 159 | 159 |
+| `stdlib.js` | 0.10.0 | 182 | 9% | 159 | 159 |
+| `metafile.js` | 0.12.1 | 590 | 72% | 157 | 567 |
+| `cadui-textedit.js` | 0.11.0 | 151 | 0% | 151 | 151 |
+| `crs-pick-shared.js` | 0.10.0 | 249 | 23% | 151 | 162 |
+| `paramblock-item.js` | 0.12.1 | 395 | 32% | 150 | 150 |
+| `pdfimport-fills.js` | 0.16.0 | 200 | 2% | 148 | 148 |
+| `swsketch.js` | 0.10.0 | 197 | 25% | 145 | 145 |
+| `groups.js` | 0.10.0 | 198 | 27% | 143 | 143 |
+| `mtext.js` | 0.10.0 | 206 | 19% | 143 | 151 |
+| `acis-plan.js` | 0.12.1 | 138 | 0% | 138 | 138 |
+| `stb.js` | 0.12.1 | 339 | 47% | 138 | 157 |
+| `plotstyle.js` | 0.10.0 | 290 | 48% | 136 | 136 |
+| `thumbnail.js` | 0.12.1 | 135 | 1% | 133 | 133 |
+
+See also `port-worklist-all-apps-0.16.md`: the same method over all eight applications (this file covers only the CadCraft application, and only the top level of its `app/` folder).

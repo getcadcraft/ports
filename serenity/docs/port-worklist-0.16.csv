@@ -1,419 +1,418 @@
 module,introduced,kind,functions,lines,matched_pct,weak_pct,none_pct,unmatched_lines,rust_files
 geom.js,0.10.0,logic,169,2181,73,0,27,580,geom edit corners
-metafile.js,0.12.1,logic,15,590,2,2,96,567,plot plotstyle bool_ops
-arrays.js,0.10.0,logic,41,542,11,1,87,473,asm_pattern arrange solar_run
 pcommands.js,0.10.0,logic,3,499,6,0,94,467,param
-diagram.js,0.10.0,logic,31,545,10,8,81,444,library supply mod
-hosted-client.js,0.16.0,logic,7,451,0,2,98,442,container las util
-layertools.js,0.10.0,logic,10,497,19,0,81,402,layers layertools vis
-ole.js,0.10.0,logic,26,466,9,6,86,399,private_notes legacy survey
-blockforms.js,0.14.0,logic,11,433,8,0,92,397,terrain plot usd_codec
+layertools.js,0.10.0,logic,10,497,19,0,81,402,layers layertools erosion
 commands3d.js,0.10.0,logic,5,427,1,6,93,397,solid3d cutlist units
-dyn-eval.js,0.12.1,logic,27,419,17,6,76,320,w_dynblock dxflist clip
-walk.js,0.10.0,logic,16,452,32,0,68,308,walk forms_read asm_tree
-hatch-gradient.js,0.10.0,logic,40,434,21,10,69,299,mod plotdlg cadpdf
-tables-cad.js,0.10.0,logic,38,351,15,1,84,295,blockparams read carbon
-pdf-vector.js,0.10.0,logic,22,343,12,3,85,291,geom math cadpdf
-standards.js,0.14.0,logic,43,508,28,15,56,286,supply model fp14_t2
-classes.js,0.10.0,logic,41,326,15,4,80,262,live_presence myobj_folders my_objects
-anno-scale-cad.js,0.10.0,logic,28,274,7,0,93,254,small plot bimres
-tables.js,0.10.0,logic,63,402,26,13,61,245,mleaderstyle asm_pack nest_stock
-acis-cad.js,0.10.0,logic,20,302,14,5,80,243,ocr cadset util
+blockforms.js,0.14.0,logic,11,433,8,0,91,396,base_content terrain plot
+dyn-eval.js,0.12.1,logic,27,419,17,6,76,320,w_dynblock js clip
+walk.js,0.10.0,logic,16,452,32,0,68,308,walk ole mesh_ws
+anno-scale-cad.js,0.10.0,logic,28,274,7,0,93,254,mod mesh_import bimres
+acis-cad.js,0.10.0,logic,20,302,14,5,80,243,ocr cadset corbel
 draft-small.js,0.10.0,logic,19,241,0,0,100,241,
-textrecover.js,0.15.0,logic,42,493,44,13,43,213,gsolve thin_region shading_images
-pdfimport-curves.js,0.16.0,logic,17,236,10,5,85,201,vec arcs arcs_lib
-packver.js,0.10.0,logic,13,201,5,0,95,190,usd_codec exr_cube dxf_model
-floors.js,0.10.0,logic,31,216,12,0,87,188,reference model slabs
-bomzones-cad.js,0.10.0,logic,25,254,26,0,74,187,xdata w_objects compare
+tables.js,0.10.0,logic,63,402,28,12,60,241,mleaderstyle asm_pack laser
+tables-cad.js,0.10.0,logic,38,351,37,0,63,222,tables_cad blockparams read
+textrecover.js,0.15.0,logic,42,493,48,13,38,189,gsolve thin_region shading_images
+bomzones-cad.js,0.10.0,logic,25,254,26,0,74,187,compare script2 xdata
+pdfimport-curves.js,0.16.0,logic,17,236,16,6,78,183,read_rebar analysis_bim arcs
 drawing-content.js,0.14.0,logic,26,237,10,14,77,182,laytrans js readers
-dyn-values.js,0.12.1,logic,18,237,0,24,76,180,geomclean gis_analysis nurbs
-walls-tools.js,0.10.0,logic,30,211,12,3,85,180,script table_read commands
+dyn-values.js,0.12.1,logic,18,237,0,24,76,180,geomclean nurbs gis_analysis
+floors.js,0.10.0,logic,31,216,12,4,83,180,reference model slabs
+walls-tools.js,0.10.0,logic,30,211,12,3,85,180,drafting script table_read
 region2d.js,0.10.0,logic,15,233,22,3,75,175,script gsolve my_objects
-walls-joins.js,0.10.0,logic,19,183,4,0,96,175,wapi mep_route_systems wind_seismic_asce7
-blockparams.js,0.10.0,logic,77,818,78,0,21,173,blockparams bits asm_links
-dimkinds.js,0.10.0,logic,11,204,14,1,85,173,dimbreak vec geom
-mline-edit.js,0.15.0,logic,31,345,15,37,48,166,dwg3d mep_layout nurbs_vec
-tables-cmd.js,0.10.0,logic,26,179,5,2,93,166,mleaderstyle report props
-autocomplete.js,0.10.0,logic,20,286,20,23,57,163,gis_poly plate_mesh emboss
-crs-pick-shared.js,0.10.0,logic,22,249,19,16,65,162,jv crs civilmass
+walls-joins.js,0.10.0,logic,19,183,4,0,96,175,mep_route_systems wapi wind_seismic_asce7
+blockparams.js,0.10.0,logic,77,818,78,0,21,173,blockparams base_edit measure_tools
+dimkinds.js,0.10.0,logic,11,204,14,1,85,173,dimbreak mep_structure vec
+mline-edit.js,0.15.0,logic,31,345,15,37,48,166,mold_solid dwg3d mep_layout
+tables-cmd.js,0.10.0,logic,26,179,5,2,93,166,mleaderstyle ifc_engine sketch
+autocomplete.js,0.10.0,logic,20,286,20,23,57,163,gis_poly plate_mesh measure_tools
 cadui-cmdline.js,0.11.0,logic,1,159,0,0,100,159,
-stdlib.js,0.10.0,logic,15,182,9,4,87,159,crs_pick inputprof plantsteel
-stb.js,0.12.1,logic,39,339,42,12,46,157,plotstyle plot dwg_import
+stdlib.js,0.10.0,logic,15,182,9,4,87,159,crs_pick inputprof detailtools
+metafile.js,0.12.1,logic,15,590,72,2,27,157,metafile plotstyle plot
 cadui-textedit.js,0.11.0,logic,1,151,0,0,100,151,
-mtext.js,0.10.0,logic,14,206,16,11,73,151,formula expr doc_query
-paramblock-item.js,0.12.1,logic,25,395,32,30,38,150,blockparams nest_stock laser
-pdfimport-fills.js,0.16.0,logic,8,200,2,24,74,148,plot clipjob mep_ufh_geom
-swsketch.js,0.10.0,logic,11,197,25,1,74,145,swsketch sketch jv
+crs-pick-shared.js,0.10.0,logic,22,249,23,16,61,151,jv hatch_gradient crs
+paramblock-item.js,0.12.1,logic,25,395,32,30,38,150,laser blockparams nest_stock
+pdfimport-fills.js,0.16.0,logic,8,200,2,24,74,148,metafile base_edit plot
+swsketch.js,0.10.0,logic,11,197,25,1,74,145,swsketch sketch cutfile
 groups.js,0.10.0,logic,26,198,27,1,72,143,asm_groups model holenote
-geodwg.js,0.10.0,logic,22,390,12,52,36,141,featureline mesh_curve jsx
+mtext.js,0.10.0,logic,14,206,19,11,69,143,expr doc_query formula
 acis-plan.js,0.12.1,logic,14,138,0,0,100,138,
-plotstyle.js,0.10.0,logic,37,290,48,6,47,136,plotstyle model_links bidsend
-thumbnail.js,0.12.1,logic,12,135,1,1,99,133,appicon pt_output dir
-toolpalettes.js,0.14.0,logic,31,198,31,3,66,130,model arch_symbol_sets skp
-legacy-text.js,0.10.0,logic,21,181,20,9,71,128,folder vff ifc_journal
-clipboard.js,0.10.0,logic,13,342,63,0,37,127,clip tables_formula step
-connectors.js,0.14.0,logic,23,193,15,20,65,126,refgeom mesh_curve sketch
-spline-cmd.js,0.10.0,logic,17,141,7,4,89,126,mep_write intersection mep_layout
-shx.js,0.10.0,logic,15,268,3,50,47,125,exr_write mod edit
-plan2d-open.js,0.12.1,logic,17,124,0,1,99,123,usd_codec
+stb.js,0.12.1,logic,39,339,47,12,41,138,plotstyle plot table_read
+plotstyle.js,0.10.0,logic,37,290,48,6,47,136,plotstyle model_links erosion
+thumbnail.js,0.12.1,logic,12,135,1,1,99,133,appicon pt_output vectors
+toolpalettes.js,0.14.0,logic,31,198,31,3,66,130,model arch_symbol_sets asm_sub
+geodwg.js,0.10.0,logic,22,390,12,55,33,128,hatch_gradient drafting_pieces clip
+legacy-text.js,0.10.0,logic,21,181,20,9,71,128,analysis_bim folder vff
+clipboard.js,0.10.0,logic,13,342,63,0,37,127,clip tables_formula gis_analysis
+connectors.js,0.14.0,logic,23,193,15,20,65,126,refgeom mesh_curve landxml_geom
+spline-cmd.js,0.10.0,logic,17,141,7,4,89,126,intersection analysis mep_layout
 register.js,0.10.0,logic,19,158,0,22,78,123,util plate_fem bcf
-office-standard.js,0.10.0,logic,16,141,7,8,85,120,dimrebuild carbon_factors read
+office-standard.js,0.10.0,logic,16,141,7,8,85,120,dimrebuild carbon_factors engine
 propdefs.js,0.10.0,logic,44,1055,86,3,11,120,props model dec_entities
-fields-cad.js,0.10.0,logic,24,174,14,18,68,118,gis_symbology e57 ctx_fit_check
-hatch-trim.js,0.10.0,logic,9,149,7,13,79,118,gsolve plate_shape drafting
-session-file.js,0.14.0,logic,6,149,0,21,79,118,ids_check usd_codec mesh
-clip-cad.js,0.15.0,logic,16,166,17,12,70,117,sheetset dwg_import script
+fields-cad.js,0.10.0,logic,24,174,14,18,68,118,gis_symbology usd_stage worksheet
+hatch-trim.js,0.10.0,logic,9,149,7,13,79,118,gsolve sketch nest
+session-file.js,0.14.0,logic,6,149,0,21,79,118,elements feature_templates ids_check
+clip-cad.js,0.15.0,logic,16,166,17,12,70,117,autopilot sheetset script
 pointcloud.js,0.10.0,logic,43,802,76,10,14,114,pointcloud pointcloud_load pointcloud_scan
-highlight.js,0.15.0,logic,10,125,0,10,90,113,soften arrange mleaderstyle
+highlight.js,0.15.0,logic,10,125,0,10,90,113,outlines clip number_rules
 pline-grips.js,0.14.0,logic,29,228,40,11,50,113,geom svgread gsolve
-arrays-cmd.js,0.10.0,logic,16,121,1,7,93,112,qr mod model
 dims-ors.js,0.10.0,logic,42,355,67,1,32,112,dimbreak dimspace dimjog
-edit-depth.js,0.10.0,logic,15,167,35,0,65,108,modify expect markupmyobj
-conic.js,0.12.1,logic,15,175,0,39,61,107,geom intersection vec
-xref-nested.js,0.14.0,logic,16,120,11,0,89,107,survey importunits
-mledit-cmd.js,0.15.0,logic,6,184,22,21,58,106,dwgview plate_mesh engine
-drawing-compare.js,0.10.0,logic,12,153,10,23,67,103,shading_decal pt_post shading_graph
+shx.js,0.10.0,logic,15,268,9,50,41,110,exr_write dwg3d edit
+standards.js,0.14.0,logic,43,508,78,0,22,110,standards model supply
+conic.js,0.12.1,logic,15,175,0,39,61,107,geom intersection analysis_bim
+xref-nested.js,0.14.0,logic,16,120,11,0,89,107,importunits survey
+mledit-cmd.js,0.15.0,logic,6,184,22,21,58,106,erosion cam_lead_oracle anchorage
+drawing-compare.js,0.10.0,logic,12,153,10,23,67,103,shading_decal shading_graph pt_post
 xdata.js,0.12.1,logic,25,253,51,9,40,102,xdata mod lib
-plan2d-cmd.js,0.10.0,logic,5,183,45,0,55,101,lasso_core markuptools cad_ui
-clearance.js,0.14.2,logic,20,174,30,13,57,100,dimrebuild gsolve vec
+plan2d-cmd.js,0.10.0,logic,5,183,45,0,55,101,baseui detailtools markuptools
+clearance.js,0.14.2,logic,20,174,30,13,57,100,dimrebuild gsolve intersection
 fill-edit.js,0.12.1,logic,15,143,29,1,70,100,props xref utilnet
-lispedit-core.js,0.10.0,logic,15,218,14,42,44,96,sqlite forms_read asm_tree
+edit-depth.js,0.10.0,logic,15,167,41,0,59,98,modify expect cam_offset
 units.js,0.10.0,logic,12,142,32,0,68,96,units geomclean mod
-hatch-real.js,0.12.1,logic,13,103,0,8,92,95,jsx jsmath mep_route_network
-pdf-blockprops.js,0.15.0,logic,3,101,6,0,94,95,xref partasm
-shx-text.js,0.10.0,logic,13,135,27,3,70,95,freehand plantsteel report
+hatch-real.js,0.12.1,logic,13,103,0,8,92,95,math sketch_intersect beam_cuts
+pdf-blockprops.js,0.15.0,logic,3,101,6,0,94,95,partasm nest_splice prep
+shx-text.js,0.10.0,logic,13,135,27,3,70,95,freehand plantsteel fem_tet10
 acis-export.js,0.13.0,logic,6,104,10,0,90,94,bool3d
 hatch-assoc.js,0.10.0,logic,19,231,59,0,41,94,dimassoc corner asm_links
-audit.js,0.10.0,logic,16,151,28,11,61,92,model featureline mesh_curve
+audit.js,0.10.0,logic,16,151,28,11,61,92,model standards hatch_gradient
 details.js,0.10.0,logic,18,138,18,17,64,89,supply print_lists library
-tables-file.js,0.10.0,logic,9,119,17,9,74,88,chamfernote profiles export
-fields.js,0.10.0,logic,18,209,31,28,42,87,doctabs units nc1
-flatview.js,0.10.0,logic,9,225,61,0,39,87,flatview plot forms_write
+ole.js,0.10.0,logic,26,466,81,0,19,88,ole base_edit private_notes
+tables-file.js,0.10.0,logic,9,119,17,9,74,88,chamfernote profiles util
+fields.js,0.10.0,logic,18,209,31,28,42,87,doctabs laytrans lib
+flatview.js,0.10.0,logic,9,225,61,0,39,87,flatview plot lispdlg
 layergroups.js,0.10.0,logic,17,148,40,1,59,87,point_groups model layerfilters
-picture-adjust.js,0.13.0,logic,11,103,0,16,84,87,gridbin civilgis doc_sheet_positions
+picture-adjust.js,0.13.0,logic,11,103,0,16,84,87,gridbin builtins progress
 blocklib.js,0.10.0,logic,17,97,10,1,89,86,etransmit vff backup_save
-sheetviews-cad.js,0.14.2,logic,15,98,9,3,88,86,mod gsolve ribbon
-viewport3d.js,0.14.0,logic,20,126,3,29,68,86,arch_sweeps shading_decal mep_write
+sheetviews-cad.js,0.14.2,logic,15,98,9,3,88,86,gsolve ribbon mod
+viewport3d.js,0.14.0,logic,20,126,3,29,68,86,arch_sweeps shading_decal intersection
 fill.js,0.12.1,logic,9,101,16,0,84,85,read reference civilexport
-dxf-cbor.js,0.11.0,logic,7,149,10,35,55,82,backupfile interp ids_check
+lispedit-core.js,0.10.0,logic,15,218,20,42,39,84,sqlite ole walk
+dxf-cbor.js,0.11.0,logic,7,149,10,35,55,82,backupfile interp elements
+plan2d-open.js,0.12.1,logic,17,124,34,1,65,81,river_structures usd_codec
 live-crypto.js,0.10.0,logic,26,186,48,9,43,80,live_crypto crypto assertion
-blockparams-file.js,0.11.0,logic,6,184,39,19,42,78,blockparams selsets attio
-dims-file.js,0.10.0,logic,14,104,8,17,75,78,parking arch_symbol_sets attio
-model3d.js,0.10.0,logic,23,297,74,0,26,78,m3dmodel model3d typed_size
-smartblocks-cmd.js,0.10.0,logic,2,157,0,50,50,78,boxjoint chamfernote qr
-textpath.js,0.12.1,logic,18,211,53,10,37,78,ribbon icons thin_region
-overkill.js,0.10.0,logic,10,88,11,1,88,77,blockmatch server reader
+blockparams-file.js,0.11.0,logic,6,184,39,19,42,78,blockparams attio selsets
+dims-file.js,0.10.0,logic,14,104,8,17,75,78,parking xml arch_symbol_sets
+model3d.js,0.10.0,logic,23,297,74,0,26,78,m3dmodel model3d ws3d
+smartblocks-cmd.js,0.10.0,logic,2,157,0,50,50,78,qr arrays wipeout
+textpath.js,0.12.1,logic,18,211,53,10,37,78,ribbon icons geom
+overkill.js,0.10.0,logic,10,88,11,1,88,77,blockmatch base_lex server
 access.js,0.10.0,logic,20,122,17,20,62,76,cad etransmit w_js
 recover.js,0.10.0,logic,8,98,21,1,78,76,vis legend chamfernote
-plot-pictures.js,0.14.0,logic,9,76,0,1,99,75,soften arrange mleaderstyle
-proxy-draw.js,0.15.0,logic,12,182,35,24,41,75,dwg_import svgread mep_write
-laser-text.js,0.15.0,logic,5,111,33,0,67,74,surface_volume rail_clearance plot
-overkill-cmd.js,0.10.0,logic,3,111,0,34,66,73,civilgis doc_sheet_positions dwg_save
+plot-pictures.js,0.14.0,logic,9,76,0,1,99,75,outlines clip number_rules
+proxy-draw.js,0.15.0,logic,12,182,35,24,41,75,dwg_import drafting svgread
+laser-text.js,0.15.0,logic,5,111,33,0,67,74,surface_volume rail_clearance civilplan
+overkill-cmd.js,0.10.0,logic,3,111,0,34,66,73,builtins gridbin progress
 plot-windows.js,0.14.0,logic,6,73,0,0,100,73,
-pdfmodel.js,0.10.0,logic,15,106,32,0,68,72,cad_linework units clip
+pdfmodel.js,0.10.0,logic,15,106,32,0,68,72,cad_linework units framing
 svgread.js,0.14.0,logic,28,564,83,4,13,72,svgread geom mep_photometry
-drawing-lock.js,0.10.0,logic,12,116,17,22,61,71,asm_sub bcfread mod
-paramblock-cmd.js,0.12.1,logic,10,86,15,2,83,71,blockparams civil_agent htmlpage
-sheetset.js,0.10.0,logic,45,333,74,5,21,71,sheetset host mod
-hatch.js,0.10.0,logic,25,265,60,14,26,70,hatch arch_floor_falls geom
-pdf-textfont.js,0.12.1,logic,8,83,0,16,84,70,vec math arcs
-scales.js,0.10.0,logic,12,76,1,8,91,69,sewer mep_pcf problems
-viewport-adjust.js,0.14.0,logic,8,81,0,16,84,68,dir skp num
-plot-geo.js,0.15.0,logic,9,73,10,0,90,66,mod civilgis doc_sheet_positions
-attedit.js,0.10.0,logic,13,107,39,0,61,65,ifc_export tables_formula pt_pack
+drawing-lock.js,0.10.0,logic,12,116,17,22,61,71,bcfread asm_sub mod
+paramblock-cmd.js,0.12.1,logic,10,86,15,2,83,71,blockparams print_lists part_notes
+pdf-textfont.js,0.12.1,logic,8,83,0,16,84,70,intersection elements weld_list
+scales.js,0.10.0,logic,12,76,1,8,91,69,sewer mep_pcf mleaderstyle
+packver.js,0.10.0,logic,13,201,66,0,34,68,packver messages mod
+sheetset.js,0.10.0,logic,45,333,74,6,20,68,sheetset host mod
+viewport-adjust.js,0.14.0,logic,8,81,0,16,84,68,vectors exr_hdr dxf2000
+plot-geo.js,0.15.0,logic,9,73,10,0,90,66,mod builtins gridbin
+attedit.js,0.10.0,logic,13,107,39,0,61,65,ifc_export partsketch sketch
 cmdnames.js,0.15.0,logic,1,65,0,0,100,65,
-hatch-grips.js,0.12.1,logic,7,79,16,1,82,65,js_tests outlines crosssection
+hatch-grips.js,0.12.1,logic,7,79,16,1,82,65,intersection builtins fp14_t6
 crs.js,0.10.0,logic,33,364,82,0,18,64,crs gis_import viewer
-layerstates-cmd.js,0.12.1,logic,5,84,12,12,76,64,layerstates boxjoint chamfernote
-redline.js,0.10.0,logic,10,116,22,23,54,63,script helix cadset
+layerstates-cmd.js,0.12.1,logic,5,84,12,12,76,64,layerstates qr arrays
+redline.js,0.10.0,logic,10,116,22,23,54,63,script scatter_copies helix
 cadui-panes.js,0.11.0,logic,1,62,0,0,100,62,
-clipin.js,0.16.0,logic,12,80,22,0,78,62,extra_surfaces
+classes.js,0.10.0,logic,41,326,81,0,19,62,classes myobjects measure_tools
 dims-assoc.js,0.10.0,logic,19,341,73,9,18,62,dimassoc part kernel
 dwg-props.js,0.10.0,logic,28,288,78,0,22,62,props dwg_save pt_post
-blockthumb.js,0.10.0,logic,7,71,0,14,86,61,doc_sheet_positions mod doc_sheet_marks
-xclip.js,0.10.0,logic,14,202,70,0,30,61,xclip dwg_save shapes
+blockthumb.js,0.10.0,logic,7,71,0,14,86,61,mod swept doc_sheet_marks
+clipin.js,0.16.0,logic,12,80,24,0,76,61,extra_surfaces base_edit
+xclip.js,0.10.0,logic,14,202,70,0,30,61,xclip dwg_save surface_volume
 bidi-text.js,0.10.0,logic,7,63,5,0,95,60,bidi
 cadui-toolbar.js,0.11.0,logic,1,60,0,0,100,60,
 drawing-history.js,0.10.0,logic,5,72,8,8,83,60,skp pdfread crypto
 dxf.js,0.10.0,logic,32,1528,96,0,4,60,dxf_read dwg_import dxf_model
 dyn-blocks.js,0.10.0,logic,15,344,69,14,17,60,dyn_blocks dynblock_read visedit
-gds.js,0.10.0,logic,6,67,0,10,90,60,gizmo3 model plantsteel
-spline.js,0.10.0,logic,28,165,59,5,36,60,spline nurbs_curve offset_alignment
+gds.js,0.10.0,logic,6,67,0,10,90,60,gizmo3 model cloud
+hatch.js,0.10.0,logic,25,265,72,5,23,60,hatch hatch_patterns sheet_mesh
+spline.js,0.10.0,logic,28,165,60,4,36,60,spline nurbs_curve cam_offset
 xref-watch.js,0.14.0,logic,1,59,0,0,100,59,
-addondata-file.js,0.15.0,logic,8,108,30,17,54,58,addons model filekeys
-fields-cmd.js,0.10.0,logic,3,83,30,0,70,58,recover hub
-mleaderstyle.js,0.16.0,logic,38,321,75,7,18,58,mleaderstyle selsets arch_guides
-pdfimport-plus.js,0.14.2,logic,18,108,6,41,54,58,dimrebuild carbon_factors usd_sdf
+addondata-file.js,0.15.0,logic,8,108,30,17,54,58,model addons surface_volume
+fields-cmd.js,0.10.0,logic,3,83,30,0,70,58,hub recover
+mleaderstyle.js,0.16.0,logic,38,321,75,7,18,58,mleaderstyle selsets drafting
+pdfimport-plus.js,0.14.2,logic,18,108,6,41,54,58,elements dimrebuild rc_detail
 textrecover-refs.js,0.15.0,logic,5,58,0,0,100,58,
 face-plane.js,0.14.0,logic,6,64,2,9,89,57,arch_rooms roof infer
-keylayout.js,0.10.0,logic,9,72,7,14,79,57,wapi sheetset point_table
-vpclip.js,0.10.0,logic,9,65,12,0,88,57,clip terrain_templates
-agent-pictures.js,0.14.0,logic,12,75,15,11,75,56,skp crypto pdfread
-dwg-journal.js,0.11.0,logic,7,84,6,27,67,56,pages dir finishes
-optionkeys.js,0.11.0,logic,12,82,16,17,67,55,input edit curtains
+keylayout.js,0.10.0,logic,9,72,7,14,79,57,wapi point_table sheetset
+vpclip.js,0.10.0,logic,9,65,12,0,88,57,terrain_templates clip
+agent-pictures.js,0.14.0,logic,12,75,15,11,75,56,crypto skp pdfread
+dwg-journal.js,0.11.0,logic,7,84,6,27,67,56,pages nurbs progress
+optionkeys.js,0.11.0,logic,12,82,16,17,67,55,input partsketch mod
 tags.js,0.10.0,logic,13,86,1,35,64,55,asm_pattern gpkg model
-pdf-geo-read.js,0.15.0,logic,3,134,0,60,40,54,blockparams draw props
-walls-locks.js,0.10.0,logic,5,79,22,10,68,54,private_notes ids_check unitprefs
-walls-snap.js,0.11.0,logic,6,69,13,9,78,54,mep_write picmesh plate_mesh
-dimstyle.js,0.10.0,logic,21,191,72,1,28,53,dimstyle compile3d drawings
-review-rules.js,0.14.0,logic,29,159,40,27,33,53,mod autosave sketch
-hatch-capture.js,0.16.0,logic,7,70,11,14,74,52,route asm_simplify clipjob
+pdf-geo-read.js,0.15.0,logic,3,134,0,60,40,54,blockparams ws3d props
+walls-locks.js,0.10.0,logic,5,79,22,10,68,54,private_notes markupnotes shapefile
+walls-snap.js,0.11.0,logic,6,69,13,9,78,54,mold_solid sheet_profile measure_tools
+dimstyle.js,0.10.0,logic,21,191,72,1,28,53,dimstyle scene3d compile3d
+review-rules.js,0.14.0,logic,29,159,40,27,33,53,mod sketch autosave
+hatch-capture.js,0.16.0,logic,7,70,11,14,74,52,route asm_simplify tour
 layout-ops.js,0.12.1,logic,9,78,17,17,67,52,model named_views blockparams
 reviewlink.js,0.16.0,logic,7,87,20,21,60,52,cadset cloud pdfread
-compare-clouds.js,0.14.0,logic,8,61,15,2,84,51,mep_ufh_geom clipjob batchlink
+compare-clouds.js,0.14.0,logic,8,61,15,2,84,51,mep_ufh_geom hatch_gradient gdt
 live-client.js,0.10.0,logic,12,73,11,19,70,51,msgpack ifc_journal live_state
-ws3d-face.js,0.14.0,logic,14,158,32,36,32,51,vec math arch_sweeps
-standards-file.js,0.14.0,logic,5,103,24,27,49,50,issue_history fee_time records
-blockmatch.js,0.10.0,logic,23,189,74,0,26,49,blockmatch geom svgin
+ws3d-face.js,0.14.0,logic,14,158,32,36,32,51,analysis_bim lamp_solid math
+standards-file.js,0.14.0,logic,5,103,24,27,49,50,doc_issue_history records standards
+blockmatch.js,0.10.0,logic,23,189,74,0,26,49,blockmatch geom autosave
 font-list.js,0.13.0,logic,8,54,9,0,91,49,freehand
 fx-cad.js,0.15.0,logic,4,48,0,0,100,48,
-isodraft.js,0.10.0,logic,11,60,20,0,80,48,vff mod
-mleader-edit.js,0.10.0,logic,15,65,26,0,74,48,plot chamfernote edit
-blocksearch.js,0.10.0,logic,3,50,2,4,94,47,doc shortcuts plotdlg
+isodraft.js,0.10.0,logic,11,60,20,0,80,48,mod vff
+mleader-edit.js,0.10.0,logic,15,65,26,0,74,48,plot chamfernote solver
+blocksearch.js,0.10.0,logic,3,50,2,4,94,47,kml standards supply
+hatch-gradient.js,0.10.0,logic,40,434,88,1,11,47,hatch_gradient mod plotdlg
 pastepic.js,0.10.0,logic,11,53,11,0,89,47,crs
 ucs.js,0.10.0,logic,23,160,71,0,29,47,ucscmd ucs dxf_write
 propsui-sections.js,0.11.0,logic,1,46,0,0,100,46,
 classes-cmd.js,0.10.0,logic,3,45,0,0,100,45,
-dyngrips.js,0.10.0,logic,4,84,0,46,54,45,ocr arch_symbol_sets read
-libplace.js,0.10.0,logic,25,231,81,0,19,45,libplace dwg_import w_convert
-pdf-systemfonts.js,0.12.1,logic,5,64,0,30,70,45,vec math arcs
-region2d-cmd.js,0.10.0,logic,9,99,9,45,45,45,boxjoint qr job
-tween.js,0.12.1,logic,7,96,29,24,47,45,geom sketch_intersect asm_path
+dyngrips.js,0.10.0,logic,4,84,0,46,54,45,hatch_gradient viewstate laser
+libplace.js,0.10.0,logic,25,231,81,0,19,45,libplace read dwg_import
+pdf-systemfonts.js,0.12.1,logic,5,64,0,30,70,45,intersection elements weld_list
+region2d-cmd.js,0.10.0,logic,9,99,9,45,45,45,qr boxjoint host
 cleanup-tools.js,0.10.0,logic,11,75,40,1,59,44,host corner asm_links
-vpclip-cmd.js,0.10.0,logic,6,52,13,2,85,44,plate_shape arch_floor_outline walls
-ocs.js,0.10.0,logic,16,80,9,38,54,43,mep_follow mep_write arch_sweeps
+vpclip-cmd.js,0.10.0,logic,6,52,13,2,85,44,arch_floor_outline walls rail_clearance
 addons-file.js,0.10.0,logic,5,42,0,0,100,42,
 dxf-decode.js,0.10.0,logic,7,60,30,0,70,42,dxf_model
-hatch-lib.js,0.12.1,logic,12,73,33,10,58,42,block_points mod clip
-mline-cmd.js,0.10.0,logic,6,52,0,19,81,42,engine visedit control
-curves.js,0.15.0,logic,3,42,0,2,98,41,sections bits w_bits
-ucs-face.js,0.14.0,logic,19,147,44,28,28,41,vec mep_write math
+mline-cmd.js,0.10.0,logic,6,52,0,19,81,42,engine control backup_save
+ocs.js,0.10.0,logic,16,80,10,38,52,42,mep_follow builtins mold_solid
+curves.js,0.15.0,logic,3,42,0,2,98,41,code_template vlahost w_bits
+ucs-face.js,0.14.0,logic,19,147,44,28,28,41,vec mep_layout channel_route
 visedit.js,0.10.0,logic,15,171,75,1,24,41,visedit model asm_states
 pdf-emit.js,0.10.0,logic,1,40,0,0,100,40,
-selsets-file.js,0.14.0,logic,9,135,70,0,30,40,selsets terrain_filters layerfilters
 mleader-edit-cmd.js,0.10.0,logic,4,39,0,0,100,39,
 plot-tiles.js,0.13.0,logic,6,39,0,0,100,39,
-splarcs.js,0.12.1,logic,15,125,46,22,31,39,geom mep_write mep_layout
-blend-file.js,0.15.0,logic,5,47,0,19,81,38,util doc_permit_package pointcloud_scan
+arrays-cmd.js,0.10.0,logic,16,121,65,3,31,38,arrays qr model
+blend-file.js,0.15.0,logic,5,47,0,19,81,38,pointcloud_scan frame_chart model_cut
 laser-file.js,0.10.0,logic,4,38,0,0,100,38,
 layerstates.js,0.12.1,logic,17,96,50,10,40,38,layerfilters layerstates laytrans
-plan2d-aids-cmd.js,0.12.1,logic,5,49,0,22,78,38,http ws jsv
-sortents.js,0.12.1,logic,4,44,0,14,86,38,vec math arcs
-annoscale.js,0.10.0,logic,15,72,31,18,51,37,display_units tables m3dmodel
-dwg-keep.js,0.10.0,logic,6,149,32,43,25,37,doc jsx jsmath
+plan2d-aids-cmd.js,0.12.1,logic,5,49,0,22,78,38,hatch_gradient util bimedit
+sortents.js,0.12.1,logic,4,44,0,14,86,38,intersection elements weld_list
+annoscale.js,0.10.0,logic,15,72,31,18,51,37,display_units tables river_structures
+dwg-keep.js,0.10.0,logic,6,149,32,43,25,37,doc math sketch_intersect
 new-template.js,0.16.0,logic,4,38,3,0,97,37,newtemplate
-clip-geom.js,0.15.0,logic,4,37,0,3,97,36,vase soften entourage
-office-reader.js,0.10.0,logic,12,53,28,4,68,36,help expect doc_query
-addon-registry.js,0.14.0,logic,10,44,20,0,80,35,recovery
+clip-geom.js,0.15.0,logic,4,37,0,3,97,36,erosion entourage drafting_path
+office-reader.js,0.10.0,logic,12,53,28,4,68,36,help engines doc_query
+selsets-file.js,0.14.0,logic,9,135,70,3,27,36,selsets terrain_filters usd_build
 layerfilters.js,0.12.1,logic,23,213,84,0,16,35,layerfilters selsets doctabs
-svgout.js,0.15.0,logic,6,38,8,0,92,35,doc inputdlg civilpropedit
-fillmode.js,0.12.1,logic,5,47,28,0,72,34,plate_shape arch_floor_outline walls
+svgout.js,0.15.0,logic,6,38,8,0,92,35,markuplive layerfilters measure_tools
+addon-registry.js,0.14.0,logic,10,44,20,2,77,34,cam_postdef recovery
+fillmode.js,0.12.1,logic,5,47,28,0,72,34,arch_floor_outline walls rail_clearance
 sheetviews.js,0.14.2,logic,20,95,59,5,36,34,named_views sheetset doc_issue_fields
-textin.js,0.10.0,logic,13,46,26,0,74,34,mep_layout slabs res
-dimstyles.js,0.10.0,logic,21,156,76,3,21,33,mleaderstyle plotstyle sewer
+splarcs.js,0.12.1,logic,15,125,50,22,27,34,geom cam_offset mep_layout
+textin.js,0.10.0,logic,13,46,26,0,74,34,mep_layout mep_write dynamic
+dimstyles.js,0.10.0,logic,21,156,76,3,21,33,mleaderstyle plotstyle family_model
 hatch-restyle.js,0.14.2,logic,4,37,11,0,89,33,looks
-objmenu-kinds.js,0.14.0,logic,10,37,11,0,89,33,ids_check unitprefs cad_ui
-scan-cmd.js,0.10.0,logic,8,50,14,20,66,33,pdfview model gis_symbology
+objmenu-kinds.js,0.14.0,logic,10,37,11,0,89,33,shapefile erosion family_ops
+scan-cmd.js,0.10.0,logic,8,50,14,20,66,33,model pdfview gis_symbology
 holenote-cmd.js,0.14.2,logic,18,152,78,1,21,32,holenote props model
-draworder.js,0.10.0,logic,6,33,0,6,94,31,linetypes raster
-layermove.js,0.15.0,logic,9,68,54,0,46,31,layermove dec_objects2 help
-patfile.js,0.10.0,logic,1,31,0,0,100,31,
-scan.js,0.10.0,logic,11,51,39,0,61,31,model3d dwg_import plotdlg
+draworder.js,0.10.0,logic,6,33,0,6,94,31,raster linetypes
+layermove.js,0.15.0,logic,9,68,54,0,46,31,layermove dec_objects2 inquiry
 vpclass.js,0.10.0,logic,10,51,39,0,61,31,vplayerovr lib layerstates
 delblocks.js,0.10.0,logic,3,68,56,0,44,30,delblocks
 geomclean.js,0.13.0,logic,18,126,75,1,24,30,geomclean dimrebuild draw
-viewstate.js,0.12.1,logic,8,65,55,0,45,29,viewstate savedview ocr
+scan.js,0.10.0,logic,11,51,41,0,59,30,model3d asm_states dwg_import
+viewstate.js,0.12.1,logic,8,65,55,0,45,29,viewstate savedview hatch_gradient
+arrays.js,0.10.0,logic,41,542,95,0,5,27,arrays asm_pattern arrange
 new-drawing-policy.js,0.10.0,logic,4,27,0,0,100,27,
-rulers-cmd.js,0.15.0,logic,3,54,0,50,50,27,cadpdf mod text_rooms
+rulers-cmd.js,0.15.0,logic,3,54,0,50,50,27,mod text_rooms cadpdf
+tween.js,0.12.1,logic,7,96,48,24,28,27,drafting_spline geom asm_path
 xlink-file.js,0.14.0,logic,4,27,0,0,100,27,
-angles.js,0.10.0,logic,8,91,32,40,29,26,unit_table basemap credits
-details-cmd.js,0.10.0,logic,7,29,10,0,90,26,fp142_u3 mesh_import plate_mesh
+angles.js,0.10.0,logic,8,91,32,40,29,26,unit_table parcels basemap
+details-cmd.js,0.10.0,logic,7,29,10,0,90,26,vphide supply pdfview
+diagram.js,0.10.0,logic,31,545,93,2,5,26,diagram mod permit
 dimtext-grip.js,0.12.1,logic,3,26,0,0,100,26,
-walls-hold.js,0.10.0,logic,8,57,49,5,46,26,mep_manifold mleader_read model
-draft-small-cmd.js,0.10.0,logic,3,82,0,70,30,25,boxjoint qr chamfernote
+walls-hold.js,0.10.0,logic,8,57,49,5,46,26,mep_manifold model mleader_read
+draft-small-cmd.js,0.10.0,logic,3,82,0,70,30,25,qr boxjoint arrays
 addon-needed.js,0.14.0,logic,4,24,0,0,100,24,
 fills-store.js,0.16.0,logic,4,24,0,0,100,24,
-bgpalette.js,0.12.1,logic,7,47,51,0,49,23,vplayerovr shading_wgsl gis_symbology
-propcmds.js,0.10.0,logic,8,64,59,5,36,23,chprop visedit control
+bgpalette.js,0.12.1,logic,7,47,51,0,49,23,vplayerovr shading_lib shading_wgsl
+propcmds.js,0.10.0,logic,8,64,59,5,36,23,chprop control backup_save
 revcloud-scale.js,0.14.0,logic,4,23,0,0,100,23,
-textstyles.js,0.10.0,logic,11,118,73,8,19,23,mleaderstyle gridbin_solid cycle
-vault-compare.js,0.10.0,logic,5,24,0,4,96,23,misc
-dxf2000.js,0.10.0,logic,5,25,12,0,88,22,dxf2000 dxf props
-leader.js,0.10.0,logic,8,76,71,0,29,22,leader vase shading_lib
-vp3d-cmd.js,0.14.2,logic,5,27,19,0,81,22,drawing
+textstyles.js,0.10.0,logic,11,118,73,8,19,23,mleaderstyle snap elements
+vault-compare.js,0.10.0,logic,5,24,0,4,96,23,misc nest_splice
+dxf2000.js,0.10.0,logic,5,25,12,0,88,22,dxf2000 geom dxf
+leader.js,0.10.0,logic,8,76,71,0,29,22,leader pt_volume vase
 bconstruct.js,0.12.1,logic,5,21,0,0,100,21,
 guides-file.js,0.15.0,logic,3,21,0,0,100,21,
 proposal-apply.js,0.16.0,logic,10,46,17,37,46,21,reference model civilgis
 cadui-settings.js,0.11.0,logic,1,20,0,0,100,20,
-dataextract.js,0.10.0,logic,8,27,26,0,74,20,w_objects xdata compare
+dataextract.js,0.10.0,logic,8,27,26,0,74,20,w_objects compare script2
 gcons.js,0.10.0,logic,53,719,96,1,3,20,gcons small sketch
-hatch-extras-cmd.js,0.10.0,logic,3,31,0,35,65,20,cadpdf mod text_rooms
-limits.js,0.10.0,logic,5,29,31,0,69,20,sheet_limits usd_codec e57
-plotstyle-lib.js,0.14.0,logic,5,35,43,0,57,20,fs headless unistd
+hatch-extras-cmd.js,0.10.0,logic,3,31,0,35,65,20,mod text_rooms cadpdf
+limits.js,0.10.0,logic,5,29,31,0,69,20,sheet_limits e57 usd_codec
 selectpoly-cmd.js,0.12.1,logic,1,20,0,0,100,20,
 trusted-folders.js,0.16.0,logic,8,45,18,38,44,20,print_lists plate_shape doctabs
 blockplace.js,0.15.0,logic,3,24,21,0,79,19,model3d
-bomzones-cmd.js,0.10.0,logic,7,40,50,2,48,19,walls model plate_shape
+bomzones-cmd.js,0.10.0,logic,7,40,50,2,48,19,walls model arch_floor_outline
+hatch-lib.js,0.12.1,logic,12,73,64,10,26,19,hatch_patterns prices lib
 shx-lib.js,0.10.0,logic,2,102,81,0,19,19,font_faces
-ole-cmd.js,0.10.0,logic,3,19,5,0,95,18,dwg_import plotdlg asm_groups
+ole-cmd.js,0.10.0,logic,3,19,5,0,95,18,asm_states dwg_import asm_groups
 scan-export.js,0.10.0,logic,11,41,12,44,44,18,geom outlines resops
+vp3d-cmd.js,0.14.2,logic,5,27,33,0,67,18,drawing baseui
 laywalk.js,0.13.0,logic,11,92,80,1,18,17,laywalk cad_ui las
-publish-set.js,0.10.0,logic,7,18,0,6,94,17,rail_turnouts edit bvh_compute
-autosheet.js,0.10.0,logic,10,52,38,31,31,16,vecdiff mep_layout slabs
-cmdmatch.js,0.14.0,logic,6,51,69,0,31,16,step paramsdoc part
-drawaids-cmd.js,0.12.1,logic,2,17,0,6,94,16,cadpdf mod text_rooms
-objectscale-cmd.js,0.10.0,logic,3,26,0,38,62,16,boxjoint chamfernote qr
+publish-set.js,0.10.0,logic,7,18,0,6,94,17,detailtools bimres cam
+autosheet.js,0.10.0,logic,10,52,38,31,31,16,vecdiff mep_layout mep_write
+cmdmatch.js,0.14.0,logic,6,51,69,0,31,16,mod vlahost bidsheets
+drawaids-cmd.js,0.12.1,logic,2,17,0,6,94,16,mod text_rooms cadpdf
+objectscale-cmd.js,0.10.0,logic,3,26,0,38,62,16,qr arrays wipeout
 selsets.js,0.14.0,logic,24,162,90,0,10,16,selsets mesh_sets asm_contactset
 seltotals.js,0.10.0,logic,1,16,0,0,100,16,
 sketch-cmd.js,0.10.0,logic,4,24,33,0,67,16,walk featureline
-align.js,0.10.0,logic,10,55,16,56,27,15,bestfit mcact mep_write
+align.js,0.10.0,logic,10,55,16,56,27,15,bestfit mcact mesh_ops
 compare-file.js,0.14.0,logic,2,15,0,0,100,15,
-expr.js,0.10.0,logic,14,234,94,0,6,15,expr formula arch_symbol_sets
+expr.js,0.10.0,logic,14,234,94,0,6,15,expr formula viewstate
 inside-rest.js,0.13.0,logic,5,15,0,0,100,15,
 paramblock.js,0.12.1,logic,28,400,87,9,4,15,blockparams jsmath jsx
 sheetset-ps.js,0.14.2,logic,3,15,0,0,100,15,
-svgin.js,0.14.0,logic,16,95,84,0,16,15,svgin geom vec
-conic-cmd.js,0.12.1,logic,4,48,0,71,29,14,solver drawings step
-defaults-hook.js,0.10.0,logic,8,34,59,0,41,14,defaults plantsteel solar
-dwg-save.js,0.10.0,logic,10,36,58,3,39,14,dwg_save dxf_write edit
-fill-cmd.js,0.12.1,logic,3,30,53,0,47,14,ids_check unitprefs cad_ui
-fx-cmd.js,0.15.0,logic,4,37,0,62,38,14,boxjoint chamfernote qr
+svgin.js,0.14.0,logic,16,95,84,0,16,15,svgin geom mep_layout
+conic-cmd.js,0.12.1,logic,4,48,0,71,29,14,solver entity step
+defaults-hook.js,0.10.0,logic,8,34,59,0,41,14,defaults builtup outlines
+dwg-save.js,0.10.0,logic,10,36,58,3,39,14,dwg_save dxf_write solver
+fill-cmd.js,0.12.1,logic,3,30,53,0,47,14,shapefile erosion family_ops
+fx-cmd.js,0.15.0,logic,4,37,0,62,38,14,qr arrays wipeout
 lockedlayers.js,0.10.0,logic,4,14,0,0,100,14,
-mtext-draw.js,0.10.0,logic,4,15,7,0,93,14,mcedit shapes
-plot-tile-grid.js,0.14.0,logic,9,37,3,59,38,14,calc_report paramsdoc live_follow
-review-file.js,0.14.0,logic,2,29,0,52,48,14,ids_access script jsx
+mtext-draw.js,0.10.0,logic,4,15,7,0,93,14,shapes mcedit
+plot-tile-grid.js,0.14.0,logic,9,37,3,59,38,14,calc_report live_follow gcons
+review-file.js,0.14.0,logic,2,29,0,52,48,14,mod legacy ids_access
 tracking.js,0.10.0,logic,4,14,0,0,100,14,
-autodim.js,0.10.0,logic,5,47,57,15,28,13,gis_layers topo_refs asm_slow
+autodim.js,0.10.0,logic,5,47,57,15,28,13,topo_refs gis_layers asm_slow
 shortcuts.js,0.10.0,logic,6,50,74,0,26,13,shortcuts defs wkt
-tcircle-cmd.js,0.14.0,logic,6,38,66,0,34,13,tcircle edit cadset
-dim-rebuild.js,0.14.0,logic,36,550,96,1,2,12,dimrebuild mep_write mep_pcf
-restore-core.js,0.14.0,logic,13,25,12,40,48,12,gjs util project
+tcircle-cmd.js,0.14.0,logic,6,38,66,0,34,13,tcircle cadset edit
+dim-rebuild.js,0.14.0,logic,36,550,96,1,2,12,dimrebuild intersection mep_write
+plotstyle-lib.js,0.14.0,logic,5,35,66,0,34,12,cam_tools headless host
 aliases.js,0.10.0,logic,5,47,77,0,23,11,aliases
-groups-cmd.js,0.10.0,logic,7,26,38,19,42,11,selsets layerstates layerfilters
+groups-cmd.js,0.10.0,logic,7,26,38,19,42,11,layerfilters selsets layerstates
 plotreport.js,0.12.1,logic,1,11,0,0,100,11,
 slices.js,0.11.0,logic,4,12,8,0,92,11,rain
-xdata-cmd.js,0.12.1,logic,11,118,89,2,9,11,xdata mod script_ops2
-xref.js,0.10.0,logic,7,63,83,0,17,11,xref mep_layout slabs
+xdata-cmd.js,0.12.1,logic,11,118,89,2,9,11,xdata mod erosion
+xref.js,0.10.0,logic,7,63,83,0,17,11,xref mep_layout mep_write
 bundle-cad.js,0.10.0,logic,3,10,0,0,100,10,
 credits-cmd.js,0.10.0,logic,1,10,0,0,100,10,
-dxf-keep.js,0.12.1,logic,10,34,71,0,29,10,dxf_keep fem_dyn cutter
-gridspec.js,0.11.0,logic,2,18,44,0,56,10,gis_ops terrain_ops crs_pick
+dxf-keep.js,0.12.1,logic,10,34,71,0,29,10,dxf_keep frame_design usd_scene
+gridspec.js,0.11.0,logic,2,18,44,0,56,10,terrain_ops crs_pick gis_ops
 lwdisplay.js,0.10.0,logic,2,10,0,0,100,10,
-ptexport.js,0.10.0,logic,5,21,52,0,48,10,ids_access typed_size ctx
+ptexport.js,0.10.0,logic,5,21,52,0,48,10,ids_access expr ctx
 sheetset-io.js,0.10.0,logic,8,16,38,0,62,10,sheetset_io headless viewer
-wblock.js,0.10.0,logic,3,17,0,41,59,10,asm_tree re selsets
-cbor.js,0.11.0,logic,4,12,0,25,75,9,envelope mdns qr
+wblock.js,0.10.0,logic,3,17,0,41,59,10,point_table point_groups asm_tree
+cbor.js,0.11.0,logic,4,12,0,25,75,9,envelope qr crc
+pdf-vector.js,0.10.0,logic,22,343,97,0,3,9,pdf_vector geom metafile
 qr-encode.js,0.13.0,logic,15,109,76,16,8,9,qrencode svgin w_r2007
+restore-core.js,0.14.0,logic,13,25,24,40,36,9,util project gjs
 addon-job-worker.js,0.12.1,logic,1,8,0,0,100,8,
-gridmove.js,0.10.0,logic,6,27,30,41,30,8,skp linetypes raster
+gridmove.js,0.10.0,logic,6,27,30,41,30,8,skp raster linetypes
 lasso-core.js,0.10.0,logic,12,91,91,0,9,8,lasso_core lasso arch_floor_outline
-library.js,0.10.0,logic,2,19,58,0,42,8,my_objects libplace mod
-makeviewport.js,0.12.1,logic,7,39,79,0,21,8,plot climate_pack pv_string
+library.js,0.10.0,logic,2,19,58,0,42,8,myobj_client my_objects mod
+makeviewport.js,0.12.1,logic,7,39,79,0,21,8,plot pv_string trim
 selwords-cmd.js,0.12.1,logic,1,8,0,0,100,8,
 vphide-cmd.js,0.14.0,logic,2,28,71,0,29,8,vphide
-objhide.js,0.10.0,logic,7,43,72,12,16,7,vphide model formula
-layermove-cmds.js,0.15.0,logic,4,57,54,35,11,6,laytrans layermove inputdlg
-pictures-offer.js,0.12.1,logic,3,14,57,0,43,6,asm_tree re selsets
+objhide.js,0.10.0,logic,7,43,72,12,16,7,vphide model num
+layermove-cmds.js,0.15.0,logic,4,57,54,35,11,6,laytrans layermove partasm
+pictures-offer.js,0.12.1,logic,3,14,57,0,43,6,point_table point_groups asm_tree
 plotshow.js,0.15.0,logic,2,6,0,0,100,6,
-areaclip.js,0.10.0,logic,15,82,84,10,6,5,areaclip jv compile
+areaclip.js,0.10.0,logic,15,82,84,10,6,5,areaclip jv geom
 attrs.js,0.10.0,logic,9,75,93,0,7,5,attrs block libplace
-dims-ors-cmd.js,0.10.0,logic,9,23,61,17,22,5,dimassoc commands solver
-layernames.js,0.15.0,logic,6,21,38,38,24,5,layermove qselect supply
+dims-ors-cmd.js,0.10.0,logic,9,23,61,17,22,5,arrays dimassoc solver
+layernames.js,0.15.0,logic,6,21,38,38,24,5,layermove wkt qselect
 sheets.js,0.10.0,logic,18,91,95,0,5,5,plot cad layout
-audit-cmd.js,0.10.0,logic,3,10,0,60,40,4,boxjoint chamfernote qr
-changes.js,0.10.0,logic,6,30,43,43,13,4,xdata changes clipjob
-dataextract-cmd.js,0.10.0,logic,5,9,44,11,44,4,shading_compile wkt report
-doc.js,0.10.0,logic,5,41,90,0,10,4,color cad doc
-geojson.js,0.12.1,logic,11,62,94,0,6,4,geojson cutter gis_geom
-keynotes.js,0.10.0,logic,11,78,95,0,5,4,doc_keynotes model asm_print
+audit-cmd.js,0.10.0,logic,3,10,0,60,40,4,qr arrays wipeout
+changes.js,0.10.0,logic,6,30,43,43,13,4,xdata changes hatch_gradient
+dataextract-cmd.js,0.10.0,logic,5,9,44,11,44,4,wkt shading_compile ifc_engine
+doc.js,0.10.0,logic,5,41,90,0,10,4,color hatch_gradient cad
+geojson.js,0.12.1,logic,11,62,94,0,6,4,geojson cutter cad_linework
+keynotes.js,0.10.0,logic,11,78,95,0,5,4,doc_keynotes model erosion
 touch-crosshair.js,0.10.0,logic,4,4,0,0,100,4,
 vault-cmd.js,0.10.0,logic,1,4,0,0,100,4,
 input-mouse.js,0.10.0,logic,10,10,70,0,30,3,input_mouse
-legacy-text-cmd.js,0.10.0,logic,4,8,0,62,38,3,boxjoint chamfernote qr
-vault-block.js,0.10.0,logic,6,13,0,77,23,3,foreign_lock doc_permit_package doc_sheet_notes
-viewport3d-flat.js,0.14.2,logic,3,34,91,0,9,3,hatch
-dxf-open.js,0.10.0,logic,3,14,86,0,14,2,bits asm_config bimedit
-findtext.js,0.10.0,logic,5,46,93,2,4,2,qselect util doc_permit_package
+legacy-text-cmd.js,0.10.0,logic,4,8,0,62,38,3,qr arrays wipeout
+vault-block.js,0.10.0,logic,6,13,0,77,23,3,foreign_lock corridor_parts pcscript
+viewport3d-flat.js,0.14.2,logic,3,34,91,0,9,3,hatch sheet_mesh
+dxf-open.js,0.10.0,logic,3,14,86,0,14,2,sketch bits tasks
+findtext.js,0.10.0,logic,5,46,93,2,4,2,qselect pointcloud_scan frame_chart
 las.js,0.10.0,logic,14,243,98,2,1,2,las pointcloud util
 sheetviews-io.js,0.14.2,logic,2,2,0,0,100,2,
-supportfolder.js,0.14.0,logic,7,39,23,72,5,2,draw sqlite dimrebuild
-access-cmd.js,0.10.0,logic,2,2,0,50,50,1,plantsteel dec_entities markuptools
+supportfolder.js,0.14.0,logic,7,39,23,72,5,2,erosion draw drafting
+access-cmd.js,0.10.0,logic,2,2,0,50,50,1,mod host detailview
 attio.js,0.16.0,logic,13,175,99,0,1,1,attio xml cuix
 cheatsheet.js,0.10.0,logic,1,1,0,0,100,1,
-clipexport.js,0.12.1,logic,2,5,0,80,20,1,util doc_permit_package pointcloud_scan
+clipexport.js,0.12.1,logic,2,5,0,80,20,1,pointcloud_scan frame_chart model_cut
 dims.js,0.10.0,logic,15,213,97,2,0,1,dims drafting commands
-isodraft-cmd.js,0.10.0,logic,2,2,0,50,50,1,doc_permit_package detaillive param
+isodraft-cmd.js,0.10.0,logic,2,2,0,50,50,1,bimlive markuplive detailtools
 lispedit-cmd.js,0.10.0,logic,1,1,0,0,100,1,
 makeviewport-cmd.js,0.12.1,logic,1,1,0,0,100,1,
-mleader-file.js,0.10.0,logic,2,4,0,75,25,1,ocr arch_symbol_sets read
-mytools.js,0.10.0,logic,10,125,99,0,1,1,mytools model asm_print
+mleader-file.js,0.10.0,logic,2,4,0,75,25,1,hatch_gradient viewstate laser
+mytools.js,0.10.0,logic,10,125,99,0,1,1,mytools model cam_tools
 objhide-cmd.js,0.10.0,logic,1,1,0,0,100,1,
-selsets-cmd.js,0.14.0,logic,5,34,91,6,3,1,selsets lib boxjoint
+selsets-cmd.js,0.14.0,logic,5,34,91,6,3,1,selsets lib qr
 sheetviews-panel.js,0.14.2,logic,1,1,0,0,100,1,
-toolpalettes-cmd.js,0.14.0,logic,2,2,0,50,50,1,finishes target_lines doctabs
+toolpalettes-cmd.js,0.14.0,logic,2,2,0,50,50,1,target_lines pt_ies fp15_b
 ucs-face-cmd.js,0.14.0,logic,1,1,0,0,100,1,
 ui-util.js,0.10.0,logic,1,1,0,0,100,1,
 undo-report.js,0.10.0,logic,1,1,0,0,100,1,
 usd-cadcraft.js,0.10.0,logic,1,1,0,0,100,1,
 xml.js,0.10.0,logic,8,14,93,0,7,1,xml cuix ids_xml
-asbuilt.js,0.10.0,logic,1,58,0,100,0,0,boxjoint chamfernote qr
+asbuilt.js,0.10.0,logic,1,58,0,100,0,0,qr arrays wipeout
 autocomplete-cmd.js,0.10.0,logic,0,0,0,0,0,0,
-autodim-cmd.js,0.10.0,logic,1,25,100,0,0,0,fp142_u3 mesh_import plate_mesh
+autodim-cmd.js,0.10.0,logic,1,25,100,0,0,0,vphide supply pdfview
 backupfile.js,0.14.0,logic,7,35,100,0,0,0,backupfile
 basemap.js,0.10.0,logic,13,285,100,0,0,0,basemap xml cuix
 bconstruct-cmd.js,0.12.1,logic,0,0,0,0,0,0,
-blockcopy.js,0.10.0,logic,6,76,100,0,0,0,xref blockcopy tables_formula
+blockcopy.js,0.10.0,logic,6,76,100,0,0,0,xref blockcopy partsketch
 blocklib-cmd.js,0.10.0,logic,0,0,0,0,0,0,
-blockparams-cmd.js,0.10.0,logic,2,76,100,0,0,0,blockparams doc_permit_package detaillive
-boolean3d.js,0.10.0,logic,4,75,100,0,0,0,bool3d manifold solids
-boxjoint.js,0.14.0,logic,14,179,100,0,0,0,boxjoint finishes skeleton
-chamfernote-cmd.js,0.14.0,logic,6,72,97,3,0,0,chamfernote cadpdf mod
-chamfernote.js,0.14.0,logic,8,120,100,0,0,0,chamfernote holenote geomclean
+blockparams-cmd.js,0.10.0,logic,2,76,100,0,0,0,blockparams bimlive markuplive
+boolean3d.js,0.10.0,logic,4,75,100,0,0,0,bool3d manifold gridbin_bool
+boxjoint.js,0.14.0,logic,14,179,100,0,0,0,boxjoint skeleton finishes
+chamfernote-cmd.js,0.14.0,logic,6,72,97,3,0,0,chamfernote cam_postdef mod
+chamfernote.js,0.14.0,logic,8,120,100,0,0,0,chamfernote holenote pdf_vector
 chunks.js,0.11.0,logic,0,0,0,0,0,0,
-ckeep.js,0.10.0,logic,6,114,100,0,0,0,ckeep compile cadcount
-cleanup-tools-cmd.js,0.10.0,logic,1,25,0,100,0,0,civilgis doc_sheet_positions dwg_save
-cloud-types.js,0.10.0,logic,5,26,100,0,0,0,cloud_types builtins headless
-compare.js,0.10.0,logic,7,85,100,0,0,0,compare level xdata
+ckeep.js,0.10.0,logic,6,114,100,0,0,0,ckeep sketch gcons
+cleanup-tools-cmd.js,0.10.0,logic,1,25,0,100,0,0,builtins gridbin progress
+cloud-types.js,0.10.0,logic,5,26,100,0,0,0,cloud_types headless builtins
+compare.js,0.10.0,logic,7,85,100,0,0,0,compare level script2
 content-cmd.js,0.14.0,logic,0,0,0,0,0,0,
-count.js,0.10.0,logic,6,53,72,28,0,0,ucscmd geomclean clip
-ctb.js,0.10.0,logic,4,80,100,0,0,0,plotstyle doc libdoc
+count.js,0.10.0,logic,6,53,72,28,0,0,ucscmd clip basemap
+ctb.js,0.10.0,logic,4,80,100,0,0,0,plotstyle doc bcf
 cuix.js,0.10.0,logic,16,149,89,11,0,0,cuix xml zip
 dbf.js,0.12.1,logic,8,82,100,0,0,0,dbf shapefile markupedit
 decimalcomma.js,0.12.1,logic,4,8,100,0,0,0,decimalcomma code_template display_units
-dim-rebuild-cmd.js,0.14.0,logic,11,42,100,0,0,0,dimrebuild bvh_compute pt_pack
+dim-rebuild-cmd.js,0.14.0,logic,11,42,100,0,0,0,dimrebuild pt_ggx_sampler_tables pt_ies
 drawing-lock-cmd.js,0.10.0,logic,0,0,0,0,0,0,
 draworder-cmd.js,0.10.0,logic,0,0,0,0,0,0,
 dwg-write-worker.js,0.11.0,logic,0,0,0,0,0,0,
-dxf-binary.js,0.10.0,logic,9,95,100,0,0,0,dxf_binary dec_objects2 w_objects
+dxf-binary.js,0.10.0,logic,9,95,100,0,0,0,dxf_binary w_objects dec_objects2
 dxf-model.js,0.10.0,logic,13,544,100,0,0,0,dxf_model dxf_read ids_access
-dxf-worker.js,0.11.0,logic,2,17,6,94,0,0,mcp net markupmyobj
+dxf-worker.js,0.11.0,logic,2,17,6,94,0,0,mcp hosted_client markupmyobj
 dxfver.js,0.12.1,logic,5,22,100,0,0,0,dxfver
-dynin.js,0.10.0,logic,1,71,0,100,0,0,civilgis doc_sheet_positions dwg_save
+dynin.js,0.10.0,logic,1,71,0,100,0,0,builtins gridbin progress
 edit-depth-cmd.js,0.10.0,logic,0,0,0,0,0,0,
 etransmit-cmd.js,0.12.1,logic,0,0,0,0,0,0,
 etransmit.js,0.12.1,logic,18,142,100,0,0,0,etransmit pt_adapt_cube interp
 file-keys.js,0.10.0,logic,2,19,100,0,0,0,filekeys chamfernote surface_volume
 fillmode-cmd.js,0.12.1,logic,0,0,0,0,0,0,
 foreign-lock.js,0.12.1,logic,16,69,100,0,0,0,foreign_lock arch_guides doc_sheet_marks
-geom-vec.js,0.11.0,logic,19,74,1,99,0,0,geom2d geomvec mep_ufh_geom
+geom-vec.js,0.11.0,logic,19,74,1,99,0,0,geom2d geomvec photo_match
 geom2d.js,0.11.0,logic,4,32,100,0,0,0,geom2d geom gis_geom
-geomclean-cmd.js,0.13.0,logic,2,12,100,0,0,0,geomclean civilgis doc_sheet_positions
-gis-geom.js,0.12.1,logic,10,105,100,0,0,0,gis_geom tin mesh
+geomclean-cmd.js,0.13.0,logic,2,12,100,0,0,0,geomclean builtins gridbin
+gis-geom.js,0.12.1,logic,10,105,100,0,0,0,gis_geom tin mesh_ws
 gis-import-cmd.js,0.12.1,logic,0,0,0,0,0,0,
 gis-import.js,0.12.1,logic,3,5,100,0,0,0,gis_read gis_import http
 gridmove-cmd.js,0.10.0,logic,0,0,0,0,0,0,
-gsolve.js,0.10.0,logic,28,450,91,9,0,0,gsolve solver gis_import
+gsolve.js,0.10.0,logic,28,450,91,9,0,0,gsolve solver templates
 hatchlib-cmd.js,0.12.1,logic,0,0,0,0,0,0,
 highlight-cmd.js,0.15.0,logic,0,0,0,0,0,0,
 holenote.js,0.14.2,logic,22,124,96,4,0,0,holenote chamfernote reference
+hosted-client.js,0.16.0,logic,7,451,98,2,0,0,hosted_client base_lex expr
 htmlpage.js,0.13.0,logic,7,74,88,12,0,0,htmlpage cadset pick
 inside-rest-cmd.js,0.13.0,logic,0,0,0,0,0,0,
-kind-layers.js,0.13.0,logic,10,119,83,17,0,0,kindlayers doc mesh_paint
-lasso.js,0.10.0,logic,2,42,100,0,0,0,lasso arch_floor_falls roof
-laytrans.js,0.14.0,logic,10,121,100,0,0,0,laytrans ucscmd cad_ui
-leader-cmd.js,0.16.0,logic,1,1,0,100,0,0,edit commands drawing
-lencalc.js,0.10.0,logic,5,65,88,12,0,0,lencalc formula typed_size
-lin-file.js,0.14.0,logic,9,150,40,60,0,0,linfile basemap grading_merge
+kind-layers.js,0.13.0,logic,10,119,83,17,0,0,kindlayers mesh_paint doc
+lasso.js,0.10.0,logic,2,42,100,0,0,0,lasso arch_floor_falls mesh_pattern
+laytrans.js,0.14.0,logic,10,121,100,0,0,0,laytrans ucscmd layerstates
+leader-cmd.js,0.16.0,logic,1,1,0,100,0,0,solver intersection commands
+lencalc.js,0.10.0,logic,5,65,88,12,0,0,lencalc expr doc_query
+lin-file.js,0.14.0,logic,9,150,40,60,0,0,linfile basemap mod
 linetypes.js,0.10.0,logic,23,143,97,3,0,0,linetypes layers sketch_intersect
 lockedlayers-cmd.js,0.10.0,logic,0,0,0,0,0,0,
 macro.js,0.10.0,logic,2,33,3,97,0,0,mytools
@@ -422,108 +421,108 @@ mocoro-cmd.js,0.15.0,logic,0,0,0,0,0,0,
 new-template-cmd.js,0.16.0,logic,0,0,0,0,0,0,
 office-cmd.js,0.11.0,logic,0,0,0,0,0,0,
 option-catalog.js,0.11.0,logic,0,0,0,0,0,0,
-outlines.js,0.14.0,logic,13,176,99,1,0,0,outlines geom plantsteel
-params-doc.js,0.10.0,logic,16,93,98,2,0,0,paramsdoc sketch doc
+outlines.js,0.14.0,logic,13,176,99,1,0,0,outlines geom steelstair
+params-doc.js,0.10.0,logic,16,93,98,2,0,0,paramsdoc sketch partview
+patfile.js,0.10.0,logic,1,31,100,0,0,0,hatch_patterns
 pdf-font.js,0.10.0,logic,0,0,0,0,0,0,
-pdf-snap.js,0.10.0,logic,3,21,100,0,0,0,snap woodjoint vecdiff
-photosketch-cmd.js,0.10.0,logic,2,3,67,33,0,0,fp142_u3 supply model
+pdf-snap.js,0.10.0,logic,3,21,100,0,0,0,snap picture arch_planting
+photosketch-cmd.js,0.10.0,logic,2,3,67,33,0,0,supply fp14_t1 model
 photosketch.js,0.10.0,logic,0,0,0,0,0,0,
-plotblocks.js,0.12.1,logic,2,15,100,0,0,0,ucscmd cadcount svgread
+plotblocks.js,0.12.1,logic,2,15,100,0,0,0,ucscmd cadcount geom
 propexpr.js,0.10.0,logic,7,59,81,19,0,0,props xref utilnet
-qr-cmd.js,0.13.0,logic,13,81,88,12,0,0,qr boxjoint cadpdf
+qr-cmd.js,0.13.0,logic,13,81,88,12,0,0,qr boxjoint mod
 qselect.js,0.10.0,logic,9,107,87,13,0,0,qselect dxf_read viewer
 review-cmd.js,0.14.0,logic,0,0,0,0,0,0,
 reviewlink-cmd.js,0.16.0,logic,0,0,0,0,0,0,
 script-cmd.js,0.15.0,logic,1,5,100,0,0,0,script
 selectpoly.js,0.12.1,logic,4,16,100,0,0,0,selectpoly cycle
 selsets-prompt.js,0.14.0,logic,1,17,100,0,0,0,selsets
-selwords.js,0.12.1,logic,4,16,94,6,0,0,mesh_import detail3d rail_turnouts
+selwords.js,0.12.1,logic,4,16,94,6,0,0,detail3d mesh_import detailtools
 shapefile.js,0.12.1,logic,4,65,100,0,0,0,shapefile
-shapes3d.js,0.10.0,logic,9,155,59,41,0,0,m3dmodel solid gizmo3
+shapes3d.js,0.10.0,logic,9,155,59,41,0,0,m3dmodel lamp_solid gizmo3
 sheetnum.js,0.10.0,logic,1,9,100,0,0,0,cadset
 sheetset-archive.js,0.10.0,logic,2,22,100,0,0,0,sheetset_io
-sketch-size.js,0.10.0,logic,2,19,37,63,0,0,svgin vla water_objects
-sketch.js,0.10.0,logic,17,102,100,0,0,0,sketch outlines asm_simplify
+sketch-size.js,0.10.0,logic,2,19,37,63,0,0,autosave svgin sketch_intersect
+sketch.js,0.10.0,logic,17,102,100,0,0,0,sketch outlines geom
 snapcycle.js,0.16.0,logic,2,12,100,0,0,0,snapcycle measure
 standards-cmd.js,0.14.0,logic,0,0,0,0,0,0,
-standards-rules.js,0.14.0,logic,2,2,50,50,0,0,cad arch_symbol_sets vla
+standards-rules.js,0.14.0,logic,2,2,50,50,0,0,cad cam_lead_oracle cam_study_oracle
 survey.js,0.10.0,logic,11,36,97,3,0,0,survey doc_docx md_blocks
 svgout-cmd.js,0.15.0,logic,0,0,0,0,0,0,
-tags-cmd.js,0.10.0,logic,2,113,50,50,0,0,fp142_u3 mesh_import plate_mesh
-tancircle.js,0.10.0,logic,12,129,100,0,0,0,tancircle math gizmo3
-terrain.js,0.10.0,logic,15,99,100,0,0,0,terrain water_objects ids
+tags-cmd.js,0.10.0,logic,2,113,50,50,0,0,vphide supply pdfview
+tancircle.js,0.10.0,logic,12,129,100,0,0,0,tancircle gizmo3 math
+terrain.js,0.10.0,logic,15,99,100,0,0,0,terrain water_objects design_points
 textmask-cmd.js,0.10.0,logic,0,0,0,0,0,0,
-textpath-cmd.js,0.12.1,logic,2,5,0,100,0,0,boxjoint qr chamfernote
+textpath-cmd.js,0.12.1,logic,2,5,0,100,0,0,qr boxjoint arrays
 thumbnail-cmd.js,0.12.1,logic,0,0,0,0,0,0,
 touch-crosshair-cmd.js,0.10.0,logic,0,0,0,0,0,0,
-tween-cmd.js,0.12.1,logic,2,93,0,100,0,0,boxjoint chamfernote qr
+tween-cmd.js,0.12.1,logic,2,93,0,100,0,0,qr arrays wipeout
 ucsicon-cmd.js,0.16.0,logic,0,0,0,0,0,0,
 ucsicon.js,0.16.0,logic,6,21,100,0,0,0,ucsicon chamfernote
-unit-table.js,0.10.0,logic,13,214,100,0,0,0,unit_table unittable dimrebuild
+unit-table.js,0.10.0,logic,13,214,100,0,0,0,unit_table unittable intersection
 vphide.js,0.14.0,logic,8,35,100,0,0,0,vphide model layerstates
-vplayer-ovr.js,0.14.0,logic,9,44,84,16,0,0,vplayerovr contour_smooth vla
+vplayer-ovr.js,0.14.0,logic,9,44,84,16,0,0,vplayerovr rail_track arrays2
 wheel-pad.js,0.10.0,logic,0,0,0,0,0,0,
-wipeout-cmd.js,0.14.0,logic,4,29,100,0,0,0,wipeout edit cadfns
-wipeout.js,0.14.0,logic,7,59,100,0,0,0,wipeout svgin text_font
+wipeout-cmd.js,0.14.0,logic,4,29,100,0,0,0,wipeout mod civilplan
+wipeout.js,0.14.0,logic,7,59,100,0,0,0,wipeout geom nurbs
 xclip-cmd.js,0.10.0,logic,0,0,0,0,0,0,
-glpaint.js,0.14.0,ui,7,1268,0,0,100,1267,civilpanel theme csv
+glpaint.js,0.14.0,ui,7,1268,0,0,100,1267,bimequip dimrebuild csv
 plot-ui.js,0.10.0,ui,1,794,0,0,100,794,
 maplayers.js,0.10.0,ui,2,698,0,0,100,698,
 agents.js,0.10.0,ui,30,794,10,8,81,646,cad script plot
-host.js,0.10.0,ui,57,841,24,2,74,619,model asm_sub etransmit
+host.js,0.10.0,ui,57,841,24,2,74,619,model etransmit cadset
 open-ui.js,0.10.0,ui,1,544,0,0,100,544,
 commands.js,0.10.0,ui,130,2245,45,37,18,411,block draw trim
 props.js,0.10.0,ui,1,394,0,0,100,394,
-live.js,0.10.0,ui,14,417,6,1,93,386,cadlive livestate live_state
-walls-cmd.js,0.10.0,ui,21,406,4,3,93,378,shapeshelf outlines mep_gas
-cmdline.js,0.10.0,ui,5,377,0,4,96,361,civilgis doc_sheet_positions dwg_save
+live.js,0.10.0,ui,14,417,6,1,93,386,cadlive live_state livestate
+walls-cmd.js,0.10.0,ui,21,406,5,3,92,372,tables_cad outlines shapeshelf
+cmdline.js,0.10.0,ui,5,377,0,4,96,361,builtins gridbin progress
 pictures.js,0.10.0,ui,46,545,35,2,63,343,pictures pdfimage small
 plot.js,0.10.0,ui,64,568,41,1,58,330,plot pdf drawing
 save-ui.js,0.10.0,ui,1,318,0,0,100,318,
-dwf.js,0.13.0,ui,26,432,24,3,73,316,asm_simplify cross_section sketch
+dwf.js,0.13.0,ui,26,432,24,3,73,316,geom sketch asm_simplify
 embed-mode.js,0.16.0,ui,8,261,0,0,100,261,
 cadui-cycle-grips.js,0.11.0,ui,1,243,0,0,100,243,
-history-ui.js,0.10.0,ui,4,256,6,0,94,241,recover hub cad_ui
+history-ui.js,0.10.0,ui,4,256,6,0,94,241,hub recover cad_ui
 params.js,0.10.0,ui,64,655,62,3,35,229,params js dimassoc
 propsui-none.js,0.11.0,ui,1,218,0,0,100,218,
 cadui-corner.js,0.11.0,ui,3,215,0,0,100,215,
 htmlpage-viewer.js,0.13.0,ui,1,212,0,0,100,212,
-libitem.js,0.10.0,ui,40,443,44,9,47,208,mod place equipment
-classes-file.js,0.10.0,ui,11,278,5,21,74,207,frame_design plotstyle methods
-pdfunder.js,0.10.0,ui,19,203,0,5,95,193,xref cloud dxflist
-access-ui.js,0.10.0,ui,3,164,2,4,93,153,surface_volume civilprofile terrain
+pdfunder.js,0.10.0,ui,19,203,6,5,89,181,dxflist cloudview standards
+access-ui.js,0.10.0,ui,3,164,2,4,93,153,civilsections civilprofile surface_volume
+classes-file.js,0.10.0,ui,11,278,25,21,54,151,frame_design methods plotstyle
 cadui-layers.js,0.11.0,ui,1,147,0,0,100,147,
-app-autosave.js,0.10.0,ui,22,562,38,36,26,145,autosave water_objects recover
+app-autosave.js,0.10.0,ui,22,562,38,36,26,145,autosave water_objects hub
 pointer-grab.js,0.15.0,ui,1,145,0,0,100,145,
 live-classroom.js,0.10.0,ui,23,216,37,1,62,135,live_classroom classroom live_shared
 text-edit.js,0.10.0,ui,1,131,0,0,100,131,
 propsui-grid.js,0.11.0,ui,1,126,0,0,100,126,
 layout-tabs-ui.js,0.12.1,ui,4,125,0,0,100,125,
-view.js,0.10.0,ui,19,163,14,10,76,124,changes script paneview
-gview.js,0.10.0,ui,5,138,6,10,84,116,gcons cad shell
-glgeom.js,0.14.0,ui,16,126,9,1,90,114,thin_region gcons model_view
-dwg-import.js,0.10.0,ui,36,317,61,3,36,113,dwg_import gis_analysis skp
+view.js,0.10.0,ui,19,163,14,10,76,124,solidview script changes
+glgeom.js,0.14.0,ui,16,126,9,1,90,114,gcons thin_region model_view
 select-dialogs.js,0.10.0,ui,1,111,0,0,100,111,
 app-busy.js,0.12.1,ui,17,360,26,45,29,106,mod engine model3d
-clipin-cmd.js,0.16.0,ui,10,114,1,8,91,104,geotiff_write w_r2007 bits
+dwg-import.js,0.10.0,ui,36,317,63,3,33,106,dwg_import validate gis_analysis
+clipin-cmd.js,0.16.0,ui,10,114,1,8,91,104,bimlive bimlibnet w_bits
+gview.js,0.10.0,ui,5,138,14,10,75,104,cad shell gcons
 cadui-pointer-cost.js,0.11.0,ui,1,101,0,0,100,101,
-textrecover-cmd.js,0.15.0,ui,11,99,2,1,97,96,linetypes raster xdata
-textrecover-ocr.js,0.16.0,ui,8,135,7,21,71,96,gis_poly dir finishes
+textrecover-cmd.js,0.15.0,ui,11,99,2,1,97,96,raster linetypes compare
+textrecover-ocr.js,0.16.0,ui,8,135,7,21,71,96,gis_poly nurbs progress
 cadui-pointer.js,0.11.0,ui,1,92,0,0,100,92,
 pagesetup.js,0.12.1,ui,29,203,55,0,45,92,pagesetup plotdlg erection
-dxf-read-async.js,0.11.0,ui,11,88,1,0,99,87,tour
+dxf-read-async.js,0.11.0,ui,11,88,1,0,99,87,tour countall_ui
 propsui-extra.js,0.11.0,ui,1,87,0,0,100,87,
-font.js,0.10.0,ui,14,127,32,0,68,86,font tour text_font
-shell-mount.js,0.10.0,ui,7,103,17,0,83,86,doc inputdlg civilpropedit
+shell-mount.js,0.10.0,ui,7,103,17,0,83,86,markuplive layerfilters measure_tools
 compare-file-ui.js,0.14.0,ui,1,84,0,0,100,84,
+font.js,0.10.0,ui,14,127,35,0,65,82,font tour text_font
 cadui-facts.js,0.11.0,ui,1,80,0,0,100,80,
-laser-cad.js,0.10.0,ui,12,77,0,3,97,75,contour_smooth sides dcl
+laser-cad.js,0.10.0,ui,12,77,0,3,97,75,anchorage surface_edit rail_checks
 dwg-write-async.js,0.11.0,ui,9,73,0,0,100,73,
 blocks-ui.js,0.10.0,ui,1,72,0,0,100,72,
 cadui-tabs3d.js,0.11.0,ui,1,70,0,0,100,70,
 mtext-edit.js,0.10.0,ui,12,87,23,0,77,67,looks layerstates_file
-color-dialog.js,0.14.0,ui,24,100,38,0,62,62,shading_lib vplayerovr importunits
-pictures-cmd.js,0.10.0,ui,7,76,12,8,80,61,doc mesh3d vec
+color-dialog.js,0.14.0,ui,24,100,38,0,62,62,shading_lib vplayerovr spacetoggle
+pictures-cmd.js,0.10.0,ui,7,76,12,8,80,61,mesh3d vec doc
 cadui-layout-bars.js,0.11.0,ui,1,60,0,0,100,60,
 propsui-quick.js,0.11.0,ui,1,58,0,0,100,58,
 backup-save.js,0.14.0,ui,9,60,7,0,93,56,backup_save vff etransmit
@@ -536,80 +535,79 @@ sheetset-panel.js,0.10.0,ui,3,48,0,0,100,48,
 i18n.js,0.10.0,ui,22,102,42,12,46,47,i18n lang tr
 viewport3d-screen.js,0.14.2,ui,1,47,0,0,100,47,
 cadui-keys-paste.js,0.11.0,ui,1,46,0,0,100,46,
-shx-cmd.js,0.10.0,ui,8,65,0,29,71,46,arch_floor_falls ground w_write
-proppanel.js,0.10.0,ui,6,133,5,62,34,45,mytoolsdlg shell number_rules
-gltext.js,0.16.0,ui,6,65,18,14,68,44,mesh_select pdfimage parking
+shx-cmd.js,0.10.0,ui,8,65,0,29,71,46,arch_floor_falls gridding etransmit
+proppanel.js,0.10.0,ui,6,133,5,62,34,45,mytoolsdlg shell xml
+gltext.js,0.16.0,ui,6,65,18,14,68,44,parking mesh_select pdfimage
 pdfhost.js,0.10.0,ui,12,60,27,0,73,44,read main
-embed-protocol.js,0.16.0,ui,12,56,21,2,77,43,mod plantsteel mep_loose
+embed-protocol.js,0.16.0,ui,12,56,21,2,77,43,mod dimrebuild comp_attrs
 unit-settings.js,0.10.0,ui,1,42,0,0,100,42,
-handoff.js,0.10.0,ui,9,55,0,27,73,40,compile inputdlg sheets
+handoff.js,0.10.0,ui,9,55,0,27,73,40,inputdlg sheets compile
 glyph-paths.js,0.15.0,ui,2,36,0,0,100,36,
-mleaderstyle-ui.js,0.16.0,ui,2,35,0,0,100,35,
-lin-ui.js,0.14.0,ui,3,66,0,52,48,32,boxjoint report qr
+lin-ui.js,0.14.0,ui,3,66,0,52,48,32,qr chamfernote holenote
 pen-cad.js,0.11.0,ui,3,32,0,0,100,32,
 clipexport-ui.js,0.12.1,ui,5,31,0,0,100,31,
 walls-ui.js,0.10.0,ui,1,30,0,0,100,30,
-view-page.js,0.16.0,ui,5,30,0,3,97,29,doc_permit_package detaillive param
-viewport3d-draw.js,0.14.2,ui,10,58,19,33,48,28,script asm_path crs_ops
+view-page.js,0.16.0,ui,5,30,0,3,97,29,bimlive markuplive detailtools
+viewport3d-draw.js,0.14.2,ui,10,58,19,33,48,28,script nurbs scatter_copies
 problems-cadcraft.js,0.10.0,ui,10,56,43,9,48,27,jv lib units
-rightmenu-cad.js,0.14.2,ui,6,42,0,36,64,27,inputprof panes cadlive
-crs-pick-dialog.js,0.10.0,ui,4,37,0,32,68,25,doc bits w_bits
-handlecolor.js,0.15.0,ui,7,37,30,3,68,25,theme svgread plot
-layout-window.js,0.16.0,ui,6,26,31,0,69,18,ribbon cad_input_profile nadgrid
+rightmenu-cad.js,0.14.2,ui,6,42,0,36,64,27,panes winsetdlg inputprof
+libitem.js,0.10.0,ui,40,443,85,9,6,26,mod validate place
+crs-pick-dialog.js,0.10.0,ui,4,37,0,32,68,25,cam_tools tin vlahost
+handlecolor.js,0.15.0,ui,7,37,30,3,68,25,theme hatch_gradient markuplayers
+layout-window.js,0.16.0,ui,6,26,31,0,69,18,ribbon nadgrid cad_input_profile
 pointer-perf.js,0.10.0,ui,3,27,33,0,67,18,forms_write variables
 hatch-bar.js,0.14.2,ui,3,17,0,0,100,17,
 live-presence.js,0.10.0,ui,19,136,74,13,12,17,live_presence live_shared util
 vplayer-ovr-ui.js,0.14.0,ui,4,17,0,0,100,17,
-redline-cmd.js,0.10.0,ui,6,43,51,12,37,16,winsetdlg dwgview fp142_u3
+redline-cmd.js,0.10.0,ui,6,43,51,12,37,16,winsetdlg dwgview vphide
 blocks-panel.js,0.10.0,ui,2,14,0,0,100,14,
 scan-ui.js,0.10.0,ui,3,14,0,0,100,14,
-screen-tour-stops.js,0.16.0,ui,2,30,0,53,47,14,gpkg geom linfile
-layer-ui.js,0.10.0,ui,5,20,35,0,65,13,cad_ui laywalk
-content-ui.js,0.14.0,ui,4,15,7,13,80,12,reference model asm_print
+screen-tour-stops.js,0.16.0,ui,2,30,0,53,47,14,geom cam_fmt linfile
+layer-ui.js,0.10.0,ui,5,20,35,0,65,13,laywalk cad_ui
+content-ui.js,0.14.0,ui,4,15,7,13,80,12,reference model viewstate
 office-cad.js,0.11.0,ui,2,12,0,0,100,12,
 xref-open.js,0.14.0,ui,3,25,52,0,48,12,etransmit
-tour.js,0.10.0,ui,9,16,25,6,69,11,model fs site3d
-account-keep.js,0.11.0,ui,7,25,56,4,40,10,model reader header_vars
-cadcraft.js,0.10.0,ui,3,1841,0,99,1,10,tests projections
-e57.js,0.10.0,ui,16,256,82,14,4,10,e57 ids_xml xml
+tour.js,0.10.0,ui,9,16,25,6,69,11,model pointcloud_scan ifc_outline
+account-keep.js,0.11.0,ui,7,25,56,4,40,10,model header_vars reader
+cadcraft.js,0.10.0,ui,3,1841,0,99,1,10,projections tests
+e57.js,0.10.0,ui,16,256,82,14,4,10,e57 xml ids_xml
 gds-cmd.js,0.10.0,ui,1,10,0,0,100,10,
 gis-import-ui.js,0.12.1,ui,2,9,0,0,100,9,
 layerstates-ui.js,0.12.1,ui,3,9,0,0,100,9,
-input-cadcraft.js,0.10.0,ui,11,18,0,56,44,8,lib shop drawings
-ui-util-core.js,0.11.0,ui,6,27,37,33,30,8,viewer lib skp
+input-cadcraft.js,0.10.0,ui,11,18,0,56,44,8,drawings lib shop
+ui-util-core.js,0.11.0,ui,6,27,37,33,30,8,viewer lib util
 fields-ui.js,0.10.0,ui,2,7,0,0,100,7,
 font-picker.js,0.13.0,ui,3,7,0,0,100,7,
 propsui-selects.js,0.11.0,ui,1,7,0,0,100,7,
-addons.js,0.10.0,ui,4,42,33,55,12,5,addons model lang
+addons.js,0.10.0,ui,4,42,33,55,12,5,model addons host
 drawaids-ui.js,0.12.1,ui,4,16,69,0,31,5,unit_prefs legend matchbox
-boxjoint-cmd.js,0.14.0,ui,14,246,80,19,2,4,boxjoint mod props
-outlines-cmd.js,0.14.0,ui,12,199,62,36,2,4,outlines importunits viewer
+boxjoint-cmd.js,0.14.0,ui,14,246,80,19,2,4,boxjoint script props
+outlines-cmd.js,0.14.0,ui,12,199,62,36,2,4,outlines importunits job
 panes.js,0.10.0,ui,10,86,95,0,5,4,panes vports viewports
 cloud-cad.js,0.10.0,ui,2,3,0,0,100,3,
-libpanel.js,0.10.0,ui,4,16,81,0,19,3,arch_symbol_sets libdlg bimlib
-selsets-ui.js,0.14.0,ui,4,7,0,57,43,3,plot dims w_objects
+selsets-ui.js,0.14.0,ui,4,7,0,57,43,3,walk dims openings
 align-ui.js,0.10.0,ui,2,2,0,0,100,2,
-live-follow.js,0.10.0,ui,11,130,98,0,2,2,live_follow live_shared geojson
-pagesetup-ui.js,0.12.1,ui,4,5,40,20,40,2,plotstyle civilgis doc_sheet_positions
+live-follow.js,0.10.0,ui,11,130,98,0,2,2,live_follow live_shared blockparams
+pagesetup-ui.js,0.12.1,ui,4,5,40,20,40,2,plotstyle builtins gridbin
 trusted-folders-ui.js,0.16.0,ui,2,2,0,0,100,2,
-unit-prefs.js,0.10.0,ui,16,84,95,2,2,2,unit_prefs unitprefs fs
-appload.js,0.10.0,ui,2,4,75,0,25,1,builtins headless compile3d
+unit-prefs.js,0.10.0,ui,16,84,95,2,2,2,unit_prefs unitprefs host
+appload.js,0.10.0,ui,2,4,75,0,25,1,headless builtins gis_read
 attedit-ui.js,0.10.0,ui,1,1,0,0,100,1,
-blockparams-ui.js,0.11.0,ui,2,4,0,75,25,1,http ws jsv
+blockparams-ui.js,0.11.0,ui,2,4,0,75,25,1,hatch_gradient util bimedit
 bomzones-ui.js,0.10.0,ui,1,1,0,0,100,1,
 cadui-cycle-list.js,0.12.1,ui,1,1,0,0,100,1,
-classes-ui.js,0.10.0,ui,2,2,50,0,50,1,cadpdf util qchanges_pdf
+classes-ui.js,0.10.0,ui,2,2,50,0,50,1,hatch_gradient baseui dxf_binary
 cleanup-ui.js,0.10.0,ui,1,1,0,0,100,1,
 compare-ui.js,0.10.0,ui,1,1,0,0,100,1,
 dim-rebuild-ui.js,0.14.0,ui,1,1,0,0,100,1,
 dimstyle-ui.js,0.10.0,ui,1,1,0,0,100,1,
 doctabs.js,0.10.0,ui,1,1,0,0,100,1,
-drawing-lock-ui.js,0.10.0,ui,2,2,50,0,50,1,ifc_import partasmui measure
+drawing-lock-ui.js,0.10.0,ui,2,2,50,0,50,1,measure ifc_import meshfaces
 dwg-autosave.js,0.10.0,ui,1,1,0,0,100,1,
 etransmit-ui.js,0.12.1,ui,2,4,75,0,25,1,http pt_ref
 floors-ui.js,0.10.0,ui,1,1,0,0,100,1,
 foreign-lock-ui.js,0.12.1,ui,1,1,0,0,100,1,
-geomclean-ui.js,0.13.0,ui,2,4,75,0,25,1,props setout cad
+geomclean-ui.js,0.13.0,ui,2,4,75,0,25,1,cad setout props
 hatch-panel.js,0.14.0,ui,1,1,0,0,100,1,
 hatchlib-ui.js,0.12.1,ui,1,1,0,0,100,1,
 highlight-ui.js,0.15.0,ui,1,1,0,0,100,1,
@@ -618,50 +616,52 @@ keys-ui.js,0.10.0,ui,1,1,0,0,100,1,
 kind-layers-ui.js,0.13.0,ui,3,13,92,0,8,1,kindlayers
 layerfilters-ui.js,0.12.1,ui,1,1,0,0,100,1,
 layermove-ui.js,0.15.0,ui,1,1,0,0,100,1,
-laytrans-cmd.js,0.14.0,ui,2,5,80,0,20,1,laytrans
+laytrans-cmd.js,0.14.0,ui,2,5,80,0,20,1,laytrans lamp_solid standards
 laywalk-ui.js,0.13.0,ui,1,1,0,0,100,1,
+libpanel.js,0.10.0,ui,4,16,94,0,6,1,drafting_pieces arch_symbol_sets libdlg
 lispedit-ui.js,0.10.0,ui,1,1,0,0,100,1,
 makeviewport-ui.js,0.12.1,ui,1,1,0,0,100,1,
 maps-cad.js,0.10.0,ui,1,1,0,0,100,1,
 marking-menu.js,0.13.0,ui,6,29,97,0,3,1,marking_menu w_write dwg_save
-markmenu-cad.js,0.13.0,ui,3,15,73,20,7,1,marking_menu inputprof panes
+markmenu-cad.js,0.13.0,ui,3,15,73,20,7,1,marking_menu panes winsetdlg
+mleaderstyle-ui.js,0.16.0,ui,2,35,97,0,3,1,view
 mytools-ui.js,0.10.0,ui,1,1,0,0,100,1,
 new-template-ui.js,0.16.0,ui,1,1,0,0,100,1,
-objmenu-cad.js,0.14.0,ui,2,10,0,90,10,1,inputprof panes cadlive
+objmenu-cad.js,0.14.0,ui,2,10,0,90,10,1,panes winsetdlg inputprof
 params-panel.js,0.10.0,ui,1,1,0,0,100,1,
-pdfunder-ui.js,0.10.0,ui,4,7,29,57,14,1,model3d geom asm_groups
+pdfunder-ui.js,0.10.0,ui,4,7,29,57,14,1,model3d geom nurbs
 pline-grips-ui.js,0.14.0,ui,1,1,0,0,100,1,
 plotstyle-ui.js,0.10.0,ui,1,1,0,0,100,1,
 presence-pump.js,0.11.0,ui,1,1,0,0,100,1,
-register-ui.js,0.10.0,ui,2,30,0,97,3,1,http ws jsv
-review-ui.js,0.14.0,ui,3,5,0,80,20,1,omap tasks part_notes
+register-ui.js,0.10.0,ui,2,30,0,97,3,1,hatch_gradient util bimedit
+review-ui.js,0.14.0,ui,3,5,0,80,20,1,omap part_notes tasks
 reviewlink-ui.js,0.16.0,ui,1,1,0,0,100,1,
 ribbon-controls.js,0.10.0,ui,1,1,0,0,100,1,
-rightdrag-ui.js,0.14.0,ui,2,4,0,75,25,1,doc util tour
-rulers-cad.js,0.15.0,ui,2,7,0,86,14,1,number_rules xml webm
+rightdrag-ui.js,0.14.0,ui,2,4,0,75,25,1,tour interp util
+rulers-cad.js,0.15.0,ui,2,7,0,86,14,1,xml mep_structure number_rules
 space-toggle.js,0.14.0,ui,1,1,0,0,100,1,
 standards-ui.js,0.14.0,ui,1,1,0,0,100,1,
 supportfolder-setting.js,0.16.0,ui,1,1,0,0,100,1,
-supportfolder-ui.js,0.14.0,ui,3,3,0,67,33,1,fs unistd mesh_paint
+supportfolder-ui.js,0.14.0,ui,3,3,0,67,33,1,host confine notes
 tables-ui.js,0.10.0,ui,1,1,0,0,100,1,
 textrecover-ui.js,0.15.0,ui,1,1,0,0,100,1,
-textstyle-ui.js,0.10.0,ui,2,4,0,75,25,1,http ws jsv
+textstyle-ui.js,0.10.0,ui,2,4,0,75,25,1,hatch_gradient util bimedit
 thumbnail-ui.js,0.12.1,ui,1,1,0,0,100,1,
 toolpalettes-ui.js,0.14.0,ui,1,1,0,0,100,1,
 touch-crosshair-ui.js,0.10.0,ui,1,1,0,0,100,1,
 ucsicon-ui.js,0.16.0,ui,1,1,0,0,100,1,
-ucsman-ui.js,0.16.0,ui,3,16,62,31,6,1,ucscmd contour_smooth vla
+ucsman-ui.js,0.16.0,ui,3,16,62,31,6,1,ucscmd rail_track arrays2
 undo-hook.js,0.10.0,ui,1,1,0,0,100,1,
-vault-ui.js,0.10.0,ui,2,4,0,75,25,1,edit pictureframe_csg part
-whatcan-cadcraft.js,0.13.0,ui,8,84,74,25,1,1,lang engine host
-workspace-cadcraft.js,0.10.0,ui,2,2,50,0,50,1,layerfilters
+vault-ui.js,0.10.0,ui,2,4,0,75,25,1,unittable faceangle ifc_journal
+whatcan-cadcraft.js,0.13.0,ui,8,84,74,25,1,1,host lang engine
+workspace-cadcraft.js,0.10.0,ui,2,2,50,0,50,1,classes layerfilters
 ws3d.js,0.10.0,ui,1,1,0,0,100,1,
 xref-panel.js,0.14.0,ui,1,1,0,0,100,1,
-autosheet-cmd.js,0.10.0,ui,2,42,100,0,0,0,edit fp16_a host
-diagram-cmd.js,0.10.0,ui,1,19,0,100,0,0,visedit control bimplace
-dwg-vports.js,0.10.0,ui,3,25,96,4,0,0,vports civilgis doc_sheet_positions
+autosheet-cmd.js,0.10.0,ui,2,42,100,0,0,0,fp14_t6 host fp15_b
+diagram-cmd.js,0.10.0,ui,1,19,0,100,0,0,control backup_save chprop
+dwg-vports.js,0.10.0,ui,3,25,96,4,0,0,vports builtins gridbin
 embed-host.js,0.16.0,ui,0,0,0,0,0,0,
 pointcloud-three.js,0.10.0,ui,0,0,0,0,0,0,
 svgin-cmd.js,0.14.0,ui,8,124,98,2,0,0,svgin outlines partasmui
-util.js,0.11.0,ui,6,37,86,14,0,0,util doc_permit_package model_cut
+util.js,0.11.0,ui,6,37,86,14,0,0,util model_cut doc_permit_package
 ws3d-core.js,0.10.0,ui,5,32,100,0,0,0,ws3d grading changes
