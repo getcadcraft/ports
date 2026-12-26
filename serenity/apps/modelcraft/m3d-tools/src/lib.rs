@@ -44,6 +44,7 @@ pub mod overlay;
 pub mod scene;
 pub mod session;
 pub mod starter;
+pub mod render_mc;
 pub mod sun;
 pub mod terrain;
 pub mod tools;
