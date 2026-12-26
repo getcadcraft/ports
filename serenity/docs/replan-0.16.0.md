@@ -1,6 +1,9 @@
 # Re-planning the remainder against 0.16.0 (2026-12-24)
 
-Status: **plan**. This measures what is left and fixes the slice queue. The per-app hand-checked worklists, the
+Status: **executed** (plan of 2026-12-24). The queue ran slice by slice from 2026-12-24 to 2026-12-26; the 80 slices
+landed in pull request 4, merged into `main` as `56b9f0b1` on 2026-12-26. MarkupCraft and TakeoffCraft 0.16.0
+queues are complete; the rest of the queue is still open, as listed in `docs/gaps.md` "Against 0.16.0" and the
+worklists. This measures what is left and fixes the slice queue. The per-app hand-checked worklists, the
 slice queue and the raw name-match measurements are in [`docs/worklist-0.16/`](worklist-0.16/).
 
 ## Why a re-plan
@@ -236,7 +239,10 @@ PAR-002 ws-manufacture 2/6 · MRK-002 base-content 2/2 · TAK-002 model — all 
 | MRK-002 | base-content 2/2 | `cd9df750` | writer half: edits, applyEdits, appendContent — base-content module complete (base-ui open) |
 | TAK-002 | model 1/1 | `51380487` | wall-area openings/junctions/head, method glue, olderCopy — model module complete |
 
-## Wave 3 and beyond (in progress, 2026-12-24)
+## Wave 3 and beyond (2026-12-24/25 snapshot)
+
+The table and the list below record the state during the first waves, 2026-12-24/25; the final state after the
+merge is in [`docs/suite-0.16.md`](suite-0.16.md).
 
 | Slice | Module | Status | Commit |
 |---|---|---|---|
@@ -255,6 +261,9 @@ tables, dyn-eval, ...; ModelCraft from model 1/1 on; BimCraft drafting/family-op
 eg-agent, IFC civil family, erosion, ...; PartCraft ws-manufacture 4/6-6/6, sheet-mesh, hardware, cam-paths, ...;
 MarkupCraft base-lex, pages, UI track; DetailCraft corbel/autopilot/UI; TakeoffCraft UI track). The merge/tidy pass is
 at the very end, after the slice work.
+
+This list is the 2026-12-24/25 snapshot; what is still open after the merge is in
+[`docs/suite-0.16.md`](suite-0.16.md) and `docs/gaps.md`.
 
 **Host note:** the machine is thermally marginal today (logical CPU 5 and other cores fault at low load; the whole user
 session died several times). Work is resumed after each harness restart from the worktrees on disk. CPU 5 carries a real

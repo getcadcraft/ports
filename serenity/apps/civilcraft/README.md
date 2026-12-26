@@ -10,7 +10,12 @@ Civil and site design. This directory is CivilCraft's own code: its engine and i
 CivilCraft's interface (panels, tools, ribbon) is in [`studio/ui-egui`](../../studio/ui-egui/), with the interface of the
 other apps; the code it shares with them is in [`lib/`](../../lib/). State on SerenityOS: [`../README.md`](../README.md).
 
-CivilCraft here is at the level it was ported at, from the 0.5 app: see [`docs/roadmap.md`](../../docs/roadmap.md).
+State: the 0.14.0 forward-port is merged ([`docs/forward-port-civilcraft-0.14.md`](../../docs/forward-port-civilcraft-0.14.md),
+[`docs/suite-0.14.md`](../../docs/suite-0.14.md)). The 0.16.0 gap pass added CIV-001–004, 006–012 and 017: landxml,
+geotech, parcels, erosion, ifc-civil-model, ifc-civil-corridors, site3d-landscape, river, river-solve, river-structures
+and measure-tools (notes below; [`docs/gaps.md`](../../docs/gaps.md), "Against 0.16.0"). Open: eg-agent, ifc-civil and
+ifc-native, asbuilt, detention, drawing-arcs, featureline-pi, parcel-styles, site3d, civil-agent, the river remainders
+and the UIs ([`docs/worklist-0.16/civilcraft.md`](../../docs/worklist-0.16/civilcraft.md)).
 
 ## Against 0.16.0
 

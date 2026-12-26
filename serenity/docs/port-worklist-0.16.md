@@ -17,6 +17,10 @@ Across the pure-logic modules, function-line match with the Rust is 54% at 0.10.
 
 The nine modules marked MISSING below were ported as libraries on 2026-12-25 (FP17.101–123); see `docs/gaps.md` for what each still lacks. The table is the state before that pass.
 
+## Update 2026-12-26
+
+Pull request 4 merged the 0.16.0 gap pass for all eight applications. `arrays.js` is now ported (CAD-014/CAD-015: associative arrays, `arrays-cmd.js`) and `libitem` is ported (CAD-012/CAD-013). The seven other apps each received a 0.16.0 gap pass too (MarkupCraft and TakeoffCraft complete, the rest partway); the union is recorded in the worklists `docs/worklist-0.16/*`. The hand-checked table below is the state before the 2026-12-25 and 2026-12-26 passes.
+
 ## Hand-checked modules (the largest unmatched ones)
 
 | Module | Verdict | Evidence |
@@ -30,7 +34,7 @@ The nine modules marked MISSING below were ported as libraries on 2026-12-25 (FP
 | `pdf-vector.js` (291 of 343 lines unmatched, from 0.10.0) | **MISSING** | no PDFATTACH/PDFIMPORT vector extraction for CadCraft (`io-cad/src/pdfimage.rs` is raster) |
 | `standards.js` (286 of 508 lines unmatched, from 0.14.0) | **MISSING** | no `.ccstandards` file or drawing standards check |
 | `tables-cad.js` (295 of 351 lines unmatched, from 0.10.0) | **MISSING** | no CAD table objects (CADCRAFT_TABLE) in CadCraft |
-| `arrays.js` (473 of 542 lines unmatched, from 0.10.0) | **PARTIAL** | plain rectangular and polar arrays exist (`engine/src/cmd/arrange.rs`, `array_cmd`, `array_copies`). The editable (associative) array, its CADCRAFT_ARRAY data, grips, explode and replace-item are absent |
+| `arrays.js` (473 of 542 lines unmatched, from 0.10.0) | **PARTIAL** — completed 2026-12-26 by CAD-014/CAD-015 | plain rectangular and polar arrays exist (`engine/src/cmd/arrange.rs`, `array_cmd`, `array_copies`). The editable (associative) array, its CADCRAFT_ARRAY data, grips, explode and replace-item are absent |
 | `dyn-eval.js` (320 of 419 lines unmatched, from 0.12.1) | **PARTIAL** | `io-cad/src/dyn_blocks.rs` (815 lines) reads and writes DWG dynamic blocks with their visibility states. Nothing evaluates parameters and actions (stretch, flip, lookup, array) |
 | `agents.js` (646 of 794 lines unmatched, from 0.10.0) | **re-architected, not checked in depth** | MCP/agent wiring lives in `studio/mcp`; `installAgents` (546 lines) has no same-named function |
 | `blockforms.js` (397 of 433 lines unmatched, from 0.14.0) | **not applicable** | batching/painting of block references for Canvas Path2D; the Rust app has its own renderer |

@@ -12,4 +12,9 @@
 ModelCraft's interface (panels, tools, ribbon) is in [`studio/ui-egui`](../../studio/ui-egui/), with the interface of the
 other apps; the code it shares with them is in [`lib/`](../../lib/). State on SerenityOS: [`../README.md`](../README.md).
 
-ModelCraft here is at the level it was ported at, from the 0.5 app: see [`docs/roadmap.md`](../../docs/roadmap.md).
+State: the 0.14.0 forward-port is merged ([`docs/forward-port-modelcraft-0.14.md`](../../docs/forward-port-modelcraft-0.14.md),
+[`docs/suite-0.14.md`](../../docs/suite-0.14.md)). The 0.16.0 gap pass added MOC-001–012: print-split, model, block-build,
+channel-route, the OpenUSD adapter, mold-solid, lamp-solid, photo-match, scatter-copies and comp-attrs
+([`docs/gaps.md`](../../docs/gaps.md), "Against 0.16.0"). The queue continues at MOC-013 — agents, openings, infer,
+render-tools, support-rib, scale-zones, four-views, shapes-shelf, the USD UI and more
+([`docs/worklist-0.16/modelcraft.md`](../../docs/worklist-0.16/modelcraft.md)).
