@@ -33,6 +33,7 @@ pub mod cad;
 pub mod channel_route;
 pub mod collada;
 pub mod gltf;
+pub mod gltf_read;
 pub mod gridbin_bool;
 pub mod i18n;
 pub mod ifc;
