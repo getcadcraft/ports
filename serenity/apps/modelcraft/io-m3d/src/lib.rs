@@ -36,6 +36,7 @@ pub mod formats_small;
 pub mod gltf;
 pub mod gltf_import;
 pub mod gltf_read;
+pub mod gltf_write;
 pub mod gridbin_bool;
 pub mod i18n;
 pub mod ifc;

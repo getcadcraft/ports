@@ -22,11 +22,11 @@ use crate::obj::{Imported, parse_hex};
 use crate::stl::f32_of;
 use crate::util::{MAX_VERTS, clean_name, def_tris, paint_hex, skip};
 
-const Z2Y: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+pub(crate) const Z2Y: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 /// Most nodes an export writes: definitions placed inside each other multiply (the JS would run out of memory first).
 const MAX_NODES: usize = 4_000_000;
 
-fn is_ident_m(m: &M4) -> bool {
+pub(crate) fn is_ident_m(m: &M4) -> bool {
     m.iter().enumerate().all(|(i, v)| (v - if i % 5 == 0 { 1.0 } else { 0.0 }).abs() < 1e-12)
 }
 
@@ -37,7 +37,7 @@ fn lin_to_srgb(c: f64) -> f64 {
     if c <= 0.0031308 { c * 12.92 } else { 1.055 * pow(c, 1.0 / 2.4) - 0.055 }
 }
 /// `hexToLinear(hex)`: a library material exports as its colour.
-fn hex_to_linear(c: &str) -> [f64; 3] {
+pub(crate) fn hex_to_linear(c: &str) -> [f64; 3] {
     let h = paint_hex(c);
     let mut it = h.chars();
     it.next();
