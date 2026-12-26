@@ -39,8 +39,12 @@ pub fn is_custom_kind(k: &str) -> bool {
     let Some(rest) = k.strip_prefix("addon:") else { return false };
     let Some((a, p)) = rest.split_once('/') else { return false };
     let first_lower = |s: &str| s.chars().next().is_some_and(|c| c.is_ascii_lowercase());
-    let ok_a = first_lower(a) && (2..=64).contains(&a.chars().count()) && a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
-    let ok_p = first_lower(p) && (1..=41).contains(&p.chars().count()) && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    let ok_a = first_lower(a)
+        && (2..=64).contains(&a.chars().count())
+        && a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
+    let ok_p = first_lower(p)
+        && (1..=41).contains(&p.chars().count())
+        && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     ok_a && ok_p
 }
 
@@ -270,7 +274,11 @@ pub fn hatch_segments(kind: &str, loops: &[Vec<[f64; 2]>], scale: f64, lines: Op
                 let n = ((y1 - y0 + 2.0 * s) / s).ceil();
                 let mut i = 0.0;
                 while i < n && (i as usize) < GUARD {
-                    out.extend(clip_to_loops([c - sign * (y0 - s + i * s), y0 - s + i * s], [c - sign * (y0 - s + (i + 1.0) * s), y0 - s + (i + 1.0) * s], loops));
+                    out.extend(clip_to_loops(
+                        [c - sign * (y0 - s + i * s), y0 - s + i * s],
+                        [c - sign * (y0 - s + (i + 1.0) * s), y0 - s + (i + 1.0) * s],
+                        loops,
+                    ));
                     i += 2.0;
                 }
             }
@@ -344,7 +352,9 @@ pub fn hatch_segments(kind: &str, loops: &[Vec<[f64; 2]>], scale: f64, lines: Op
                         let cx = (ix + 0.25 + 0.5 * hash(ix, iy)) * cell;
                         let cy = (iy + 0.25 + 0.5 * hash(ix + 7.0, iy + 3.0)) * cell;
                         let r = (0.1 + 0.08 * hash(ix + 3.0, iy + 7.0)) * cell;
-                        let t: Vec<[f64; 2]> = (0..3).map(|i| [cx + r * (f64::from(i) * 2.0944 + ix).jcos(), cy + r * (f64::from(i) * 2.0944 + ix).jsin()]).collect();
+                        let t: Vec<[f64; 2]> = (0..3)
+                            .map(|i| [cx + r * (f64::from(i) * 2.0944 + ix).jcos(), cy + r * (f64::from(i) * 2.0944 + ix).jsin()])
+                            .collect();
                         for i in 0..3 {
                             out.extend(clip_to_loops(t[i], t[(i + 1) % 3], loops));
                         }

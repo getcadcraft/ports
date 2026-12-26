@@ -8,7 +8,10 @@
 //! with and without dashes; and the small helpers on their edge values.
 
 use cc_io_m3d::view_cut::{CutPoly, Plane, cut_polys, inside_loop, plane_basis, vkey};
-use cc_io_m3d::view_hatch::{Family, clip_to_loops, dash_runs, dominant_material, family_geom, half_width, hatch_segments, is_custom_kind, plane_axes, triangles_area};
+use cc_io_m3d::view_hatch::{
+    Family, clip_to_loops, dash_runs, dominant_material, family_geom, half_width, hatch_segments, is_custom_kind, plane_axes,
+    triangles_area,
+};
 use serde_json::{Value, json};
 
 mod common;
@@ -57,7 +60,13 @@ fn cut_polys_oracle() {
             .as_array()
             .expect("polys")
             .iter()
-            .map(|p| CutPoly::new(f(&p["obj"]), p["pts"].as_array().expect("pts").iter().map(p3).collect(), p["col"].as_array().map(|a| [f(&a[0]), f(&a[1]), f(&a[2])])))
+            .map(|p| {
+                CutPoly::new(
+                    f(&p["obj"]),
+                    p["pts"].as_array().expect("pts").iter().map(p3).collect(),
+                    p["col"].as_array().map(|a| [f(&a[0]), f(&a[1]), f(&a[2])]),
+                )
+            })
             .collect();
         let planes: Vec<Plane> = c["planes"].as_array().expect("planes").iter().map(|p| Plane { n: p3(&p["n"]), d: f(&p["d"]) }).collect();
         let out = cut_polys(&polys, &planes);
@@ -131,7 +140,11 @@ fn section_hatch_helpers() {
     for t in s["geom"].as_array().expect("geom") {
         let fm = fams(&json!([t[0]]));
         let g = family_geom(&fm[0], f(&t[1]));
-        check("geom", &t[2], &json!({"dx": g.dx, "dy": g.dy, "nx": g.nx, "ny": g.ny, "sp": g.sp, "off": g.off, "on": g.on, "offd": g.offd}));
+        check(
+            "geom",
+            &t[2],
+            &json!({"dx": g.dx, "dy": g.dy, "nx": g.nx, "ny": g.ny, "sp": g.sp, "off": g.off, "on": g.on, "offd": g.offd}),
+        );
     }
     for t in s["dash"].as_array().expect("dash") {
         let a = t[0].as_array().expect("a");
@@ -142,7 +155,8 @@ fn section_hatch_helpers() {
         check("axes", &t[1], &json!({"ex": ex, "ey": ey}));
     }
     for t in s["dominant"].as_array().expect("dominant") {
-        let g: Vec<(Option<String>, f64)> = t[0].as_array().expect("g").iter().map(|x| (x["id"].as_str().map(str::to_string), f(&x["area"]))).collect();
+        let g: Vec<(Option<String>, f64)> =
+            t[0].as_array().expect("g").iter().map(|x| (x["id"].as_str().map(str::to_string), f(&x["area"]))).collect();
         assert_eq!(dominant_material(&g).as_deref(), t[1].as_str(), "{t}");
     }
     for t in s["area"].as_array().expect("area") {

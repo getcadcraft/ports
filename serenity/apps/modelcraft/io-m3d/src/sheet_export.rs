@@ -14,7 +14,8 @@ use std::collections::HashMap;
 /// `LAYERS`.
 pub const LAYERS: [&str; 8] = ["OUTLINE", "CREASE", "HIDDEN", "CUT", "FILL", "DIMENSIONS", "TEXT", "TITLEBLOCK"];
 const KAPPA: f64 = 0.552_284_749_830_793_6;
-const PASS: [&str; 8] = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "fill-opacity", "font-size", "text-anchor"];
+const PASS: [&str; 8] =
+    ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "fill-opacity", "font-size", "text-anchor"];
 
 /// A path command: `['M',x,y]`, `['L',x,y]`, `['C',x1,y1,x2,y2,x,y]` or `['Z']`.
 #[derive(Clone, Debug, PartialEq)]
@@ -168,7 +169,11 @@ fn unescape(s: &str) -> Result<String, String> {
             if ok && cs.get(j) == Some(&';') {
                 let e: String = cs[body_start..j].iter().collect();
                 let rep: Option<String> = if hex || dec {
-                    let n = if hex { e.get(2..).map_or(f64::NAN, |h| cc_m3d::file::str_to_number(&format!("0x{h}"))) } else { cc_m3d::file::str_to_number(e.get(1..).unwrap_or("")) };
+                    let n = if hex {
+                        e.get(2..).map_or(f64::NAN, |h| cc_m3d::file::str_to_number(&format!("0x{h}")))
+                    } else {
+                        cc_m3d::file::str_to_number(e.get(1..).unwrap_or(""))
+                    };
                     if n > 1_114_111.0 || n.is_nan() {
                         return Err(format!("Invalid code point {}", js::num_str(n)));
                     }
@@ -538,13 +543,7 @@ impl Walker<'_> {
         }
         let mut m = transform(m0, a.get("transform").map_or("", String::as_str));
         let mut clip = clip0;
-        let on = |words: bool| -> String {
-            if layer == "NOTE" {
-                if words { "TEXT" } else { "DIMENSIONS" }.into()
-            } else {
-                layer.clone()
-            }
-        };
+        let on = |words: bool| -> String { if layer == "NOTE" { if words { "TEXT" } else { "DIMENSIONS" }.into() } else { layer.clone() } };
         if tag == "svg" {
             let (x, y) = (num(a.get("x"), 0.0), num(a.get("y"), 0.0));
             let (bw, bh) = (num(a.get("width"), self.w), num(a.get("height"), self.h));
@@ -565,7 +564,12 @@ impl Walker<'_> {
             let (x, y) = (num(a.get("x"), 0.0), num(a.get("y"), 0.0));
             let [x0, y0] = at(&m, x, y);
             let [x1, y1] = at(&m, x + num(a.get("width"), 0.0), y + num(a.get("height"), 0.0));
-            let href = a.get("href").filter(|s| !s.is_empty()).or_else(|| a.get("xlink:href").filter(|s| !s.is_empty())).cloned().unwrap_or_default();
+            let href = a
+                .get("href")
+                .filter(|s| !s.is_empty())
+                .or_else(|| a.get("xlink:href").filter(|s| !s.is_empty()))
+                .cloned()
+                .unwrap_or_default();
             self.items.push(Item::Image { x: x0, y: y0, w: x1 - x0, h: y1 - y0, href, layer: on(false), clip });
             return;
         }
@@ -668,7 +672,14 @@ impl Walker<'_> {
                         Cmd::C([a1[0], a1[1], a2[0], a2[1], a3[0], a3[1]])
                     };
                     let s = p(x + r, y);
-                    cmds = Some(vec![Cmd::M(s[0], s[1]), c(r, k, k, r, 0.0, r), c(-k, r, -r, k, -r, 0.0), c(-r, -k, -k, -r, 0.0, -r), c(k, -r, r, -k, r, 0.0), Cmd::Z]);
+                    cmds = Some(vec![
+                        Cmd::M(s[0], s[1]),
+                        c(r, k, k, r, 0.0, r),
+                        c(-k, r, -r, k, -r, 0.0),
+                        c(-r, -k, -k, -r, 0.0, -r),
+                        c(k, -r, r, -k, r, 0.0),
+                        Cmd::Z,
+                    ]);
                     let ce = p(x, y);
                     circle = Some([ce[0], ce[1], r * scale_of(&m)]);
                 }
@@ -687,7 +698,11 @@ impl Walker<'_> {
         if fill.is_none() && stroke.is_none() {
             return;
         }
-        let dash = st.get("stroke-dasharray").filter(|s| !s.is_empty() && s.as_str() != "none").map(|s| nums(s).iter().map(|v| v * k).collect::<Vec<f64>>()).filter(|d| !d.is_empty());
+        let dash = st
+            .get("stroke-dasharray")
+            .filter(|s| !s.is_empty() && s.as_str() != "none")
+            .map(|s| nums(s).iter().map(|v| v * k).collect::<Vec<f64>>())
+            .filter(|d| !d.is_empty());
         self.items.push(Item::Path {
             cmds,
             circle,

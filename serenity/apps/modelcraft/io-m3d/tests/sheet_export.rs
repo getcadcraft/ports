@@ -34,7 +34,9 @@ fn item(i: &Item) -> Value {
         Item::Text { x, y, size, anchor, angle, fit, text, fill, layer, clip } => {
             json!({"kind": "text", "x": x, "y": y, "size": size, "anchor": anchor, "angle": angle, "fit": fit, "text": text, "fill": fill, "layer": layer, "clip": clip})
         }
-        Item::Image { x, y, w, h, href, layer, clip } => json!({"kind": "image", "x": x, "y": y, "w": w, "h": h, "href": href, "layer": layer, "clip": clip}),
+        Item::Image { x, y, w, h, href, layer, clip } => {
+            json!({"kind": "image", "x": x, "y": y, "w": w, "h": h, "href": href, "layer": layer, "clip": clip})
+        }
     }
 }
 
@@ -71,7 +73,12 @@ fn pick_sheets_oracle() {
 fn clip_loop_oracle() {
     let o: Value = serde_json::from_str(ORACLE).expect("oracle");
     for c in o["clips"].as_array().expect("clips") {
-        let lp: Vec<[f64; 2]> = o["loops"][c["n"].as_str().expect("n")].as_array().expect("l").iter().map(|p| [p[0].as_f64().expect("x"), p[1].as_f64().expect("y")]).collect();
+        let lp: Vec<[f64; 2]> = o["loops"][c["n"].as_str().expect("n")]
+            .as_array()
+            .expect("l")
+            .iter()
+            .map(|p| [p[0].as_f64().expect("x"), p[1].as_f64().expect("y")])
+            .collect();
         let bx = c["b"].as_array().map(|b| [0, 1, 2, 3].map(|i| b[i].as_f64().expect("b")));
         let got = json!(clip_loop(&lp, bx));
         if let Err(e) = same(&c["res"]["ok"], &got, &format!("{} {}", c["n"], c["b"])) {
