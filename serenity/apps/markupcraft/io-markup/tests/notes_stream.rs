@@ -20,14 +20,37 @@ fn notes_from_data_match_js() {
         match (&w["v"], got) {
             (Value::Null, None) => {}
             (v, Some(m)) if !v.is_null() => {
-                assert_eq!((m.id.as_str(), m.sheet.as_deref(), m.kind.as_str(), m.scope.as_deref()), (v["id"].as_str().unwrap_or("?"), Some("sheetK"), v["type"].as_str().unwrap_or("?"), Some("private")), "{d}");
-                assert_eq!((m.text.as_str(), m.comment.as_str(), m.status.as_str(), m.author.as_str()), (v["text"].as_str().unwrap_or("?"), v["comment"].as_str().unwrap_or("?"), v["status"].as_str().unwrap_or("?"), v["author"].as_str().unwrap_or("?")), "{d}");
+                assert_eq!(
+                    (m.id.as_str(), m.sheet.as_deref(), m.kind.as_str(), m.scope.as_deref()),
+                    (v["id"].as_str().unwrap_or("?"), Some("sheetK"), v["type"].as_str().unwrap_or("?"), Some("private")),
+                    "{d}"
+                );
+                assert_eq!(
+                    (m.text.as_str(), m.comment.as_str(), m.status.as_str(), m.author.as_str()),
+                    (
+                        v["text"].as_str().unwrap_or("?"),
+                        v["comment"].as_str().unwrap_or("?"),
+                        v["status"].as_str().unwrap_or("?"),
+                        v["author"].as_str().unwrap_or("?")
+                    ),
+                    "{d}"
+                );
                 assert_eq!(m.rect.is_some(), !v["rect"].is_null(), "{d}");
                 assert_eq!(m.pts.as_ref().map(Vec::len), v["pts"].as_array().map(Vec::len), "{d}");
                 let rs = v["replies"].as_array().cloned().unwrap_or_default();
                 assert_eq!(m.replies.len(), rs.len(), "{d}");
                 for (r, w) in m.replies.iter().zip(&rs) {
-                    assert_eq!((r.id.as_str(), r.text.as_str(), r.kind.as_str(), r.status.as_str(), r.author.as_str()), (w["id"].as_str().unwrap_or("?"), w["text"].as_str().unwrap_or("?"), w["kind"].as_str().unwrap_or("?"), w["status"].as_str().unwrap_or("?"), w["author"].as_str().unwrap_or("?")), "{d}");
+                    assert_eq!(
+                        (r.id.as_str(), r.text.as_str(), r.kind.as_str(), r.status.as_str(), r.author.as_str()),
+                        (
+                            w["id"].as_str().unwrap_or("?"),
+                            w["text"].as_str().unwrap_or("?"),
+                            w["kind"].as_str().unwrap_or("?"),
+                            w["status"].as_str().unwrap_or("?"),
+                            w["author"].as_str().unwrap_or("?")
+                        ),
+                        "{d}"
+                    );
                 }
             }
             (w, g) => panic!("{d}: JS {w}, Rust {g:?}"),

@@ -393,7 +393,11 @@ pub fn parse_length(text: &str, unit: &str) -> Option<f64> {
     if !n.is_finite() {
         // every other length mark of the shared table (0.7 UNITS): 3 yd, 2 ch, 10 US ft, 1.5 km, 12 pt — as typed (case matters)
         let r = crate::unittable::parse_to(&comma_decimal(text), "length", "mm", None);
-        return if r.get("ok") == Some(&serde_json::Value::Bool(true)) { r.get("value").and_then(serde_json::Value::as_f64).and_then(pos) } else { None };
+        return if r.get("ok") == Some(&serde_json::Value::Bool(true)) {
+            r.get("value").and_then(serde_json::Value::as_f64).and_then(pos)
+        } else {
+            None
+        };
     }
     let k = match unit_mm(unit) {
         Some(Some(k)) => k,

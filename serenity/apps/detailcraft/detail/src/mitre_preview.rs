@@ -100,7 +100,12 @@ pub fn mitre_preview(state: &crate::store::State, joint: &MitreEnds, params: Opt
         let members: Vec<Value> = o
             .get("members")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter(|m| matches!(m.get("id").and_then(Value::as_str), Some(i) if i == joint.a || i == joint.b)).cloned().collect())
+            .map(|a| {
+                a.iter()
+                    .filter(|m| matches!(m.get("id").and_then(Value::as_str), Some(i) if i == joint.a || i == joint.b))
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default();
         o.insert("members".into(), Value::Array(members));
         o.insert("connections".into(), json!([conn]));
@@ -133,7 +138,11 @@ pub fn mitre_preview(state: &crate::store::State, joint: &MitreEnds, params: Opt
         let (w2, h2) = (pr.width / 2.0, pr.depth / 2.0);
         let bx = [[-w2, -h2], [w2, -h2], [w2, h2], [-w2, h2]];
         let faces: Vec<f64> = bx.iter().map(|&[u, v]| end_x(part, end, u, v)).collect();
-        let far = if end == "end" { crate::js::max(0.0, min_of(faces.iter().copied()) - r) } else { crate::js::min(part.length, max_of(faces.iter().copied()) + r) };
+        let far = if end == "end" {
+            crate::js::max(0.0, min_of(faces.iter().copied()) - r)
+        } else {
+            crate::js::min(part.length, max_of(faces.iter().copied()) + r)
+        };
         let mut pts = Vec::new();
         for &[u, v] in &bx {
             pts.push(p2(to_world(&part.frame, end_x(part, end, u, v), u, v, part.voff)));
@@ -145,7 +154,10 @@ pub fn mitre_preview(state: &crate::store::State, joint: &MitreEnds, params: Opt
             let v = sg * (h2 - pr.tf());
             shapes.push(Shape {
                 kind: "flange",
-                pts: vec![p2(to_world(&part.frame, end_x(part, end, 0.0, v), 0.0, v, part.voff)), p2(to_world(&part.frame, far, 0.0, v, part.voff))],
+                pts: vec![
+                    p2(to_world(&part.frame, end_x(part, end, 0.0, v), 0.0, v, part.voff)),
+                    p2(to_world(&part.frame, far, 0.0, v, part.voff)),
+                ],
                 closed: false,
                 id: None,
             });
@@ -159,7 +171,12 @@ pub fn mitre_preview(state: &crate::store::State, joint: &MitreEnds, params: Opt
                 pts.push(p2(to_world(&p.frame, x, u, v, p.voff)));
             }
         }
-        shapes.push(Shape { kind: if is_stiffener_id(&p.id) { "stiffener" } else { "plate" }, pts: hull2(&pts), closed: true, id: Some(p.id.clone()) });
+        shapes.push(Shape {
+            kind: if is_stiffener_id(&p.id) { "stiffener" } else { "plate" },
+            pts: hull2(&pts),
+            closed: true,
+            id: Some(p.id.clone()),
+        });
     }
     let bolts: Vec<[[f64; 2]; 2]> = built
         .bolts
@@ -187,7 +204,8 @@ pub fn mitre_preview(state: &crate::store::State, joint: &MitreEnds, params: Opt
     if let Some(sb) = by_id(format!("{cid}.sb1")) {
         callouts.push(json!({ "n": 7, "at": pts_json(&[mid(&sb.pts)])[0] }));
     }
-    let all: Vec<[f64; 2]> = shapes.iter().flat_map(|s| s.pts.iter().copied()).chain(bolts.iter().flat_map(|b| b.iter().copied())).collect();
+    let all: Vec<[f64; 2]> =
+        shapes.iter().flat_map(|s| s.pts.iter().copied()).chain(bolts.iter().flat_map(|b| b.iter().copied())).collect();
     let xs: Vec<f64> = all.iter().map(|q| q[0]).collect();
     let ys: Vec<f64> = all.iter().map(|q| q[1]).collect();
     let (x0, x1, y0, y1) = (min_of(xs.iter().copied()), max_of(xs.iter().copied()), min_of(ys.iter().copied()), max_of(ys.iter().copied()));

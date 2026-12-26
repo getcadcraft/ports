@@ -158,11 +158,32 @@ pub fn button_look(radio: bool, width: f64, height: f64) -> (String, String) {
         let circle = |rad: f64| {
             format!(
                 "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c",
-                n(cx + rad), n(cy),
-                n(cx + rad), n(cy + rad * c), n(cx + rad * c), n(cy + rad), n(cx), n(cy + rad),
-                n(cx - rad * c), n(cy + rad), n(cx - rad), n(cy + rad * c), n(cx - rad), n(cy),
-                n(cx - rad), n(cy - rad * c), n(cx - rad * c), n(cy - rad), n(cx), n(cy - rad),
-                n(cx + rad * c), n(cy - rad), n(cx + rad), n(cy - rad * c), n(cx + rad), n(cy),
+                n(cx + rad),
+                n(cy),
+                n(cx + rad),
+                n(cy + rad * c),
+                n(cx + rad * c),
+                n(cy + rad),
+                n(cx),
+                n(cy + rad),
+                n(cx - rad * c),
+                n(cy + rad),
+                n(cx - rad),
+                n(cy + rad * c),
+                n(cx - rad),
+                n(cy),
+                n(cx - rad),
+                n(cy - rad * c),
+                n(cx - rad * c),
+                n(cy - rad),
+                n(cx),
+                n(cy - rad),
+                n(cx + rad * c),
+                n(cy - rad),
+                n(cx + rad),
+                n(cy - rad * c),
+                n(cx + rad),
+                n(cy),
             )
         };
         let rad = min(w, h) / 2.0 - lw;
@@ -172,7 +193,13 @@ pub fn button_look(radio: bool, width: f64, height: f64) -> (String, String) {
             format!("0 G {} w {} {} {} {} re S", n(lw), n(lw / 2.0), n(lw / 2.0), n(w - lw), n(h - lw)),
             format!(
                 "0 G {} w 1 J 1 j {} {} m {} {} l {} {} l S",
-                n(lw * 1.6), n(w * 0.2), n(h * 0.52), n(w * 0.42), n(h * 0.26), n(w * 0.8), n(h * 0.78)
+                n(lw * 1.6),
+                n(w * 0.2),
+                n(h * 0.52),
+                n(w * 0.42),
+                n(h * 0.26),
+                n(w * 0.8),
+                n(h * 0.78)
             ),
         )
     }

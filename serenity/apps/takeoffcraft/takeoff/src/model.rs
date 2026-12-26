@@ -1139,7 +1139,8 @@ pub fn read_project(json: &Value) -> Result<Read, String> {
     // MW.446: marks seen, the handover (read only; the seal says whether the figures are still the signed ones), the working copy's origin
     let mut seen = serde_json::Map::new();
     if let Some(r) = j.get("reviewed").and_then(Value::as_object) {
-        let have: HashSet<&str> = jv::arr(state.get("marks")).map_or(&[][..], Vec::as_slice).iter().filter_map(|m| jv::str(m.get("id"))).collect();
+        let have: HashSet<&str> =
+            jv::arr(state.get("marks")).map_or(&[][..], Vec::as_slice).iter().filter_map(|m| jv::str(m.get("id"))).collect();
         for (id, sig) in r.iter().take(limits::MARKS) {
             if let Some(sg) = sig.as_str().filter(|x| x.encode_utf16().count() <= 16)
                 && have.contains(id.as_str())

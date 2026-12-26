@@ -21,8 +21,14 @@ pub fn interface_limits() -> Value {
 }
 
 /// The codes the rules report.
-pub const INTERFACE_CODES: [&str; 6] =
-    ["iface.opening.novoid", "iface.opening.nohost", "iface.opening.fit", "iface.opening.overlap", "iface.lintel.missing", "iface.penetration"];
+pub const INTERFACE_CODES: [&str; 6] = [
+    "iface.opening.novoid",
+    "iface.opening.nohost",
+    "iface.opening.fit",
+    "iface.opening.overlap",
+    "iface.lintel.missing",
+    "iface.penetration",
+];
 
 /// `Number.isFinite(x)` on a JSON value: a finite number (a string is not).
 fn fin(v: Option<&Value>) -> Option<f64> {
@@ -236,14 +242,21 @@ fn map_key(v: Option<&Value>) -> String {
         None => "u".into(),
         Some(Value::Null) => "n".into(),
         Some(Value::String(s)) => format!("s{s}"),
-        Some(Value::Number(n)) => format!("d{}", n.as_f64().map_or(String::from("NaN"), |x| if x == 0.0 { "0".into() } else { x.to_string() })),
+        Some(Value::Number(n)) => {
+            format!("d{}", n.as_f64().map_or(String::from("NaN"), |x| if x == 0.0 { "0".into() } else { x.to_string() }))
+        }
         Some(Value::Bool(b)) => format!("b{b}"),
         Some(o) => format!("o{o}"),
     }
 }
 
 fn in_box(p: [f64; 3], b: [f64; 6], reach: f64) -> bool {
-    p[0] >= b[0] - reach && p[0] <= b[3] + reach && p[1] >= b[1] - reach && p[1] <= b[4] + reach && p[2] >= b[2] - reach && p[2] <= b[5] + reach
+    p[0] >= b[0] - reach
+        && p[0] <= b[3] + reach
+        && p[1] >= b[1] - reach
+        && p[1] <= b[4] + reach
+        && p[2] >= b[2] - reach
+        && p[2] <= b[5] + reach
 }
 fn arr_n<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
     let a = v?.as_array()?;
@@ -261,7 +274,10 @@ pub fn penetration_rules(crossings: &[Value], sleeves: &[Value], limits: Option<
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for c in crossings {
-        let (Some(service), Some(host)) = (c.get("service").filter(|v| truthy(Some(*v))), c.get("host").filter(|v| truthy(Some(*v)))) else { continue };
+        let (Some(service), Some(host)) = (c.get("service").filter(|v| truthy(Some(*v))), c.get("host").filter(|v| truthy(Some(*v))))
+        else {
+            continue;
+        };
         let k = format!("{}|{}", undef(service.get("id")), undef(host.get("id")));
         if !seen.insert(k) {
             continue;
@@ -317,7 +333,8 @@ pub fn interface_problems(findings: &[Value], t: Option<&dyn Fn(&str, &Value) ->
                 let reason = vars.get("reason").map_or_else(|| "undefined".to_string(), to_js_string);
                 let key = format!("iface.why.{reason}");
                 let w = t(&key, &json!({ "by": vars.get("by").cloned().unwrap_or(Value::Null) }));
-                if !w.is_empty() && w != key
+                if !w.is_empty()
+                    && w != key
                     && let Some(m) = vars.as_object_mut()
                 {
                     m.insert("why".into(), json!(w));
@@ -408,7 +425,9 @@ pub fn dc_interface_input(state: &Value) -> (Vec<Value>, Vec<Value>) {
         let id = format!("panel:{}", undef(p.get("id")));
         let name = if truthy(p.get("name")) { s_or(p.get("name"), "") } else { undef(p.get("id")) };
         walls.push(json!({ "id": id, "ref": "panel", "label": name, "length": p.get("length").cloned(), "height": p.get("height").cloned(), "discipline": "structure" }));
-        for (i, o) in p.get("openings").filter(|v| truthy(Some(*v))).and_then(Value::as_array).cloned().unwrap_or_default().iter().enumerate() {
+        for (i, o) in
+            p.get("openings").filter(|v| truthy(Some(*v))).and_then(Value::as_array).cloned().unwrap_or_default().iter().enumerate()
+        {
             let sill = if truthy(o.get("sill")) { o["sill"].clone() } else { json!(0) };
             openings.push(json!({
                 "id": format!("{id}:o{}", i + 1), "ref": "panel", "label": format!("{name} opening {}", i + 1), "kind": "opening", "host": id, "hasVoid": true,

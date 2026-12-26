@@ -9,7 +9,10 @@ use cc_takeoff::model::{project_json, read_project};
 use serde_json::Value;
 
 fn oracle() -> Vec<Value> {
-    serde_json::from_str::<Value>(include_str!("data/project_file_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default()
+    serde_json::from_str::<Value>(include_str!("data/project_file_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
 }
 
 /// Same data; numbers to 1e-9; key order is not compared (the Rust state keeps its own insertion order).

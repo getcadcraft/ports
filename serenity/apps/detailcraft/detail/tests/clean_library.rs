@@ -15,7 +15,10 @@ fn same(a: &Value, b: &Value) -> bool {
 
 #[test]
 fn stored_libraries_are_cleaned() {
-    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/clean_library_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/clean_library_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert_eq!(rows.len(), 10);
     for r in &rows {
         let got = clean_library(&r["c"]);

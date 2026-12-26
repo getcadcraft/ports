@@ -134,7 +134,11 @@ fn give_button_looks(doc: &mut LibDoc, f: &FieldInfo, radio: bool) {
                 .map(|x| doc.lookup(x))
                 .and_then(Obj::as_dict)
                 .is_some_and(|n| n.0.iter().any(|(key, _)| key != "Off"));
-            let rect: Option<Vec<f64>> = d.get("Rect").map(|x| doc.lookup(x)).and_then(Obj::as_arr).map(|a| a.iter().filter_map(|o| doc.lookup(o).as_num()).collect());
+            let rect: Option<Vec<f64>> = d
+                .get("Rect")
+                .map(|x| doc.lookup(x))
+                .and_then(Obj::as_arr)
+                .map(|a| a.iter().filter_map(|o| doc.lookup(o).as_num()).collect());
             (has_on, rect)
         };
         if has_on {

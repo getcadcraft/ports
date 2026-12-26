@@ -46,7 +46,12 @@ fn claims_match() {
         let sc = &r["sc"];
         let groups: Vec<KeptGroup> = list(&sc["groups"])
             .iter()
-            .map(|g| KeptGroup { print: s(&g["print"]), ids: strs(&g["ids"]), phase: g["phase"].as_f64().unwrap_or(0.0), letters: s(&g["letters"]) })
+            .map(|g| KeptGroup {
+                print: s(&g["print"]),
+                ids: strs(&g["ids"]),
+                phase: g["phase"].as_f64().unwrap_or(0.0),
+                letters: s(&g["letters"]),
+            })
             .collect();
         let ks: Vec<Kept> = list(&sc["kept"]).iter().map(kept).collect();
         let got = claim_kept(&groups, &ks, sc["kind"].as_str().unwrap_or(""), sc["phased"].as_bool().unwrap_or(false));
@@ -60,16 +65,25 @@ fn claims_match() {
 fn kept_from_matches() {
     let o = oracle();
     let i = &o["fromIn"];
-    let map = |v: &Value| -> HashMap<String, String> { v.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), s(v))).collect()).unwrap_or_default() };
+    let map = |v: &Value| -> HashMap<String, String> {
+        v.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), s(v))).collect()).unwrap_or_default()
+    };
     let input = KeptInput {
-        parts: list(&i["parts"]).iter().map(|p| KeptRow { mark: s(&p["mark"]), phase: p["phase"].as_f64(), ids: strs(&p["ids"]) }).collect(),
-        assemblies: list(&i["assemblies"]).iter().map(|p| KeptAsm { mark: s(&p["mark"]), phase: p["phase"].as_f64(), ids: strs(&p["ids"]), members: strs(&p["members"]) }).collect(),
+        parts: list(&i["parts"])
+            .iter()
+            .map(|p| KeptRow { mark: s(&p["mark"]), phase: p["phase"].as_f64(), ids: strs(&p["ids"]) })
+            .collect(),
+        assemblies: list(&i["assemblies"])
+            .iter()
+            .map(|p| KeptAsm { mark: s(&p["mark"]), phase: p["phase"].as_f64(), ids: strs(&p["ids"]), members: strs(&p["members"]) })
+            .collect(),
         forms: map(&i["forms"]),
         footing_mark: map(&i["footingMark"]),
         asm_mark: map(&i["asmMark"]),
         asm_of: map(&i["asmOf"]),
     };
-    let feet: Vec<KeptFooting> = list(&i["feet"]).iter().map(|f| KeptFooting { id: s(&f["id"]), phase: f["phase"].as_f64(), rec: f.clone() }).collect();
+    let feet: Vec<KeptFooting> =
+        list(&i["feet"]).iter().map(|f| KeptFooting { id: s(&f["id"]), phase: f["phase"].as_f64(), rec: f.clone() }).collect();
     let rows = list(&o["from"]);
     assert_eq!(rows.len(), 6);
     for r in &rows {

@@ -2202,7 +2202,13 @@ pub struct PointGrid {
 fn grid_bits(v: f64) -> u64 {
     // the cube number as a JS number: NaN is one key, and -0 is 0
     let c = (v).floor();
-    if c.is_nan() { f64::NAN.to_bits() } else if c == 0.0 { 0.0f64.to_bits() } else { c.to_bits() }
+    if c.is_nan() {
+        f64::NAN.to_bits()
+    } else if c == 0.0 {
+        0.0f64.to_bits()
+    } else {
+        c.to_bits()
+    }
 }
 
 impl PointGrid {

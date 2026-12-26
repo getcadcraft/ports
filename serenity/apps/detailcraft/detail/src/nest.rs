@@ -431,10 +431,12 @@ pub fn plate_rows_table(rows: &[PlateRow]) -> Vec<Vec<String>> {
         return Vec::new();
     }
     let (mut count, mut area, mut weight) = (0.0, 0.0, 0.0);
-    let mut out: Vec<Vec<String>> = vec![["mark", "thickness", "material", "length", "width", "shape", "count", "area", "each", "total"]
-        .iter()
-        .map(|k| t0(&format!("nest.plate.{k}")))
-        .collect()];
+    let mut out: Vec<Vec<String>> = vec![
+        ["mark", "thickness", "material", "length", "width", "shape", "count", "area", "each", "total"]
+            .iter()
+            .map(|k| t0(&format!("nest.plate.{k}")))
+            .collect(),
+    ];
     for r in rows {
         let w = r.b.unwrap_or(f64::NAN);
         let a = (match r.outline {
@@ -457,6 +459,17 @@ pub fn plate_rows_table(rows: &[PlateRow]) -> Vec<Vec<String>> {
             to_fixed(r.weight * r.count, 2),
         ]);
     }
-    out.push(vec![t0("nest.total"), String::new(), String::new(), String::new(), String::new(), String::new(), num_to_string(count), to_fixed(area, 4), String::new(), to_fixed(weight, 2)]);
+    out.push(vec![
+        t0("nest.total"),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        num_to_string(count),
+        to_fixed(area, 4),
+        String::new(),
+        to_fixed(weight, 2),
+    ]);
     out
 }

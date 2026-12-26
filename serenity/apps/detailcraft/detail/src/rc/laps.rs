@@ -318,11 +318,14 @@ pub fn lap_place(o: &Value) -> Value {
         Some(Value::String(s)) => s.clone(),
         Some(v) => crate::js::to_js_string(v),
     };
-    let others: Vec<f64> = o.get("others").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+    let others: Vec<f64> =
+        o.get("others").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
     let zones: Vec<Value> = o
         .get("free")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter(|z| matches!(z.get("role").and_then(Value::as_str), Some(r) if r == "all" || r == role)).cloned().collect())
+        .map(|a| {
+            a.iter().filter(|z| matches!(z.get("role").and_then(Value::as_str), Some(r) if r == "all" || r == role)).cloned().collect()
+        })
         .unwrap_or_default();
     let (lo, hi, step5) = (x0 + lap_l / 2.0, x1 - lap_l / 2.0, 5.0);
     let why = |c: f64| -> Option<&'static str> {

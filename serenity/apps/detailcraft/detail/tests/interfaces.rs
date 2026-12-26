@@ -17,7 +17,9 @@ fn list(v: &Value) -> Vec<Value> {
 /// An input as Rust takes it: "@undef" keys dropped, "@NaN" a text no number is.
 fn input(v: &Value) -> Value {
     match v {
-        Value::Object(m) => Value::Object(m.iter().filter(|(_, x)| *x != "@undef").map(|(k, x)| (k.clone(), input(x))).collect::<Map<_, _>>()),
+        Value::Object(m) => {
+            Value::Object(m.iter().filter(|(_, x)| *x != "@undef").map(|(k, x)| (k.clone(), input(x))).collect::<Map<_, _>>())
+        }
         Value::Array(a) => Value::Array(a.iter().map(input).collect()),
         Value::String(s) if s == "@NaN" => Value::from("x"),
         other => other.clone(),
@@ -27,10 +29,13 @@ fn same(g: &Value, w: &Value) -> bool {
     match (g, w) {
         (Value::Null, Value::String(s)) => s == "@undef",
         (Value::String(a), Value::String(b)) if a == "$NaN" => b == "@NaN",
-        (Value::Number(a), Value::Number(b)) => (a.as_f64().unwrap_or(f64::NAN) - b.as_f64().unwrap_or(f64::NAN)).abs() <= 1e-9 * (1.0 + b.as_f64().unwrap_or(0.0).abs()),
+        (Value::Number(a), Value::Number(b)) => {
+            (a.as_f64().unwrap_or(f64::NAN) - b.as_f64().unwrap_or(f64::NAN)).abs() <= 1e-9 * (1.0 + b.as_f64().unwrap_or(0.0).abs())
+        }
         (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y)),
         (Value::Object(a), Value::Object(b)) => {
-            a.iter().all(|(k, v)| b.get(k).map_or(v.is_null(), |w| same(v, w))) && b.iter().all(|(k, w)| a.get(k).is_some_and(|v| same(v, w)) || w == "@undef")
+            a.iter().all(|(k, v)| b.get(k).map_or(v.is_null(), |w| same(v, w)))
+                && b.iter().all(|(k, w)| a.get(k).is_some_and(|v| same(v, w)) || w == "@undef")
         }
         _ => g == w,
     }
@@ -52,10 +57,15 @@ fn opening_rules_problems_and_pairs() {
     for (i, r) in rules.iter().enumerate() {
         let s = &r["s"];
         let limits = input(&s["limits"]);
-        let got = opening_rules(&list(&input(&s["walls"])), &list(&input(&s["openings"])), if limits.is_null() { None } else { Some(&limits) });
+        let got =
+            opening_rules(&list(&input(&s["walls"])), &list(&input(&s["openings"])), if limits.is_null() { None } else { Some(&limits) });
         total += got.len();
         all_same(&got, &r["v"], &format!("findings of set {i}"));
-        assert!(same(&merge_interface_limits(if limits.is_null() { None } else { Some(&limits) }), &r["merged"]), "limits of set {i}: {}", merge_interface_limits(Some(&limits)));
+        assert!(
+            same(&merge_interface_limits(if limits.is_null() { None } else { Some(&limits) }), &r["merged"]),
+            "limits of set {i}: {}",
+            merge_interface_limits(Some(&limits))
+        );
         let p = &o["problems"][i];
         all_same(&interface_problems(&got, None, "element"), &p["plain"], &format!("problems of set {i}"));
         let t = |k: &str, v: &Value| -> String {
@@ -102,7 +112,13 @@ fn detailcraft_walls_and_openings() {
         all_same(&r.pairs, &d["v"]["pairs"], &format!("pairs of model {i}"));
         assert_eq!(r.checked as u64, d["v"]["checked"].as_u64().unwrap_or(999));
         let lim = serde_json::json!({ "lintelOver": 800 });
-        let t = |k: &str, v: &Value| if k == "iface.lintel.missing" { format!("L {}", cc_detail::js::num_to_string(v["width"].as_f64().unwrap_or(f64::NAN))) } else { k.to_string() };
+        let t = |k: &str, v: &Value| {
+            if k == "iface.lintel.missing" {
+                format!("L {}", cc_detail::js::num_to_string(v["width"].as_f64().unwrap_or(f64::NAN)))
+            } else {
+                k.to_string()
+            }
+        };
         let r2 = dc_interfaces(&st, Some(&lim), Some(&t));
         all_same(&r2.problems, &d["tr"]["problems"], &format!("translated problems of model {i}"));
     }

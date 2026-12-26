@@ -31,14 +31,23 @@ fn what_a_file_is() {
 fn images_and_the_saved_signatures() {
     let o = oracle();
     for r in &list(&o["clean"]) {
-        let s = if r["s"] == "@big" { format!("data:image/png;base64,{}", "A".repeat(5 * 1024 * 1024)) } else { r["s"].as_str().unwrap_or("").to_string() };
+        let s = if r["s"] == "@big" {
+            format!("data:image/png;base64,{}", "A".repeat(5 * 1024 * 1024))
+        } else {
+            r["s"].as_str().unwrap_or("").to_string()
+        };
         let as_value = Value::String(s.clone());
         let arg = if r["s"].is_string() { Some(&as_value) } else { None };
         assert_eq!(clean_image_value(arg), r["v"].as_str().unwrap_or(""), "{}", r["s"]);
         let info = image_info(&s).map(|i| (i.mime.to_string(), f64::from(i.width), f64::from(i.height), i.bytes.len() as f64));
         match r["info"].as_array() {
             Some(w) => {
-                let want = (w[0].as_str().unwrap_or("").to_string(), w[1].as_f64().unwrap_or(-1.0), w[2].as_f64().unwrap_or(-1.0), w[3].as_f64().unwrap_or(-1.0));
+                let want = (
+                    w[0].as_str().unwrap_or("").to_string(),
+                    w[1].as_f64().unwrap_or(-1.0),
+                    w[2].as_f64().unwrap_or(-1.0),
+                    w[3].as_f64().unwrap_or(-1.0),
+                );
                 assert_eq!(info, Some(want), "{}", r["s"]);
             }
             None => assert_eq!(info, None, "{}", r["s"]),

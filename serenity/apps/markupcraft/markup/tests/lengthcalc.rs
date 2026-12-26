@@ -54,7 +54,10 @@ fn dims_scopes_and_columns() {
         let v = r["v"].as_str().filter(|s| *s != "@undef");
         assert_eq!(clean_scope(v).unwrap_or("@undef"), r["r"].as_str().unwrap_or("?"), "{r}");
     }
-    assert_eq!(DIM_TOOLS.map(|(k, v)| (k.to_string(), v.to_string())).to_vec(), vec![("lengthnote".to_string(), "length".to_string()), ("areanote".to_string(), "area".to_string())]);
+    assert_eq!(
+        DIM_TOOLS.map(|(k, v)| (k.to_string(), v.to_string())).to_vec(),
+        vec![("lengthnote".to_string(), "length".to_string()), ("areanote".to_string(), "area".to_string())]
+    );
     assert_eq!(o["tools"], json!({ "lengthnote": "length", "areanote": "area" }));
     let m = markup_from_value(&json!({ "id": "a", "type": "line", "fields": { "po": "P-17" } }));
     let c = CsvColumn { key: "po".into(), name: "PO".into() };

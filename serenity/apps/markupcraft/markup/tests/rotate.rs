@@ -61,7 +61,10 @@ fn centers_and_patches() {
         let picked: Vec<&_> = ids.iter().filter_map(|id| all.iter().find(|m| m.id == *id)).collect();
         let got = rotate_center(&picked);
         let want = list(&c["v"]);
-        assert!(near(got[0], want[0].as_f64().unwrap_or(f64::NAN)) && near(got[1], want[1].as_f64().unwrap_or(f64::NAN)), "center of {ids:?}");
+        assert!(
+            near(got[0], want[0].as_f64().unwrap_or(f64::NAN)) && near(got[1], want[1].as_f64().unwrap_or(f64::NAN)),
+            "center of {ids:?}"
+        );
     }
     let rows = list(&o["patch"]);
     assert_eq!(rows.len(), 17 * 21 * 3);

@@ -136,7 +136,8 @@ pub fn left_out(m: &Markup, f: Option<&LegendFilter>, name: &dyn Fn(&Markup) -> 
     if words.is_empty() {
         return false;
     }
-    let hay: Vec<String> = [m.subject.clone(), name(m), m.kind.clone(), m.label.clone(), m.layer.clone()].iter().map(|x| lower(x)).collect();
+    let hay: Vec<String> =
+        [m.subject.clone(), name(m), m.kind.clone(), m.label.clone(), m.layer.clone()].iter().map(|x| lower(x)).collect();
     words.iter().any(|w| hay.iter().any(|h| h.contains(w.as_str())))
 }
 

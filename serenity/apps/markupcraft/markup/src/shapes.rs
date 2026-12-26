@@ -474,7 +474,14 @@ pub fn legend_swatch(color: &str, kind: &str, at: &dyn Fn(f64, f64) -> P, x: f64
         "measure" => {
             let (a, b) = (p(0.04, 0.5), p(0.96, 0.5));
             let (t1a, t1b, t2a, t2b) = (p(0.04, 0.1), p(0.04, 0.9), p(0.96, 0.1), p(0.96, 0.9));
-            let mut m = line_path(vec![Seg::M(a[0], a[1]), Seg::L(b[0], b[1]), Seg::M(t1a[0], t1a[1]), Seg::L(t1b[0], t1b[1]), Seg::M(t2a[0], t2a[1]), Seg::L(t2b[0], t2b[1])]);
+            let mut m = line_path(vec![
+                Seg::M(a[0], a[1]),
+                Seg::L(b[0], b[1]),
+                Seg::M(t1a[0], t1a[1]),
+                Seg::L(t1b[0], t1b[1]),
+                Seg::M(t2a[0], t2a[1]),
+                Seg::L(t2b[0], t2b[1]),
+            ]);
             m.cap = "butt";
             vec![m]
         }
@@ -483,7 +490,14 @@ pub fn legend_swatch(color: &str, kind: &str, at: &dyn Fn(f64, f64) -> P, x: f64
             let (a, m, b) = (p(0.04, 0.9), p(0.5, 0.0), p(0.96, 0.9));
             vec![line_path(vec![
                 Seg::M(a[0], a[1]),
-                Seg::C(a[0] + (m[0] - a[0]) * 0.9, a[1] + (m[1] - a[1]) * 0.9, b[0] + (m[0] - b[0]) * 0.9, b[1] + (m[1] - b[1]) * 0.9, b[0], b[1]),
+                Seg::C(
+                    a[0] + (m[0] - a[0]) * 0.9,
+                    a[1] + (m[1] - a[1]) * 0.9,
+                    b[0] + (m[0] - b[0]) * 0.9,
+                    b[1] + (m[1] - b[1]) * 0.9,
+                    b[0],
+                    b[1],
+                ),
             ])]
         }
         "angle" => {

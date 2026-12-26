@@ -30,7 +30,17 @@ fn button_looks_match() {
 #[test]
 fn selection_paint_matches() {
     let o: Value = serde_json::from_str(include_str!("data/handles_layer_oracle.json")).unwrap_or(Value::Null);
-    let color = |l: &str| match l { "A" => "#ff0000", "B" => "#ffffff", "C" => "#000000", "D" => "red", "E" => "rgb(10,20,30)", _ => "#123456" }.to_string();
+    let color = |l: &str| {
+        match l {
+            "A" => "#ff0000",
+            "B" => "#ffffff",
+            "C" => "#000000",
+            "D" => "red",
+            "E" => "rgb(10,20,30)",
+            _ => "#123456",
+        }
+        .to_string()
+    };
     let rows = o["paint"].as_array().cloned().unwrap_or_default();
     assert_eq!(rows.len(), 8 * 5 * 3);
     for r in &rows {

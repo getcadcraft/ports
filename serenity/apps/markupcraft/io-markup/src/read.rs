@@ -1417,8 +1417,13 @@ pub fn read_notes_stream(doc: &LibDoc) -> NotesStream {
         let Obj::Stream(st) = doc.lookup(cat.get(NOTES_KEY)?) else { return None };
         let bytes = crate::libdoc::decode_stream(st)?;
         let v: Value = serde_json::from_slice(&bytes).ok()?;
-        let take = |k: &str, max: usize| v.get(k).and_then(Value::as_array).map(|a| a.iter().take(max).cloned().collect()).unwrap_or_default();
-        let uid = v.get("uid").and_then(Value::as_str).filter(|u| u.len() == 32 && u.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).map(str::to_string);
+        let take =
+            |k: &str, max: usize| v.get(k).and_then(Value::as_array).map(|a| a.iter().take(max).cloned().collect()).unwrap_or_default();
+        let uid = v
+            .get("uid")
+            .and_then(Value::as_str)
+            .filter(|u| u.len() == 32 && u.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+            .map(str::to_string);
         Some(NotesStream { notes: take("notes", 5000), sealed: take("sealed", 200), uid })
     };
     read().unwrap_or_default()

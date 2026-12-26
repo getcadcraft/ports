@@ -109,7 +109,12 @@ pub fn part_mesh(p: &Part) -> Option<Value> {
         for l in &ordered {
             for (i, p1) in l.iter().enumerate() {
                 let p2 = l.get((i + 1) % l.len()).copied().unwrap_or(*p1);
-                let q = [vert(&mut pts, a, p1[0], p1[1]), vert(&mut pts, a, p2[0], p2[1]), vert(&mut pts, z, p2[0], p2[1]), vert(&mut pts, z, p1[0], p1[1])];
+                let q = [
+                    vert(&mut pts, a, p1[0], p1[1]),
+                    vert(&mut pts, a, p2[0], p2[1]),
+                    vert(&mut pts, z, p2[0], p2[1]),
+                    vert(&mut pts, z, p1[0], p1[1]),
+                ];
                 counts.push(4);
                 index.extend(q);
             }
@@ -185,7 +190,11 @@ pub fn steel_usd(built: &Built, marks: Option<&Marks>, format: &str, name: &str)
     for (main_id, parts) in &groups {
         let main = built.get(main_id).or_else(|| parts.first().copied());
         let amark = marks.and_then(|m| m.asm_mark(main_id)).map(str::to_string);
-        let nm = pick(amark.clone(), main.and_then(|m| m.name.as_ref().map(ToString::to_string)), main.and_then(|m| m.role.clone()).unwrap_or_else(|| main_id.clone()));
+        let nm = pick(
+            amark.clone(),
+            main.and_then(|m| m.name.as_ref().map(ToString::to_string)),
+            main.and_then(|m| m.role.clone()).unwrap_or_else(|| main_id.clone()),
+        );
         let nm = if nm.is_empty() { main_id.clone() } else { nm };
         let ap = b.group(&root, &nm, &json!({ "kind": "component", "displayName": nm })).map_err(e)?;
         if let Some(a) = &amark {
@@ -194,7 +203,11 @@ pub fn steel_usd(built: &Built, marks: Option<&Marks>, format: &str, name: &str)
         report.assemblies += 1;
         for p in parts {
             let mark = marks.and_then(|m| m.part_mark(&p.id)).map(str::to_string);
-            let pn = pick(mark.clone(), p.name.as_ref().map(ToString::to_string), p.role.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| p.id.clone()));
+            let pn = pick(
+                mark.clone(),
+                p.name.as_ref().map(ToString::to_string),
+                p.role.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| p.id.clone()),
+            );
             let pp = b.group(&ap, &pn, &json!({ "kind": "subcomponent", "displayName": pn })).map_err(e)?;
             b.attr(&pp, "ifc:class", "token", Some(&json!(p.ifc.unwrap_or("IfcMember"))), &custom).map_err(e)?;
             if let Some(m) = &mark {

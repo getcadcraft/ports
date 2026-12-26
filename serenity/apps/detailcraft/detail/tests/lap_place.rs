@@ -7,7 +7,10 @@ use serde_json::Value;
 
 #[test]
 fn laps_stop_where_the_js_stops() {
-    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/lap_place_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/lap_place_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert_eq!(rows.len(), 5 * 20 * 4);
     for r in &rows {
         let mut o = r["o"].clone();

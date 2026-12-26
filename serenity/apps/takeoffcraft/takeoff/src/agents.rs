@@ -61,10 +61,8 @@ fn list<'a>(state: &'a Value, k: &str) -> &'a [Value] {
 pub fn takeoff_summary(state: &Value, sheet_label: &dyn Fn(&str) -> String) -> Value {
     let q = quantities(state, &QOpts::default());
     let unscaled: f64 = q.list.iter().fold(0.0, |a, (_, qq)| a + qq.unscaled);
-    let files: Vec<Value> = list(state, "files")
-        .iter()
-        .map(|f| json!({ "name": f.get("name"), "pages": f.get("pages"), "sha256": f.get("hash") }))
-        .collect();
+    let files: Vec<Value> =
+        list(state, "files").iter().map(|f| json!({ "name": f.get("name"), "pages": f.get("pages"), "sha256": f.get("hash") })).collect();
     let scaled: Vec<Value> = jv::obj(state.get("sheets"))
         .map(|o| {
             o.iter()
@@ -130,7 +128,8 @@ pub fn takeoff_quantities(state: &Value, sheet_label: &dyn Fn(&str) -> String, b
             let empty = crate::model::Q::default();
             let qq = q.get(&id).unwrap_or(&empty);
             let ty = jv::to_string(it.get("type"));
-            let qty = if ty == "fixed" { qq.fixed.unwrap_or_else(|| jv::num(it.get("qty")).unwrap_or(f64::NAN)) } else { item_qty(it, &qq.tot) };
+            let qty =
+                if ty == "fixed" { qq.fixed.unwrap_or_else(|| jv::num(it.get("qty")).unwrap_or(f64::NAN)) } else { item_qty(it, &qq.tot) };
             let unit = jv::to_string(it.get("unit"));
             let mut o = Obj::new();
             o.insert("id".into(), it.get("id").cloned().unwrap_or(Value::Null));
@@ -227,7 +226,9 @@ pub fn takeoff_estimate(state: &Value) -> Value {
         None => json!({ "signedOff": false }),
     };
     let handover = match state.get("handover").filter(|v| jv::truthy(Some(v))) {
-        Some(h) => json!({ "handedOver": true, "readOnly": true, "by": h.get("by"), "at": h.get("at"), "sealIntact": h.get("sealOk"), "review": h.get("review") }),
+        Some(h) => {
+            json!({ "handedOver": true, "readOnly": true, "by": h.get("by"), "at": h.get("at"), "sealIntact": h.get("sealOk"), "review": h.get("review") })
+        }
         None => {
             let mut o = Obj::new();
             o.insert("handedOver".into(), Value::Bool(false));
@@ -248,7 +249,8 @@ pub fn takeoff_estimate(state: &Value) -> Value {
     out.insert("incomplete".into(), Value::Bool(e.incomplete));
     out.insert("missingRates".into(), Value::Array(missing.clone()));
     out.insert("missingRateCount".into(), n(missing.len() as f64));
-    let lay = layout_answer(&estimate_layout(state, &ej, None), &json!({ "mat": "materialCents", "lab": "laborCents", "total": "totalCents" }));
+    let lay =
+        layout_answer(&estimate_layout(state, &ej, None), &json!({ "mat": "materialCents", "lab": "laborCents", "total": "totalCents" }));
     if jv::truthy(Some(&lay)) {
         out.insert("layout".into(), lay);
     }

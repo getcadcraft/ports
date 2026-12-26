@@ -29,7 +29,12 @@ fn previews_match() {
     for r in &rows {
         let state = State::from_value(o["states"][r["setup"].as_str().unwrap_or("")].clone());
         let j = &r["joint"];
-        let ends = MitreEnds { a: j["a"].as_str().unwrap_or(""), a_end: j["aEnd"].as_str().unwrap_or(""), b: j["b"].as_str().unwrap_or(""), b_end: j["bEnd"].as_str().unwrap_or("") };
+        let ends = MitreEnds {
+            a: j["a"].as_str().unwrap_or(""),
+            a_end: j["aEnd"].as_str().unwrap_or(""),
+            b: j["b"].as_str().unwrap_or(""),
+            b_end: j["bEnd"].as_str().unwrap_or(""),
+        };
         let params = if r["params"].is_null() { None } else { Some(&r["params"]) };
         let got = mitre_preview(&state, &ends, params, r["id"].as_str()).unwrap_or_else(|e| panic!("{}: {e}", r["setup"]));
         let w = &r["v"];

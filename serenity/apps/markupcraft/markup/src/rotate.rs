@@ -92,7 +92,10 @@ pub fn rotate_patch(m: &Markup, deg: f64, center: Option<P>) -> Option<Value> {
         if m.kind == "area"
             && let Some(h) = m.holes.as_ref().filter(|h| !h.is_empty())
         {
-            patch.insert("holes".into(), Value::Array(h.iter().map(|r| pts_json(&r.iter().map(|p| turn(*p)).collect::<Vec<_>>())).collect()));
+            patch.insert(
+                "holes".into(),
+                Value::Array(h.iter().map(|r| pts_json(&r.iter().map(|p| turn(*p)).collect::<Vec<_>>())).collect()),
+            );
         }
         return Some(Value::Object(patch));
     }

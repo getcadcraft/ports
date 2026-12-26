@@ -23,8 +23,8 @@
 // counts are JS numbers (f64) by design
 #![allow(clippy::cast_precision_loss)]
 
-pub mod arcmethods;
 pub mod agents;
+pub mod arcmethods;
 pub mod arcs;
 pub mod autosave;
 pub mod bid;
@@ -44,10 +44,9 @@ pub mod carbon_factors;
 pub mod casings;
 pub mod chunks;
 pub mod clipboard;
-pub mod countmarker;
-pub mod handlecolor;
 pub mod collate;
 pub mod countall;
+pub mod countmarker;
 pub mod curtains;
 pub mod defaults;
 pub mod estimate_layout;
@@ -56,6 +55,7 @@ pub mod finishes;
 pub mod fixedqty;
 pub mod formula;
 pub mod geom;
+pub mod handlecolor;
 pub mod history;
 pub mod i18n;
 pub mod ids;

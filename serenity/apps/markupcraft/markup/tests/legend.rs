@@ -51,7 +51,10 @@ fn rows_kinds_and_keys() {
         let want_t = list(&r["v"]["types"]);
         assert_eq!(got.types.len(), want_t.len(), "kinds {r}");
         for (g, w) in got.types.iter().zip(&want_t) {
-            assert_eq!((g.0.as_str(), g.1.as_str(), g.2), (w["type"].as_str().unwrap_or(""), w["name"].as_str().unwrap_or(""), w["n"].as_f64().unwrap_or(-1.0)));
+            assert_eq!(
+                (g.0.as_str(), g.1.as_str(), g.2),
+                (w["type"].as_str().unwrap_or(""), w["name"].as_str().unwrap_or(""), w["n"].as_f64().unwrap_or(-1.0))
+            );
         }
         let want_l = list(&r["v"]["layers"]);
         assert_eq!(got.layers.len(), want_l.len(), "layers {r}");
@@ -68,7 +71,15 @@ fn rows_kinds_and_keys() {
         let want = list(&r["rows"]);
         assert_eq!(got.len(), want.len(), "rows {} {} {} {}", r["ni"], r["scope"], r["sheet"], r["fi"]);
         for (g, w) in got.iter().zip(&want) {
-            assert_eq!((g.label.as_str(), g.color.as_str(), g.kind.as_str(), g.n), (w["label"].as_str().unwrap_or(""), w["color"].as_str().unwrap_or(""), w["type"].as_str().unwrap_or(""), w["n"].as_f64().unwrap_or(-1.0)));
+            assert_eq!(
+                (g.label.as_str(), g.color.as_str(), g.kind.as_str(), g.n),
+                (
+                    w["label"].as_str().unwrap_or(""),
+                    w["color"].as_str().unwrap_or(""),
+                    w["type"].as_str().unwrap_or(""),
+                    w["n"].as_f64().unwrap_or(-1.0)
+                )
+            );
         }
         assert_eq!(rows_key(&got), r["key"].as_str().unwrap_or(""));
     }

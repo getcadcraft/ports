@@ -326,7 +326,9 @@ pub fn clean_kept(x: &Value) -> Option<Kept> {
             .iter()
             .take(20000)
             .map(|v| str_of(Some(v)))
-            .filter(|i| (1..=80).contains(&i.chars().count()) && i.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-')))
+            .filter(|i| {
+                (1..=80).contains(&i.chars().count()) && i.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
+            })
             .collect(),
         _ => Vec::new(),
     };

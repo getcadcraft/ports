@@ -21,7 +21,9 @@ fn close(a: f64, b: f64) -> bool {
 fn same(g: &Seg, w: &Seg) -> bool {
     match (g, w) {
         (Seg::M(a, b), Seg::M(c, d)) | (Seg::L(a, b), Seg::L(c, d)) => close(*a, *c) && close(*b, *d),
-        (Seg::C(a, b, c, d, e, f), Seg::C(a2, b2, c2, d2, e2, f2)) => [(a, a2), (b, b2), (c, c2), (d, d2), (e, e2), (f, f2)].iter().all(|(x, y)| close(**x, **y)),
+        (Seg::C(a, b, c, d, e, f), Seg::C(a2, b2, c2, d2, e2, f2)) => {
+            [(a, a2), (b, b2), (c, c2), (d, d2), (e, e2), (f, f2)].iter().all(|(x, y)| close(**x, **y))
+        }
         (Seg::Z, Seg::Z) => true,
         _ => false,
     }
@@ -29,7 +31,8 @@ fn same(g: &Seg, w: &Seg) -> bool {
 
 #[test]
 fn every_swatch_matches() {
-    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/swatch_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let rows: Vec<Value> =
+        serde_json::from_str::<Value>(include_str!("data/swatch_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
     assert_eq!(rows.len(), 3 * 21 * 2);
     for r in &rows {
         let f = |k: &str| r[k].as_f64().unwrap_or(f64::NAN);
@@ -47,8 +50,19 @@ fn every_swatch_matches() {
             assert!(g.d.iter().zip(&d).all(|(a, b)| same(a, b)), "{} path {:?} vs {:?}", r["type"], g.d, d);
             assert_eq!(g.stroke.as_deref(), w["stroke"].as_str(), "{}", r["type"]);
             assert_eq!(g.fill.as_deref(), w["fill"].as_str(), "{}", r["type"]);
-            assert!(close(g.w, w["w"].as_f64().unwrap_or(f64::NAN)) && close(g.alpha, w["alpha"].as_f64().unwrap_or(f64::NAN)) && close(g.falpha, w["falpha"].as_f64().unwrap_or(f64::NAN)), "{} widths", r["type"]);
-            assert_eq!((g.cap, g.join, g.blend), (w["cap"].as_str().unwrap_or("?"), w["join"].as_str().unwrap_or("?"), w["blend"].as_str()), "{}", r["type"]);
+            assert!(
+                close(g.w, w["w"].as_f64().unwrap_or(f64::NAN))
+                    && close(g.alpha, w["alpha"].as_f64().unwrap_or(f64::NAN))
+                    && close(g.falpha, w["falpha"].as_f64().unwrap_or(f64::NAN)),
+                "{} widths",
+                r["type"]
+            );
+            assert_eq!(
+                (g.cap, g.join, g.blend),
+                (w["cap"].as_str().unwrap_or("?"), w["join"].as_str().unwrap_or("?"), w["blend"].as_str()),
+                "{}",
+                r["type"]
+            );
         }
     }
 }

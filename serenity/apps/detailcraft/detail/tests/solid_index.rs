@@ -15,14 +15,29 @@ fn ids(v: &Value) -> Vec<usize> {
 
 #[test]
 fn the_index_finds_what_the_js_finds() {
-    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/solid_index_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/solid_index_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert_eq!(rows.len(), 6);
     for r in &rows {
-        let boxes: Vec<Obb> = r["boxes"].as_array().cloned().unwrap_or_default().iter().map(|b| Obb { c: v3(&b["c"]), ax: [v3(&b["ax"][0]), v3(&b["ax"][1]), v3(&b["ax"][2])], h: v3(&b["h"]) }).collect();
+        let boxes: Vec<Obb> = r["boxes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|b| Obb { c: v3(&b["c"]), ax: [v3(&b["ax"][0]), v3(&b["ax"][1]), v3(&b["ax"][2])], h: v3(&b["h"]) })
+            .collect();
         let cell = r["opt"]["cell"].as_f64().unwrap_or(1000.0);
         let margin = r["opt"]["margin"].as_f64().unwrap_or(3.0);
         let ix = SolidIndex::new(&boxes, cell, margin);
-        let want: Vec<(usize, usize)> = r["pairs"].as_array().cloned().unwrap_or_default().iter().map(|p| (p[0].as_u64().unwrap_or(0) as usize, p[1].as_u64().unwrap_or(0) as usize)).collect();
+        let want: Vec<(usize, usize)> = r["pairs"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|p| (p[0].as_u64().unwrap_or(0) as usize, p[1].as_u64().unwrap_or(0) as usize))
+            .collect();
         assert_eq!(ix.pairs(), want, "pairs of {} boxes over {}", r["n"], r["spread"]);
         for q in r["near"].as_array().cloned().unwrap_or_default() {
             assert_eq!(ix.near(v3(&q["p"])), ids(&q["v"]), "near {}", q["p"]);
@@ -47,7 +62,11 @@ fn every_overlapping_pair_is_a_candidate() {
     for _ in 0..80 {
         let a: f64 = rnd() * 3.0;
         let (c, n) = (a.cos(), a.sin());
-        boxes.push(Obb { c: [(rnd() - 0.5) * 5000.0, (rnd() - 0.5) * 5000.0, (rnd() - 0.5) * 1000.0], ax: [[c, n, 0.0], [-n, c, 0.0], [0.0, 0.0, 1.0]], h: [100.0 + rnd() * 1500.0, 20.0 + rnd() * 200.0, 20.0 + rnd() * 200.0] });
+        boxes.push(Obb {
+            c: [(rnd() - 0.5) * 5000.0, (rnd() - 0.5) * 5000.0, (rnd() - 0.5) * 1000.0],
+            ax: [[c, n, 0.0], [-n, c, 0.0], [0.0, 0.0, 1.0]],
+            h: [100.0 + rnd() * 1500.0, 20.0 + rnd() * 200.0, 20.0 + rnd() * 200.0],
+        });
     }
     let pairs: std::collections::HashSet<(usize, usize)> = SolidIndex::new(&boxes, 1000.0, tol + 1.0).pairs().into_iter().collect();
     let mut overlapping = 0;

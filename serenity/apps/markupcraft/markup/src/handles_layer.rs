@@ -29,9 +29,11 @@ fn rgb_fast(s: &str) -> Option<[f64; 3]> {
         let d = hex_digits(h)?;
         return match d.len() {
             3 => Some([0, 1, 2].map(|i| f64::from(d.get(i).copied().unwrap_or(0) * 17))),
-            6 | 8 => Some([0, 2, 4].map(|i| {
-                f64::from(d.get(i).copied().unwrap_or(0).saturating_mul(16).saturating_add(d.get(i + 1).copied().unwrap_or(0)))
-            })),
+            6 | 8 => {
+                Some([0, 2, 4].map(|i| {
+                    f64::from(d.get(i).copied().unwrap_or(0).saturating_mul(16).saturating_add(d.get(i + 1).copied().unwrap_or(0)))
+                }))
+            }
             _ => None,
         };
     }

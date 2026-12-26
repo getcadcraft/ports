@@ -16,7 +16,10 @@ fn pt(v: &Value) -> [f64; 3] {
 
 #[test]
 fn neighbours_come_in_the_js_order() {
-    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/point_grid_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/point_grid_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert_eq!(rows.len(), 4);
     for r in &rows {
         let mut g = PointGrid::new(r["cell"].as_f64().unwrap_or(1.0));
@@ -26,7 +29,8 @@ fn neighbours_come_in_the_js_order() {
             g.add(i, *p);
         }
         for (i, p) in pts.iter().enumerate() {
-            let want: Vec<usize> = r["near"][i].as_array().cloned().unwrap_or_default().iter().map(|v| v.as_u64().unwrap_or(9999) as usize).collect();
+            let want: Vec<usize> =
+                r["near"][i].as_array().cloned().unwrap_or_default().iter().map(|v| v.as_u64().unwrap_or(9999) as usize).collect();
             assert_eq!(g.near(*p), want, "cell {} point {i}", r["cell"]);
         }
     }

@@ -3460,5 +3460,10 @@ pub fn anchor_diagonals(grids_x: &[(String, f64)], grids_y: &[(String, f64)]) ->
         }
     }
     let (a, b, c, d) = (gx.first()?, gx.last()?, gy.first()?, gy.last()?);
-    Some(AnchorDiagonals { bays, from: format!("{}/{}", c.0, a.0), to: format!("{}/{}", d.0, b.0), overall: crate::js::hypot(b.1 - a.1, d.1 - c.1) })
+    Some(AnchorDiagonals {
+        bays,
+        from: format!("{}/{}", c.0, a.0),
+        to: format!("{}/{}", d.0, b.0),
+        overall: crate::js::hypot(b.1 - a.1, d.1 - c.1),
+    })
 }

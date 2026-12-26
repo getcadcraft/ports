@@ -825,4 +825,3 @@ mod shaped_tests {
         assert!(shop.items.iter().filter(|it| matches!(it, Item::Circle { .. })).count() >= 1);
     }
 }
-

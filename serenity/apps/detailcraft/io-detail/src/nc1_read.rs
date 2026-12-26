@@ -177,11 +177,8 @@ pub fn read_nc1_lenient(text: &str) -> Result<Value, String> {
     if all.len() > NC_LIMITS.lines {
         return Err(t0("nc.read.too-big"));
     }
-    let raw: Vec<&str> = all
-        .iter()
-        .map(|l| l.trim_end_matches([' ', '\t', '\r']))
-        .filter(|l| !l.trim_start_matches(is_ws).starts_with("**"))
-        .collect();
+    let raw: Vec<&str> =
+        all.iter().map(|l| l.trim_end_matches([' ', '\t', '\r'])).filter(|l| !l.trim_start_matches(is_ws).starts_with("**")).collect();
     let mut notes: Vec<String> = Vec::new();
     let mut s = 0usize;
     while raw.get(s).is_some_and(|l| cc_cad::js::trim(l).is_empty()) {
