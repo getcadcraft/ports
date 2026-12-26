@@ -161,6 +161,8 @@ pub fn ops_of(records: &[Op], reverse: bool) -> Vec<J> {
             }
             // live.js opsOf: a field-record change is not a markup op and does not go on the wire
             Op::Rec { .. } => {}
+            // page-content edits are this window's own (`base-ui.js`); another person's steps carry no base op
+            Op::Base { .. } => {}
         }
     }
     out
@@ -634,6 +636,7 @@ impl MkLive<'_> {
                 Ok(mut p) => {
                     p.mode = "markup";
                     p.zone = self.0.zone;
+                    p.takeoff.prices_attach(self.0.services.store.clone());
                     if let Some(h) = self.0.live_hold_mk.take() {
                         p.store.markups = h.markups;
                         p.store.calibrations = h.calibrations;

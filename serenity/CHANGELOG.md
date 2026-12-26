@@ -4,6 +4,132 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-25 — 0.16.0 gap pass (re-plan): CadCraft arrays slice 2/2
+
+- `CAD-015`: **arrays.js 2/2 and all of arrays-cmd.js — the edit hook, the curve link pass, item swapping, the grips
+  and the commands**. `cc_cad_geom::arrays` gains `array_copies` (the copies for every item but the first, `limit` →
+  `None`), `from_plain` (the prompt's numbers as the raw numbers object), `array_assoc_on` / `set_array_assoc` (over
+  the engine's own setting), `item_at` (its box wins, the nearest centre breaks a tie), `replace_items` (the
+  replacement block shifted to the array's base point, the objects removed, `rep` written and the block synced with
+  the old replacements excluded), `array_grips` / `array_grip_move` (`p`, `arr:dx` / `arr:dy` / `arr:cols` /
+  `arr:rows` / `arr:items` / `arr:fill` / `arr:sp`, `radial_unit`, `item_turn_point`), `array_hook` with `link_pass`
+  (a copied curve gets a token of its own and the array copied with it follows the copy; an arrived array is tied
+  only to a curve touched or copied in the same step; a moved curve's array follows it in the array's coordinates,
+  an erased curve unlinks the array, a curve that changed to a non-curve keeps the shape and notes
+  `arrays.follow.curve`; changed numbers rebuild the block, dropped replacement blocks no longer shown are removed,
+  an erased array removes its unnamed array block and the unnamed source blocks inside when nothing else uses
+  them), `install` (the op hook), `raw_of`, `is_anon_name`, `array_of_obj`. `cc_cad::doc` gains `EntOp` / `OpHook` /
+  `install_op_hook` and `Doc::get_in`; an op hook that fails is noted and the user's change stands, as doc.js
+  catches an add-on hook's error. The engine adds `cmd/arrays.rs`: ARRAYPATH (curve pick, reversed when its far end
+  is nearer, measure at 1.5 × the objects' size with a divide fallback, Follow, ASsociative, the curve's `LINK_APP`
+  token and `a0`, one editable array or plain copies), ARRAYEDIT (heal names, the numbers and replacements line,
+  the number options, Source opening the `*U` block with `arrays: true`, Follow path Yes / No / Pick, RESet, REPlace
+  with item picks through `item_at`, ARRAYASSOCIATIVITY's numbers), ARRAYCLOSE, ARRAYASSOCIATIVITY, `array_line` and
+  `ask_numbers`. ARRAY / ARRAYRECT / ARRAYPOLAR take `ASsociative` and polar `Rows` (distance along the radius,
+  validated through `fromPlain` + `cleanArray`), copy rows through `array_copies` and make one editable object when
+  associative; EXPLODE tries `explode_array` before a block reference. `tx::grips` / `tx::grip_move` hand an array
+  reference its own grips and fall through to the base point; `props.rs` adds the `arrays-array` section (rows
+  prefixed `arrays-array:`: kind, count, cols, rows, dx, dy, ang; items, fill, rot, rows, dr; method, items, sp,
+  align, rows, dr, follow; rep) for insert references that are all arrays of one kind, applying each change in one
+  PROPERTIES step. `assets/lang/cadcraft/0.16.0/en.json` gains the 97 `arrays.*` strings and `props.sec.arrays-array`.
+  Differences: the associative switch is on `State::array_assoc` (None = off), not `localStorage`; the general
+  `addSection` API (P.13) is not ported, the arrays section is built directly with the JS addedDefs key prefix;
+  ARRAYEDIT Source keeps the block's objects in the editor's loose space and does not call `host.onBlockEdit` (the
+  Rust editor reads `memo.block_edit`); `from_plain` returns raw numbers for the caller to clean. Tests:
+  `apps/cadcraft/cad-geom/tests/arrays2_oracle.json` from `app/arrays.js` + `app/doc.js` under Node v26.15.1 by
+  `apps/cadcraft/cad-geom/tests/arrays2_oracle.mjs` (8 `fromPlain`, 4 `arrayAssocOn` / `setArrayAssoc`, 10
+  `arrayCopies`, 6 `arrayGrips`, 16 `arrayGripMove`, 8 `itemAt`, 2 `replaceItems`, 9 `arrayHook` / `linkPass`
+  drawings), checked by `apps/cadcraft/cad-geom/tests/arrays2.rs` (oracle plus a copied curve + array getting a
+  token of its own and undo, and the grip hook through `tx`); `apps/cadcraft/engine/tests/arrays.rs` drives
+  ARRAYASSOCIATIVITY / ARRAY / EXPLODE, polar rows with ASsociative off, ARRAYPATH / ARRAYEDIT / EXPLODE,
+  ARRAYEDIT Source / ARRAYCLOSE, the Properties rows and a changed count, and ARRAYEDIT REPlace / RESet through the
+  command line. See `docs/gaps.md`.
+
+## 2026-12-25 — 0.16.0 gap pass (re-plan): CadCraft arrays slice 1/2
+
+- `CAD-014`: **arrays.js associative arrays — the numbers, the item placement and the source / array blocks**.
+  `cc_cad_geom::arrays` (new) gains `ArrayData` (`Kind` Rect / Polar / Path, `Method`, `rows` / `dr`, `link`, `a0`,
+  `rep`), `ARRAY_APP`, `LINK_APP`, `MAX_ITEMS`, `PATH_TYPES`, `clean_array` (with `clean_rows` and `clean_rep`),
+  `rows_of`, `array_of` / `is_array` / `with_array` (the numbers as JSON, `js_stringify` in `cleanArray`'s key
+  order, in 1000 rows of 200 units), `path_sampler` → `PathSampler::at` (lines, arcs, circles, ellipses,
+  polylines with bulges, reversed and closed), `item_count`, `item_matrices` (rect columns / rows with the angle;
+  polar turning or upright items and rows along the radius; path divide / measure stations, rows to the left of
+  the curve, `a0` linking the first item to the curve's start), `anon_name`, `heal_array` / `heal_names` (a source
+  or replacement block renamed by another program's save put right from the array block's own references),
+  `bounds_of`, `make_array` (the `*U<n>` source block, the `*U<m>` array block of item references, the base at
+  the middle of the objects or the curve's start, the first object's layer, replaced items, the objects removed in
+  the same change), `sync_array` (the array block rebuilt from the numbers, a shared block left to its other
+  references), `explode_array` (plain copies, layer / colour by block), `ref_matrix`, and the curve-link token data
+  `link_token` / `with_link_token` / `new_link_token` / `path_shape`. No panic paths; hostile extended data,
+  malformed curves and huge block names are refused or ignored. Differences: a spline path type is accepted by
+  `PATH_TYPES` but the port has no spline geometry yet, so numbers along a spline are refused; `new_link_token`
+  counts from the run's start time and a counter (12 characters) where the reference draws random numbers; a
+  200-unit chunk cut inside a surrogate pair moves the pair to the next chunk (the joined text is the same); a
+  number beyond a double's range in the numbers text reads as no array (`serde_json` refuses it where the
+  reference's `JSON.parse` gives `Infinity`). Tests: `apps/cadcraft/cad-geom/tests/arrays_oracle.json` from
+  `app/arrays.js` and `app/doc.js` under Node v26.15.1 by `apps/cadcraft/cad-geom/tests/arrays_oracle.mjs` (74
+  `cleanArray`, 12 `arrayOf`, 7 `withArray`, 18 `pathSampler`, 18 `itemCount`, 18 `itemMatrices`, 8 `anonName`, 7
+  `boundsOf`, 4 `refMatrix`, 9 `linkToken`, 4 `withLinkToken`, 3 `pathShape`, 15 `makeArray`, 9 `syncArray` /
+  `healArray`, 6 `explodeArray`), checked by the `arrays::tests` oracle tests plus hostile-input, surrogate-chunk,
+  link-token and absurd-block-name tests. Remaining slice 2/2: `arrayHook` and the curve link pass, `itemAt` /
+  `replaceItems`, the grips, `ARRAYASSOCIATIVITY`'s default, `arrayCopies` / `fromPlain`, the `arrays-cmd.js`
+  commands (ARRAYPATH, ARRAYEDIT, ARRAYCLOSE, ARRAYASSOCIATIVITY), the hook / grip / Properties install, the
+  ARRAY associative option and EXPLODE hook; see `docs/gaps.md`.
+
+## 2026-12-25 — 0.16.0 gap pass (re-plan): CadCraft libitem slice 2/2
+
+- `CAD-013`: **libitem.js validation, record validators and packver.js**. `cc_bim::libitem` gains the 0.16
+  `validate_item` / `validate_item_opts` (the `content` flag): `KINDS` 15, `CATEGORY_KEYS` 190, the 33 `TOP_KEYS`,
+  `LICENSES` with `PRIVATE`, `ITEM_CLASSES` / `KIND_CLASS` / `class_of_kind` / `kinds_of_class`, and the constants
+  the rules read (`LOD_SCALE`, `CLASSIFICATION_SYSTEMS`, `LOD_KINDS`, `CLASSIFIED_KINDS`, `TYPE_ELEMENTS`,
+  `TYPE_IFC_CLASSES`, `BARRIER_SUBTYPES`, `KIT_TYPES`, `MAX_KIT_BYTES`, `ELEMENT_KINDS`, the `COMPONENT_*`
+  vocabularies, `MATERIAL_MAPS` / `MATERIAL_MEDIA`, `PORT_SYSTEMS` / `PORT_DIRECTIONS` / `PORT_SHAPES`,
+  `VARIANT_ROWS` / `VARIANT_COLUMNS` / `VARIANT_PORTS`, `DYNAMIC_FORMAT` / `DYNAMIC_LIMITS` / `DYNAMIC_TEXT_HA` /
+  `DYNAMIC_TEXT_VA` / `DYNAMIC_KINDS`, `TEMPLATE_TAG_KINDS` / `TEMPLATE_MAX_TEXT`, the `PLANT_*` vocabularies). The
+  rules: IFC class required for `ELEMENT_KINDS` and the door / window class checks; LOD and classification shape
+  plus the `content` rules; `i18n`; `material` (graph, maps, size); `regulation`; `data`, `component`, `plant`,
+  `template`, `type` / barrier and `dynamic` records; `kit` (project template vs Quick Kit, the 4 MB IFC text,
+  members, version / adopted / changelog); `connectors`; `ports`; `variants`; `provenance`; the reference's error
+  order and 50-error cap. `libitem::validate` holds `check_data_block` (public, as in the JS) and the record
+  validators `check_component` / `check_template` / `check_plant` / `check_barrier` / `check_type_block` /
+  `check_dynamic` / `check_kit` / `check_ports`. `libitem::packver` is all of `packver.js`: `is_version`,
+  `parse_version`, `compare_versions`, `version_status`, `version_label`, `changelog_newest_first`,
+  `validate_pack_version` (the literal reference sentences, the 50-error cap, `Date.UTC` calendar dates, `0.x` vs
+  `1.0.0` adoption), `parse_changelog_markdown` and `changelog_to_markdown`; kit validation feeds it the
+  version / adopted / changelog subset. Studio: `studio/ui-egui/src/libdlg.rs` checks a library panel item with
+  `cc_bim::libitem::validate_item` (partial when it has no uuid or no license; the first two errors joined with
+  `; `) before `item_problem`, as libpanel.js `problemOf`. The BimCraft catalog's `libitem.v.aci` now says "ACI
+  color must be 0–256" as 0.16 does. Untrusted input: no panic paths (all reads through `.get()`, counts bounded,
+  `JSON.stringify` depth capped at 512). Tests: `apps/bimcraft/bim/src/libitem_validate_oracle.json` from
+  `app/libitem.js` and `app/packver.js` under Node v26.15.1 via
+  `apps/bimcraft/bim/tests/libitem_validate_oracle.mjs` (416 `validateItem` cases, 47 `checkDataBlock`, 47
+  `validatePackVersion`, the version helpers, `changelogNewestFirst`, 7 `parseChangelogMarkdown`, 3
+  `changelogToMarkdown`), checked by the `libitem::tests` and `libitem::packver` oracle tests plus hostile-input
+  tests. Not ported: `kitItem` (stamps `new Date()` into the changelog) and `itemWithShape` (no CadCraft app calls
+  it); `libpanel.js`'s own panel beyond the validation hook; see `docs/gaps.md`.
+
+## 2026-12-24 — 0.16.0 gap pass (re-plan): CadCraft libitem slice 1/2
+
+- `CAD-012`: **libitem.js variants, type catalog, preview and localization**. `cc_bim::libitem::view` (re-exported
+  from `cc_bim::libitem`) gains `variant_list` / `variant_of` / `ports_of` / `item_as_variant` and `body_box` (0.7
+  W3.19: defaults, a variant's own body / ports / footprint, the footprint plan on layer "0", params from the
+  footprint or body box, `named` names), `parse_type_catalog` (Revit type catalog CSV: `##` header columns, the
+  length units, quoted cells / CRLF, 500-type cap), `layer_linetype` and `length_label` (mm or whole / eighth
+  inches), `preview_svg` / `preview_map` (the 480×360 plan tile: linetype classes, outline fill on the matching
+  closed primitive or the footprint, primitive ordering, text with rotation, dimension strings with 45° ticks and
+  the Front marker, the "Your data" card; `PreviewMap::to_px` / `to_mm` from the tile's scale and origin) and
+  `locale_chain` / `localized` / `localized_item` (each word falling back from the exact tag to shorter ones to the
+  item's own text; `Localized::label`). Untrusted input: no panic paths, no shared mutable state (the JS `LAST_MAP`
+  global is returned with the tile), NaN-safe arithmetic. Tests: `apps/bimcraft/bim/src/libitem_view_oracle.json`
+  from app/libitem.js under Node v26.15.1 (variants / ports / itemAsVariant / bodyBox cases, 6 type catalogs, layer
+  names, 17 length labels, 9 exact preview SVGs, 9 preview maps, locale chains, 13 localized + label and 13
+  localizedItem cases) checked by the `libitem::view` tests, plus a hostile-input test. Not there yet: the
+  kind-record validators of `validateItem` (`checkDataBlock`, `checkComponent`, `checkTemplate`, `checkPlant`,
+  `checkBarrier`, `checkTypeBlock`, `checkDynamic`, `checkKit`) and their wiring into `validate_item` with the 0.16
+  `KINDS` / `CATEGORIES` / `TOP_KEYS` and content rules, the remaining `validateItem` rules (ports, variants,
+  material, regulation, i18n), `packver.js` for kits, and studio/cadcraft calling `cc_bim::libitem`; see
+  `docs/gaps.md`.
+
 ## 2026-12-25 — CadCraft core: nine modules that had no Rust function (FP17.101–123)
 
 The modules the port-worklist found with no matching Rust function now have functions of the same names (snake_case),
@@ -18,6 +144,1590 @@ tested against the 0.16.0 JavaScript run under node. Library level only: no comm
 - **FP17.121 ole** (`io-cad/src/ole.rs`): OLE compound files (MS-CFB) read and written, the cached picture and frame corners, a pasted picture's OLE object.
 - **FP17.122 metafile** (`io-cad/src/metafile.rs`): Windows metafiles (WMF, placeable WMF, EMF) read into poly, text, gradient and picture items.
 - **FP17.123 hosted-client** (`cad/src/hosted_client.rs`): the hosted connector's levels, tool groups, path scrubber and request handling, with the socket behind a trait.
+
+## 2026-12-26 — MarkupCraft 0.16.0: Save a clean copy UI (MRK-015)
+
+- `MRK-015`: **Save a clean copy UI** (0.16.0 `save-ui.js` 188–207 `saveClean`, 0.9 NOTES.1; over the already ported
+  `cc_markup::notes::clean_copy`; the last item of MarkupCraft's 0.16.0 queue):
+  - **Clean copy** (`studio/ui-egui/src/markupslip.rs`, beside saveFlat): `PdfView::clean_markups` cleans the open
+    file's markups with `cc_markup::notes::clean_copy` (no notes, no private notes) and then drops everything wholly
+    on the pasteboard through `PdfView::is_shared_markup` (`offPage`); `PdfView::save_clean` writes over a clone of
+    the store with only those markups through the same `PdfFile::bake_with` as Save (`Flatten::None`; the JS passes
+    only `burn: true`, and the port has no flatten-when-saved flag), names the PDF `<name> (clean).pdf` from
+    `pnotes.clean.file` on the `stem` (strips `.pdf` and " (marked up)"), puts it in the outbox for the host to save
+    and sets `pnotes.clean.done` in the status line. The open file is untouched.
+  - **Entry points**: the Notes tab's `pnotes` block draws the `pnotes.clean` button after the "Sending this file"
+    words (`notes-ui.js` `btn('clean', …)`); the File group's Pages menu gains "Save a clean copy…"
+    (`input.cmd.file.save-clean`) beside Save a flattened copy…; the command is `markup.clean` (empty name; any
+    other name is refused; documented in `pdfcmd.rs`).
+  - **i18n**: no overlay needed — `pnotes.clean`, `pnotes.clean.file`, `pnotes.clean.done`,
+    `input.cmd.file.save-clean` and `input.lbl.ribbon.clean` are already in the 0.14.0 MarkupCraft catalog overlay
+    (`en.json`, `es-MX.json`).
+  - **Docs**: `docs/gaps.md` ("Against 0.16.0") gains the MRK-015 bullet and marks the MarkupCraft 0.16.0 queue
+    (MRK-001…MRK-015) complete; MRK-011's gap note about the clean button is updated; the forward-port doc's queue
+    sentence is updated; `ROADMAP.md` records the slice.
+  - Tests: `markupslip` 3 unit tests (the stem; `save_clean` over a regular markup, a plain note, a private note and
+    a pasteboard markup — the outbox name and `pnotes.clean.done`, the copy read back holds only the regular
+    on-page markup, the open file untouched; `markup.clean` running it and refusing other names). cc-ui-egui
+    `cargo check --locked` clean; lib tests (`markupslip`, `markupnotes`) and `lang_keys` pass;
+    `cargo fmt --all -- --check` clean.
+  - Spec gaps (in `docs/gaps.md`, "Against 0.16.0"): no busy line (`save.loading` / `save.saving`); a failed write
+    goes to the status bar instead of the `ask(save.failed, …)` dialog; the `input-markupcraft.js` key/menu profile
+    (the ribbon's Clean copy button, the File menu's key binding) is not ported, so `input.lbl.ribbon.clean` has no
+    button of its own; the 0.16.0 catalog additions beyond this slice are still not laid over (the 0.15.0 note).
+
+## 2026-12-26 — MarkupCraft 0.16.0: New blank pages UI (MRK-014)
+
+- `MRK-014`: **New blank pages dialog UI** (0.16.0 `blank-ui.js` `askBlank` / `newBlank`, over the already ported
+  `cc_markup::pages` and `cc_io_markup::pages` blank-set engine):
+  - **UI** (`studio/ui-egui/src/markupblank.rs`, new; drawn from `lib.rs` beside `bimedit::new_dialog`):
+    `BlankDlg` holds the paper, orientation, grid, pages as typed and the error; `BlankDlg::spec()` is the JS's
+    `check()` — `Number(pages.value)` (`cc_markup::js::str_to_number`) must be an integer 1–`MAX_PAGES` (20), else
+    `new.err.pages`, and the result is `clean_blank` of the fields. `markupblank::dialog` draws `new.title`,
+    `new.text`, the paper ComboBox with its Inches (`new.paper.inch`) and Metric (`new.paper.metric`) groups over
+    `papers()` (Letter, Tabloid or ANSI B, ARCH D, ARCH E; A4, A3, A1), the Orientation (`ORIENTS`) and Grid
+    (`GRIDS`: None, Dots, Squares) radios, the pages field labelled `new.pages` with `{max}`, the `new.grid.hint`
+    line, the error line, Cancel and Create (`new.ok` primary).
+  - **Prefs** (`blank`, the JS `localStorage 'markupcraft.blank'`): `load_prefs` cleans what the prefs hold on read
+    (`clean_blank`), `store_prefs` writes `{paper, orient, grid, pages}`, `keep_prefs` carries the choices through
+    the shell's rewrite of `mc_prefs` from the tools' prefs (`lib.rs` beside `areaCopy`/`notesShown`, and the two
+    `markupcraft.json` writes in `pdfcmd.rs`).
+  - **Make** (`UiApp::blank_make`; `UiApp::blank_new` is `newBlank(given)`): `commitEdit(); cancelOps()`
+    (`PdfView::settle`), the choices kept, `untitled_name` over the open files' names with `UiApp::untitled_seq`
+    (`ST.untitledSeq`: `Untitled-1.pdf`, then past the names the open files carry), `blank_pdf` with the title (the
+    name without `.pdf`), the PDF opened like any other file (`open_file`), and `new.done` in the status line
+    (`tools.message`), the orientation word lowercased as the JS does.
+  - **Entry points**: `markup.new` (empty name: ask; JSON `{paper, orient, grid, pages}`: made at once, as
+    `newBlank(given)`) in `pdfcmd.rs` before the PDF requirement; the sheet toolbar's New (`tool.new` /
+    `tool.new.title`, `PdfView::want_new` taken in `lib.rs`); Ctrl+N in MarkupCraft (`keys-ui.js` `act('new')`); the
+    start screen's MarkupCraft "Start with a blank page" (`hint.button.new`).
+  - **i18n**: no overlay needed — every `new.*` key is already in the frozen 0.5 MarkupCraft catalog (`en.json`,
+    `es-MX.json`).
+  - Tests: `markupblank` 3 unit tests (prefs clean/keep and the `check()` errors; `markup.new` making
+    Untitled-1/2/3.pdf, opening and adding them, `new.done`, the dialog's kept choices, bad JSON; the dialog drawing
+    with its hint and error). cc-ui-egui `cargo check --locked` and `clippy -D warnings` clean; lib 512
+    passed, 2 ignored (incl. the 3 new); `lang_keys` 3 passed; `cargo fmt --all -- --check` clean.
+  - Spec gaps (in `docs/gaps.md`, "Against 0.16.0"): no busy line (`new.making`), a failed make stays in the dialog
+    with its error in the status bar (no `new.failed` ask dialog), no `cc-doc-new` document-details start, Create
+    submits (no Enter binding).
+
+## 2026-12-26 — MarkupCraft 0.16.0: Layers UI (MRK-013)
+
+- `MRK-013`: **Layers panel UI** (0.16.0 `layers-ui.js`, over `cc_markup::model` and the layer colour model of 0.15 VX.9):
+  - **Engine** (`apps/markupcraft/markup/src/model.rs`): `clean_layer_color` / `clean_layer_color_str` (`#rrggbb`
+    trimmed and lowercased, anything else `''`), `LAYER_PALETTE` (the eight hues), `LayerState.color` (own colour,
+    else `''`), `Store::layer_color` (own colour, else the palette's by the layer's place in `layer_names`, `''` for
+    no layer), `Store::set_layer(name, hidden, locked, color)` (a `None` field is left as it was, `color = Some(c)`
+    sets or clears the own colour), `Store::load` reading a layer's `color`; `layer_state` returns a clone (the state
+    is no longer `Copy`); `script.rs` `setLayer` passes the patch's `color`.
+  - **Save** (`apps/markupcraft/io-markup/src/write.rs`, `studio/ui-egui/src/pdfview.rs`,
+    `studio/cadcraft-cli/src/markup.rs`): `LayerIn.color`; the `/MarkupCraftLayers` entries carry `color` only when it
+    is a valid `#rrggbb` (lowercased, as `pdf-write.js`), so reopening a set keeps each layer's colour; the OCG list
+    is unchanged.
+  - **UI** (`studio/ui-egui/src/markuplayers.rs`, new): the Layers fold row in the Sheets panel after Spaces
+    (`PdfView::layers_panel`), its summary carrying the current layer (`layer.current`) via `shell::fold_row_note`;
+    the "No layer" row and each layer in name order — eye (show/hide), lock (lock/unlock), colour swatch
+    (`color_edit_button_srgb`), the name button that makes it current (`layer_current`, unhiding a hidden layer), the
+    markup count (`store.all()`), the pencil rename button — and the New layer button.
+    `layer_toggle_hidden`/`layer_hide`/`layer_toggle_locked`/`layer_lock` filter the selection by `store.open` when
+    hiding or locking (an unknown id stays, as `open({})` is true); `layer_new`; `layer_set_color`; `layer_rename`
+    moves the layer's state to the new name, drops the old entry, moves its markups in one undo step
+    `undo.layer.rename` with `touch: false`, follows the current layer and sets `layer.renamed`. The layer name
+    dialog (`LayerDlg`, `layers_dialog`, `layer_dlg_submit`): `layer.name.need` on an empty name, title and OK text
+    by rename/new, closing on cancel; `layer_select` is `layerSelect` (No layer, each layer, New layer…) and
+    `markupprops` now uses it for one markup in place of its inline New layer field (New layer… opens the dialog and
+    puts the selected markup on it). The dialog is drawn from `lib.rs` beside `find_dialogs`; `markup.layers` =
+    `new:NAME | rename:FROM|TO | current:NAME (empty = No layer) | hide:NAME | show:NAME | lock:NAME | unlock:NAME |
+    color:NAME|#rrggbb`.
+  - **i18n**: `layer.color` is new in 0.15.0's catalog — `assets/lang/markupcraft/0.15.0/{en,es-MX}.json` hold the
+    37 keys 0.15.0 adds to the 0.5 and 0.14.0 catalogs, layered in `cc_markup::i18n::LATER_0150` and
+    `lang::MARKUPCRAFT_0150` (and the key check).
+  - Tests: `markuplayers` 6 unit tests (layer list/count/current layer/No layer; hide/lock selection filtering;
+    colour clean/palette/patch; rename state/markups/undo/dates/current layer; dialog check and applies; panel,
+    select and dialog drawing under egui in `sheets_and_spaces`), the model `layers` test (colour helpers, palette,
+    `set_layer`, `load`) and `frozen_pdf`'s layer round trip with a colour and an invalid one. cc-markup and
+    cc-io-markup suites pass; cc-ui-egui: 509 passed, 2 ignored (lib), `lang_keys` 3 passed.
+  - Spec gaps (in `docs/gaps.md`, "Against 0.16.0"): no multi-selection layer select in Properties (props-ui.js
+    FX.1338); the 0.15 VX.9 layer-coloured selection handles (`handles-layer.js`/`handlecolor.js`) remain unported;
+    the hide/lock filter follows `Store::open` (no off-page half); the 43 keys 0.16.0's MarkupCraft catalog adds to
+    0.15.0's are not laid over; egui's colour button stands in for `<input type="color">`; the dialog's OK button
+    submits (no Enter binding).
+
+## 2026-12-26 — MarkupCraft 0.16.0: pointer-ui touch path and wheel pad (MRK-012)
+
+- `MRK-012`: **pointer-ui touch path and wheel pad** (0.16.0 `pointer-ui.js` lines 15–110 and the wheel listener, over
+  `cc_markup::wheel_pad`):
+  - **`studio/ui-egui/src/markup_touch.rs`** (new): the touch state machine of `pointer-ui.js` — `Touch` (`touches`
+    in the order the fingers went down, `gesture` = `{mid, d}` or `Ending`, `tap`, `lastTap`, `press`, `touchMode`),
+    `Down` (`view.page`, `pressTool()`, editing, aligning), `Consumed` (each event's `stopImmediatePropagation`) and
+    `Step` (`SecondFinger`, `Tap` with `dbl`, `LongPress`, `Pinch`, `Cancel`); the pinch reads the first two fingers;
+    `LONG_PRESS_MS` 500, press/tap slop 10/12 px, double tap 400 ms / 24 px, the browser's cancelled-finger long
+    press 350 ms; `is_swipe` / `wheel_zoom` map egui's wheel event (content-movement sign, line ×16, page ×400,
+    ctrl pinch) to `PadDetector::is_swipe` and `exp(-dy * (ctrl ? 0.01 : 0.0018))`.
+  - **`PdfView::show`** (MarkupCraft mode) processes every frame's `egui::Event::Touch` in order (Start / Move / End /
+    Cancel, ids tracked) plus the `Event::PointerButton` press that turns `touchMode` off. A press tool's finger
+    (`MarkupTools::press_tool`: count, note, poly, three-click angle, Arc, a pending two-point second click, or the
+    Field placing — the JS 'record' tool) has its press deferred to the lift (`Step::Tap` → `gesture_down`, `detail`
+    2 for a double tap) and consumes the pointer press; the second finger clears the deferred tap and whatever the
+    first began (`MarkupTools::cancel_drag`, `stamp_press`) and starts the pinch; gesture or tap moves/ends consume
+    the pointer stream, so the first finger of a pinch never leaves a mark. The pinch does `zoom_about(d /
+    gesture.d, mid)` then pans by the midpoint's move. A held-still finger (500 ms, or a cancelled finger held
+    ≥350 ms) ends a pending outline (`finishPoly`), opens a text / callout / note's editor with Select, and selects
+    any other unlocked markup; `Step::Cancel` runs the pointercancel listener (`baseui.cancel`, drag dropped);
+    `PdfView::pointer` is null while a finger is down. `touchMode` (`ST.touchMode` / is-touch) drives
+    `MarkupTools::touch` (pick tolerance 14 vs 5 px, grips 16 vs 6, Ctrl+click link pick), `BaseUi::touch` and
+    `FieldState::touch` (pins 30 + 6 vs 22 + 2, drawn bigger). The Select double-click branch of the `dblclick`
+    handler is wired too (an unlocked markup opens its editor; Content already had `base_down`'s double-click).
+  - **Wheel** (`PdfView::wheel_frame`): the sheet's wheel listener — `PadDetector::is_swipe` pans with the fingers;
+    otherwise `zoomAt(exp(-dy …))` about the pointer (egui's delta sign, line/page multipliers, ctrl pinch), and
+    platform `Event::Zoom` pinches zoom too. TakeoffCraft's sheet keeps its earlier wheel handler.
+  - Tests: `markup_touch` 9 unit tests and `pdfview` 7 (press-tool mark on lift + touchMode on a mouse press,
+    two-finger pinch about the midpoint with no mark, long-press outline end and text edit, wheel/swipe/pinch zooms
+    about the pointer, double-click Select edit + locked refusal, and two headless `show()` frames with
+    egui-winit-like Touch and emulated pointer events: deferred count press on lift, pinch leaving no mark).
+    cc-ui-egui: 503 passed, 2 ignored (lib), `lang_keys` 3 passed.
+  - Spec gaps (in `docs/gaps.md`, "Against 0.16.0"): no desktop touch-input mode setting (`touchMode` is automatic
+    from the pointer type, as the JS); no finger / right-click context menu (a long press selects a non-text markup
+    instead); no MarkupCraft input profile (`wheelFactor` 1, panButton defaults) and no scroll-mode sheet column
+    (`view.strip`); egui's wheel event has no `wheelDeltaY` (the legacy 120-step rule is the integer-|dy| ≥ 50 one);
+    the JS form-field branch of the double-click is the Forms panel here (no 'fill' tool); markup hover/cursor and
+    grip painting stay as the port had them.
+
+## 2026-12-26 — MarkupCraft 0.16.0: Notes UI (MRK-011)
+
+- `MRK-011`: **Notes UI** (0.16.0 `notes-ui.js`, over `cc_markup::{notes,private_notes}` and the model's note semantics):
+  - **Model**: `Markup::rough_box`/`model::rough_box`, `Store.notes_shown` (the Show notes switch; `Store::shown` hides
+    notes when off), `Store.default_scope` (applied by `Tx::add` to a markup with no scope that is not `foreign`),
+    `Store::every_on`/`everything` beside the now shared-only `on_sheet`/`all` (lists, exports, copies and scripts
+    leave notes out; drawing, tags, picking, selection, textures and the page count use `every_on`), and
+    `notes::{seal_private_on_pages, adopt_lists_on_pages, adopt_from_host_on_pages}` (a sealed markup's `sheet` is its
+    page index, as `sealMine`/`noteFromData` write and read it).
+  - **`studio/ui-egui/src/markupnotes.rs`** (rewritten from the old read-only Notes panel): the Notes tab's `pnotes`
+    block (`notes_pnotes_panel`, at the top of `notes_tools_panel`): Show notes; New markups are (regular/note/private);
+    Show the pasteboard and Snapshot to the pasteboard; the private-notes state (`pnotes.state.<state>` with the open
+    count) and Set a passphrase / Unlock / Lock / Open notes from another device / Forget on this device;
+    `pnotes.send.h`/`pnotes.send.note`; the list of non-foreign, non-shared markups (text/label/comment or type name,
+    80 chars, sheet title, click = show notes and jump). The passphrase/more/forget dialogs (`notes_dialog`, setup and
+    unlock validation `pnotes.pass.short`/`differ`/`wrong`, `pnotes.pass.warn`/`remember.note`, Forget asks first).
+    Pasteboard: `notes_board_box` (`boardBox`), `notes_show_board` (`showBoard`, `zoom_to_box(b, 0.95)`),
+    `notes_place_snapshot` (`placeSnapshot`: an image beside the sheet at its paper size with the default scope or a
+    note, one undo step). Tags: `note_tag_items`/`paint_note_tags` (`paintTags`: Note/Private bars at each note's top
+    left when notes show; shared and foreign get none). Properties: `notes_scope_control` (single unlocked markup and
+    multi-selection; `pnotes.scope.*`, mixed when they differ) and `notes_set_scope`/`notes_set_default_scope`
+    (`setScope`, `pnotes.undo`, passphrase first for private). Lock seals with page indices, drops private notes and
+    the undo history, clears the selection and the private default scope (`pnotes.locked`); unlock adopts the sealed
+    blobs (`pnotes.opened`/`ready`), More adds a passphrase, Forget clears the keys (`pnotes.forgotten`).
+  - **Wiring**: `Store.notes_shown` replaces `MarkupTools.notes_shown` and rides in `markupcraft.json` prefs as
+    `notesShown` (`notes_prefs`/`notes_load_prefs`, `prefs_dirty`); Shift+H toggles notes; `markup.notes` accepts
+    `open | close | toggle | shown:on|off | board | scope:regular|note|private | new:regular|note|private | seal |
+    adopt | file` (the last three keep the old Notes panel's direct keychain/host actions); `markup.notes open` selects
+    the Notes tab. `PdfView::off_page`/`is_shared_markup`/`zoom_to_box`/`sheet_view_box`; `markuparea.rs` adds the
+    Copy area bar's "To the pasteboard" button (`pnotes.snapshot.bar`, `area_to_board` = `toBoard()`).
+  - Tests: `markupnotes` 7 UI unit tests (scope + passphrase setup, default scope + toggle + prefs, pasteboard box /
+    show board / snapshot, tags + list filter + sheet title, lock/unlock/forget, wrong passphrase + private default,
+    the pnotes block/dialogs/Properties scope control drawn headlessly) and `tests/notes_ui.rs` 3 engine tests
+    (`rough_box`, default scope and shared/shown/everyOn, indexed sealing/adoption). Existing markup UI tests: 69
+    passed. Spec gaps (no IndexedDB host binding / host store is the in-memory map, `/MarkupCraftNotes` writer/reader
+    and Save/recovery packing not wired, the clean-copy button left to MRK-012, off-page `isShared` only in the view,
+    tag font, deterministic RNG) are in `docs/gaps.md` ("Against 0.16.0").
+
+## 2026-12-26 — MarkupCraft 0.16.0: Notes-tab tools UI (MRK-008)
+
+- `MRK-008`: **Notes-tab tools UI** (0.16.0 `tasks-ui.js`, over `cc_markup::{redline,permit,progress,hazop,voice,changes}`):
+  `studio/ui-egui/src/markupnotestools.rs` is `installActions`' tools in egui — the Tasks tab's Redline to revision
+  (revision field, Export redline file, Load answers file…, status), Permit review comments (CSV → Open notes down the
+  open sheet's left margin, one undo step), HAZOP node boxes (JSON → rectangles at the typed print scale, comma or dot
+  decimal, outside nodes counted) and Site progress (JSON → notes newest first, off-plan ones Open), each with the
+  reference's status lines (`permit.done`/`progress.done`/`hazop.done` + `permit.bad` / `hazop.outside`, the
+  `*_none`/`*_no_sheet`/`hazop.badscale`/`permit.fail` refusals) and undo labels; a new right-panel **Notes** tab
+  (`tab.notes`, `markup.tab=notes`) with Record a voice note (the host's picker for an audio file, its bytes imported
+  as the recording, length from WAV/Ogg-Opus/WebM/MP4 or the 24 kbit/s estimate), Pin a decision and its form
+  (decision text, the earlier-decision picker, Pin it / Cancel), the status line and the voice/decision list (title,
+  sheet/author/date or seconds, chip, click to jump, Play); and the Compare tab's **List the changes** over the first
+  and last open files (`match_sheets`, `diff_segments`, `text_content` words, `describe_changes`, `changes_text`) with
+  the changes box, Copy the list and `What changed.csv`. Redline export (`build_redline`, `redline_file_name`,
+  one-space pretty JSON into the outbox) and redline answers (`apply_answers` with the "CadCraft" fallback author)
+  are wired too, closing the redline export/import panel item open since M.8/M.14. Wiring: `PdfView::notestools`,
+  `Compare.changes`/`changes_text`, `want_pick` (`answers-open`, `permit-import`, `progress-import`, `hazop-import`,
+  `voice-pick`), commands `markup.redline` (`export[:REV]`, `answers:PATH`), `markup.permit PATH`,
+  `markup.progress PATH`, `markup.hazop PATH`, `markup.voice PATH`, `markup.decision TEXT`, `markup.changes`; tasks
+  tab details below the task list, the `notes` tab in the right panel. Tests: 9 `markupnotestools` unit tests
+  (container durations and the fallback, permit CSV, progress JSON, HAZOP at scale, redline answers, redline export,
+  voice note + Play + too-long refusal, decisions pinned/superseded/refused, changes between two files and the CSV).
+  Spec gaps (no microphone capture or audio playback in the egui shell, the recording picker/outbox Play path, the
+  Notes tab's `pnotes` block left to the notes-ui slice, no agent commands for pins/decisions/redline answers) are in
+  `docs/gaps.md` ("Against 0.16.0").
+
+## 2026-12-26 — MarkupCraft 0.16.0: Copy area tool UI (MRK-006)
+
+- `MRK-006`: **Copy area tool UI** (0.16.0 `areacopy-ui.js`, `clipboard-ui.js`'s `currentAreaClip` / `pasteArea`, over
+  `cc_markup::areaclip`): `studio/ui-egui/src/markuparea.rs` is the tool in egui — drag a rectangle, an ellipse or a
+  freeform outline on the sheet (screen points while dragging, the outline kept in PDF user space at the release; a
+  freeform point every 3 px, at least 3 points; a box under 4 px says "too small"), the bar over the sheet (shape
+  buttons, Include markups, Resolution: As on screen / 72 / 150 / 300 dpi, Copy, Save as PNG, Copy as overlay, Color
+  over `TINTS`, Strength 10–100 % step 5), the options kept in the tools' prefs as `areaCopy`, the entry
+  Edit › More › Copy an area of the page… (`menu.copy_area`), `markup.tool=areacopy`, the `markup.area` command, and
+  Ctrl+C / Enter copy, Esc clears; the outline is painted with an 8 % action fill and a 1.25 px dashed stroke.
+  `cc_io_takeoff::pdfread::render_region_rgba` renders a region of a page through the crop transform with hayro (so a
+  small area of a big sheet is drawn at 300 dpi without rasterising the whole page); Copy renders the area on the
+  working copy (page-content edits included), flattens the sheet's shown markups into the copied page when Include
+  markups is on (`write_marked_up`, `Flatten::All`, the file's `remove_refs`, locked markups unlocked in the throwaway
+  copy), cuts an ellipse or freeform with a 4×4 sub-scanline nonzero clip, runs `overlay_pixels` for Copy as overlay,
+  lowers the resolution (6 tries) until the PNG fits `AREA_MAX_BYTES`, builds the clip with `make_area_clip` (the sheet
+  scale's `real {mmPerPx, unit}` when the sheet has one, the overlay's `{opacity, tint}`, the sheet key, `TAB`) and
+  writes it to the shared store under `AREA_KEY` (`SharedStore`) and to `PdfView::area_clip`; the status line is
+  `area.copied` / `.overlay` + `.apps` / `.tab`, `area.lowered` and `area.no_scale`. Save as PNG puts
+  `<sheet> (area).png` in the view's outbox. `has_clip` sees an area clip and Paste takes an area copied last as an
+  image markup at its size (`paste_area`: `real.mmPerPx / cal.mmPerPt` on a scaled sheet else `ptPerPx`, `place_rect`
+  with the page's rotation at the pointer or stepped, an overlay's opacity in the style, one undo step, the
+  `area.paste.*` lines), `current_area_clip` choosing the newer of the window's clip and the shared store's cleaned
+  one. Wiring: `pdfview.rs` fields and show() pointer / keys / overlay / bar and the More menu, `baseui.rs`
+  `has_clip` / `has_copyable`, `markupedit.rs` `copy` routing and paste dispatch, `pdfcmd.rs` pointer keys, Enter/Esc
+  and `markup.area`, prefs load/save and the status line in `lib.rs`. Tests: 6 `markuparea` unit tests on
+  `base-content-1.pdf` (shapes and too-small, options round trip and hostile prefs, copy + AREA_KEY + clip fields and
+  pixels, overlay + real size + ellipse cut, Save as PNG + paste at its size across scales and from another window's
+  shared store + overlay style, newest-clip paste and `has_clip`). Spec gaps and what remains (no image clipboard
+  service in the port, the notes pasteboard button, line-up with two points, system clipboard picture paste) are in
+  `docs/gaps.md` ("Against 0.16.0").
+
+## 2026-12-26 — MarkupCraft 0.16.0: page content tool UI, slice 2/2 (MRK-004)
+
+- `MRK-004`: **Page content tool UI, slice 2 of 2** (`content-clip.js`, `base-ui.js` copy/paste, `clipboard-ui.js`'s
+  Content branches, `chest.js` stamps, `props-ui.js`, 0.16.0). `cc_io_markup::base_edit` gains `isolate_state`
+  (`isolateState`: the sheet's edits with every unselected path, picture, run of text and colour blend marked
+  deleted — clip paths stay, and an object whose removal would not write stays too — and `add` kept only for the
+  selected items, cell by cell through `object_edits` as a dry run) and `copy_content` (`copyContent`: the union of
+  the selected items' boxes padded by half the widest stroke + 0.5, the isolated working copy, then the page copied
+  alone into a fresh document — its annotations, `/B`, `/StructParents`, `/Tabs`, `/AA` and the four boxes dropped,
+  `/MediaBox` the copied box, `/Rotate` 0 — base64, `kinds` counted, refused `empty`, `big`, a blocker or
+  `unreadable`), plus `cc_io_markup::pages::single_page_pdf`. `cc_markup::content_clip` exposes `clip_str` and
+  `norm_rotate`; `cc_markup::chest` `clean_tool` takes the `items` (clip items, like a paste) and `content` (a
+  content clip) branches for stamps, with `stamp_tool`. `studio/ui-egui/src/baseui.rs` gains the Content tool's
+  copy / cut / paste / duplicate (`copy_selected`, `remove_selected`, `paste_content`; place, pointer and step-offset
+  pastes with the page's rotation, one undo step, the paste selected), Replace picture (`replace_picture`; the
+  host's PNG/JPEG picker through `want_pick = "base-picture"` → `base_set_picture`), the Copy / Replace picture… /
+  Save as a stamp… buttons, Put markups into the page (`into_page_items`/`can_into_page`/`put_into_page` through
+  `content_from_list`: one undo step that removes the markups and adds their paths to the page), autosave
+  `file_state`/`restore` (`base_file_state`/`base_restore`), the touch tolerances (`touch`: 14/16/7 px picking and
+  grips instead of 5/6/7, bigger grip squares) and the `contentKinds` setting in the tools' prefs (`content_kinds`
+  in `prefs_json`/`load_prefs`, loaded into `BaseUi::kinds` at open, written back when the Pick boxes change).
+  Wiring: `pdfview.rs` keeps the last copied page content (`content_clip`), `paste()` pastes whichever of the markup
+  clip and the content clip is newer, Ctrl+C/X/V/D and the toolbar's More ("Edit") menu and copy/paste buttons take
+  the Content tool's branches, the single-letter tool shortcuts are wired (`cc_markup::toolkeys`: `b` = Content,
+  `v` = Select … and Shift+C = cloud), a click with a stamp made from a selection places it (content clip pasted at
+  the pointer, clip items placed by `place_clip`), `Dialog::StampName` asks the stamp's name, the chest rows say how
+  many items or how much page content a stamp holds, and the Properties panel gains Save as a stamp and Put into the
+  page. Tests: `cc_io_markup` `tests/base_content_clip.rs` (3: isolateState, copyContent's one-page PDF and a paste
+  back into a working copy, the refusals), `cc_markup` `tests/chest_stamp.rs` (3: content stamps, items stamps, a
+  chest file round trip), 5 new `baseui` tests (15 in all) and a check of the prefs round trip. Spec gaps and what is
+  still open are in `docs/gaps.md` ("Against 0.16.0"), the plan table in
+  `docs/forward-port-markupcraft-0.14.md`.
+
+## 2026-12-26 — MarkupCraft 0.16.0: page content tool UI, slice 1/2 (MRK-003)
+
+- `MRK-003`: **Page content tool UI, slice 1 of 2** (`base-ui.js` 0.16.0, 0.6 DF.14; the `props-ui.js` content branch):
+  `cc_markup::model::Store` gains `base` (sheet key → cleaned `base-edit.js` state as JSON), `Op::Base` and
+  `Tx::set_base` — an empty state or null removes the sheet, undo / redo / put-back share the markups' history, and
+  `drop_sheets` forgets a file's edits (`tests/base_state.rs`). `studio/ui-egui/src/baseui.rs` is the Content tool in
+  egui: pick Shapes / Pictures / Text; click and Shift-click selection, window and crossing box select; hover; move
+  (Shift locks to one axis); resize by the eight box grips (Shift keeps proportions); arrow-key nudge (1 pt, 10 with
+  Shift); Delete / Backspace; Enter or double-click edits a path's points (drag an anchor or curve handle); a
+  double-click on a line of text edits its words in the line's own font, with the Helvetica fallback notice and the
+  disabled reason for a font without metrics, a cmap problem or Type3; line colour, fill colour and line width (0–72
+  pt) on the selected shapes; Put back as it was (one object) and Put this page back as it was; the changes count
+  and the hint / scan / empty / note / refusal / blocked lines. The overlay draws hover and selection outlines, the
+  box and grips, the points or handles and the selection window. The tool is wired into `markuptools::TOOLS` and the
+  toolbar (`content`, `vector-pen`), the sheet view's pointer, keys and overlay, and the Properties panel's content
+  branch; `markuplive` skips `Op::Base`. Every edit is a dry run (`object_edits` and the page stream ranges, with
+  the catalog's refusal words) and one `Store::change` step; after a change the working copy is rebuilt
+  (`build_working`) for the view and Save writes markups into it, as the JS `rebuild` / `bytesFor` do. 10 `baseui`
+  unit tests on the `base-content-1.pdf` and `base-edit-curve.pdf` fixtures plus the store test. Open for MRK-004
+  (slice 2): copy / cut / paste / duplicate page content (needs `content-clip`'s `copyContent` / `isolateState`),
+  Replace picture, Save as a stamp and the Copy / Stamp buttons, Put markups into the page, `contentKinds`
+  persistence, autosave `fileState`/`restore`, touch tolerances and the `B` shortcut.
+
+## 2026-12-24 — MarkupCraft 0.16.0: replace pages (MRK-010)
+
+- `MRK-010`: **Replace pages** (`pages.js` 1/1 of MarkupCraft 0.16.0, FX.848): `cc_io_markup::pages` gains
+  `replace_pages` (the run of `count` pages from `at` taken out and another PDF's chosen pages put in their place:
+  page for page or first for first; the old first page's `/MarkupCraftSheet` carried over, `/VP` and
+  `/MarkupCraftCal` when the frames match, `keep_markups` carrying the markup annotations and their pop-ups with
+  `/P` moved to the new page, `orderReplace` relabelling, then unreachable old objects let go; returns the bytes,
+  `count`, `kept`, `same_frame` and `freed`), `retarget` (rewrites `/Outlines`, `/Names`, `/Dests`, `/OpenAction`,
+  `/AA` and link actions from old page references to new, never climbing into pages), `drop_unreachable`, and
+  `frame_of`/`page_frames` (inheritable `/CropBox` else inheritable `/MediaBox`, inheritable `/Rotate`, the page's
+  own `/UserUnit`). `cc_markup::pages` gains `order_replace`, `Frame` and `same_frame`. 4 node-oracle tests in
+  `tests/pages_replace.rs` (`tests/data/pages-replace-oracle.json`, the 0.16.0 `pages.js` under node with pdf-lib;
+  fixtures `pages-replace-base.pdf`, `pages-replace-src.pdf`, `pages-replace-frames.pdf`,
+  `pages-replace-empty.pdf`): 18 `orderReplace` cases, page frames and 16 `sameFrame` cases, 18 `replacePages`
+  cases (outlines, named destinations, old-style `/Dests`, open action, catalog and page `/AA`, links, direct and
+  indirect annotations, pop-ups, `/CropBox`, inherited `/MediaBox` and `/Rotate`, `/UserUnit`, labels, refuse
+  cases) whose saved PDFs are read back and compared field by field, plus `retarget`/`drop_unreachable` on a clean
+  file. After this slice MarkupCraft's 0.16.0 queue is UI-only: MRK-003/004 and MRK-006/008/011/012/013/014/015.
+  Spec gaps in `docs/gaps.md` (`frame_of` error text, non-name `/Subtype` annotations ignored, hostile array
+  lengths clamped in `order_replace`; the replace-pages UI dialog itself remains unbuilt).
+
+## 2026-12-24 — MarkupCraft 0.16.0: content-stream writer and token values (MRK-007)
+
+- `MRK-007`: **Content-stream writer and token values** (`base-lex.js` 1/1 of MarkupCraft 0.16.0): `cc_io_markup::base_lex`
+  gains `write_ops` (with no edits the stream comes back byte for byte from its operations; with edits it is
+  `splice`; an operation range that goes backwards or past the stream is refused) and `token_value` (numbers, names
+  and keywords as themselves, strings and hex strings as byte arrays, arrays as arrays, dicts as objects keyed by
+  their keys with JS property-key spelling, bracket tokens as `undefined`). `num` now matches JavaScript's
+  `toFixed(4)`: magnitudes of 1e21 and above keep their JS spelling (and the trailing-zero strip that follows it).
+  7 node-oracle tests in `tests/base_lex_writer.rs` (`tests/data/base-lex-oracle.json`, the 0.16.0 `base-lex.js`
+  under node): 23 streams covering every token kind, escapes and continuations, nesting, inline images and damaged
+  streams with op ranges, problems and token values; 54 `write_ops` edit cases; `num`/`stringToken`/`ascii`
+  cases; synthetic `tokenValue` tokens (duplicate keys, undefined values and elements, JS number keys). Spec gaps:
+  `write_ops` refuses overlapping or out-of-range operation ranges where the JS `subarray` would duplicate bytes;
+  `token_value` turns a non-finite number into null.
+
+## 2026-12-24 — MarkupCraft 0.16.0: page content edits and working copy (MRK-005)
+
+- `MRK-005`: **Page content edits as data and the working copy they make** (`base-edit.js` of MarkupCraft 0.16.0):
+  new `cc_io_markup::base_edit` with `clean_base`/`clean_pasted` (untrusted state and autosave data; `LIMITS`),
+  `empty_base`/`is_empty_base`, `with_move`/`with_patch`/`with_delete`/`with_added`/`with_nodes`/`with_picture`
+  (each returns a new state), `pasted_d`, `added_bytes`, `page_edits`, `build_working` (original bytes + every
+  sheet's edits: replacement pictures embedded and named `McPicN` in the resources of the content that draws the
+  old one; Helvetica named `McHelv` in a run's fonts when its font lacks letters; `apply_edits`; pasted pages
+  embedded once per file as form XObjects and appended with the added paths, pdf-lib's `q`/`Q` page
+  normalization and resources), `object_geom`/`flatten_d`/`hit_test`/`in_rect`/`box_of`/`outline`/`shown`/
+  `nodes_of`/`move_node`, `content_from_list`, `from_b64`/`to_b64` and the state/geometry JSON shapes.
+  `base_content` exposes its resource helpers (`resource_slot`/`read_res`/`write_res`) to the same crate. 13
+  node-oracle tests in `tests/base_edit.rs` (`tests/data/base-edit-oracle.json`, `base-edit-curve.pdf`; state
+  cleaning, pasted PDFs, every `with*`, edited geometry, `shown`/hit/marquee/box/outline, `pageEdits`,
+  `build_working` with pictures, the text fallback, pastes, refusals and blocked files on the `base-*.pdf`
+  fixtures, and the caps). Open: MRK-003/004 (egui Content tool UI), `content-clip` `copyContent`/`isolateState`,
+  `base_lex` `write_ops`/`token_value` (MRK-007). Spec gaps: a replacement picture or pasted page whose bytes this
+  crate's PNG/stream decoders cannot read is refused (`picture`/`paste`) where pdf-lib would throw or decode
+  LZW/ASCIIHex/ASCII85/RunLength or an interlaced PNG; the pasted page copy caps recursion depth (64) and copied
+  objects (500,000) for hostile input; an inherited direct `/Resources` dictionary is copied, not shared.
+
+## 2026-12-24 — MarkupCraft 0.16.0: page content editor and writer (MRK-002)
+
+- `MRK-002`: **Page content editor and writer** (`base-content.js` 2/2, `base-lex.js` writer helpers of MarkupCraft
+  0.16.0): `cc_io_markup::base_content` gains `object_range`, `transform_edits`, `recolor_edits`, `delete_edits`,
+  `run_advance`, `text_edits`, `object_edits` (with `ObjEdit`/`Recolor`), `text_run` (Helvetica/WinAnsi fallback for
+  letters the run's font lacks), `path_op_bytes`, `name_token`, `apply_edits` (each touched Content rewritten as a
+  new Flate stream through the crate's writer; untouched streams keep their bytes; a page stream shared with another
+  page is copied first; a form XObject drawn more than once is copied per edited use with a new `/XObject` name and
+  the `Do` renamed; across-streams/unknown-key refusals) and `append_content` (page streams wrapped in `q … Q` by a
+  stream before and after them). `base_lex` gains `splice` with `ByteEdit`, `num`, `ascii` and `string_token`. 7
+  node-oracle tests in `tests/base_content_writer.rs` (`tests/data/base-writer-oracle.json`, `base-shared.pdf`; 75
+  edit cases, 16 apply cases, 3 append cases; expected JSON from the 0.16.0 JS run under node with pdf-lib).
+  Open: `base_lex` `write_ops`/`token_value` (MRK-007); `apply_edits` refuses an unreferenced direct
+  form XObject (`direct-form`) and does not follow resources inherited through a direct parent dictionary.
+
+## 2026-12-24 — MarkupCraft 0.16.0: page content reader (MRK-001)
+
+- `MRK-001`: **Page content reader** (`base-content.js`, `base-lex.js`, `base-fonts.js` of MarkupCraft 0.16.0): new
+  `cc_io_markup::base_content` with `read_page` (the page's `/Contents` streams joined with their byte ranges, form
+  XObjects by ref with `MAX_FORM_DEPTH` and a loop seen-set, paths/clips/text/images/forms/shadings in painting
+  order with boxes, matrices, path data, colour, line width and text-run geometry), `edit_blocker` (encrypted,
+  `/Perms`, `/SigFlags`, a `/Sig` field with `/V`), `content_streams`, `content_use_counts`, `stream_bytes`,
+  `color_rgb`, the matrix helpers, `objects_of_kind` and `objects_in`. Prerequisites in the same crate: `base_lex`
+  (`next_token`, `parse_ops`, inline images, byte ranges, operation/token/nesting caps) and `base_fonts` (`font_info`
+  with encodings, Annex D names, ToUnicode, `/W`/`/DW`, `/Widths`, `have`/`seen`/`encode`, `cmap`/`metrics`). 9 tests
+  in `tests/base_content.rs`, expected JSON from the 0.16.0 JS run under node with pdf-lib on six fixtures. Open:
+  MRK-002 (edits and the writer half: `object_edits`, `transform_edits`, `recolor_edits`, `delete_edits`,
+  `text_edits`, `apply_edits`, `append_content`), and `base_lex`'s round-trip writer (`write_ops`, MRK-007).
+
+## 2026-12-26 — TakeoffCraft Prices panel, persisted price memory (TAK-007)
+
+- `TAK-007`: **the page side of price memory (0.8 EG.68, `prices-ui.js`)** is in the window. New
+  `cc_ui_egui::pricesui` (`PricesUi` on `TakeoffMode`) over `cc_takeoff::prices`: the toolbar's **Prices** button
+  (`eg68.tool`, the remembered count in its tip, the `currency-dollar` icon) and the "Price memory" dialog — "This
+  takeoff" rows (the non-fixed items with an exact or similar remembered price: the current rates or "No price yet.",
+  the last job, the typical, the job count and span, a similar-name line, a unit-differs line, Use last / Use
+  typical for two jobs and more, and "Price N unpriced items from memory"), "Everything remembered" (by name as
+  `localeCompare` orders them, with Forget and Clear all's confirmation), "Learn from a past takeoff…" and the
+  "Remember my prices when I save a takeoff" switch. `saved()` is wired to the project save in
+  `ui-egui/src/lib.rs`: after the project export wrote a file, the takeoff's priced, used items become the job's
+  observations (`record_job`, jobKey from `learn::job_key`), and saving again replaces its own; a cancelled or
+  failed save records nothing. "Learn from a past takeoff" reads another project with `read_project`, with the JS
+  fallback jobKey when the project has no plan files (`'j'` + FNV-1a 32 of `keyOf(name + file)` + `'00000000'`,
+  pinned against `prices.js` under Node). The memory is kept in the window's `SharedStore` under the page's
+  `localStorage` key `takeoffcraft.prices` (desktop: the `storage/` folder in the config dir, shared by this user's
+  windows): loaded when a plan set opens, reloaded on open and on every change, written on every change; without a
+  store it stays in the window. The assistant's `prices_list` / `prices_apply` read that same `TakeoffMode::prices`,
+  so they see the saved jobs, and the project picker accepts `.takeoffcraft`. The 32 `eg68.*` catalogue keys were
+  already in `assets/lang/takeoffcraft/0.14.0/` (matching 0.16.0 en and es-MX), so no text was added. Tests:
+  `ui-egui/src/pricesui.rs` (6: saved jobs record/persist/replace/the off switch/tip; unused or unpriced items not
+  remembered; the dialog rows' exact/similar/unit/one-job figures and wording; Use last/typical and Price all one
+  undo step each; learn from a past takeoff incl. the Node-pinned fallback key, nothing priced and bad files;
+  forget/clear/off/reload on change/a damaged store), and `cadcraft/control.rs`
+  (`price_memory_saved_with_the_project_is_seen_by_the_prices_tools`: the window records the saved job,
+  `prices_list` shows it and `prices_apply` prices an unpriced item from it, also in a fresh window that loads the
+  memory from the shared store). Open: the dialog has no egui widget test or screenshot; a change another window
+  makes is seen at the next open or change, not live; there is no `takeoff.prices…` script command (agents.js
+  registers none either); see `docs/gaps.md` "Against 0.16.0" (TAK-007). With the Prices panel in, the three
+  TakeoffCraft UI modules the 0.16 worklist listed with no egui counterpart (Count everything TAK-005, Learned
+  TAK-006, Prices TAK-007) are all in the window: **TakeoffCraft's UI queue is complete**.
+
+## 2026-12-26 — TakeoffCraft Learned dialog, offer bar and learned-symbol find (TAK-006)
+
+- `TAK-006`: **the page side of "what TakeoffCraft learned" (0.8 SU.811, `learn-ui.js`)** is in the window. New
+  `cc_ui_egui::takeofflearn` (`LearnUi` on `TakeoffMode`) over `cc_takeoff::learn` / `learn_apply`: the toolbar's
+  **Learned** button and its "What it learned" dialog (symbols with their template thumbnails, accepted count,
+  match level and last day, Find on this sheet / Find on every sheet; condition sets with Add and "Save this
+  takeoff's conditions as a set…"; the assembly search and the most-used ranking; repeats with "Repeat on every
+  page" and "Repeat the selected mark(s) on every page…"; the "Learn from this takeoff" switch; Clear all), its
+  ask dialogs (set name, repeat name with the page count and the skipped pages, Same as last job's two checkboxes,
+  Clear all's confirmation), the offer bar once per sheet per session ("Learned before:" up to three symbols not
+  counted on the sheet and two fitting repeats, Not now), and "Same as last job…" over another project file read
+  with `read_project` (ticked conditions, merged learned things and its conditions as a set, ONE undo step).
+  Finding a learned symbol is the Auto count review: `cc_io_takeoff::learn_page::find_run` (`learn::search_scales`
+  per sheet, the matcher at the default right-angle rotations and `AC_FLOOR`, boxes in PDF user space,
+  already-counted spots rejected as dup, pages over 40 M pixels skipped), and `autocount::AutoCount` now keeps its
+  template and working scale, each match's sheet and `learned: { id, create }`; the review draws matches on their
+  own sheets, a click rejects on its sheet and Add is `acceptLearned` (the marks and the symbol's item when absent
+  in one undo step through `Takeoff::add_counted`, `learn::symbol_used`, the item active). Auto count's Add
+  remembers its symbol (`learn::learn_symbol`), and Count everything's Add calls the `ctx.learn(...)` TAK-005 left
+  out (`CountAllUi::accept` now returns a `runs` list, one run per accepted group). The `learn` section now travels
+  in the project file: `model::project_json` writes it with `learn::write_learn`, `model::read_project` reads it
+  with `learn::read_learn` and its warnings (model.js `toJSON`/`readProject`). Tests: `ui-egui/src/takeofflearn.rs`
+  (12 session tests), `io-takeoff/tests/learn_page.rs` (a generated two-sheet PDF: the learned square found on both
+  sheets at the drawn centres, a counted spot as dup, a too-large page skipped), `takeoff/tests/learn_project.rs`
+  (the learn section in `project_json`/`read_project`, off, newer/damaged warnings); `ui-egui`'s 467 lib tests,
+  `countall_page`, `learn`/`learn2`/`learn_apply`, `model`/`model_read`/`model_panel` and the `cadcraft` Count
+  everything tool test still pass. Open: the learned-symbol search is one background thread on the desktop (no
+  per-sheet progress line), the dialog and offer bar have no egui widget tests or screenshot, and there is no
+  assistant tool for Learned (agents.js registers none); see `docs/gaps.md` "Against 0.16.0".
+
+## 2026-12-26 — TakeoffCraft Count everything panel (TAK-005)
+
+- `TAK-005`: **Count everything (0.8 EG.67, `countall-ui.js`)** is in the window. The page side is
+  `cc_io_takeoff::countall_page`: `text_pieces` (the page's positioned text from `cc-io-markup`'s pdf.js-shaped
+  `text_content`, placed in the viewport at a working scale), `read_box` (box in PDF user space → rendered ink,
+  words grouped (`legend::group_labels`), symbols read (`legend::read_legend`), re-read at `run_scale`'s 18 px scale
+  when far from it) and `run_job` (`countall::run_count_all` over the open sheets with `pdfread::render_ink` and
+  `legend::search_sheet`'s worker defaults, the legend box blanked on its sheet). `cc_ui_egui::countall_ui` is the
+  page's session: review → run → results, the match level, a click on a find turning it off, look-alikes, sheet
+  links, the plan and Add. The TakeoffCraft panel gains the "Count everything" tool: drag the legend box on a sheet,
+  the symbols listed with thumbnails and editable names, any-angle, Start with a progress bar / Cancel; then the
+  summary, the level slider, the counts per symbol linking to their sheets, Add / Discard; the finds draw on the
+  sheet (filled in the matching item's colour, dashed grey when turned off) and a click toggles them. The search runs
+  on one background thread on the desktop; a script command `takeoff.countall` drives the same session. The
+  assistant's five tools (`legend_open`, `legend_count_start`, `legend_count_status`, `legend_count_result`,
+  `legend_count_add`) are wired in the window (`control.rs` `legend_run`) with agents.js's answers and refusals;
+  `legend_count_add` is one undo step through the new `Takeoff::add_counted_many` (model.js `addCountedMany`, several
+  count items and their marks in one undo step, the bid area on each mark). Tests: `io-takeoff/tests/countall_page.rs`
+  on a generated two-page PDF, `takeoff/tests/countall.rs` (`add_counted_many`), `ui-egui/src/countall_ui.rs` (the
+  session), `control.rs` (`count_everything_tools_read_the_legend_and_add_one_undo_step`). Also fixed a literal tab in
+  a char constant in `control.rs`'s TAK-004 test. Open: the Auto count memory call after Add and the saved condition
+  sets (`learn*.js`) are not ported; the panel has no egui widget test or screenshot; the JS worker pool becomes one
+  thread; `legend_count_add` preview is still not in the dispatcher (see `docs/gaps.md` "Against 0.16.0").
+
+## 2026-12-24 — TakeoffCraft review follow-up (TAK-004)
+
+- `TAK-004`: the review's fixes on the TakeoffCraft 0.16 slices. **Sheet names**: the window's sheet list is
+  pdfset.js `sheetTitle` (`cc_io_takeoff::pdf::sheet_title` over the PDF page's own number or a drawing's layout label,
+  stripped of `.pdf`/`.dwg`/`.dxf`), so a drawing's sheet ("Model", "K-101") is found by name by `marks_add` and the
+  `cad_*` tools and named that way in their answers; test in `studio/cadcraft/src/control.rs`. **Tool flags**:
+  `data/live-tools-0.16.json` and `cc_mcp::rpc::ToolDef` carry agents.js's `untrusted` (9), `rollbackPreview` (5) and
+  `preview` (1), emitted in `definition()`'s `_meta["com.getcadcraft/tool"]`. **Legend box (FX.1124)**:
+  `cc_takeoff::cadcount` ports `LEGEND_WORD`/`rectOf`/`legendOk`, marks inserts inside a legend `legend: true`,
+  excludes them from `countBlocks`/`catalog` (and `legend: "include"` counts them), and `cad_count`/`cad_count_add`
+  report the real `legendSkipped` instead of a hard-coded 0. **Allocation**: `items_for_add` pins the list handed to
+  `addItems` against agents.js's own output (the self-comparing assertion is gone). **Scales**: a `set_scales` refusal
+  on opening a DWG/DXF is shown in the takeoff's message; a test pins clean-stays-clean and dirty-becomes-one-undo-step.
+  **Answers**: `supply_check`'s key order is JS's (`leadDays, critical, rows, unmatched, files, total, returned`),
+  `carbon_check` writes `needs || null`, and oracle pins cover `prices_list`/`prices_apply`, `supply_check`,
+  `carbon_check`, `cad_catalog`/`marks_add` on a drawing sheet by name, `marks_select` and `takeoff_export {format:
+  "sheets"}`. Open: the reviewed `cad_count`/`cad_count_add`/`cad_measure` answer pins and the two office-standard
+  `layout` branches are not added yet; the dispatcher does not act on `untrusted`/`rollbackPreview`/`preview` (no
+  untrusted-content note, no preview argument or dry run); `state.awards` is still not applied by `base_estimate`;
+  the oracle harness script is not committed (see `docs/gaps.md` "Against 0.16.0").
+
+## 2026-12-24 — TakeoffCraft export 0.16 (TAK-003)
+
+- `TAK-003`: **TakeoffCraft's exports are 0.16 `export.js`** (`cc_io_takeoff::export`): the **Bid leveling** worksheet
+  (LC.13, last, over `level::leveling` at our own prices), the sign-off note and lines (0.10 BK.62; 0.11 BK.144: an
+  unsigned estimate always says "Not signed off by a person", after an empty line in the CSV), add-on export columns
+  (`ExportColumn` for `colCells` in the CSV, the Estimate worksheet and the XLSX), and `rowNote`'s newer notes (no
+  rate, wall area above the opening head / junctions / net with deductions, subcontract, awarded, a count from a file
+  with its origin and note, a typed quantity with its origin). The Estimate worksheet writes a chosen bid as a
+  subcontract row and an awarded row with zero extensions; the "Page sizes" worksheet takes its 0.16 place among the
+  optional sheets. Tests: `apps/takeoffcraft/io-takeoff/tests/export016.rs`, every expected value from
+  `app/export.js` at `takeoffcraft-v0.16.0` under Node. Open: `baseEstimate` does not apply `state.awards` yet (so the
+  awarded/subcontract rows need `level::apply_awards`; `subTotal` and the bid summary's subcontract line are not
+  ported either), and the export still does not apply the office-standard estimate layout. See `docs/gaps.md`
+  "Against 0.16.0".
+
+## 2026-12-24 — TakeoffCraft model wall face (TAK-002)
+
+- `TAK-002`: **TakeoffCraft's model carries the 0.10 BK.11/BK.42 wall face** (`cc_takeoff::model`): marks keep and
+  validate `opens` and `junc` (`MARK_EXTRAS`, 500 openings); `measureMark` gives `openSqft`, `openN`,
+  `openKeptSqft`, `juncSqft` and `headSqft`; the item and per-sheet totals add the wall figures; `wallArea` gives the
+  net/gross/deductions/junctions/head, used by `itemVars`'s `A` and the estimate row's `wallArea`. The measurement
+  method is wired (`readMethod`, `methodOf`, `wallRule`, `methodNote`; `state.method` read from the project file and
+  written by `toJSON`; quantities measure by `wallRule(state)`), with `olderCopy` (`ids::narrow_ids`) and `varHelp`.
+  Tests: `apps/takeoffcraft/takeoff/tests/model.rs` against `app/model.js` at `takeoffcraft-v0.16.0` under Node.
+  Open: the Properties panel's wall figure. See `docs/gaps.md` "Against 0.16.0".
+
+## 2026-12-24 — TakeoffCraft 0.16 assistant tools (TAK-001)
+
+- `TAK-001`: **TakeoffCraft's window tools are 0.16 `agents.js`'s 24 tools** (`studio/mcp/data/live-tools-0.16.json`,
+  read by `defs::live_defs("takeoffcraft")`): the 6 of 0.5 plus `marks_select`, `items_add`, `marks_add`,
+  `legend_open`, `legend_count_start/status/result/add`, `prices_list`, `prices_apply`, `supply_check`, `carbon_check`,
+  `cad_sheets`, `cad_catalog`, `cad_count`, `cad_count_add`, `cad_measure`, `usd_export`. `cc_mcp::takeoff` ports the
+  0.16 answers: `estimate_of` (`itemId`, `markCount`, `marks`, `missingRate(s)`, office-standard `layout`, sign-off and
+  hand-over), `quantities_with` by sheet (`layout`), `add_items_to`/`add_marks_to`, `drawing_scales`, `cad_sheet_rows`,
+  `cad_catalog`, `cad_count`, `cad_count_add`, `cad_measure`, `prices_list`/`prices_apply`, `supply_check`,
+  `carbon_check`, `export_sheets`. `cc_takeoff::cad_ui::drawing_scales` is applied when a DWG / DXF is opened.
+  Tests: `studio/mcp/src/takeoff.rs` against the 0.16 modules under Node. Open: the Count everything tools and
+  `usd_export` answer with the reason (the legend panel/search and `usd-takeoffcraft.js` are not ported); price memory
+  has no saved-jobs writer yet. See `docs/gaps.md` "Against 0.16.0".
+
+## 2026-12-26 — ModelCraft 0.16.0 re-plan: slice MOC-012
+
+- `MOC-012`: **ModelCraft comp-attrs, slice 1/1** (`app/comp-attrs.js` at `modelcraft-v0.16.0`, 0.16, 222 logic
+  lines): components with attributes and formulas. `cc_m3d::attrs` stores a definition's attribute table
+  (`Def.attrs = {list, rules, units?}`; a `length`, `number` or `choice` attribute with its usual text, choices,
+  label, `min`/`max` formulas and x/y/z size axis; rules for a part's `pos`, `size`, `copies`, `spacing`, `hidden`
+  and `material`) and a placement's own values (`Dyn.values`), cleaned from files (`cleanAttrs`/`clean_attrs`,
+  `cleanValues`/`clean_values`), written and read by the model file and undo snapshots (`defToJSON`/`defFromJSON`;
+  `def_json_eq` compares them). `cc_m3d_tools::comp_attrs` adds the evaluator (`evaluator`: `value`, `number`,
+  `length`, `truth`, `paint`; a placement's own values over the usual ones; the model's variables through
+  `lencalc`; the ternary `a ? b : c` and one comparison `= == != <> < > <= >=`, ≤ ≥ ≠; limits that may name other
+  attributes; loop/unknown/broken/choice/number/paint refusals with the 0.16.0 messages), `attrNameProblem`,
+  `originOf`/`hasAttrs`, `lengthText`/`ownText`, `sizeValues`, `buildParam` (the parts placed by the rules: size,
+  position, copies with spacing or the box step, a spacing with no count, hidden, material; own geometry copied,
+  starter dropped, `dyn = {src, size, values}`; 500 copies and 2000 placements), `rebuildCopies` (the kept values
+  and choices) and `scaleByAttrs` (the Scale tool on one placement of a component with size attributes: the pull
+  changes the attributes and the component is made again, the fixed point kept). `cc_m3d_tools::dynamic::stretch_def`
+  takes a component with attributes through `buildParam` as 0.16's `stretchDef` does. The tools' catalog gains the
+  `m3d.attrs.err.*` and `m3d.model.mods_bake_first` strings. JS-oracle test `comp_attrs` (Node v26,
+  `modelcraft-v0.16.0` `comp-attrs.js`, cases in `tests/data/comp_attrs_oracle.json`): 30 `cleanAttrs`, 9
+  `cleanValues`, 28 `attrNameProblem`, 45 `lengthText`, 270 `ownText`, 13 evaluator cases (170 calls), 18
+  `buildParam`, 5 `rebuildCopies`, 9 `sizeValues`, the origin lookups, 16 `scaleByAttrs` and 3 save/load round
+  trips. Passing. Open: the two dialogs (`comp-attrs-ui.js`) and the Scale tool's call (`tools.js`) are not wired;
+  a V8 TypeError is `Error::Type`; choice lists are scanned at most 10,000 entries; `partMatrices`' repeat is capped
+  at `dynamic::MAX_REPEAT`; NaN/infinite inputs are not in the oracle.
+
+## 2026-12-25 — ModelCraft 0.16.0 re-plan: slice MOC-011
+
+- `MOC-011`: **ModelCraft scatter-copies, slice 1/1** (`app/scatter-copies.js` at `modelcraft-v0.16.0`,
+  0.13 MW.116; 0.16 MW.1146): `cc_m3d::scatter_copies` adds where copies of an object stand over faces or a ground
+  shape and how each is turned and sized: `areaOfFaces`/`area_of_faces` (triangles above `1e-12`, normals, areas,
+  total, area-weighted centre and normal, frame; `no-area`), `areaOfShape`/`area_of_shape` (circle as an inscribed
+  128-gon, rect as two triangles about an origin; `bad-shape`), `frameOf`/`frame_of`, `patternAt`/`pattern_at` (the
+  stretched seeded value-noise pattern; `bad-patch`), `countFor`/`count_for`, `scatterRandom`/`scatter_random`
+  (seeded mulberry32, `minDist` on a 3D cell grid, `thick: {size, strength}` from its own stream, `unplaced`,
+  `too-many` with `count`/`max`), `scatterSunflower`/`scatter_sunflower` (`k × GOLDEN_ANGLE`, `spacing × √k`,
+  dropped, `k` kept; `bad-spacing`), `scatterSpiral`/`scatter_spiral` (halving `step` between neighbours, drop when
+  `rise` is 0 else lift along the normal; `bad-spiral`, `too-many`), `tufts` (each place becomes `tuft` copies in
+  its plane, its own stream; `bad-tuft-radius`, `too-many`), `vary` (one 4 × 4 matrix per point: Z on the normal
+  or up, turn, tilt, scale, `ramp`, `pattern`; `bad-size`, `bad-patch`) and `pickWeighted`/`pick_weighted`
+  (`bad-weights`, `too-many`). JS-oracle test `scatter_copies` (Node v26, `modelcraft-v0.16.0` `scatter-copies.js`,
+  cases in `tests/data/scatter_copies_oracle.json`): 15 `frameOf` normals, 22 areas (13 valid, 9 refused), 170
+  `patternAt` values and refusals, 18 `countFor` entries, 27 `scatterRandom` layouts (including `minDist` placed and
+  unplaced, `thick` patterns and both too-many paths), 16 `scatterSunflower`, 19 `scatterSpiral`, 21 `tufts`, 27
+  `vary` and 17 `pickWeighted` cases, plus the 20000/20001 boundary and malformed hand-built areas. Passing. Open:
+  the scatter dialog (`scatter-copies-dialog.js`) is not ported; the options are the typed option structs; a
+  hand-built `Area` with empty or mismatched lists is `no-area`; NaN/infinite inputs are not in the oracle.
+
+## 2026-12-25 — ModelCraft 0.16.0 re-plan: slice MOC-010
+
+- `MOC-010`: **ModelCraft photo-match, slice 1/1** (`app/photo-match.js` at `modelcraft-v0.16.0`, 0.13 MW.23):
+  `cc_m3d::photo_match` adds the camera fit to a photograph: `solvePhotoMatch`/`solve_photo_match` (two or three
+  pairs of guide lines in `{x, y, z}`: each pair's vanishing point from its two lines, the angle between them and
+  the picture direction, `parallelTolDeg`; the lens from a typed `fov` or 35 mm-equivalent `focalMm35`, else solved
+  from two vanishing points or the orthocentre of the vanishing-point triangle for three pairs with the `not-square`
+  checks; the four sign readings of the first two axes squared to each other and made right-handed for the x/y, x/z
+  and y/z orders, ranked by the up direction and the `flip` other reading; the origin ray with distance from
+  `distance` (default 10) or from the `scale` segment on its axis; `eye`, `target`, `up`, `roll`, `fov`,
+  `focalPx`, `focalMm35`, `solvedFov`, `principal`, `persp`, the quality figures angles/pixels/rms/worst/
+  principalOffset/minAngle and `good`; the `size`/`origin`/`pairs`/`degenerate`/`fov`/`one-point`/`not-square`/
+  `parallel`/`scale` refusals with their messages), `projectSolved`/`project_solved` (a world point's picture
+  pixel, `None` behind the eye) and `fovFromFocal35`/`focal35FromFov` (35 mm-equivalent focal length and vertical
+  lens angle, frame height 24 mm landscape and 36 mm portrait). `cc_m3d::jsmath::JsMath` gains `jasin`
+  (`Math.asin`). JS-oracle test `photo_match` (Node v26, `modelcraft-v0.16.0` `photo-match.js`, cases in
+  `tests/data/photo_match_oracle.json`): 13 focal-to-fov and 12 fov-to-focal entries, 48 `solvePhotoMatch` cases
+  (three pairs auto/fov/focal/flipped, two pairs on x/y, x/z and y/z, an off third pair, the page's default marks,
+  narrow-angle pairs at the default and a loose tolerance, `distance`, `scale` on x, y and z, zero-length scale,
+  the portrait focal, every refusal and the scale probe's TypeError) and 224 `projectSolved` points (in front and
+  behind the eye). Passing. Open: the match page/dialog (`photo-match-mc.js`, `photo-tools.js`) is not ported; the
+  companion `photo-material.js` is outside this slice; the result is the enum `PhotoMatchResult`, the JS TypeError
+  path is its `TypeError` variant, the input is the typed `PhotoMatchInput`, and NaN/infinite inputs are not in the
+  oracle.
+
+## 2026-12-25 — ModelCraft 0.16.0 re-plan: slice MOC-009
+
+- `MOC-009`: **ModelCraft lamp-solid, slice 1/1** (`app/lamp-solid.js` at `modelcraft-v0.16.0`, 0.15 MW.806):
+  `cc_m3d::lamp_solid` adds the lamp shade and the night light over the vase's own body and cross-section
+  (`cc_m3d::vase`): `lampRows`/`lamp_rows`; the private `skin` (the vase wall open at the foot and open or closed with
+  the wall's thickness at the top, the 0.15 straight pieces `footStraight`/`mouthStraight`, thinnest wall and
+  overhang); `shadeSolid`/`shade_solid` (the fitter ring `{at, hole, width, thick}` and `{count, width}` spokes, the
+  narrowest inside over the ring, the annulus ring and the 8 × 4 spoke boxes, the union of wall, ring and spokes
+  through `BoolOps::join`, the exact-corner snapping to the 64-bit input corners and input planes, the stats with
+  inner/ringAt/ringZ/spokes, and the `hole`/`ringsize`/`spokecount`/`spokethin`/`bighole`/`bigring`/`spokes`/
+  `spokereach`/`cut`/`size`/`profile`/`wall`/`twist`/`straight`/`section` refusals); `nightSolids`/`night_solids` (the
+  lip ring set in by the gap from the narrowest inside over the lip, the base disc with its lip, the pocket prism and
+  front cable notch cut through `BoolOps::cut`, the exact corners, the measured gap at the lip and the base stats, and
+  the `gap`/`lip`/`pocketsmall`/`pocket`/`depth`/`notchwide`/`notch`/`notchlip`/`cut` refusals); `bulbShape`/
+  `bulb_shape` and `bulbGap`/`bulb_gap` (the signed distance to the bulb and the adaptive triangle subdivision). JS-
+  oracle test `lamp_solid` (Node v26, `modelcraft-v0.16.0` `lamp-solid.js` + `vase-solid.js` + `print-solid.js`,
+  manifold-3d 3.5.4 wasm): 18 `lampRows` heights, 27 shade cases, 22 shade refusals, 10 night cases, 16 night
+  refusals, 4 bulb shapes, 2 bulb refusals, 10 gaps on the shade's inside surface and 12 on synthetic triangles.
+  Passing. Open: no ModelCraft UI calls the shade or the night light (`vase-dialog.js` is not ported); the JS
+  `union`/`cut` callbacks are `cc_m3d::gridbin::BoolOps`; `cc_m3d::vase`'s `vase_solid` is unchanged (the 0.16
+  straight pieces live in the lamp skin only).
+
+## 2026-12-25 — ModelCraft 0.16.0 re-plan: slice MOC-008
+
+- `MOC-008`: **ModelCraft mold-solid, slice 1/1** (`app/mold-solid.js` at `modelcraft-v0.16.0`, 0.14 MW.457):
+  `cc_io_m3d::mold_solid` adds the mold from a solid through `cc_manifold`: `MOLD_DEFAULTS`/`MoldOpts` and
+  `SHRINK_MATERIALS`; `pullFrame`/`pull_frame`; `undercuts` (triangle clip at the plane, the caught area split over
+  both halves, every piece with its red flag); `sectionArea`/`section_area`; `bestPlane`/`best_plane` (even samples and
+  corner heights, largest cut, nearest the middle on ties); `makeMold`/`make_mold` (frame around the solid, shrink
+  scaling, pour hole `u+`/`u-`/`v+`/`v-`/`top` with funnel, vents `top`/`local`/`none` or points, the block minus the
+  solid and the channels, split at the parting plane, cone/round keys with sockets after the cavity, channel, material
+  and wall checks, `keys-fewer`/`keys-none`/`no-hole-start` notes, the open layout flip, the back transform to the
+  model frame on the 1 µm grid, the stats and the `open`/`split`/`bad` refusals); `pouringFrame`/`pouring_frame` (the
+  pouring frame with clearance, wall and floor and the `bad`/`open`/`empty` refusals); and `keepSolid`/`keep_solid`
+  (`solidFromTris` with the coplanar merge and volume check, else the triangle-per-face group, softened at `sharpDeg`).
+  JS-oracle test `mold_solid` (Node v26, `modelcraft-v0.16.0` `mold-solid.js` + `model.js`, manifold-3d 3.5.4 wasm):
+  constants, 8 frames, 12 undercut cuts, 15 section areas, 12 best planes, 34 makeMold calls (every option, the split
+  and bad refusals, cylinder, frustum, L and T shapes, direction x), 11 pouring frames and 7 keepSolid cases. Passing.
+  Open: no ModelCraft UI calls the new operations (`mold-dialog.js`, `info-ui.js`, `actions-ui.js` are not ported); the
+  JS `M` module argument is dropped (the kernel is used directly); the kernel's triangulation may split faces
+  differently, so the oracle test compares volumes, areas, bounds, centroids and closure and keeps the triangle count
+  within factor-of-two range.
+
+## 2026-12-25 — ModelCraft 0.16.0 re-plan: slice MOC-007
+
+- `MOC-007`: **ModelCraft USD adapter, slice 1/1** (`app/usd-modelcraft.js` and `app/usd/` at `modelcraft-v0.16.0`,
+  0.7 XF.9 + XF.2): `cc_m3d_files::usd_modelcraft` adds `save_usd` = `saveUsd` (the model file's ids as `cadcraft:model`
+  and every definition's exact JSON as `cadcraft:def`; definitions placed more than once or components as prototypes
+  under the `/Prototypes` class with instanceable references; push/pull faces as a Mesh with a GeomSubset per paint and
+  every edge as a linear BasisCurves, MD.1 meshes with corner normals, UV sets and colours; paints as OpenPBR +
+  UsdPreviewSurface materials with `textures/` entries in `.usdz`; lamps as SphereLight/RectLight; scenes as cameras;
+  usda text, usdc bytes and usdz packages), `open_usd` = `openUsd` (own files rebuilt from the `cadcraft:` data with
+  changed geometry read from the native mesh and placements moved/deleted elsewhere kept; foreign files as a new model
+  with it imported, units `'m'`), `import_usd` = `importUsd` and `import_scene` = `importScene` (groups, mesh
+  definitions through `Model::new_mesh_def`, prototypes as components, paints from the OpenPBR base colour, lamps and
+  cameras), `geometry_changed` and `mesh_from_prim`. The shared cc-usd modules are in `cc_detail`: `usda_read` and
+  `usdc_read` (the two readers), `usd_stage` (subLayers and LIVRPS composition, variants, instance keys, target and
+  connection remapping), `usd_scene` (the composed stage as a plain scene: prototypes, PointInstancers, materials,
+  lights, cameras), `usd_build` (`UsdBuilder`: groups, meshes, materials, lamps, cameras, usdz) and `usd_m3d`
+  (`writeM3d`); `cc_m3d_files` (layer 4) uses `cc_detail` (layer 3) for them. `cc_m3d` now models MD.1 mesh
+  definitions (`Def.mesh: Option<Mesh>`, `Model::new_mesh_def`, `kind: 'mesh'` in `defOf`, the mesh JSON in
+  `defToJSON`/`defFromJSON`, file version 2 for files holding a mesh) and `Mesh::to_arrays` clamps a face material
+  index past its paints to none as the JS does. JS-oracle test `usd_modelcraft` (Node v26, `modelcraft-v0.16.0`):
+  saveUsd usda (byte-exact text), usdc and usdz (byte-exact base64), openUsd on each format, openUsd on a foreign USDA
+  scene (cm, Y up, a UsdPreviewSurface material, a lamp and a camera) and importUsd into an empty model, comparing the
+  model JSON and the reports. Passing. Open: no ModelCraft UI or assistant tool calls the adapter yet; the 0.16
+  `sectionHatch` field is not written by the Rust model; mesh modifiers/lattice/curve/soft/grow/fur/maps and the
+  `meshGeometry` cache are still not modelled.
+
+## 2026-12-24 — ModelCraft 0.16.0 re-plan: slice MOC-006
+
+- `MOC-006`: **ModelCraft channel-route, slice 1/1** (`app/channel-route.js` at `modelcraft-v0.16.0`, 0.14 MW.151):
+  `cc_io_m3d::channel_route` adds the cable channel through a solid: `route_channel` = `routeChannel` (the fill into a
+  cell grid through `cc_m3d::block_build::fill_grid`, `CHANNEL_MAX_CELLS` 3M, the `diameter/4` cell floor; the
+  per-cell depths to the nearest triangle with the triangle-box scan and two neighbour passes; A* over the free cells
+  at 26 neighbours with the depth-weighted price; the lead-ins along the surface normal; `relax` and `unbend`
+  smoothing with the Catmull-Rom samples; the finished line's length, lead-in-free thinnest wall and tightest bend;
+  the refusals `bad`, `off-surface`, `no-entry`/`no-exit`/`no-way` with the largest fitting wall and `too-tight` with
+  the radius reached), `thin_path` = `thinPath`, and the cut (`cut_channel` = `cutChannel` on `cc_manifold`: the body
+  welded to 0.1 µm, balls along the path, the convex hull of each pair, the tube subtracted, the split test and the
+  1 µm grid output with the removed volume). JS-oracle test `channel_route` (Node v26, `modelcraft-v0.16.0`
+  `channel-route.js`, manifold-3d for the cut): 18 route calls with their full paths and figures (across, coarse,
+  thick wall, corner, plate, same-face, diagonal, no-way, too-tight, off-surface first and last, no-entry and the bad
+  options), `thinPath`, and the cut (box, corner tube, internal tube, split plate, not-solid, nothing). Passing. Open:
+  no ModelCraft UI calls the new operations; the split test counts connected solids by nesting parity, because
+  `cc_manifold`'s `decompose` splits vertex-connected shells while manifold-3d keeps an internal cavity with its
+  enclosing solid; the cut's triangulation is the kernel's own, so its test compares the removed volume, closure and
+  bounds; `thin_path` of an empty path gives no points; the JS `Manifold.hull([a, b])` is the convex hull of the two
+  balls' mesh points here.
+
+## 2026-12-24 — ModelCraft 0.16.0 re-plan: slice MOC-005
+
+- `MOC-005`: **ModelCraft block-build, slice 1/1** (`app/block-build.js` at `modelcraft-v0.16.0`, 0.13 MW.112):
+  `cc_m3d::block_build` adds the Build from blocks fill (`fill_grid` = `fillGrid`: ray-winding fill on a cell grid, the
+  fixed X/Y nudge and edge rule, `MAX_CELLS` 200 and the `too-many` scaled cell), the merged outer faces (`blocks_tris`
+  = `blocksTris`, with `rects_of` = `rectsOf`, `tris_from_rects` = `trisFromRects`, `piece_bits` = `pieceBits` and
+  `count_touching` = `countTouching`), brick building (`lay_bricks` = `layBricks`: courses and running bond, widths 2
+  and 1, lengths 8, 6, 4, 3, 2, 1 and custom sheets, the shortened end plans, stacked joints and the counts sorted by
+  area; `open_tops` = `openTops`; `counts_text`/`counts_csv`; `BRICK_DEFAULTS`), and the bricks as solids (`brick_tris`
+  = `brickTris` with the `annulus` tops and studs or flat closed tops; `stud_prisms` = `studPrisms`, the studs sinking
+  0.6% of their height into the slab; `course_tris` = `courseTris`). JS-oracle test `block_build` (Node v26,
+  `modelcraft-v0.16.0` `block-build.js`): fill grid, options, union, errors and the too-many factor; rectangles, pieces
+  and edge/corner touching (L shape, diagonal and corner cases); wall, Y wall, slab and custom-sheet brick layouts with
+  counts text/CSV and open tops; brick triangles and studs (open, closed, zero and callback tops) with the brick
+  volume; courses and stud prisms. Passing. Open: `channel-route` (which imports `fillGrid`) and the Build from blocks
+  dialog/panel are not ported; brick widths and lengths are whole cell counts here, and a custom `lengths` with no
+  length small enough for a run skips the run instead of the JS `undefined`-length brick.
+
+## 2026-12-24 — ModelCraft 0.16.0 re-plan: slice MOC-004
+
+- `MOC-004`: **ModelCraft model, slice 1/1** (`app/model.js` at `modelcraft-v0.16.0`): `cc_m3d::model_extra` adds the
+  divide cluster (`divide_plan` = `dividePlan`, `divide_edges` = `divideEdges`, `resegment_curve` = `resegmentCurve`,
+  `curve_run` = `curveRun`: straight edges divided with n − 1 corners, arcs and circles re-drawn with n segments on
+  the true arc, any other curve divided at equal lengths), multi-face Follow me (`follow_me_many` = `followMeMany`:
+  shared corners stay one point on each ring, side walls only along the outline, per-face paint kept, unsuitable
+  faces skipped with their reason), `invert_hidden` (`invertHidden`, 0.15 MW.720), and the whole-object colour scope
+  (`whole_scope` = `wholeScope`, `clear_own_colors` = `clearOwnColors`). The 0.14–0.16 fields are now read and
+  written by `cc_m3d::file`: `Scene.photo` (`cleanPhoto`, MW.23), `Inst.ifc` (`cleanIfcData`, 0.16), `Def.mods`
+  (`isStacked`/`groupModsOf`, 0.8 GH.2), plus `maps_of`/`mods_of`/`grow_of` and `json::out_value` (a `Value` written
+  with `JSON.stringify`'s rules). New `cc_m3d::mesh_def` ports the mesh ↔ push/pull bridge: `geometry_from_mesh`
+  (`geometryFromMesh`), `mesh_from_geometry` (`meshFromGeometry`) and `mesh_geometry` (`meshGeometry`). JS-oracle test
+  `model_extra` (Node v26, `modelcraft-v0.16.0` `model.js` and `mesh/primitives.js`): the divide cases and errors,
+  Follow me many on open and closed paths, skips and errors, `invertHidden` round trip, `wholeScope`/`clearOwnColors`,
+  `cleanPhoto` valid/invalid/clamps and its match limit, IFC data round trip, group mods validation, `mapsOf`, and the
+  mesh interop (cube geometry, paint/UV/sharp and mirror, cube round trip). Passing. Open: `MeshDef` (a mesh
+  definition's own mesh in `Def` and the file, and `meshHead`) is not modelled yet; `mesh_geometry` builds fresh
+  instead of caching per mesh state; `modsOf`/`growOf` follow the JS with no hooks installed; no UI wires the new
+  operations yet.
+
+## 2026-12-24 — ModelCraft 0.16.0 re-plan: slice MOC-003
+
+- `MOC-003`: **ModelCraft print-split, slice 3/3** (`app/print-split.js` at `modelcraft-v0.16.0`): `cc_io_m3d::print_split`
+  adds the teeth and jigsaw connectors — `teeth_profile` (`teethProfile`), `teeth_make` (`teethMake`, with the flat
+  number labels), `shared_slide` (`sharedSlide`), `slide_axis` (`slideAxis`), `tab_outline`/`in_tab` (`tabOutline`/`inTab`),
+  `jigsaw_try`, `jigsaw_picks`, `jigsaw_solids`, and `split_for_print` runs both kinds (with the `jigsaw-directions`
+  and `teeth-directions` notes). It adds the assembly sheet (`assembly_sheet` = `assemblySheet`, `sheet_rows` =
+  `sheetRows`), the split files (`split_files` = `splitFiles`: STL or 3MF in a stored zip, the safe file name, each
+  piece/pin bed-oriented, `assembly.svg` and `assembly.txt`) and `split_zip` (`splitZip`). `cc-manifold` gains
+  `CrossSection::offset` (Clipper2's closed-path `ClipperOffset` with Square, Bevel, Round and Miter joins, the
+  finishing union and the precision grid) and `JoinType`; open paths stay unported. The 0.16.0 `sx.split.sheet`
+  jigsaw/teeth strings are added to the `cc_io_m3d::i18n` English table (with `t_plural` for the plural forms) and to
+  `assets/lang/modelcraft/en.json` and `es-MX.json`. JS-oracle test `print_split` (Node v26, manifold-3d 3.5.4 wasm,
+  the 0.16.0 `en.json` through `i18n.init`): the teeth profiles, `shared_slide`, `tab_outline`/`in_tab`; `split_for_print`
+  for jigsaw (numbers, perFace 1, placed spots, typed jigsawH) and teeth (square, saw, two cut directions, teethDir 2,
+  a small part); sheet rows, the assembly sheet, the STL/3MF files, `assembly.txt` and the stored zips. The port's
+  boolean triangulation of one jigsaw tab piece can carry a few extra sliver triangles; volumes and bounds agree with
+  the reference. Passing. Open: `cc-manifold` still has no `Manifold::Simplify` (the piece cleanup after the connector
+  booleans stays skipped, as in MOC-002), and the split dialog UI is not ported.
+
+## 2026-12-24 — ModelCraft 0.16.0 re-plan: slice MOC-002
+
+- `MOC-002`: **ModelCraft print-split, slice 2/3** (`app/print-split.js`, `app/print-geom.js` at `modelcraft-v0.16.0`):
+  `cc_io_m3d::print_split` adds `split_for_print` for the simple connectors — the manifold cuts (`splitByPlane`,
+  `decompose`), cells, pieces numbered bottom layer first then front to back and left to right, the sampled joint
+  regions, connector spots (`spread_picks`, `dovetail_run`), `conn_solids`, the engraved numbers (`text_solid`,
+  `text_box`), the piece build, plane snap and print check, and dowel pins. New `cc_io_m3d::print_geom` ports
+  `print-geom.js` (`tri_mesh`, `ray_nearest`, `nearest_dist`, `tri_point_dist2`) over `cc_m3d::bvh::BoxTree`.
+  `cc-manifold` gains `Manifold::cylinder`, `Manifold::split_by_plane` and `Manifold::decompose`. JS-oracle test
+  `print_split` (Node v26, manifold-3d 3.5.4 wasm): rays/hits/skips, nearest distances and point-triangle distances;
+  `spread_picks`/`dovetail_run` on a synthetic section; `text_box`; `split_for_print` for peg, key, dovetail, dowel,
+  magnet and none, two planes, a bed grid, placed spots, a small part, a slanting plane, dovetails in two directions
+  and a thin slab (pieces, volumes, bounds, checks, joints, connectors, labels, notes, pins), and the error cases
+  (empty, bed, teeth-slant). Passing. Open: the final `simplify(SIMPLIFY)` piece cleanup (`cc-manifold` has no
+  `Manifold::Simplify`), jigsaw and teeth, the assembly sheet and split files (slice MOC-003), and the split dialog UI.
+
+## 2026-12-24 — ModelCraft 0.16.0 re-plan: slice MOC-001
+
+- `MOC-001`: **ModelCraft print-split, slice 1/3** (`app/print-split.js` at `modelcraft-v0.16.0`): `cc_io_m3d::print_split`
+  adds the option set and connector specifications (`SplitOpts` = `SPLIT_DEFAULTS`, `Connector`/`CONNECTORS`,
+  `TeethShape`, `TeethDir`, `teeth_sizes`, `jigsaw_sizes`, `conn_spec`), the cut-section sampling grid
+  (`plane_basis`, `section_segments`, `sample_section`, `bbox`) and the bed orientation (`orient_perm`, `parity_of`,
+  `orient_for_bed` on `print3d::Mesh`). JS-oracle test `print_split` (Node v26): connector specs for all seven kinds
+  plus custom options, teeth and jigsaw sizes (13 cases), plane bases, a box and a diagonal section (segment lists,
+  inside masks and every sample distance), and orientation (unturned, turned with a z flip, no bed, too small).
+  Passing. Open: `splitForPrint` and the `print-geom.js` helpers it needs, the connector solids and pickers, teeth and
+  jigsaw, the assembly sheet and split files (slices MOC-002 and MOC-003), and the split dialog UI.
+
+## 2026-12-26 — BimCraft 0.16.0 re-plan: slice BIM-009
+
+- `BIM-009`: **analysis-bim 1/2 — reading the frame elements from the IFC**: new `cc_bim::analysis_bim` ports the
+  reading half of the 0.16.0 `app/analysis-bim.js` (0.6 LC.4) — `read_frame_elements`: length units (SI prefixes,
+  conversion factors, the unit name), cached local-placement chains, the body solid (one extrusion, through an
+  unscaled mapped item or as the first operand of a boolean result, with the reference's skip reasons), every
+  profile it reads (I with root fillets, U, L, T, rectangle, rectangle tube, circle, round tube, arbitrary outline
+  with voids over polylines and indexed polycurves), the axis through the section's centroid, the section record
+  (A, Iy, Iz, J, principal roll, the I shape the design checks read), materials by name through the element /
+  type / material usage chains, and the concrete slabs and walls as plate shapes; `material_kind` and
+  `rolled_i_shape` (rolled only when the name is a section-table I-shape and the four dimensions agree within 1 %).
+  The frame math and section table come from `cc-detail` (`frame_model::poly_section`, `torsion_j`,
+  `sections::section_rows`); the POLY torsion estimate is local. Node-oracle tests
+  (`apps/bimcraft/bim/src/analysis_bim_oracle.json`: `materialKind` 14 cases, `rolledIShape` 10 cases, and
+  `readFrameElements` on a millimetre model — 16 elements, 10 skips, 2 slabs, 1 wall — and a feet model; 3 new
+  tests, 300 `cc-bim` lib tests pass). Open (slice 2/2): `frameOfElements`, `analysedLengths`, `analysedAxes`,
+  `sectionsOfElements`, `analyseIfc`, `readAnalysis` / `writeAnalysis`, with `planPlates`, `lockAt`,
+  `cleanAnalysis` and `plate-bim` for that half.
+
+## 2026-12-25 — BimCraft 0.16.0 re-plan: slice BIM-008
+
+- `BIM-008`: **family-ops 2/2 — save, elements, ports and CSV**: `cc_bim::family_ops` gains the writing and
+  placement half of the 0.16.0 `app/family-ops.js`: `saveFamily` with `sizeChanges` (Types-tab rows removed /
+  changed / added, in-use and stale-row refusals), `regenFamily`, `reshape` (an element's own shape from its
+  instance parameters, else the mapped items of its size's maps) and `setFamilyDetail`; `placeFamily` /
+  `placeFamilies` / `placeOne`, `retypeElements`, `resizeFamilyElements`, `setFamilySize`, `setFamilyInstance`,
+  `moveFamilyElement`, `removeFamilyElements`; the connector → port writing (`elementPorts`, `writePorts`: IFC4
+  nested / IFC2X3 related IfcDistributionPort with `CadCraft_Connector`, axis frames, `joinPorts`); `importSizes` /
+  `sizesCsv` over new `cc_bim::family_csv` (`parseCsv`, `sizesFromCsv` with the family's own `check`,
+  `sizesToCsv`). `draw::writer::W::operator` gains IfcPlacer's cached identity operator for mapped items.
+  Node-oracle tests (`apps/bimcraft/bim/src/family_ops2_oracle.json`: parseCsv cases, 11 sizesFromCsv cases,
+  sizesToCsv, and two operation sessions on a Node-built model with results, refusal keys, post-state families,
+  elements, ports and the family file; plus a wall-hosted refusal test; 7 new tests, 297 `cc-bim` lib tests
+  pass). Open: wall-hosted families with elements (the 0.16 model-openings `updateOpening` / `regenOpenings` /
+  `changeOpenings` family paths are not ported; these ops refuse before writing), `placeOne`'s `hosting`
+  (`family-host.js`), `pasteSizes`, and the family UI (`family-ui`, `family-editor`).
+
+## 2026-12-25 — BimCraft 0.16.0 re-plan: slice BIM-007
+
+- `BIM-007`: **family-ops 1/2 — reading families, sizes and whole-family ops**: new `cc_bim::family_ops` ports the
+  reading and family-management half of the 0.16.0 `app/family-ops.js` (0.6 DC.114). `readFamilies` (project
+  families from their IfcGroup + CadCraft_Family recipe, starter door / window kinds from pre-family elements with
+  `legacy` sizes, other programs' types grouped by `guessFamily`: occurrence name before a colon, type name before
+  a colon, else the numbers taken out), `guessFamily`, `openingFamilies`, `unhostedFamilies`, `readFamilyElements`
+  (placement, storey, rotation, values, instance values, category, host record) and `familyFile` (recipe + sizes +
+  recursive `uses`); the size ops `newSize`, `renameSize`, `removeSizes` (with `dropType`); and the whole-family
+  ops `duplicateFamily`, `newFamily`, `blankRecipe`, `paperRecipe` (annotation head / tag / symbol),
+  `applyCategoryKeepingHost`, `importFamily` / `importFamilies` / `importOne` / `ensureUses`, `adoptInto`,
+  `importRecipeInto`, `nestedKeys`, `dependentsOf`, `importFamilies`, `removeFamily`, `freeKey`, `familyLibrary`
+  and `readFamilyLibrary` (untrusted library: format / count / entry checks, `uses` de-duplication). Node-oracle
+  tests (`apps/bimcraft/bim/src/family_ops_oracle.json`, generated with Node v26 from the 0.16.0 app: 10
+  `blankRecipe` cases, 10 `readFamilyLibrary` cases, the house sample's reads, a Node-built model with project
+  families, a paper head, placed family elements and foreign types for all three guesses plus a broken family, and
+  two operation sessions with step results, refusal keys, post-state family projections and family library;
+  4 new tests, 290 `cc-bim` lib tests pass). Open (slice 2/2): `saveFamily` / `sizeChanges` / `regenFamily` /
+  `reshape` / `setFamilyDetail`, the element and placement ops (`placeFamily`, `placeFamilies`, `placeOne`,
+  `retypeElements`, `resizeFamilyElements`, `setFamilySize`, `setFamilyInstance`, `moveFamilyElement`,
+  `removeFamilyElements`), the connector → port writing (`elementPorts`, `writePorts`) and `importSizes` /
+  `sizesCsv` (needs `family-csv.js`); `family-host.js` and the family UI (`family-ui`, `family-editor`) remain
+  unported.
+
+## 2026-12-25 — BimCraft 0.16.0 re-plan: slice BIM-006
+
+- `BIM-006`: **drafting 2/2 — masks, arcs, paths, splines, pieces, patterns, transforms and upright views**: completes
+  the 0.16.0 `app/drafting.js` port in `cc_bim::drafting`. Masking regions (`maskStyle`, `Edge`, `outsideSegment`,
+  `outsideMasks`, MW.236); arcs / circles / bulge edges (`arcPoints`, `arcThrough`, `arcFromRadius`, `bulgeThrough`,
+  `cleanBulges`, `bulgePoints`, IfcCircle / IfcTrimmedCurve, MW.562); `insul` / `repeat` paths (MW.657); splines and
+  their cutting (`IfcBSplineCurveWithKnots` in IFC4 / chords in IFC2X3, `splineToPolyline`, `cutDrafting`, MW.660 /
+  MW.717); pattern origin / angle (MW.706); detail pieces with stretch (`readPieces`, `savePiece`, `placePiece`,
+  `explodePiece`, `setPieceLength`, `plainItems`, MW.562 lane 2); `xformDraftingIn` / `setLinePointsIn` (MW.612);
+  `putDrafting` / `TAG_PSET`; the project's own `.pat` patterns (`readPatterns`, `writePatterns`, `fromPat`, `toPat`,
+  `patSegments`, `patScale`, `swatchSvg`, MW.658); upright elevation / section views (`uprightPlace`, MW.689) and the
+  whole `draftingItem` (placed patterns, `arcEdge`, `spline`, `mask`, project pattern lines); new modules
+  `drafting_path`, `drafting_pattern`, `drafting_spline`, `drafting_pieces` and `hatch_patterns`. Node-oracle tests
+  (`apps/bimcraft/bim/src/drafting2_oracle.json`: paths, splines and cutting, pattern placement, bulges, `.pat`
+  parsing / clipping / SVG, pure pieces, and 6 operation sequences with read items, step results, written IFC summary,
+  `draftingItem`, `outsideMasks`, `plainItems`, pieces and patterns; 2 new tests, 286 `cc-bim` lib tests pass). Open:
+  `app/drafting-cut.js` (Trim / Break plan helpers) and the drafting UI (`drafting-ui`, `drafting-views-ui`,
+  `drafting-break-ui`, `drafting-explode`, `hatch-patterns-ui`).
+
+## 2026-12-24 — BimCraft 0.16.0 re-plan: slice BIM-005
+
+- `BIM-005`: **drafting 1/2 — drafting lines and hatch regions** (0.6 DC.117): new `cc_bim::drafting` ports the
+  0.6 core of `app/drafting.js`: the six `PATTERNS` / `PATTERN_KEYS`, `isViewKey`, `cleanStyle`, `scaleOf` and
+  `kindOf`; `readDrafting` (IfcAnnotation ObjectType `Drafting`, `Annotation` / `GeometricCurveSet` lines and
+  `Annotation2D` IfcAnnotationFillArea hatches with holes, the `CadCraft_Drafting` pset rows, order and line style);
+  `addDraftingIn`, `fillStyle`, `writeShape` and `check` (a shared IfcFillAreaStyle named
+  "CadCraft drafting: <pattern> x<scale>", an IfcFillAreaStyleHatching per line family at the file's angle unit, an
+  IfcColourRgb for Solid, a white fill for the insulation fallback); `changeDrafting` (pattern, scale, style),
+  `orderDrafting`, `moveDrafting`, `removeDrafting` and `removeDraftingInViews`; the hatching geometry (`clipSegment`,
+  `hatchSegments` with the `MAX_STROKES` coarsening, concrete dots and insulation zigzags); `patternFamilies` and
+  `draftingItem` (with the `plain` line families). Node-oracle tests (`apps/bimcraft/bim/src/drafting_oracle.json`:
+  the pattern table, 8 clip cases, 19 hatch cases, 6 operation sequences with the written IFC summary; 2 new tests,
+  284 `cc-bim` lib tests pass). Open (slice 2/2): masking regions and `outsideMasks` / `outsideSegment` (MW.236),
+  arcs / circles / bulge edges (MW.562), the insul / repeat paths (MW.657), splines (MW.660), pattern placement
+  (MW.706), detail pieces, cut / transform / `setLinePointsIn` (MW.717, MW.612), `putDrafting`, project `.pat`
+  patterns (MW.658), upright elevation / section views (MW.689), and the drafting UI.
+
+## 2026-12-24 — BimCraft 0.16.0 re-plan: slice BIM-004
+
+- `BIM-004`: **family-edit 2/2 — hotspots, nested parts, the 2D symbol, sketch points and handle dragging** (0.6
+  DC.114): `cc_bim::family_edit` gains the hotspots (`addHotspot` / `removeHotspot` / `setHotspot` / `dragHotspot`),
+  the nested parts (`addPart` / `removePart` / `setPart`), the 2D symbol editor (`addSymbolPart` / `addHexagon` /
+  `removeSymbolPart` / `duplicateSymbolPart` / `setSymbolPart` / `setSymbolArray` / `setSymbolMode` /
+  `moveSymbolPoint`), the sketch points (`pointsOf` / `snap` / `cycleArc` / `movePoint` / `insertPoint` /
+  `removePoint` / `setBulge`) and the handles / drag solver (`boundsOf` / `sizeHandles` / `solidHandles` /
+  `inputsOf` / `solve1` / `hotspotHandles` / `dragHandle` / `fieldValue`), completing `app/family-edit.js` at 0.16.0.
+  JS-oracle tests (`family_edit_oracle.json`, 669 cases over 25 families, 359 new; 4 family-edit tests, 282 `cc-bim`
+  lib tests pass). Open: `family-ops` and the family UI.
+
+## 2026-12-24 — BimCraft 0.16.0 re-plan: slice BIM-003
+
+- `BIM-003`: **family-edit 1/2 — the family recipe editing model** (0.6 DC.114): new `cc_bim::family_edit` with
+  `names` / `usesOf`, the parameter editor (`addParam` / `freeParamKey` / `removeParam` / `renameParam` / `setParam`),
+  the reference-plane editor (`planeUses` / `freePlaneName` / `addPlane` / `setPlane` / `removePlane`), the solid
+  editor (`addSolid` / `removeSolid` / `duplicateSolid` / `setSolid` / `setSolidArray`), the Boolean editor
+  (`operands` / `addBoolean` / `removeBoolean` / `setBoolean`) and the connector editor (`addConnector` /
+  `setFixture` / `removeConnector` / `setConnector`), each returning `EditResult` (`{ ok, fam, error, id, name }`)
+  and read back by `readFamily` (`checked`); `cc_cad::expr::rename_in` ports `renameIn` so a rename follows through
+  every expression (and never a unit after a number). JS-oracle tests (`family_edit_oracle.json`, 310 cases, 2 new
+  tests; 280 `cc-bim` lib tests pass). Open: `family-edit` 2/2 (hotspots, nested parts, 2D symbol editing, sketch
+  points, handles and drag solving), `family-ops` and the family UI.
+
+## 2026-12-24 — BimCraft 0.16.0 re-plan: slice BIM-002
+
+- `BIM-002`: **family-model 2/2 — the IFC writing half** (0.6 DC.114/DC.123): `cc_bim::family_model` gains
+  `typePset` / `setTypePset`, `familyIndex` / `familyFor` / `storeFamily`, `sizeTypeFor` / `sizeRows` / `makeType` /
+  `writeSizeMaps`, `bodyItems` / `solidItem` / `nodeItem` / `profileCurve` / `planeFrame` / `angleK`, `familyShape` /
+  `footprint` / `planBounds` / `planeTo3`, `familyDetail` / `detailForScale`, `projectMaterial` (the project material
+  library read as far as a family reads it), `readInstance` / `writeInstance`, `dropMap` / `keepBuild` /
+  `forgetFamilyIndex` and `evalCtx`; `cc_bim::family_categories` completes `applyCategory` / `groupByCategory` /
+  `filterByCategory` / `familyScheduleRows`; `cc_bim::family_script` gains the Lua/Python preludes, `sourceFor` and
+  the starter scripts; new `cc_bim::family_starters` carries the 0.16.0 opening-types table, `starterRecipe`,
+  `STARTER_KEYS` / `STARTER_FURNITURE` / `STARTER_FIXTURES`. `draw::writer::W` gains `origin` / `polyline3` /
+  `clearDefs`; `cc_io_ifc::schema::Schema` gains `type_members` for the generic IFC type path. JS-oracle/writer tests
+  (`family_write_oracle.json`, 4 new tests; 21 `family*` tests passing). Open: the sealed-worker script run,
+  `family-edit`, `family-ops` and the family UI.
+
+## 2026-12-24 — BimCraft 0.16.0 re-plan: slice BIM-001
+
+- `BIM-001`: **family-model 1/2 — family recipe, readFamily and evaluateFamily** (0.6 DC.114): new `cc_bim::family_model`
+  with `readFamily`, `evaluateFamily`, `cleanValue`, `newFamilyKey`, `sizeValues` / `instanceValues` / `fullValues` /
+  `hasInstance` / `sizeKey` / `defaultSizeName`, `fieldAxis` / `planeNames`, `arcMid` / `arcPoints`, `polyArea` /
+  `oneSide`, and the recipe / evaluation types; new `cc_bim::family_categories` (DC.123 27-row list read side:
+  `isCategory` / `categoryOf` / `categoryKeyOf` / `categoryFor` / `hostingOf` / `categoryClasses` / `isPaperCategory`);
+  `cc_bim::family_symbol` (`readSymbol` / `symbolExprs` / `evalSymbol` / `symbolGeometry` / `ruleOf` / `symbolCurves`,
+  `FILL_KEYS`, `DETAIL_LEVELS` / `detailRank`); `cc_bim::family_script` (`parseDeclared` / `clampInput` / `stampOf`).
+  JS-oracle test `family_*` (14 passing, oracle `apps/bimcraft/bim/src/family_model_oracle.json`: 35 read cases,
+  38 evaluate cases, size helpers, cleanValue, keys, arcs, exprs). Open for slice 2/2: the IFC writing half
+  (`typePset` / `familyIndex` / `storeFamily` / `sizeTypeFor` / `writeSizeMaps` / `bodyItems` / `familyShape` /
+  `footprint` / `familyDetail` / `projectMaterial` / `readInstance` / `writeInstance`), the script preludes and
+  `family-starters`; then `family-edit`, `family-ops` and the family UI.
+
+## 2026-12-25 — 0.16.0 re-plan: CivilCraft measure-tools (CIV-011)
+
+- `CIV-011` (CivilCraft `measure-tools`, slice 1/1): **measure-tools.js 0.12 SU.2032 ported** in new
+  `cc_civil::measure_tools`: the two-point 3D measure (`two_point`: horizontal and slope distance, dx / dy / dz,
+  grade %, ratio H:1 with Infinity when flat, direction; `ratio_text`, `grade_text`, `two_point_text`), the lines a
+  station can be measured along (`linear_elements`: alignments with their solved `Alignment`, feature lines
+  flattened through `featureline::flatten_feature`, breaklines, pads, parcels, masses, section lines;
+  `find_element`), station / offset / elevation along any line (`station_offset` with the polyline fallback and an
+  alignment's own stations, `nearest_element`), the untrusted label cleaner (`clean_labels` for soe / point /
+  slope / bearing / curve: finite coordinates under 1e10, show flags, dec 0-4, mm 1-6, the kind's geometry,
+  cleaned refs and piece numbers, names with controls to spaces trimmed to 80, valid ids or `lb0`, duplicate ids
+  dropped, the 5000 cap applied before the filter), the straight and circular pieces of a line for picking and
+  live labels (`segment_of` over alignments' line elements and the raw point lists with bulges skipped,
+  `straight_pieces`, `nearest_piece`, `curve_of` over alignment arcs and `featureline::arc_of` bulges,
+  `curve_pieces`, `nearest_curve`), and the label text and plan items (`label_curve`, `label_segment`,
+  `label_station` live or as placed, `label_lines` in ft / m and dms / deg / gon / rad, `label_items` on
+  `C-ANNO-LABL`: crosses, the downhill slope arrow, oriented bearing text and stacked field blocks with `flip`,
+  per paper mm and `mmPerUnit`). The survey-tools.js subset the module imports is new in
+  `cc_civil::survey_tools`: `direction_text`, `azimuth_of`, `angle_format`, `angle_text`, `line_label_text`,
+  `line_placement`, `curve_facts`, `curve_lines`, `line_lines`, `stack_placement`, `clean_fields`,
+  `LINE_FIELDS`, `CURVE_FIELDS`, `DEFAULT_CURVE_FIELDS`. Tests: `apps/civilcraft/civil/tests/measure_tools.rs`
+  (13 tests) against `tests/fixtures/measure_tools/scenario.json` + `oracle.json`, generated from the 0.16.0 JS
+  module run under Node (twoPoint 12, ratioGrade / twoPointText 7 / 8, linearElements 5, findElement 16,
+  stationOffset 34, nearestElement 11, cleanLabels 6, segmentOf 43, straightPieces 3, nearestPiece 9, curveOf 20,
+  curvePieces 3, nearestCurve 11, labelStation 11, labelLines 91, labelItems 6), plus independent known answers:
+  the 3-4-12 triangle, flat / vertical / no-z measures, the decimal texts, a square and open line's station /
+  offset, an alignment's stations, label id / cleaning rules, point / soe / slope / bearing / curve text, the
+  downhill arrow and text stack of the plan items, and the survey-tools helpers. Open: the rest of survey-tools.js
+  (`inverse`, `fitLine`, `fitCircle`, `arcAlignment`, `PRESETS`), measure-tools-ui.js / the label dialogs (egui),
+  and the `state.labels` project-model / `cadcraft-cli civil` script-op wiring; the Rust API is the entry point.
+
+## 2026-12-25 — 0.16.0 re-plan: CivilCraft river-structures (CIV-010)
+
+- `CIV-010` (CivilCraft `river-structures`, slice 1/1): **river-structures.js 0.8 SU.957 ported** in new
+  `cc_civil::river_structures`: culverts, bridges and junctions in the 1D steady river model, reusing
+  `cc_civil::river` (structures data model, `ordered`, `flow_at`, `n_zones_for`, `unit_const`) and
+  `cc_civil::river_solve` (`geometry`, `hydraulics`, `critical_ws`, `brent`, `solve_profile`). Defaults:
+  `struct_defaults` (`STRUCT_DEFAULTS` for m and ft: culvert shape / rise / span / barrels / length / n / ke / cd /
+  cw / roadCw / roadLength, bridge cd / cw / cc / ce / deckWidth). Culvert: `culvert_headwater` ports
+  `culvertHeadwater` — the box / circle barrel geometry (flow area and top width at depth y, full-barrel hydraulic
+  radius), critical depth from `Q²T = gA³` (capped at the rise, `brent`), inlet control as the weir / orifice blend
+  `(1 − φ)·(Q/(Cw·B))^(2/3) + φ·(Q²/(Cd²·A²·2g) + D/2)` with φ clamped from `(HW/D − 1)/0.5`, outlet control
+  `(1 + Ke + Kf)·V²/2g + max(tw, (dc + D)/2) − L·S0` with `Kf = 2g·n²·L/(k²·R^(4/3))`, the larger as the control,
+  the road's weir share `Q = Cr·Lr·(HW − crest)^1.5` bisected with the barrels' flow so both sum to Q, and the
+  flags overtop / submerged / fast (`CulvertHeadwater`). Bridge: `opening_section` (`openingSection`: the
+  downstream section clipped to the abutments, endpoints interpolated, banks clamped, piers as ineffective areas
+  with null triggers, n zones shifted and clipped, id `-bridge`, levees and fixed α cleared) and `bridge_upstream`
+  (`bridgeUpstream`: energy through the opening with the tailwater's expansion `ce` and reach length `rsB − rsD`,
+  critical depth and `choked` when the opening cannot pass Q at the tailwater, then up to the upstream section with
+  the contraction `cc` and `rsU − rsB`, then above the low chord the pressure flow
+  `Cd·An·√(2g(EGL − (zb + Z/2)))` or drowned `Cd·An·√(2g(EGL − WSd))` plus the deck's weir flow
+  `Cw·L·(EGL − deck)^1.5`, with the upstream surface never lower than the energy answer, modes low / pressure /
+  weir and flags choked / noconv / pressure / overtop, `openingArea` at `min(WS, lowChord)`). A model with
+  structures: `solve_structures` (`solveStructures`: structures sorted by rs, `between` placement, one reach per
+  segment between cuts, a subcritical `solve_profile` per reach, the structure's headwater as the next reach's `ws`
+  boundary — `invUp + hw` for a culvert, `wsU` for a bridge — rows concatenated, flags counted, structure records
+  with q / tw / hwWse / control / qCulvert / qRoad / v / dc / flags) and the issue codes structsub, structplace,
+  structreach. Junctions: `solve_network` (`solveNetwork`: reaches as a map, joinmissing / oneoutlet / joincycle
+  checks, flows summed up the tree with `changes` cleared on a reach that others join, the head water surface of
+  the downstream reach as the downstream boundary of each reach that joins it, junctions with into / ups / profiles
+  { name, q, wse, parts }, the structure branch returning `structures` on each profile) and `network_of`
+  (`networkOf`: the `joinsTo` tree group in set insertion order, its reaches and `profilecount` issues, None when
+  the river is alone or unknown). Tests: `apps/civilcraft/civil/tests/river_structures.rs` (13 tests) against
+  `tests/fixtures/river_structures/scenario.json` + `oracle.json`, generated from the 0.16.0 JS module run under
+  Node: structDefaults (3: m, ft, default), culvertHeadwater (15: box / circle, barrels, inlet and outlet control,
+  road overtopping, submerged, fast, ft), openingSection (8: abutments inside / outside the section, piers in and
+  out, n zones, banks, levees / alpha cleared), bridgeUpstream (14: low, pressure drained and drowned, weir,
+  choked, finite and default weir length, piers, ft), solveStructures (18: culvert and bridge, both kinds sorted,
+  flow changes, super / mixed regime issue, no structures, placement and reach issues, ft, no profiles) and
+  solveNetwork / networkOf (8 / 9: Y junction, chain, multi-profile, structures, changes, two outlets, missing
+  join, cycle; groups from root / mid / leaf / reordered / isolated / missing / profile mismatch), plus
+  independent known answers: the culvert inlet / outlet formulas, flow split and flags by hand, box and circular
+  critical depth against `Q²T = gA³`, the opening's clipping and interpolation, the bridge's pressure / weir flow
+  formulas, choked critical depth and low-flow energy closure, the carried-up water surface and row counts through
+  structures, and the network's added flows / cleared changes / issue codes. Open: `river-extent`, `river-report`,
+  `river-ui` / `river-section-ui` / `river-struct-ui`, `river-unsteady` and `problems-river`; the river cluster is
+  not wired into the project state or `cadcraft-cli civil` script ops yet (the Rust API is the entry point).
+
+## 2026-12-25 — 0.16.0 re-plan: CivilCraft river-solve (CIV-012)
+
+- `CIV-012` (CivilCraft `river-solve`, slice 1/1): **river-solve.js 0.8 SU.957 ported** in new
+  `cc_civil::river_solve`: steady 1D water surface profiles by the standard step method. Section geometry
+  (`geometry`: banks, n zones and ineffective areas inserted as element boundaries, the elements' n and LOB /
+  channel / ROB region, each point piece bound to its element with a vertical wall assigned to the piece whose bed
+  it bounds); hydraulics (`hydraulics`: A, P, T per element, `M1`, end walls above the section ends flagged
+  `walls` unless cut, overbank conveyance at each n change and one composite-n channel
+  `(ΣPi·ni^1.5 / P)^(2/3)`, `K = Σ (k/n)·A·R^(2/3)`, α from the conveyance split or the fixed section α);
+  `brent` (bracket root finder, `{ x, ok, iter }`), the golden-section minimiser behind `critical_ws`
+  (specific-energy minimum: 200-point scan, walls by doubling, golden section), and `normal_ws` (Manning normal
+  depth, None for a non-positive slope). The standard step: `solve_profile` / `solve` run the `sub` (upstream
+  from the downstream boundary), `super` (downstream from the upstream boundary) and `mixed` (both runs, the
+  larger specific force kept, `jump` between super and sub) regimes with discharge-weighted reach lengths,
+  average-conveyance friction slope, contraction / expansion coefficients, flow changes, `ws` / `critical` /
+  `normal` boundaries, rows with every JS field, flag counts and all six flag codes (critical, walls, froude,
+  kratio, noconv, jump) and the eight blocking issue codes (nomodel, fewsections, noprofile, samers, banks,
+  nodown, noup, reach). Tests: `apps/civilcraft/civil/tests/river_solve.rs` (9 tests) against
+  `tests/fixtures/river_solve/scenario.json` + `oracle.json`, generated from the 0.16.0 JS module run under Node:
+  geometry (9 sections), hydraulics (48 cases, m and ft), Brent (9 cases), critical / normal depth (37 / 41),
+  solve (14 models: subcritical with changes and normal / critical / low boundaries, supercritical, mixed jump,
+  ineffective areas and levees, ft, fixed α, blocking), `solveProfile` (6), plus independent known answers
+  (rectangular critical depth, Manning normal depth by hand, energy balance closure, mixed jump, supercritical
+  Froude > 1). Open: `river-extent`, `river-report`, the river UI modules,
+  `river-unsteady` and `problems-river`; no project-state or `cadcraft-cli civil` wiring yet.
+
+## 2026-12-25 — 0.16.0 re-plan: CivilCraft river model (CIV-017)
+
+- `CIV-017` (CivilCraft `river`, slice 1/1): **river.js 0.8 SU.957 ported** in new `cc_civil::river`: the data model of
+  the 1D river cluster. `UNIT_CONST` (`unit_const`: m `{1, 9.80665}`, ft `{1.486, 32.174}`), `RIVER_DEFAULTS`
+  (`river_defaults`), the caps (`MAX_SECTIONS` 500, `MAX_POINTS` 1000, `MAX_PROFILES` 20, `MAX_CHANGES` 100,
+  `BOUNDARY_TYPES`), and typed records for a river (`River`, `Section`, `NZ`, `Zone`, `Ineff`, `Levee` / `Levees`,
+  `Reach`, `Profile`, `Change`, `Boundary`, `Settings`, `Culvert`, `Bridge`, `Pier`, `Structure`, `Issue`,
+  `RiverStation`). Clean-up of untrusted project data: `clean_river` (units, centreline, sections with non-decreasing
+  offsets, bank clamp / fallback, n zones filtered and sorted / default three zones, reach lengths, cc / ce / alpha
+  ranges, strict `gaps`, ineffective areas clipped to the section and filtered, levees at the section ends, duplicate
+  ids, profiles with changes and boundaries, settings, `joinsTo`, structures; every list capped), `clean_structures`
+  (culverts: box / circle, span / rise, `barrels | 0 || 1` clamped 1..20, n / ke / cd / cw / road crest / road length /
+  road cw with m / ft defaults; bridges: abutment / low chord / deck top checks, piers, cd / cw / cc / ce / weir
+  length; duplicate and default ids, including the seen ids of dropped structures) and `new_river`. Plan queries:
+  `river_station` (rs from the downstream end, off right positive), `section_from_line` (crossing, reversal to left
+  to right looking downstream, cut, longest run, banks ± bank around the thalweg, n zones, `gaps`, rounded offsets)
+  and `sections_along` (square cut lines every spacing plus both ends, max 500, ids). Model queries: `ordered`,
+  `set_reach_lengths` (channel = rs difference, overbanks = the plan distance between overbank midpoints when the cut
+  lines are there), `flow_at`, `n_zones_for`, `ineffective_of` (own areas plus levee cut-off ground) and `check` (all
+  12 codes: nomodel, fewsections, noprofile, samers, banks, emptychannel, gaps, levee, ineffchannel, reach, nodown,
+  noup). Tests: `apps/civilcraft/civil/tests/river.rs` (6 oracle tests) against `tests/fixtures/river/scenario.json`
+  and `oracle.json`, generated from the 0.16.0 JS module run under Node over TINs built with the
+  `cc_civil::tin::Surface` grid / elevation semantics: cleanRiver cases (defaults, full model with structures, hostile
+  input, array / null inputs, list caps, joinsTo), cleanStructures (m and ft, barrels, invalid entries, duplicate and
+  seen ids), newRiver, riverStation, sectionFromLine / sectionsAlong over the valley TIN and a two-patch TIN (gaps),
+  ordered, setReachLengths (with lines, without, mixed, short / missing lines), flowAt, nZonesFor, ineffectiveOf and
+  check. Open: `river-solve` (standard-step solver, CIV-012), `river-extent`, `river-report`, `river-ui` /
+  `river-section-ui` / `river-struct-ui`, `river-unsteady` and `problems-river` are their own slices; no
+  `cadcraft-cli civil` script ops yet (the Rust API is the entry point).
+
+## 2026-12-25 — 0.16.0 re-plan: CivilCraft IFC corridor writer (CIV-009)
+
+- `CIV-009` (CivilCraft `ifc-civil-corridors`, slice 1/1): **ifc-civil-corridors.js 0.7.1 71.24 / 71.26 B / 0.13 PERF.79
+  ported** in new `cc_civil::ifc_civil_corridors`: `write_ifc_corridors(ctx, model)` — the whole per-feature writer as
+  one function, through the `CivilIfcCtx` writer context trait (the closures `writeCivilIfc` hands it): surfaces
+  (existing ground `eg`, graded `fg`, extra TINs; typed meshes and legacy `pts`/`faces`, empty ones skipped; `TERRAIN`
+  `IfcGeographicElement` with `CadCraft_Surface`), roads (`IfcRoad` > `IfcRoadPart` CARRIAGEWAY / SHOULDER / ROADSIDE /
+  SIDEWALK in 4.3, or one `IfcGroup` in IFC4 / 2x3; `Pset_RoadDesignCriteriaCommon` with the design speed in m/s,
+  `CadCraft_Corridor`; the `PART` table: lane / shoulder / gutter / curb / planting strip / sidewalk as
+  `IfcPavement` / `IfcKerb` / `IfcGeographicElement` with `Qto_PavementBaseQuantities` / `Qto_KerbBaseQuantities` and
+  `CadCraft_CorridorPart`; the `COURSE` table: `IfcCourse` solids per part with `Qto_CourseBaseQuantities`,
+  `CadCraft_Course`, `IfcRelAssociatesMaterial` + the shared `IfcMaterial` cache and the part's
+  `IfcMaterialLayerSet` top down, one code per set), railways (`IfcRailway` > TRACK / SUBSTRUCTURE with
+  `Pset_RailwayTrackStructurePart` and `CadCraft_Track`, or `IfcGroup`; rails `IfcRail` RAIL with
+  `Qto_RailBaseQuantities` length and weight and `CadCraft_Rail`; sleepers `IfcTrackElement` SLEEPER with one shared
+  `IfcRepresentationMap` box in `sleeperMaps` (dimensions key), each sleeper an `IfcMappedItem` over the section
+  across / slope / local origin axes, `Qto_SleeperBaseQuantities` and `CadCraft_Sleepers`; ballast `IfcCourse`
+  BALLASTBED and sub-ballast USERDEFINED with the track quantities), pads (graded `TERRAIN` top with `CadCraft_Pad`,
+  the retaining walls `IfcWall` RETAININGWALL with `Qto_WallBaseQuantities` and `CadCraft_RetainingWall`), the
+  earthworks helper (`cut` / `fill`: `IfcEarthworksCut` / `IfcEarthworksFill`, `Qto_EarthworksCutBaseQuantities` /
+  `FillBaseQuantities`, `CadCraft_Earthworks` with the grid-method `VolumeMethod`; in 4.3 a cut voids the existing
+  ground through `IfcRelVoidsElement`, needs it, and is never contained), the alignment reference and
+  `IfcRelPositions`, and the `counts` fields it bumps. The Part 21 token helpers it needs are ported here too
+  (`step_string`, `step_list`, `real` = `R`, `enum_tok` = `E`). Tests:
+  `apps/civilcraft/civil/tests/ifc_civil_corridors.rs` (3 oracle tests + 4 unit tests) against
+  `tests/fixtures/ifc_civil_corridors/oracle.json`, generated from the 0.16.0 JS `writeIfcCorridors` run under Node
+  with a recording writer context over the same `model` JSON (IFC4X3, IFC4, IFC4X3 without existing ground): every
+  root / `w.ent` class, tag and attribute, every pset / qto row, element spec, body mesh, shape, place, containment
+  write, `isCut`, the containment map, the site children and the final counts match. Open: the writer context itself —
+  the `ifc-civil` slice: the schema-aware STEP writer (`ifc/writer.js`, `ifc/schema.js` tables: attribute order,
+  derived `*`, required-attribute checks, USERDEFINED fallback), `writeCivilIfc` (`ifc-civil.js`), `element` /
+  `body` / `shape` / `place` / `pset` / `qto` / `root`, and `designProps` / `alOut` / `MPS` from `ifc/align-write.js`;
+  `ifc-civil-site` and `ifc-civil-networks` writers are their own slices.
+
+## 2026-12-25 — 0.16.0 re-plan: CivilCraft 3D site landscape (CIV-008)
+
+- `CIV-008` (CivilCraft `site3d-landscape`, slice 1/1): **the self-contained part of site3d-landscape.js (0.7.1 71.19,
+  0.7.1 71.22, 0.7.1 71.26, 0.8 LA.7, 0.10.1 #1977, 0.12 SU.1937c) ported** in new
+  `cc_civil::site3d_landscape`: `MAX_PLANTS_3D` (100000), `LANDSCAPE_COLORS` (17 physical colours), `Palette` /
+  `rgb_of` (`parseInt(…, 16) || 0`), the `Builder` / `LandscapeMesh` mesh builder (`meshBuilder()` semantics: f64 sums
+  until `done()`, f32 positions / normals / colours, owners and `tri_owner`), `road_mesh` (corridor sections from
+  `det` codes or the plain `[CL, EOP, SH, DL]` assembly: lanes / EOP asphalt, shoulders, FL / TOC / BOC / BC concrete,
+  STRIP, WALK, DL left to the ground; road-mouth openings as asphalt; standing curb faces; tie zones of two tied
+  sections skipped; junction `cornerFill` fans), `hard_mesh` (paving slabs with their falls, paths as strips, ramps
+  from `offset_line` and `ramp_profile` with landings and the ground callback, `el` prism / prisms bodies for walls,
+  kerbs and steps), `ramp_profile` / `RampLay` (`breaks`, `z_at` with the level landings between sloped runs),
+  `wall_mesh` (closed and open retaining walls, pads' and platforms'), the process-global `proto` cache and
+  `proto_shape` (sphere, dome, cone, cyl and the cone-like fallback), `own_proto` and `normalize_model` (from
+  landscape/symbols.js: flat-shaded unit-box model, 50 000-triangle cap), `plant_parts` (palm / conifer / columnar /
+  upright / round trees, grass, climber, perennial, shrub / hedge / groundcover, simple and own models),
+  `plant_instances` (FNV-1a over UTF-16 seeds for the size / colour variation, one set per shape, owner
+  de-duplication, `max` / `groundZ`, the `count` / `cut` fields), `expand_instances` (the instances as triangles with
+  the quaternion `rot` of railway sleepers; `scene.exag || 1`) and `pick_instances` (slab box test, nearest, t clamped
+  at 0). Tests: `apps/civilcraft/civil/tests/site3d_landscape.rs` (9 tests) against
+  `tests/fixtures/site3d_landscape/oracle.json` from the 0.16.0 JS module under Node. Open: `landscapeInput` (needs
+  landscape/planting.js `placed` / `speciesIndex` / `unitM`, plants.js `sizeOf` / `displayName`, hardscape.js
+  `pavingSurface` / `pathStrip` / `rampLayout` / `hardElements`, and the project's `state.landscape`, which the Rust
+  project model does not keep yet); the `site3d.rs` wiring (`SiteInput` with corridor sections and landscape,
+  `Scene.instances`, road / hardscape / wall meshes, `pickSite`'s plant branch, plant boxes in `bboxOf`,
+  `DEFAULT_COLORS` merging `LANDSCAPE_COLORS`) is the site3d slice; `site3d-rail`'s `boxProto` is not ported.
+
+## 2026-12-24 — 0.16.0 re-plan: CivilCraft IFC export model gatherer (CIV-006)
+
+- `CIV-006` (CivilCraft `ifc-civil-model`, slice 1/1): **ifc-civil-model.js 0.7.1 71.24 ported** in new
+  `cc_civil::ifc_civil_model`: `mesh_of` / `mesh_area` / `mesh_surface` (welded vertices, quad split, outward
+  orientation, the typed-array surface form), `TRANSITION_KINDS` / `transition_types`, `horizontal_segments` (line,
+  circular arc, clothoid / cubic / bloss / helmert / sinehalf / sine, the compound `cs` spiral, signed radii),
+  `vertical_segments` (grades and parabolic arcs split at PVI grade breaks, clipped to the alignment), `part_of`,
+  `rail_outline`, `track_solids` (rails, sleepers, ballast, sub-ballast, quantities, base), `corridor_of` (parts
+  meshes, cut / fill daylight, volumes, lanes / lane run, assembly text, design, `course_solids` closed meshes with
+  outward faces, facility / track), `pad_of` with `wall_meshes` (triangulated top, cut / fill slopes, retaining
+  walls as closed solids), and `civil_ifc_model` / `model_empty`: alignments with PIs / PVIs, polyline, superelevation
+  transition stations, design and cant plan; corridors graded into the existing ground with their volumes and
+  superEvents; EG / FG / extra-TIN surfaces; pads; the network with `typeOf` / `structGeom` (structure types,
+  predefined MANHOLE / SUMP / INSPECTIONCHAMBER / USERDEFINED, pipe slope / cover / diaText); parcels (curves as
+  short chords, exact area); masses (`z0` from the ground); water mains (`water-objects::layout`) and utilities
+  (`utilnet::ifc_model`) when the state holds them. Tests: `apps/civilcraft/civil/tests/ifc_civil_model.rs` (4 tests)
+  against `tests/fixtures/ifc_civil_model/oracle.json` and `rail_oracle.json` from the 0.16.0 JS module under Node.
+  Open: Landscape (plants / hardscape / freeform) and fences are not in the Rust project model; the no-EG stand-in
+  corridor is not ported; the Rust corridor builder does not yet emit `info.rail`; the shared `superelev` predates the
+  0.16 spiral stations (the gatherer's plain-arc `superEvents` match the oracle); the IFC writer is the later
+  `ifc-civil` / `ifc-civil-corridors` / `ifc-native` slices.
+
+## 2026-12-24 — 0.16.0 re-plan: CivilCraft erosion and sediment control (CIV-007)
+
+- `CIV-007` (CivilCraft `erosion`, slice 1/1): **erosion.js 0.14 MW.139 completed** in new `cc_civil::erosion`:
+  `PHASES`, `TYPES`, `patterns` (`PATTERNS` for line / point / area), `MAX_MEASURES` (5000), `MAX_KINDS` (100),
+  `MAX_PTS` (2000), `NUM` (2) and the 13 built-in `kinds` (`KINDS`: silt fence, fibre roll, diversion berm, limit
+  of disturbance, inlet protection, stabilised entrance, check dam, sediment trap, concrete washout, erosion
+  matting, seeding, mulch, stockpile — colours, ACI numbers, patterns, the letters and long-box flags);
+  `clean_erosion` (untrusted records: kind / geom shape, point cap, ±1e9 coordinates, controls, 80 / 400 text
+  limits, phase, on, angle), `clean_erosion_kind`, `clean_erosion_place`; `kinds_of`, `kind_by_id`, `kind_name`,
+  `kind_tag`, `layer_of` (EC-<KIND> with the own-name collisions and non-printable fallback), `aci_of`; the geometry
+  `plan_length`, `plan_area`, `resolve_geom` (drawn points / point, feature line with arcs and its own 3D length and
+  curved area, parcel, pad, alignment polyline by `cc_civil::alignment`), `draped_length` (ground drape every 0.25 m
+  or 1 ft, any sample off the surface → None); `measure_erosion` (own 3D length `line`, draped `ground` or `plan`,
+  plan / own area, the `gone` / `open` problems, closed limit of disturbance area); `erosion_schedule` (rows by
+  phase and kind, mixed basis, problems, disturbed total, per-measure items); `schedule_rows`, `disturbed_text`,
+  `schedule_csv` (formula guarded); the plan and schedule drawings (`line_pattern` solid / dash / ticks / circles /
+  thick / longdash with lettering and thinning, `point_symbol` circle / box and the long entrance, `area_fill` dots
+  / dashes / lines / cross with thinning, `draw_measure`, `erosion_items` with the phase filter, `legend_items`,
+  `schedule_items`); a `Words` helper over the 0.14.0 `ec.*` language keys (no new keys are needed). The project
+  file keeps `erosion`, `erosionKinds` and `erosionPlace` (`to_json` only when used; `from_json` cleans, de-dupes
+  ids as `ec<n>` / `ek<n>` from `seq`, and bumps `seq` past them), and `Project` gains `erosion_schedule`,
+  `erosion_measure` and `erosion_items` over `groundOf(project)` (the proposed surface else the existing ground);
+  `featureline::flatten_bulged` exposes the arc-aware flatten for a state line. Tests:
+  `apps/civilcraft/civil/tests/erosion.rs` (7 tests) against `tests/fixtures/erosion/oracle.json` generated from
+  the 0.16.0 JS module run under Node: the constants / kinds and every cleaner, `kindsOf` / `kindById` / kind name,
+  tag, layer and ACI; plan length / area, draped length, `resolveGeom` for drawn, feature (straight, closed, arcs),
+  parcel, pad and alignment lines; the measures (own 3D, ground, plan, no surface, metric, area, open / gone, limit
+  of disturbance, the circle from two arcs); 12 schedule states (site, off, limit of disturbance on a parcel, open
+  and closed, gone / open problems, curves, own kinds, alignment, metric, pad, no surface) with rows, disturbed
+  text and CSV; the plan items for every pattern, the huge-area and very-long-line thinning bounds, legends and
+  schedule tables; and the project file round trip (measures, kinds, places, a repeated id, an older file without
+  the keys). Open: `erosion-ui.js` (the Erosion control panel and drawing / placing tools) stays replaced by egui;
+  no new `cadcraft-cli civil` script ops.
+
+## 2026-12-24 — 0.16.0 re-plan: CivilCraft parcels (CIV-004)
+
+- `CIV-004` (CivilCraft `parcels`, slice 1/1): **parcels.js 0.16.0 completed** in `cc_civil::parcels`: the right of
+  way along a built alignment (`rightOfWay`: straight courses, circular curves of R − width inside and R + width
+  outside, spiral chords within `tol` by recursive splitting, mitred angle points, square ends, the `alignment` /
+  `width` / `tol` / `range` / `empty` / `radius` / `kink` / `tight` / `corners` / `cross` refusals with their
+  fields); `signedParcelArea` and `flattenOutline`; the lot-number model (`splitNumber`, `lotLabel`, `prefixInUse`,
+  `namesAfter`, `nextNames`, `renumberPlan` with `list` / `lr` / `line` order, ids and step); corner and side
+  editing (`addCorner`, `removeCorner`, `removeSide`, `nearestSide`, `nearestCorner`, the edge cut / split / tidy
+  helpers and the crossing / direction soundness check); joined parcels (`joinParcels` / `joinRings`, `takeApart`,
+  `memberLines`, `cleanMembers`, `reverseRing`) with the member, style and element-style fields in `cleanParcel`; and
+  `parcelLabels` widened for a joined parcel (the count label, the dashed inner lines and the member names). The
+  parcel clean-up keeps the `style` (lot / row / ease / open / psN), `es` and `existing` keys the JS reads, and
+  joined parcels survive a save and a read. `i18n` layers `assets/lang/civilcraft/0.16.0/` (the 1,163 keys the
+  0.16.0 English and es-MX catalogs add to or change from 0.14.0's, `pc.joined.count` among them) over 0.14.0 and
+  0.5. Tests: `apps/civilcraft/civil/tests/parcels.rs` (4 tests) against `tests/fixtures/parcels/oracle.json`
+  generated from the 0.16.0 JS modules run under Node (18 rightOfWay cases over straight, reverse-curve and spiral
+  alignments, an angle point and a crossing loop; lot numbers and renumbering; corner / side edits, nearest
+  queries, flattenOutline and signed area; joined parcels, member lines, labels and clean-up). Open: `parcels-ui.js`
+  (the Parcels panel and edit / join dialogs) stays replaced by egui; no new `cadcraft-cli civil` script ops.
+
+## 2026-12-24 — 0.16.0 re-plan: CivilCraft geotechnical suite (CIV-003)
+
+- `CIV-003` (CivilCraft `geotech`, slice 1/1): **geotechnical suite (0.8 EG.9)** in new `cc_civil::geotech`, the
+  Rust form of geotech.js with the JS object shapes kept as JSON values: `SOILS` / `soilInfo` / `typicalSoil` (the
+  `su` placeholders included); `cleanBoring` (hostile-input rules, layer gap / overlap closure, 80-layer cap,
+  kind boring / pit / probe, pit length and width, 2,000-reading cap, sorted readings and depth, `pointKind`,
+  `boringRows`); `sptCorrect` (N60, CN ≤ 1.7, (N1)60); the log drawings (`boringSvg`: boring, trial pit and probe
+  graphics with `data-kind` / `data-pit-wall` / `data-reading`, labels and units); `projectToLine`,
+  `sectionProfile` (unit order by first appearance, pinch-out half way, probes as ticks, `geo.profile.none`),
+  `stackAt`, `profileSvg` (`data-probe-tick`); `investigationPlanSvg` (outline, three symbols, north arrow, scale
+  bar, legend); `mirrorGeom`, `faceRight`, `bishop` (Bishop simplified with `mα` iteration and the ordinary method
+  of slices; water table / `ru`, surcharge, `cu` run as `c = cu`, `φ = 0`, `kh`; `geo.slope.nocut` / `floor` /
+  `ma` / `nodrive` and the mirrored circle), `searchSlip` (centre grid × radius fan with the corner radii, four
+  refinement rounds, `entry`, `tried`, `grid`, `floor`, `geo.slope.nocircle`), `slopeSvg`, `FS_TARGETS`;
+  `influenceCorner`, `stressRect`, `stress2to1`, `elasticCorner`, `elasticCentre`; `settlement` (sub-layers of at
+  most `step`, Boussinesq / 2:1, water table and effective stress, NC / OC / straddling `sigmaC`, the strain
+  method), `degreeOfConsolidation`, `timeFactor`, `timeFor`, `timeCurve`, `secondary`, `checkSettlement`,
+  `checkSlope`. Tests: `apps/civilcraft/civil/tests/geotech.rs` (7 tests) against
+  `tests/fixtures/geotech/oracle.json` generated from the 0.16.0 JS module under Node — exact JSON for the soils,
+  cleaned borings, rows, profile, stacks and checks, exact SVG strings for the boring / pit / probe logs, the
+  profile, the plan and the slope drawing, tolerance comparisons for settlement and slope numbers, and the
+  reference's published checks (Taylor 60° / 75° / 90° toe circles, the quarter-circle vertical cut, the infinite
+  slope, water / surcharge / `ru` / `kh`, the weak seam, the critical-circle `tried` / grid). Open: `geo-run.js`
+  and `geo-ui.js` (the Soils window) are other 0.16.0 modules; no `cadcraft-cli civil` script op is registered for
+  geotech yet (the Rust API is the entry point).
+
+## 2026-12-24 — 0.16.0 re-plan: CivilCraft LandXML alignment precision (CIV-001)
+
+- `CIV-001` (CivilCraft `landxml`, slice 1/2): **alignment coordinate-geometry rounding fit** (landxml.js
+  `coordGeomMeasure` / `coordGeomStep` / `writtenCoordGeomMeasure`, `coordGeomJoins`, `coordGeomBound`,
+  `coordGeomDeclarationsAgree`, `coordGeomTotalReachesEndpoints`, `standaloneCurveIndex`, `coordGeomResidual`,
+  `refineCoordGeom`, `refineSourceCells`, `solveCoordGeomFit`, `coordGeomFits`, `readCoordGeom` and
+  `fitRoundedCoordGeom` for Line / Curve elements) in `cc_io_civil::landxml_geom`, with the reader's
+  `lx.al.precision` / `lx.al.gap` / `lx.al.joinFit` / `lx.al.rounded` / `lx.al.adjusted` / `lx.al.spitype` notes and
+  the file's `angularUnit` and linear unit; the writer prints alignment values to 10 decimals and writes the design
+  anchors. JS-oracle test `apps/civilcraft/io-civil/tests/landxml_geom.rs` (8 tests, expected values from the 0.16.0
+  JS module under Node; two rounded fixtures). Open for `CIV-002` (slice 2/2): Spiral elements and their read /
+  write, cant (`csSpirals`, `cantXml`, `SPI_TYPES`), and `PlanFeatures` write / read.
+
+## 2026-12-24 — 0.16.0 re-plan: CivilCraft LandXML spirals, cant, PlanFeatures and CircCurve (CIV-002)
+
+- `CIV-002` (CivilCraft `landxml`, slice 2/2): **spirals, cant, PlanFeatures and `CircCurve`** in
+  `cc_civil::alignment` (alignment.js's transition model: `clothoid`, `transitionAt` / `transitionLength` /
+  `cubicParamFor` / `spiralConstants` / `transitionShape` for clothoid, cubic parabola, bloss, helmert, sinehalf
+  and sine; `Element::Spiral` in / out / cs, `spiralAt`, spiral `stationOffset`, `polyline` / `keyStations` TS-SC-
+  CS-ST, PI `ls1` / `ls2` / `ls` / `lsc` / `tr`, curve records, the compound block), `cc_civil::profile` (true
+  circular vertical curve: `R` on a PVI, circle elevation / grade), `cc_io_civil::landxml_geom` (Spiral elements in
+  `readCoordGeom` / `coordGeomFits` / `coordGeomResidual`, `SPI_READ`, `ls1` / `ls2` fit variables and cubic
+  lengths) and `cc_io_civil::landxml` (writer: Spiral elements via `csSpirals`, `<Cant>` via `cantXml`, PlanFeatures
+  via `arcGeom`, `CircCurve`; reader: Spiral alignments without `lx.al.spirals`, pis' `ls1` / `ls2` / `tr` / `cant`,
+  the alignment `cant`, `CircCurve`'s `R` without `lx.vc.other`, and `out.features` with its `lx.fl.*` notes;
+  `scaleImport` scales features and spiral lengths). Tests:
+  `apps/civilcraft/civil/tests/alignment_spiral.rs` (3 tests) and
+  `apps/civilcraft/io-civil/tests/landxml_spiral.rs` (5 tests), expected values from the 0.16.0 JS modules under
+  Node; fixtures `spiral_cant_features.xml` and `cant_spiral.xml`. Open: `WAlignment`'s `a.profiles` list (the JS
+  writer's every-profile loop).
+
+## 2026-12-25 — DetailCraft 0.16.0 re-plan: slice DET-022
+
+- `DET-022`: **DetailCraft's model additions and remaining model work** (`cc_detail::model`, the port of the rest of `model.js`; 0.16.0 re-plan): `modelFromImport` (a part an add-on importer read — members end to end along x a metre apart, a custom `fallback` profile registered when the catalogue does not know the profile, a plate with its true contour given its outline's box and plate name with the holes shifted onto the steel, holes on a face the profile does not have counted and refused, copes added, notes that said a contour was lost dropped for the parts whose contour came in — returning the model, `dropped`, the notes and the `losses` by reason; `importLossCode` and `importLossText` with the 0.14 catalogue's words), the `readModel` cleaning of the 0.14/0.16 records (a plate's edge preparations `cleanMemberPreps` — one per edge with ids `g<n>`; a hole's `cone` kept only when wider than the hole; the member `panel`, `gen` (kept while the plant id it names is in the file) and `noLift` fields; generator stair records through `stair::clean_stair_value` (the steel stair generator's `clean`); plant steel records (`plant`, with their `detached` keys and phases in `withUsedPhases`); `state.corbels` through `cleanCorbels`; `state.weldQc` through `cleanWeldQc`; `state.spotWelds` through `cleanSpot`; and the JS order of the optional state fields `plant`, `rc`, `connTemplates`, `foundation`, `corbels`, `supply`, `weldQc`, `spotWelds`), and the model's edit methods (`addPrep`/`removePrep`/`setHoleCone` for edge preparations and cone holes with the plate/prep/cone checks; `setWeldClass`/`setWeldOverride`/`setWeldOverrides`/`setWeldTreatments`/`addSpotWelds`/`removeSpotWelds` over `weldQc`/`spotWelds`; `dropBuiltup`; `addMember`/`updateMember`'s `panel`/`gen`/`noLift`; generator stairs through `addStair`/`updateStair` and the `stair.cleanStair` script op), all reachable through `Tx::call` (the `addPrep`, `removePrep`, `setHoleCone`, `setWeldClass`, `setWeldOverride`, `setWeldOverrides`, `setWeldTreatments`, `addSpotWelds`, `removeSpotWelds` and `dropBuiltup` ops). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/model_oracle.json`; the `model_016_tests`: 9 `modelFromImport` cases, 54 `importLossCode` cases, 6 `importLossText` cases, 4 files read — `weldQcSpotCorbels`, `memberFields`, `plantBad`, `genMemberOnly`, the typed read agreeing with the JSON read on each — and 47 edits on a starter model with their results, errors, state, saved text and undo labels). Open: `olderCopy` (the 0.11 id narrowing in `history/ids.js`) is not ported; the add-on importer callers (`addons.js`, `detailcraft.js`'s `openFromAddon`) are not in the engine; `readModel` still does not read `keptMarks`, `regs`, `problems`, `ids`, `analysis`, `erection`, `framing`, `calcs`/`reasons`/`docinfo`, `issuelog` or `pictures`; a stored `weldQc`/`conn`/`asm` that is a truthy non-object is treated as empty by the weld edits where the JS throws; `addSpotWelds`/`setWeldOverrides` return a plain "list is not iterable" error for a non-list where the JS engine's message differs; no engine command or assistant tool calls `modelFromImport` or the new edits yet. With DET-022 the non-UI queue is complete: only UI slices remain.
+
+## 2026-12-25 — DetailCraft 0.16.0 re-plan: slice DET-019
+
+- `DET-019`: **DetailCraft's rebar shop splicing** (`cc_detail::nest_splice`, the port of `nest-splice.js`; 0.16.0 re-plan): `spliceZones(built, ids, clear = 150)` → the safe zones `[[a, b]]` along the parts of one mark, at least `clear` away from every hole (`[x − d/2, x + d/2]`), cope (`cuts` with a positive length, from the end they name) and welded part attached to one of the ids (its section box projected onto the member's frame through `toLocal`/`toWorld`, including the attached part's `voff`); and `spliceBars(items, { max, room, min, per, long })` → `{ bars: [{ cuts }], tooLong }`: items longest first, a piece longer than `max` cut in two or three from its start inside its zones (`cutLong`, from the start only, so zones at the far end alone do not help it), a piece no longer than a bar spliced only when that saves a bar, the emptiest bar first given up when its cuts fit in what the others leave over, at most `per` (default 2) splices for every bar saved, two splices only for a piece longer than `long` (default 6000) and at least `3·min` long, the shortest piece of a spliced member `min` (default 1000); a cut of a spliced member is `{ mark, length, of, seg, segs, at }`, an unsplit piece keeps its `zones` and `whole`; `spot` may take the piece from either end (flip), an empty `zones` list is nowhere and an absent one is the whole length, and a cut-already piece is never cut again. `splice_zones` returns an error where the JS throws (a part id not in `built.byId`). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/nest_splice_oracle.json`; the `nest_splice_016_oracle` test): 16 zones cases (holes, copes, zero-length cuts, several marks bounded by the shortest, attached plates along, across and perpendicular to a member with `voff`, a rotated member and attached part, an attached part on another mark ignored, overlapping shut intervals, everything shut, clear 0, clamping at the start) and 29 bars cases (whole pieces only, a splice in two saving a bar, flip from the far end with a near zone too, whole and empty-zones pieces that stay whole while another splices, whole pieces and empty zones never spliced, per 0/1/2, min filtering the leftovers, three splices saving a bar and the `long` / `per` / `3·min` gates, long pieces cut in two and three, zones constraining the long cut, too-long marks for whole, empty, narrow and far-end-only zones, too-long not taking a bar, exactly `max`, kerf and trim accounted, a long cut and a splice together), plus two unit tests (a missing part id is an error, not a panic; absent zones = the whole length, empty zones = nowhere). Open: the 0.16.0 callers in `nest.js` — `nestBars`'s `splice` option, `piecesFromMarks`'s zones and `whole` list, `spliceList` and the cut-list splice rows — are not wired to this module yet; `cc_detail::nest` still has no `splice` option and no engine command or assistant tool calls it.
+
+## 2026-12-25 — DetailCraft 0.16.0 re-plan: slice DET-018
+
+- `DET-018`: **DetailCraft's IFC profile outline reader** (`cc_detail::ifc_outline`, the port of `ifc-outline.js`; FX.852): `curveReader({ line, ref, val, clsName, angle })` returns a reader from a curve id to `{ loop }` (`[[x, y, bulge?]]` in the file's units, the repeated closing point dropped) or `{ circle: { c: [x, y], r } }`, else null. It reads `IfcPolyline`; `IfcIndexedPolyCurve` with line segments and three-point `IfcArcIndex` arcs (`bulgeThrough` from `plate_shape`, an arc past half a turn split in two through its middle point); `IfcCircle`; `IfcTrimmedCurve` on an `IfcLine` (its two points) or an `IfcCircle` (parameter or point trims, `SenseAgreement`, the plane angle unit, the sweep split into arcs of at most half a turn); and `IfcCompositeCurve` of those segments (`SameSense`, a gap refused). The ifc API is abstracted as `OutlineSource` (`line_class`, `attr`) with `OValue` carrying the JS truthiness, `Number` and `ref` semantics (handles, typed values, derived values, lists, strings, null, undefined). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/ifc_outline_oracle.json`; the `ifc_outline_016_oracle` test): 87 cases over 162 fake entities (polylines, indexed curves with line and arc segments, circles, trimmed lines and circles with degree, radian and rotated placements and disagreeing sense, composite curves, unrecognised classes, missing references and the three JS TypeErrors), plus the JS number semantics and iterable tests. Open: the `cc_io_ifc::IfcFile` → `OutlineSource` adapter and the `ifc-import.js` callers (`shapeProfile`/`readCurve` for arbitrary plate outlines and voids, `IfcCircleProfileDef` discs) are not ported yet — `io-detail`'s `ifc_import` still reads only rectangular profiles; no engine command or assistant tool calls the module.
+
+## 2026-12-25 — DetailCraft 0.16.0 re-plan: slice DET-017
+
+- `DET-017`: **DetailCraft's plate edge preparations and cone holes** (`cc_detail::prep`, the port of `prep.js`; FX.1153 / FX.1154): the stored records and their checks (`cleanPrep`: edge 0..2000, the four type words, angle 5..75°, root face 0..1000 mm, root gap 0..40 mm, side `far`/`near`, numbers rounded to 3 decimals; `cleanCone`: large diameter 0..500 mm, included angle 10..170° default 90°; `coneDepth` `(D − d) / 2 / tan(angle / 2)`; `coneWall`: a tube's wall is its thickness, anything else `faceThickness`; `coneProblem` `prep.err.cone-wide` / `prep.err.cone-deep`; `prepProblem` `prep.err.edge-gone` / `prep.err.land`), the geometry (`prepGeo`: the land clamp to the plate thickness, the bevel depth per cut face, the run and the remaining Y; `edgesOf` along the plate's outline or its rectangle; `partPreps` sorted by edge with n, a, b, len, tk and geo; `partCones` with n and depth; `prepMark` `-G<n>`, `coneMark` `-C<n>`; `mirrorPreps`: edge i becomes n − 1 − i with an outline and n − 2 − i for a rectangle), the words (`sideText`, `typeText`, `prepText`, `coneText` from the 0.16.0 catalog), the list (`COLUMNS`; `prepRows` edge rows then cone rows in part mark order with coordinates from the plate's lower left corner; `cellText`; `prepCsv`; `prepJson` with fixed English keys, `''` as null in numeric columns and the model name), the DSTV NC values (`ncPrepValues`: the flame cutting angle Phi and Y on the edge's first point, `[phi, y]` or `[phi, y, −phi, y]` on a double type, written from the standard's text and sketch; `ncNoteLines`: `PREP` lines and the `CSK` summary, four lines of 50 characters), and the DXF notes (`dxfNotes`: edge middles and cone holes, y from the lower edge, degree and diameter symbols spelled). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/prep_oracle.json`; the `prep_016_oracle` test): 41 `cleanPrep`, 25 `cleanCone`, 12 `coneDepth`, 18 `coneWall`, 12 `coneProblem`, 13 `prepProblem`, 16 `prepGeo`, 6 `edgesOf`, 10 `partPreps`, 10 `partCones`, 8 + 8 marks, 4 `sideText`, 6 `typeText`, 10 `prepText`, 7 `coneText`, 9 `mirrorPreps`, 13 `prepRows`, 285 `cellText` cells, 2 `prepCsv`, 3 `prepJson`, 8 `ncPrepValues`, 11 `ncNoteLines`, 8 `dxfNotes` (plus undefined-argument cases). Open: the Prep UI (`prep-ui.js`, a deferred UI slice), the drawings' preparation block (`prep-draw.js`), the model's edit methods and `readModel` cleaning (`cleanMemberPreps`, model slice DET-022), and the NC/DXF callers (`nc1.js` VK/ST rows, `cutfile.js` layer PREP) are not wired to the module yet; no engine command or assistant tool calls it; no machine has read the NC preparation values.
+
+## 2026-12-25 — DetailCraft 0.16.0 re-plan: slice DET-014
+
+- `DET-014`: **DetailCraft's connection autopilot** (`cc_detail::autopilot`, the port of `autopilot.js`; 0.8 round 2 EG.73, EN bolt count 0.13 FX.745): `propose` (a connection at every joint with none yet — shear tabs at beam ends on columns, end plates for moment beams on a column flange, the end-plate upgrade when the shear tab does not fit a flange face, base plates under columns that stand on the ground, free splices, brace gussets, and mitres only when asked and never on an end the proposal already connects — each with its rule and figures, and the joints left for the person: `moment-face`, `no-profile`, `no-fit`), `apply` (the whole proposal in the caller's open change, one undo step), `autopilotProblems` (the left joints in the shared Problems shape, with the member's mark and the English fallback texts), the AISC single-shear count (`boltShearKN`, AISC 360-16 J3.6: φ 0.75, Fnv 372 MPa A325-N / 457 MPa A490-N), the EN 1993-1-8 count (`boltEnKN`: the smaller of Table 3.4 single shear and bearing on the web or plate, class 8.8 / S355 by default), `boltFor` (16/20/22/24 mm by depth), `sizeShearTab`, `sizeEndPlate`, `sizeBasePlate`, `baseColumns` and `reactionOf` (a number, a map by beam id, or a uniform load w·L/2); with `code: 'en'` — or no code and a project that designs to EN (`state.analysis.design`) — the connections get `boltClass`, `grade`, `plateGrade` (and `concrete: 'C25/30'` on a base plate). The `connection_autopilot` assistant tool (already registered by DET-003) now runs `propose`/`apply`: one `Assistant: connection autopilot` undo step, `startingValues: true`, the left joints as `{ about, reason }`, and the reference's refusals ("No open joint to connect." or with the count left). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/autopilot_oracle.json`; the `autopilot_016_oracle` test): 28 `boltShearKN`, 15 `boltFor`, 29 `boltEnKN`, 95 shear-tab sizes, 95 end-plate sizes, 13 base plates (W, HEA/HEB/IPE, plate, custom, unknown), 48 proposals (moment faces on web/skew, upgrades, no-fit, no-profile, taken connections, base-column rules, splices, gussets, mitres, EN code paths, `customProfiles` versus `profiles`) and 7 problem lists (identity labels, a label map and a translator), plus 11 apply/undo runs through `Model`. Two reference quirks are kept: the sizes read custom sections from `state.customProfiles` while `findMitres` reads `state.profiles`, and a beam marked moment on a web or skew face gets the `moment-face` note and the simple shear tab the else branch sizes. Open: the Autopilot tab (`autopilot-ui.js`) is a deferred UI slice; no engine command calls the module yet (the assistant tool does).
+
+## 2026-12-24 — DetailCraft 0.16.0 re-plan: slice DET-013
+
+- `DET-013`: **DetailCraft's concrete corbel** (`cc_detail::corbel`, the port of `corbel.js`; MW.1055): `cleanCorbel`/`cleanCorbels` (every number clamped to its range, `id` and `name` cleaned, bars kept only when `BARS` has them, arrays and non-records refused, at most 50 with duplicate ids gaining an `x`), `bendingSteel` (the smaller root of the quadratic for the tension steel at the face), `checkCorbel` (ACI 318-19 16.5: `scope` — `av/d ≤ 1` and `Nuc ≤ Vu`; the horizontal force raised to `0.2 Vu` unless `prevented`; `shear-max` on normal-weight monolithic concrete, noted otherwise; `shear-friction`; `bending` and `pull`; `main-steel` `max(Af + An, 2/3 Avf + An, 0.04 fc/fy bw d)`; closed `ties` `0.5 (Asc − An)` spread over the upper two thirds of d; `outer-depth` `0.5 d`; `bearing` at 0.65; `bearing-edge`; the not-checked notes for anchorage, column and seismic) and `corbelDrawing` (the section to scale: column, outline, plate, load arrows, main bars and circles, ties, dimensions, texts and circles, taking `d` and `Nuc` from a check result when given). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/corbel_oracle.json`; the `corbel_016_oracle` test): 27 `cleanCorbel` cases, list cleaning with duplicates and the 50 cap, `bendingSteel`, 39 `checkCorbel` cases (passing/failing lines, hardened and lightweight notes, the Nuc clamp and its prevention, `d` override, bearing edge, zero loads, invalid bars, non-numeric fields) and 18 drawings. Open: the Corbels tab (`corbel-ui.js`, deferred UI slice) and the model's read/save of `state.corbels` through `cleanCorbels` (`model.js`, DET-022) are not ported yet; no engine command or assistant tool calls the corbel module yet.
+
+## 2026-12-24 — DetailCraft 0.16.0 re-plan: slice DET-009
+
+- `DET-009`: **DetailCraft's field connection and generator stair drawings** (`cc_detail::drawings`, `cc_detail::field_details`, `cc_detail::solidview`; the rest of `drawings.js` plus the unported helpers it pulls in): field connection sheets (`fieldSheets`, `detailView`, `fieldWeld`; `fieldTypes` from `field-details.js`: like connections grouped by what they are seen as from the joint, one detail of each kind with its parts' marks, bolts, plates, site welds and dimensions, as many details to a sheet as fit, `D1`… names, a phase's places by assembly mark and count), the label toolkit those sheets use (`itemsNear`, `linesAt`, `crossesBox`, `S.open`, the leader path of `labelFree` and `leaderSpot`, now also passed from the plan labels), the solid view behind the details (`solidview.js`: `extrude`, `partSolid`, `boltSolids`, `viewOf` with occluded edges, cut faces and break lines, `merge`), and generator stair sheets (`stairSheet`, `treadDetailOf` through `steelstair::tread_detail`: the left stringer of every flight drawn straight with its fixing holes and stations, the 1:ns tread detail — a folded pan's return, the nosing, the bolted end flange's flange width and two holes — and its notes). `drawing_set` now emits the field sheets after the anchor plan and the stair sheets after the assemblies, numbers them `GA-`/`A-`/`ST-` (the flight's assembly mark), gives stair sheets the `sheet.sub.stair` title block and carries `field` into `sheet_json`. `build.rs` now runs a generator stair (`gen: 1`) through `steelstair::build` the way `build.js` does (parts with their holes and plane-cut ends, welds, problems), which the stair sheets need; the straight stair's path is unchanged. Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/drawings_oracle.json`; the `drawings_016_oracle` test): six field connection kinds over two A3 pages (end plate twice, shear tab, bolted splice, mitre, knife-welded gusset and bolted gusset), three generator stairs (chequer welded, folded bolted with two flights and a landing, grating), and the set's sheet order, numbers and content hashes. Open: reading, saving and editing generator stair records (`cleanStair`'s gen branch and `model.js`'s `readModel`/add/update stairs) still goes through the typed straight-stair cleaning, so a saved generator stair loses its `gen` fields on load and cannot be added through `Model` yet; the Drawings dialog already lists the set as `drawing_set` returns it.
+
+## 2026-12-24 — DetailCraft 0.16.0 re-plan: slice DET-008
+
+- `DET-008`: **DetailCraft's foundation remainder** (`cc_detail::foundation`, the rest of `foundation.js`): the strip footing under one wall load per metre (`checkWallFooting`: bearing, liftoff, settlement, sliding, overturning, flexure at the concrete face or halfway between a masonry wall's middle and face, one-way shear at d beyond that section, steel along the wall, development on the shorter overhang, depth, and the punching note; `checkFooting` hands it a single wall load and notes a mixed wall/column footing), the flexible mat on elastic springs (`flexibleMat`: `slabPlates` MITC4 mesh through the frame library with column footprints as mesh points, tributary-area Winkler node springs at `soil.ks`, column loads spread over their footprint for the service and strength cases, service settlement/contact pressure/bearing and strength moments/shear, bottom flexure and top-face hogging against plain concrete, `mat-shear`, and punching on the springs' interpolated pressure), the lightweight factor (`lam0`) and the springs' bilinear pressure interpolation (`interp`). Also ports the wall branch of `cleanLoad` (`cleanFoundation` keeps wall loads; a bad wall word is a column, a bad thickness is 200), which the same change needed and was missing from the port. Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/foundation_oracle.json`; the `foundation_016_oracle` test). Open: the Foundation tab (`foundation-ui.js`) and the footing form are UI slices; no engine command calls `flexible_mat` yet.
+
+## 2026-12-24 — DetailCraft 0.16.0 re-plan: slice DET-007
+
+- `DET-007`: **DetailCraft's weld list and spot welds** (`cc_detail::weld_list`, the port of `weld-list.js`): weld QC cleaning and the connection/assembly/project lookup (`cleanWeldQc`, `cleanTreatments`, `cleanSpot`, `effective`, EXC1–EXC4), weld list rows from the build's welds and `state.spotWelds` (`weldRows`, `partMiddle`, `manyTargets`), the table's formats (`fmt`, `kindText`, `weldCsv`, `weldJson`), the spot-weld CSV reader (`parseSpotCsv`: delimiters, decimal comma, header column order, 20,000 limit, `number`/`diameter`/`max` refusals) and the plate snap (`plateShapes`, `snapPoint`, `planSpots`: rectangular and shaped plates with cutouts and arcs, dedupe cells, tolerance, `off`/`dup`/`max` refusals). Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/weld_list_oracle.json`; the `weld_list` test). `assets/lang/detailcraft/0.16.0/{en,es-MX}.json` add the 0.16.0 catalog keys over 0.5/0.12.1/0.14.0 (503 English keys: 497 added + 6 changed; 782 es-MX: 763 added + 19 changed; the 80 `weld.*` strings among them), and `plate_shape::tessellate_loop` exposes the outline loop tessellation. Open: the Welds tab and the weld blocks of Properties (`weld-ui.js`, slice DET-011), the model's edit methods and `readModel` cleaning (`model.js`, slice DET-022), and the free bolt/spot-weld tool (`free-ui`, DET-016) — no engine command stores a class, treatment or spot weld in `state` yet.
+
+## 2026-12-24 — DetailCraft 0.16.0 re-plan: slice DET-003
+
+- `DET-003`: **DetailCraft's assistant tools, all 32 of `agents.js` `detailTools`** (`cc_detail::agents`): the 12 tools already there keep their places and the 20 missing ones are added with the 0.16.0 names, groups, titles, descriptions, input/output schemas and `untrusted` / `dryRun` / `rollbackPreview` flags. Expected values come from running the reference under Node (`apps/detailcraft/detail/tests/data/agents_tools_oracle.json`; `agents` tests in `agents.rs`). Wired to the existing engines: `footing_congestion` (`congestion.js`), `footing_check`, `pile_group_check`, `retaining_wall_check` (`foundation.js`), `framing_panels`, `framing_panel_add` (`framing.js`), `constructability_check` (`constructability.js`), `erection_describe`, `erection_crane_set` (`erection.js`), and `connection_get`, `connection_set`, `connection_delete`, `member_set`, `member_delete`, `footing_add`, `footing_set`, `bolt_add` (the model's own edit methods, one `Assistant: …` undo step each). `connection_add` gains `mitre` and drops the old skew-only filter; `model_save` and `model_export` take the 0.16.0 schemas (a path is refused outside Studio, as the reference's file host is). Studio's DetailCraft window registers all 32 tools (`studio/cadcraft/src/control.rs`). Open: `frame_break`, `connection_autopilot` and `usd_export` are registered with their 0.16.0 definitions but return an honest "not ported" error — the frame analysis runner (`analysis.js` `frameOf`/`analyse`), `autopilot.js` (slice DET-014), and `usd-detailcraft.js` `steelUsd` + `UsdBuilder` are not in the tree yet. The worklist's "33 tools / 21 missing" was off by one: the reference defines 32 and the port had 12.
+
+## 2026-12-25 — PartCraft sheet metal re-plan: slice PAR-012
+
+- `PAR-012`: **`sheet-mesh.js` continuation: `cc-manifold` `Offset`/`Slice`, sheet-join.js and the `sheetjoin` and
+  `sheetseam` installers** (`sheet-mesh.js`, `sheet-join.js`, manifold-3d `cross_section.cpp`/`face_op.cpp`, Clipper2
+  at the 0.16.0 PartCraft tag; re-plan gap `sheet-mesh`). `cc-manifold` gains `CrossSection::Offset` (Clipper2's
+  `ClipperOffset` ported for closed paths with all four joins and the finishing union, `InflatePaths` at 10^precision)
+  and `Manifold::Slice` (face_op.cpp `Impl::Slice` wrapped as the JS `slice` returns it) — checked against
+  manifold-3d 3.5.4's wasm by `tests/offset_slice_oracle.mjs` / `tests/offset_slice.rs` (13 exact offset cases and 5
+  slices; `Bevel`, absent from the JS enum, by geometry) and 3 unit tests. `cc_part::sheet_join` ports `joinByBend`
+  (section, turn and thickness-side checks, tangent setback, the walls' changes, corner and tangents, every refusal)
+  with 2 unit tests. `cc_part::sheet_mesh` adds `sheet_join` (`sheets_before`, `turn_over`, `move_flat`, the trims and
+  extensions, the bend from wall one's new end, wall two's flat laid against it, `info.join`) and `sheet_seam`
+  (`slab`, `grow_wall`, `wall_of`, `hinge_on`, `bent_from`, `seam_relief`, `gap_for`, `info.gap`), wired into
+  `kernel.rs` `build_feature`. Checked against the JS under Node: `tests/asm_sheet_mesh_installers_oracle.mjs` now has
+  81 FNV-1a hashes over `tests/fixtures/sheet_mesh_installers.json` (3 new: join, seam, seam with a round relief) and
+  `tests/sheet_mesh_installers_oracle.rs` passes. Open: `sheetjog`, `sheetbend`, `sheetcorner`, `sheetrip`, `sheetform`
+  and `sheetconvert` with their helpers, `sheet-rebend.js`, the `sheet-form.js` shape geometry, `sheet-profile.js`
+  `outlineRectangle` and `Manifold::Project` (recorded in `docs/gaps.md`).
+
+## 2026-12-25 — PartCraft sheet metal re-plan: slice PAR-011
+
+- `PAR-011`: **`sheet-mesh.js` 5/5 (partial): the edge flange on the mesh kernel, with `sheet-profile.js`
+  `flangeOutline`, the rest of lineage.js and the meshfaces surface merges** (`sheet-mesh.js`, `sheet-profile.js`,
+  `lineage.js`, `meshfaces.js` at the 0.16.0 PartCraft tag; re-plan gap `sheet-mesh`, slice 5/5). `cc_part::sheet_mesh`
+  adds `sheet_flange`: its curved-edge path (`arc_edge` + `attach_arc`, `leg_at`, Up to a point measured in the bend's
+  section), its straight-edge path (offsets, `rect` reliefs and their tools, `up_point`/`leg_length`/`up_to_length`
+  with the Up to warnings, the flange's `info`), `profiled` (the leg as a sketch's outline and holes through
+  `cc_part::sheet_profile::flange_outline`), `segmented` (`segment_plan`/`segment_reliefs`, the allowance-angles
+  check, per-segment tag and name), `st.flanges` and `bend.slitEnds` in the sheet state, and `sheetflange` out of
+  `part.rs` `exact_only`. `cc_part::sheet_profile` ports `flangeOutline` (the outline and holes sorted by area, the
+  self-crossing, hole-touching/meeting, below-Y = 0, side-coverage, no-side and past-the-edge checks, the curves for
+  `outlineLeg`). Kernel: `Out.info` (the feature's `info` in its result as JS `results.get(id).info`),
+  `kernel::resolve_point` (`pointOf` for Up to), and `part::build_deps` (0.14 MW.137: a sheetflange's Up to point is
+  not a build dependency, so a lost sketch/point leaves the last typed length and its warning) used for the rebuild's
+  blocked check. lineage.js: `order_of`, `step_of`, `place`, `before` and `set_lines` in `cc_part::lineage`, the
+  `order` argument of `namedFaces`, and `meshfaces` `Surf` `join`/`split`/`noSpread` with the 0.15 ORS4.27 joined
+  surfaces (one face), the 0.15 MW.896 merge of same-name touching planes (the relief faces of a flange are one face),
+  the `noSpread` guard of the spread pass and `face.split`. Checked against the JS under Node by
+  `tests/asm_sheet_mesh_installers_oracle.mjs` (78 FNV-1a hashes over `tests/fixtures/sheet_mesh_installers.json`, 31
+  new cases: the flange on straight, bottom, bent and circular edges; flip and angles; offsets with rect, slit and none
+  reliefs; Up to a point, its offset, behind the bend, a lost sketch, a lost point and a sketch point; profiled with a
+  hole, a relief, segments, an open outline and a below outline; segmented with two angles, a slit and its errors; and
+  the edge's pick/offset/arcane errors) and `tests/sheet_mesh_installers_oracle.rs` (2 tests); 2 unit tests for
+  `flange_outline` and 1 for `set_lines`. One case (`flange_arc`) is compared loosely: its two-sweep union is
+  triangulated differently by manifold-3d and cc-manifold (same volume, area, bbox, faces and state), so its hash
+  leaves the triangle and face-piece counts out. Spec gaps and what stays open (`docs/gaps.md`): the eight remaining
+  installers (`sheetjoin`, `sheetjog`, `sheetbend`, `sheetcorner`, `sheetseam`, `sheetrip`, `sheetform`,
+  `sheetconvert`) with their helpers and `sheet-join.js`/`sheet-rebend.js`, the shape geometry of `sheet-form.js`
+  (`simpleLoop`, `prePunch`, `formFootprint`, `formSizeProblem`, `formTools`), `sheet-profile.js` `outlineRectangle`,
+  the lineage stored-reference helpers, and `cc-manifold` `CrossSection`/`Manifold` `offset`/`slice`.
+
+## 2026-12-25 — PartCraft sheet metal re-plan: slice PAR-010
+
+- `PAR-010`: **`sheet-mesh.js` 4/5: the sheetbase, sheethem, sheetcontour and sheetmiter installers on the mesh kernel**
+  (`sheet-mesh.js` at the 0.16.0 PartCraft tag; re-plan gap `sheet-mesh`, slice 4/5): `cc_part::sheet_mesh` adds
+  `openChain` (through the sketch's non-construction lines, `line_chain`), `state_for_ctx` (the `stateFor` the kernel
+  maps feed) and the four installers: `sheet_base` (a closed profile as the extrude's own solid, names and candidates
+  with the panel state, or an open chain as the bent sheet through `bentProfile` — panels and bends with their flats,
+  the extruded solid with its side/start/end surfaces), `sheet_hem` (closed, open, teardrop and rolled hems with the
+  gap, radius and too-long checks), `sheet_contour` (the folded chain walked along a straight edge, one bend per line,
+  reversed to start at the origin end, the turn and short-leg checks) and `sheet_miter` (one bend per picked edge of
+  one face, mitred at shared corners, the branch/one-face/sharp checks). Kernel wiring: `Ctx::sheetmetal` (an `OMap`
+  in feature order), `Regen::sheetmetal` and its JSON (`sheetmetal`, as JS `regenerate` returns it), `build_feature`
+  dispatching the four types, `feat_extrude` `pub(crate)` for the plate path, and `part.rs` `exact_only` dropping
+  `sheetbase`; `sheetflange` stays exact-only (skipped as not built) and the nine other sheet types answer the default
+  `build_failed` until their installers land. `meshfaces.rs` `EdgeRec` gains `pts` (a `curve` edge's facet chain,
+  resampled to 240 past that length, JS MW.360) and emits it after `circ`. Checked against the JS under Node by
+  `tests/asm_sheet_mesh_installers_oracle.mjs` (47 FNV-1a hashes over the parts of
+  `tests/fixtures/sheet_mesh_installers.json`: plates with a hole, circle, reverse and a thin k; open-chain bases (L,
+  Z, reverse and the short/straight errors); hems (closed, flip, open, offsets, teardrop, rolled and their errors);
+  contours (chain, reversed chain, flip, four lines, bent base and their errors); miters (two/one/opposite/four
+  edges, flip, bent base and their errors); a hem after a contour; rebuilt with `kernel::regenerate` on manifold-3d
+  3.5.4) and `tests/sheet_mesh_installers_oracle.rs` (2 tests: the 47 hashes and the interim exact-only/build_failed
+  wiring; 1 unit test for `openChain` in `sheet_mesh.rs`). Spec gaps: JS `regenerate` defaults to the batched tool
+  application for a feature with several tools (batching is not in this slice; the oracle rebuilds in JS's
+  one-at-a-time path the Rust kernel implements and the hash compares rounded stats and a sorted face set, because
+  the solid libraries order a mitred union's vertices and triangles and match the unnamed mitre face's surface
+  slightly differently); a gone edge has no lineage `lost` entry yet and `faces`/`edges` have no lineage `line`/`lines`
+  names yet. Open for slice 5/5 (in `docs/gaps.md`): the nine remaining installers (`sheetflange` with
+  `upPoint`/`legLength`/`legAt`/`profiled`/`segmented` and `sheet-profile.js` `flangeOutline`, `sheetjoin`,
+  `sheetjog`, `sheetbend`, `sheetcorner`, `sheetseam`, `sheetrip`, `sheetform`, `sheetconvert`) with the remaining
+  helpers of `sheet-mesh.js` (`sheetsBefore`, `moveFlat`, `turnOver`, `slab`, `growWall`, `wallOf`, `hingeOn`,
+  `bentFrom`, `seamRelief`, `gapFor`, `keepsOne`, `stateBefore`, `ripCorner`, `ripLine`, `formPlaces`, `formAcross`,
+  `nearestBend`, `trimToBend`, `lineOnPanel`, `sheetLine`, `splitBend`, `solidFaces`, `convertSolid`, `collar`), the
+  rest of lineage.js (`orderOf`/`stepOf`/`place`/`before`/`setLines` and the `order` argument of `namedFaces`) and the
+  shape geometry of `sheet-form.js`.
+
+## 2026-12-25 — PartCraft sheet metal re-plan: slice PAR-009
+
+- `PAR-009`: **The rest of `sheetmetal.js`, the sheet reader for all thirteen types and the type wiring** (`sheetmetal.js`
+  and `sheet-form.js` at the 0.16.0 PartCraft tag; re-plan gap `sheet-mesh`, slice 3/5): new `cc_part::sheetmetal` has
+  the type tables (`SHEET_TYPE_LIST`, `SHEET_BASE`, `SHEET_EXACT_ONLY`, `HEMS`, `CORNERS`, `SEGMENTS_MAX`, `SEAMS`,
+  `SEAM_RELIEFS`, `TABLE_KINDS`, `TABLE_MAX_ROWS`, `RELIEFS`, `UNFOLDS`), `limit` for `LIMITS`, `sheet_defaults`
+  (all thirteen `SHEET_DEFAULTS`), the predicates (`usesFlangeSegments`, `usesRebend`, `usesSlitRelief`,
+  `usesFlangeProfile`, `usesSheetOwnBend`, `usesFlangeUpTo`, `usesSheetForm`, `usesSheetJoin`, `usesSheetMetal`,
+  `usesSheetNewer`), the segment plan and reliefs (`segmentPlan`, `segmentReliefs`, `freeSegment`), `flangeLengthTo`
+  and `upToLength`, the bend order (`cleanBendOrder`, `bendIds`, `orderBends`, `moveBend`, `bendNote`, `bendTableCsv`),
+  the bend tables (`cleanTable`, `parseTableText`, `tableText`), `lineChain`, `bentProfile` (with `arcSeg`) and
+  `flatOfProfile`; new `cc_part::sheet_form` has the data and reader checks of `sheet-form.js` (`FORM_SHAPES`,
+  `TURNS`, `OWN_POINTS`, `DRAW`, `slitWidth`, `LEAN`, `FORM_MAX`, `formDefaults`, `ownLoopsOk`, `formNumbersOk`).
+  `readers.rs` `read_sheet` reads all thirteen sheet types (with `lostPoint`, `segments`, `unfold`, `upTo`, `bendR`/
+  `bends` and `sheetform`'s `own`/`knockout` cases) and `sheet_deps` follows `sheetDeps`; `is_sheet_type` is the
+  thirteen types; `part.rs` `TYPES` lists all thirteen with their `SHEET_BASE` names and `SHEET_DEFAULTS`;
+  `params_part.rs` registers the remaining sheet parameter fields. Checked against the JS under Node by
+  `tests/asm_sheetmetal_oracle.mjs` (16 FNV-1a hashes; 1 test in `tests/sheetmetal_oracle.rs`; 3 unit tests in
+  `sheetmetal.rs`, 1 in `sheet_form.rs`). Spec gaps: `segment_reliefs` with an empty order returns no cuts (the JS
+  throws); a bend `id` of `null` is keyed by `String(null)`; a sheet feature that reaches `kernel.rs::build_feature`
+  is not built until its installer lands. Open for slices 4/5..5/5 (in `docs/gaps.md`): the thirteen installers of
+  `installSheetMesh` and their helpers, wiring them into `kernel.rs` (`build_feature`) and dropping the sheet types
+  from `exact_only`, the rest of lineage.js (`orderOf`/`stepOf`/`place`/`before`/`setLines` and the `order` argument
+  of `namedFaces`), and the shape geometry of `sheet-form.js`.
+
+## 2026-12-25 — PartCraft sheet metal re-plan: slice PAR-008
+
+- `PAR-008`: **The solid builders of the sheet metal mesh kernel** (`sheet-mesh.js` at the 0.16.0 PartCraft tag; re-plan
+  gap `sheet-mesh`, slice 2/5): `cc_part::sheet_mesh` adds `prism`, `sweep` (a section through whole-numbered stations
+  with `Manifold.warp`), `miterSolid` (the mitred strip with its square ends and bounds), `attach` (one bend and its
+  leg from a straight edge, with `Edit::amend` for the JS's in-place `bend.shaped`), `outlineLeg` (the leg as a
+  sketch's outline and holes), `attachArc` (a bend and leg along a circular edge, the full circle in two halves),
+  `relief`, `offsetRun`, `needBody`, `miter_of` and `pickedEdge` with brep.js `findEdge` (lineage.js
+  `lineScore`/`edgeScore`, the `alt` keys from a Merge faces) and `describeName`'s wording. New `cc_part::lineage` has
+  `lineScore`, `edgeScore` and `edgeLines` (the rest of lineage.js is open); `meshfaces` records now carry `was`
+  (from a surface's `was`), `line`, `lines` and `alt`, and `named_faces` fills `was`/`lines`/`alt` as meshfaces.js
+  does (no surface sets a line yet, so lines stay empty until `setLines` lands). `cc-manifold` gains
+  `Manifold::warp` (impl.cpp `Impl::Warp`: the same topology with every vertex position mapped in 64-bit, normals and
+  coplanar groups recomputed, epsilon and the collider refitted, a non-finite position `NonFiniteVertex`), which clears
+  the blocker recorded for `taperSolid` (still refused until its own slice). Checked against the JS under Node by
+  `tests/asm_sheet_mesh_solids_oracle.mjs` (13 FNV-1a hashes, run against manifold-3d 3.5.4; 1 test in
+  `tests/sheet_mesh_solids_oracle.rs`, 2 unit tests in `lineage.rs`; the slice 1 oracle test still passes). Spec gaps:
+  JS `miterSolid(…, null)` throws a TypeError on `miter[k]` and is not reproduced (the Rust takes an optional mitre; the
+  callers only pass an array); a stored edge reference carrying `lines` matches only records whose lines are known
+  (as in the JS before `setLines` gives them); a JS `undefined` property dropped from a piece (a missing feature name)
+  is left out the same way. Open for slices 3/5..5/5 (in `docs/gaps.md`): the thirteen installers of
+  `installSheetMesh`, the rest of `sheetmetal.js` (`lineChain`, `bentProfile`, `flangeLengthTo`, `upToLength`,
+  `segmentPlan`, `segmentReliefs`, the remaining `readSheet` types), and wiring the features into `kernel.rs`
+  (`build_feature`), `part.rs` `TYPES` and `readers.rs` (`is_sheet_type`, `read_sheet`); also open in lineage.js:
+  `setLines`/`orderOf`/`place` and the `order` argument of `namedFaces`.
+
+## 2026-12-24 — PartCraft sheet metal re-plan: slice PAR-007
+
+- `PAR-007`: **The foundation of the sheet metal mesh kernel** (`sheet-mesh.js` at the 0.16.0 PartCraft tag; re-plan
+  gap `sheet-mesh`, slice 1/5): new `cc_part::sheet_mesh` ports the flat maps (`panelLocal`, `panelPoint`,
+  `panelFlat`, `flatOf`, `linOf`, `secOf`, `secDirs`, `bendFlat`, `faceARadius`), the small geometry (`signedArea`,
+  `ccw`, `clipLoops`, `clipKeep`, `areaOfLoop`, `areaOf`, `nearLoops`, `rect`), the section polygons (`cutSection`,
+  `sectionPoly`, `segCount`), the sheet state (`newState`, `stateFor`, `edit`/`Edit::add`/`Edit::note`, `store`,
+  `allowance`) with the `sheetmetal.js` helpers they call (`sheetOf`, `ownBendOf`, `bendAllowance`,
+  `outsideSetback`, `bendOf`), the edge finders (`sizeOf`, `panelAt`, `straightEdge`, `arcEdge`) and the constants
+  (`RMIN`, `DEG`, `minGap`, `LIMITS_LENGTH_MIN`, `SHEET_STARTS`). Checked against the JS under Node by
+  `tests/asm_sheet_mesh_oracle.mjs` (12 FNV-1a hashes; 1 test in `tests/sheet_mesh_oracle.rs`, which reaches the
+  inner helpers of `installSheetMesh` through a temporary copy of the module and removes it at once; 1 smoke test in
+  the module). Spec gap: `stateFor` keys `ctx.sheetmetal` by string feature ids (as the part schema has them), and
+  `edit` is an `Edit` value whose `add`/`note` are methods where the JS attaches them to the copied state. Open after
+  the five slices (documented in `docs/gaps.md`): the solid builders (`prism`, `sweep`, `miterSolid`, `attach`,
+  `outlineLeg`, `attachArc`, `relief`, `offsetRun`, `needBody`, `pickedEdge` with brep.js `findEdge` and the wording),
+  the thirteen installers (`sheetbase`, `sheetflange`, `sheetcontour`, `sheetmiter`, `sheethem`, `sheetjog`,
+  `sheetbend`, `sheetcorner`, `sheetseam`, `sheetjoin`, `sheetrip`, `sheetform`, `sheetconvert`), the rest of
+  `sheetmetal.js` (`lineChain`, `bentProfile`, `flangeLengthTo`, `upToLength`, `segmentPlan`, `segmentReliefs`, the
+  remaining `readSheet` types), and wiring the features into `kernel.rs` (`build_feature`), `part.rs` `TYPES` and
+  `readers.rs` (`is_sheet_type`, `read_sheet`).
+
+## 2026-12-24 — PartCraft Manufacture workspace re-plan: slice PAR-006
+
+- `PAR-006`: **The cutting-material table, the machine library and the fixture records and solids** (`cam-materials.js`,
+  `cam-machlib.js` and `cam-fixtures.js` at the 0.16.0 PartCraft tag; re-plan gap `ws-manufacture`, slice 6/6):
+  `cc_part::cam_materials` completes `cam-materials.js` with `newMaterial`, `materialOf`, `isOwn`, `materialLabel`,
+  `sameMaterial`, `exportMaterials`, `readMaterials` (the byte cap, JSON, format, version and list refusals, the
+  skipped entries and the `cut` flag), `mergeMaterials`, and the saved table over `Storage` (`savedMaterials`,
+  `saveMaterial`, `saveMaterials`, `removeMaterial`); `cc_part::cam_machlib` completes `cam-machlib.js` with
+  `newMachineDef`'s `over` spread (`new_machine_def_over`), `EXAMPLES`, `exportMachines`, `readMachines`,
+  `mergeMachines`, the saved machines over `Storage` (`savedMachines`, `saveMachine`, `saveMachines`,
+  `removeMachine`) and the setup's machine controls (`applyMachineDef`, `changedFromMachine`, `workOriginAt`);
+  `cc_part::cam_fixtures` adds `newFixture`, `fixtureName`, `viseAroundStock`, the solids (`solids`,
+  `smallestWidth`), the triangles (`fixtureMesh`, `fixturesMesh`) and the obstacles of a setup (`obstacles`), with
+  the named fixtures over `Storage` (`starterFixtures`, `savedFixtures`, `saveFixture`, `deleteFixture`,
+  `libraryFixtures`). Checked against the JS under Node by `tests/asm_cam_lib_oracle.mjs` (19 FNV-1a hashes; 1 test
+  in `tests/cam_lib_oracle.rs`). Spec gap: the JS typed arrays are plain number arrays in the Rust values, a
+  `Value::String` handed to `readMaterials`/`readMachines` is always file text, and `applyMachineDef` mutates the
+  machine value in place. Open after the six slices (documented in `docs/gaps.md`): `machineModel` and its queries
+  with the offsetting half of `cam-offset.js`, `cam-blend.js` `edgePath`, `cam-2d.js` `sheetOf` and `brep.js`
+  `findFace`/`findEdge`; the toolpath check of `cam-fixtures.js`; `cam-paths.js`; and the ws-manufacture workspace
+  panels, picking, simulation, playback and post (the UI track).
+
+## 2026-12-24 — PartCraft Manufacture workspace re-plan: slice PAR-005
+
+- `PAR-005`: **The 2D curve core, lead-in/out, holding tabs and the side/pin helpers** (`cam-offset.js`,
+  `cam-lead.js`, `cam-tabs.js` and `cam.js` at the 0.16.0 PartCraft tag; re-plan gap `ws-manufacture`, slice 5/6): new
+  `cc_part::cam_offset` is the prim core of `cam-offset.js` (the prim record `{k:'L', s, e}` /
+  `{k:'A', c, r, a0, sw, s, e}` and the loop conventions; `line`, `arc`, `circle`, `lengthOf`, `pointAt`, `tangentAt`,
+  `reversePrim`, `reverseLoop`, `loopLength`, `subPrim`, `arcParam`, `distToPrim`, `closestOnPrim`,
+  `splitAtLengths`); `cc_part::cam_lead` completes `cam-lead.js` with `leadPrim` (the first of size, size/2, size/4,
+  size/8 on a permitted side that clears, and the `arc`/`square`/`tangent`/`none` prim builder), `leadClear` (the wall
+  distance on the permitted side by halving the pieces of the prim, and the part under the tool at the middle, half way
+  out and the rim) and `heightUnder`; `cc_part::cam_tabs` completes `cam-tabs.js` with `pointAtShare`,
+  `shareOfPoint`, `arcOf`, `cornerSpans`, `checkShare`, `checkTab`, `zonesOf` and `tabPieces`; `cc_part::cam` adds the
+  side/pin helpers of `cam.js` — `sideLimits`, `turnLine`, `pinDiaOf`, `proposePins`, `pinTwin`, `pinProblem` (with the
+  model's height query as a callback) and `pinsMissingTwin`. Checked against the JS under Node by
+  `tests/asm_cam_lead_oracle.mjs` (4 FNV-1a hashes over the prim, lead, tab and side/pin cases; 1 test in
+  `tests/cam_lead_oracle.rs`). Spec gap: `model.heightAt` is a Rust callback where the JS reads it off the model
+  object, and `sideLimits`/`turnLine` take the machine model's `box`/`stock0` as JSON until `machineModel` lands. Open
+  (slice 6/6): `machineModel` and its queries (`stockLoop`, `circum`, `arcThrough`, `snapLoop`, `chainLine`/`chainOpen`,
+  `edgePrims`, `faceLoops`, `cylinderInfo`, `holes`, `edgeLoop`) with the rest of `cam-offset.js`, `cam-blend.js`
+  `edgePath`, `cam-2d.js` `sheetOf` and `brep.js` `findFace`/`findEdge`; the library halves of `cam-materials.js`,
+  `cam-machlib.js` and `cam-fixtures.js`; `cam-paths.js`; the workspace panels and Manufacture commands.
+
+## 2026-12-24 — PartCraft Manufacture workspace re-plan: slice PAR-004
+
+- `PAR-004`: **The post runner and the rotary-axis solver** (`cam-kin.js`, `cam-cycle.js` and `cam-postdef.js` at the
+  0.16.0 PartCraft tag; re-plan gap `ws-manufacture`, slice 4/6): `cc_part::cam_kin` completes `cam-kin.js` with
+  `solve_angles` (the angles a `none`/`a`/`b`/`ac`/`bc` machine is told for a tool direction, head or table, the short
+  way round, `tiltMax`), `head_matrix`, `vector_of`, `output_transform` (tool-tip control or a table machine's
+  `R·(p − pivot) + pivot`), `keeps_z`, `KinError` and `kin_message`; new `cc_part::cam_cycle` ports all of
+  `cam-cycle.js` (`PECK_BACKOFF`, `peck_steps`, `expand_cycle`); `cc_part::cam_postdef` adds `render_post` — the post
+  interpreter (variables, `??`, comparisons, modal words and groups, `set`/`reset`, `for` over tools, `do rapid`,
+  numeric and text filters, line numbers with `from`/`bare`/`all`, semicolon vs parenthesis comments, the caller's
+  note) and the program writer (lathe X/Z paths, rotary indexing and `rapid-rotary`/`feed-rotary` with inverse-time
+  feeds, probing, canned cycles and their expansion, arcs as arcs or short lines, manual steps with restated settings
+  and place notes, the lathe/milling and missing-event refusals). Checked against the JS under Node by
+  `tests/asm_cam_post_oracle.mjs` (10 FNV-1a hashes; 3 tests in `tests/cam_post_oracle.rs` over
+  `tests/fixtures/cam_post_fixture.json`). Spec gap: the JS reports `KinError` by `.code` and other errors by
+  `.message`; the Rust returns `KinError { code, data }` and the message texts as `Result<Value, String>`. Open
+  (slices 5/6–6/6): the machine model and the side/pin helpers of `cam.js`, `cam-paths.js`, the workspace panels and the
+  Manufacture commands.
+
+## 2026-12-24 — PartCraft Manufacture workspace re-plan: slice PAR-003
+
+- `PAR-003`: **The Manufacture study model** (`cam.js` at the 0.16.0 PartCraft tag, with its leaf CAM modules; re-plan
+  gap `ws-manufacture`, slice 3/6): new `cc_part::cam` ports the study model of `cam.js` — `AXES`, `ORIGINS` (re-export),
+  `originLabel`, `POSTS`, `OP_TYPES`, `OP_GROUPS`, `canTilt`, `OP_PARAMS`, `HOLE_ORDERS`, `newSetup`, `newStudy`,
+  `defaultParams`, `newOp`, `cleanManualLines`, `manualNotRead`, `readPosts`, `readSketchGeo`, `readBlendLines`,
+  `readSides`, `readOrient`, `readTwoSides`, `readSetup`, `readParams`, `patternRefusal`, `effectiveSetup` and
+  `readStudy` — with the leaf modules it needs: `cam_fmt` (all of `cam-fmt.js`), `cam_origins`, `cam_machines` (all of
+  `cam-machines.js`), `cam_kin` (the tool direction and matrices), `cam_lead` (`LEAD_KINDS`, `newLead`), `cam_tabs`
+  (`cleanTabAt`), `cam_pattern` (`cleanPattern`, `placesOf`), `cam_materials` (`readMaterial`), `cam_machlib`
+  (`readMachineDef`) and `cam_fixtures` (`readFixture`, `readFixtures`). `cc_part::cam_postdef` ports the parser half of
+  `cam-postdef.js` (`parsePost` with `PostError`, `POST_EVENTS`, `POST_VARS`). `part.rs` now registers the
+  `manufacture` study reader, so a part file carrying `studies.manufacture` reads its study and writes it back; an
+  unread key is still refused in the JS words. Checked against the JS under Node by `tests/asm_cam_study_oracle.mjs`
+  (9 FNV-1a hashes; 4 tests in `tests/cam_study_oracle.rs`, including a part-file round trip). Spec gap: `newOp`'s
+  generated id is a counter (`o1`, `o2` …) where the JS appends `Math.random().toString(36)`, and a plain-object table
+  lookup in the JS accepts `Object.prototype` names that the Rust tables answer as unknown. Open (slices 4/6–6/6):
+  `cam.js`'s machine model and model queries (`machineModel`, `stockLoop`, the side/pin helpers `sideLimits`,
+  `turnLine`, `pinDiaOf`, `proposePins`, `pinTwin`, `pinProblem`, `pinsMissingTwin`), `cam-paths.js`, `cam-postdef.js`'s
+  runner (`renderPost`), the workspace panels and the Manufacture commands.
+
+## 2026-12-24 — PartCraft Manufacture workspace re-plan: slice PAR-002
+
+- `PAR-002`: **Holder body, clearance check and holder profile** (`cam-holder.js` at the 0.16.0 PartCraft tag; re-plan
+  gap `ws-manufacture`, slice 2/6): `cc_part::cam_holder` now ports the rest of the module — `new_holder`
+  (`newHolder`), `holder_discs`, `tool_outline`, `tri_top_in_disc`, `part_top` (the mesh's XY triangle bins, each bin
+  highest first, and the exact triangle-in-disc top) over a `Part` value, `stock_top` over a `StockSim` height map
+  with the block cache, `place_offsets`, `create_check` (per-segment sampling at the cap, the holder and shank discs
+  against the part's triangles and the stock left, the undercut face test, the red marks and hit moves, and the
+  `done` result: status, need, depth, stickout, clears, against, shank, undercut, capped, red, hits, samples),
+  `holder_warnings`, `profile_from_mesh` (the largest radius about the axis, joined while straight and down to at
+  most 8 segments, with the JS refusals for no part, height, complexity and width), `flip_segments`, and the named
+  holders (`saved_holders`, `save_holder`, `named_holders`) over the `Storage` callback. Checked against the JS under
+  Node by `tests/asm_cam_holder_oracle.mjs` and `tests/cam_holder_oracle.rs` (4 tests, 14 FNV-1a hashes). Spec gap:
+  the JS WeakMap caches keyed by object identity are fields of the Rust `Part`/`StockSim`. Open (slices 3/6–6/6):
+  `cam.js` (the study model and `readStudy`, so `part.rs` still refuses files carrying `studies`), `cam-paths.js`,
+  `cam-postdef.js`, the workspace panels and the Manufacture commands.
+
+## 2026-12-24 — PartCraft Manufacture workspace re-plan: slice PAR-001
+
+- `PAR-001`: **Tool library model** (`cam-tools.js` at the 0.16.0 PartCraft tag; re-plan gap `ws-manufacture`, slice 1/6):
+  new `cc_part::cam_tools` with the tool record and its kind defaults (`KINDS`, `LATHE_FEED`, `PROBE_FEED`,
+  `MATERIALS`, `SPEEDS_SOURCE`, `HSS_FACTOR`, `new_tool`, `describe_tool`), `validate_tool`, `read_tool` (every field
+  range-checked, the holder record through `cc_part::cam_holder::read_holder`, the JS `mfg.tool.err.*` words),
+  `speeds` / `lathe_speeds` / `lathe_rpm` (clamped by the machine's maximum, HSS factor, the probe's fixed feed),
+  `profile` (`ToolProfile::h` / `tip` for flat, ball, bull, drill, chamfer), `starter_library`, the library file
+  (`export_library`, `read_library`, `same_tool`, `merge_tools` with T-number renumbering and the numbers-run-out
+  refusal), the saved library and tool cribs over a `Storage` callback (`saved_library`, `save_to_library`,
+  `remove_from_library`, `saved_cribs`, `save_crib`, `rename_crib`, `delete_crib`, `import_crib`, the damaged-store
+  keep). `cam_holder` ports the holder record reader only. Checked against the JS under Node by
+  `tests/asm_cam_tools_oracle.mjs` and `tests/cam_tools_oracle.rs` (16 FNV-1a hashes, 12 tests). Spec gap: generated
+  tool ids come from a counter, not `Math.random()`. Open (slices 2/6–6/6): the rest of `cam-holder.js`, `cam.js` (the
+  study model and `readStudy`, so `part.rs` still refuses files carrying `studies`), `cam-paths.js`, `cam-postdef.js`,
+  the workspace panels and the Manufacture commands.
 
 ## 2026-12-20 — roadmap SP.3 wording
 
