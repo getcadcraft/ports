@@ -291,7 +291,7 @@ fn course_tris_and_stud_prisms() {
         "course1",
     );
     // four-sided studs: the prisms stand 0.6% of the stud height into the slab (z = 19.1898)
-    let s4 = PrismOpts { stud_sides: Some(4), ..opts.clone() };
+    let s4 = PrismOpts { stud_sides: Some(4), ..opts };
     expect(&tris_json(&stud_prisms(&gw, 1, &s4)), "studprisms1_s4");
     assert_eq!(course_tris(&gw, 1, &s4).tris.len(), 84);
     // a single course as merged outer faces plus its studs, four sides, from the cell origin

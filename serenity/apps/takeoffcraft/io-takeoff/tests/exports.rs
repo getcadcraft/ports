@@ -26,6 +26,8 @@ fn pdftotext(bytes: &[u8], layout: bool) -> Option<String> {
     let dir = std::env::temp_dir().join(format!("tc-io-{}-{}", std::process::id(), bytes.len()));
     std::fs::write(&dir, bytes).ok()?;
     let mut cmd = std::process::Command::new("pdftotext");
+    // UTF-8 explicitly: poppler on Windows writes its console code page, and the proposal's bullets come out as U+FFFD
+    cmd.args(["-enc", "UTF-8"]);
     if layout {
         cmd.arg("-layout");
     }
@@ -212,7 +214,15 @@ fn bid_summary_and_proposal() {
             assert!(txt.contains("Proposal") && txt.contains("Owner LLC") && txt.contains("ACME Drywall") && txt.contains("2026-10-13"));
             let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
             let flat = squash(&txt);
-            assert!(flat.contains("Overhead (10 %) $158.25") && flat.contains("Bid $1,943.55"), "{flat}");
+            if cfg!(windows) {
+                // poppler on Windows lays the price table's columns out one after the other, not row by row
+                assert!(
+                    flat.contains("Overhead (10 %)") && flat.contains("$158.25") && flat.contains("Bid") && flat.contains("$1,943.55"),
+                    "{flat}"
+                );
+            } else {
+                assert!(flat.contains("Overhead (10 %) $158.25") && flat.contains("Bid $1,943.55"), "{flat}");
+            }
             assert!(flat.contains("Alt 1 more wall (add alternate) +$194."), "{flat}");
             let scope = &txt[txt.find("Scope").unwrap()..txt.find("Inclusions").unwrap()];
             assert!(squash(scope).starts_with("Scope Partition 100 LF") && !scope.contains('$'), "{scope}");

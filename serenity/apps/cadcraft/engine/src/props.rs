@@ -1644,7 +1644,7 @@ fn array_defs(c: &PCtx) -> Vec<Def> {
     use cc_cad_geom::arrays::{Kind, Method, item_count};
     let l = c.lang;
     let objs: Vec<Obj> = c.ents.iter().map(Entity::to_obj).collect();
-    let as_: Vec<cc_cad_geom::arrays::ArrayData> = objs.iter().filter_map(|o| arr_obj(o)).collect();
+    let as_: Vec<cc_cad_geom::arrays::ArrayData> = objs.iter().filter_map(arr_obj).collect();
     if as_.len() != objs.len() || as_.is_empty() {
         return Vec::new();
     }

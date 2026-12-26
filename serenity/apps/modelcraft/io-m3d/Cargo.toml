@@ -26,6 +26,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("serenit
 [lints.clippy]
 dbg_macro = "deny"
 print_stderr = "allow"
+needless_range_loop = "allow"
+manual_is_multiple_of = "allow"
+collapsible_if = "allow"
 approx_constant = "allow"
 too_many_arguments = "allow"
 ptr_arg = "allow"

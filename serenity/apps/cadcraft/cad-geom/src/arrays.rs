@@ -1565,7 +1565,7 @@ struct Rec {
     after: Option<Entity>,
 }
 
-fn rec_of<'a>(recs: &'a [(u64, Rec)], id: u64) -> Option<&'a Rec> {
+fn rec_of(recs: &[(u64, Rec)], id: u64) -> Option<&Rec> {
     recs.iter().find(|(i, _)| *i == id).map(|(_, r)| r)
 }
 

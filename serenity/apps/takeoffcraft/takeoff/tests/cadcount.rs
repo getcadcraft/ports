@@ -12,8 +12,19 @@ fn cases() -> Value {
 fn exp() -> Value {
     serde_json::from_str(include_str!("data/cadcount_expected.json")).unwrap_or(Value::Null)
 }
+/// The oracle was recorded at 0.14, whose counts have no `legendSkipped` (0.16's legend tools add it, 0 when nothing
+/// was left out): a zero one is not a difference.
+fn sans_legend(v: &Value) -> Value {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut()
+        && o.get("legendSkipped").and_then(Value::as_f64) == Some(0.0)
+    {
+        o.remove("legendSkipped");
+    }
+    v
+}
 fn same(a: &Value, b: &Value) -> bool {
-    jv::stringify(a) == jv::stringify(b)
+    jv::stringify(&sans_legend(a)) == jv::stringify(&sans_legend(b))
 }
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

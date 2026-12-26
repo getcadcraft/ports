@@ -240,6 +240,7 @@ dependencies = [
  "cc-cad",
  "cc-civil",
  "cc-clock",
+ "cc-detail",
  "cc-interop",
  "cc-io-dwg",
  "cc-io-ifc",
@@ -487,6 +488,7 @@ name = "cc-io-takeoff"
 version = "0.16.0"
 dependencies = [
  "cc-clock",
+ "cc-io-markup",
  "cc-m3d",
  "cc-takeoff",
  "hayro",
@@ -494,6 +496,7 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "serde_json",
  "sha2",
+ "web-time",
 ]
 
 [[package]]
@@ -2309,6 +2312,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "web-time"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
 ]
 
 [[package]]

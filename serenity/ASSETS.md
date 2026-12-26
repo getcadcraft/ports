@@ -20,6 +20,8 @@ Prefer art generated in code.
 | assets/lang/bimcraft/en.json | CadCraft | BimCraft 0.5's own language catalog (`public_html/assets/apps/bimcraft/dev/lang/en.json`, frozen at 594ab3e), unchanged | Apache-2.0 |
 | assets/lang/bimcraft/es-MX.json | CadCraft | BimCraft 0.5's own language catalog (`…/lang/es-MX.json`, frozen at 594ab3e; ships as draft), unchanged | Apache-2.0 |
 | assets/lang/bimcraft/0.14.0/en.json | CadCraft | the photometry reader's messages (`ies.*`, `ldt.*`, `photo.empty`: the error keys `app/mep/photometry.js` returns, which no catalog of the JavaScript apps has), written for the port, laid over the frozen 0.5 file at run time | Apache-2.0 |
+| assets/lang/bimcraft/0.16.0/en.json | CadCraft | the 4 English strings (`fam.part.*`: the family starters' part names) of BimCraft 0.16.0's catalog (`app/lang/en.json` of the BimCraft 0.16.0 release) that the code reads, keys and texts unchanged (4 of 4 checked); laid over the earlier files at run time | Apache-2.0 |
+| assets/lang/bimcraft/0.16.0/es-MX.json | CadCraft | the 4 Spanish (Mexico) strings (`fam.part.*`: the family starters' part names) of BimCraft 0.16.0's catalog (`app/lang/es-MX.json` of the BimCraft 0.16.0 release) that the code reads, keys and texts unchanged (4 of 4 checked); laid over the earlier files at run time; ships as draft | Apache-2.0 |
 | assets/lang/cadcraft/en.json | CadCraft | CadCraft 0.5's own language catalog (`public_html/assets/apps/cadcraft/dev/lang/en.json`, frozen at 594ab3e), unchanged | Apache-2.0 |
 | assets/lang/cadcraft/es-MX.json | CadCraft | CadCraft 0.5's own language catalog (`…/lang/es-MX.json`, frozen at 594ab3e; ships as draft), unchanged | Apache-2.0 |
 | assets/lang/cadcraft/0.12.1/en.json | CadCraft | the `layerstate.*` strings of CadCraft 0.12.1's English catalog (`app/lang/en.json` at `cadcraft-v0.12.1`), laid over the frozen 0.5 catalog at run time | Apache-2.0 |
@@ -75,6 +77,10 @@ Test data and fuzz seeds (outside `assets/`, listed for the record):
 | assets/lang/catalog/es-MX.json | CadCraft | The site catalog's app words (`…/catalog/es-MX.json`, frozen at 594ab3e; draft), unchanged | Apache-2.0 |
 | assets/lang/shell/en.json | CadCraft | The 0.5 shell's language catalog (`public_html/assets/lang/shell/en.json`, frozen at 594ab3e: the recovery dialog's words), unchanged | Apache-2.0 |
 | assets/lang/shell/es-MX.json | CadCraft | The 0.5 shell's language catalog (`…/shell/es-MX.json`, frozen at 594ab3e; ships as draft), unchanged | Apache-2.0 |
+| assets/lang/civilcraft/0.16.0/en.json | CadCraft | the 1163 strings the PR 4 (0.16.0 gap) pass added to CivilCraft's catalog (0.16.0 overlay), keys and texts identical to `app/lang/en.json` of the CivilCraft 0.16.0 release (1163 of 1163 checked); laid over the earlier files at run time | Apache-2.0 |
+| assets/lang/civilcraft/0.16.0/es-MX.json | CadCraft | the 1163 strings the PR 4 (0.16.0 gap) pass added to CivilCraft's catalog (0.16.0 overlay), keys and texts identical to `app/lang/es-MX.json` of the CivilCraft 0.16.0 release (1163 of 1163 checked); laid over the earlier files at run time; ships as draft | Apache-2.0 |
+| assets/lang/markupcraft/0.15.0/en.json | CadCraft | the 37 strings the PR 4 (0.16.0 gap) pass added to MarkupCraft's catalog (0.15.0 overlay), keys and texts identical to `app/lang/en.json` of the MarkupCraft 0.16.0 release (37 of 37 checked); laid over the earlier files at run time | Apache-2.0 |
+| assets/lang/markupcraft/0.15.0/es-MX.json | CadCraft | the 37 strings the PR 4 (0.16.0 gap) pass added to MarkupCraft's catalog (0.15.0 overlay), keys and texts identical to `app/lang/es-MX.json` of the MarkupCraft 0.16.0 release (37 of 37 checked); laid over the earlier files at run time; ships as draft | Apache-2.0 |
 
 Test fixtures outside `assets/` that came from CadCraft's own repositories:
 

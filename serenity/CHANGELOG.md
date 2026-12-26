@@ -4,6 +4,13 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-26 — pull request 4 (the 0.16.0 gap pass) merged
+
+- `REPO.22`: the 0.16.0 gap pass for all eight applications (96 commits) is merged into main with its fixes: the
+  strict-lint allow lists for the new code, `ASSETS.md` rows and the BimCraft and PartCraft 0.16.0 language overlays,
+  three stale or over-eager tests corrected (ModelCraft paint, TakeoffCraft count, the language-key check), and the
+  float and text checks that failed on macOS and Windows made tolerant. See `ROADMAP.md` for the detail.
+
 ## 2026-12-25 — 0.16.0 gap pass (re-plan): CadCraft arrays slice 2/2
 
 - `CAD-015`: **arrays.js 2/2 and all of arrays-cmd.js — the edit hook, the curve link pass, item swapping, the grips

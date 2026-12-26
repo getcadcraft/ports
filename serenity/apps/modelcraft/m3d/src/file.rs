@@ -515,7 +515,7 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
     if let Some(mj) = j.get("mesh") {
         match crate::mesh_ws::Mesh::from_json(mj, &crate::paint::is_paint) {
             Ok(m) => d.mesh = Some(m),
-            Err(_) => return Err(fail.err("m3d.model.a_definition_is_wrong")),
+            Err(_) => return Err(fail.err("m3d.model.a_mesh_is_wrong")),
         }
     }
     let mut max = 0.0f64;

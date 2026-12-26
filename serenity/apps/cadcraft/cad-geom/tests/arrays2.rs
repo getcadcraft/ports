@@ -351,8 +351,8 @@ fn copying_a_linked_curve_and_array_gives_the_copy_its_own_token() {
     assert_ne!(new_tok, orig_tok, "the copied curve has a token of its own");
     assert_eq!(new_tok.encode_utf16().count(), 12, "a new token is k and 11 base-36 characters");
     assert_eq!(doc.get(curve_id).and_then(link_token).as_deref(), Some("k111"), "the original curve keeps its token");
-    let a1 = array_of(&doc.get(arr_id).expect("original array")).expect("original numbers");
-    let a2n = array_of(&doc.get(a2).expect("copied array")).expect("copied numbers");
+    let a1 = array_of(doc.get(arr_id).expect("original array")).expect("original numbers");
+    let a2n = array_of(doc.get(a2).expect("copied array")).expect("copied numbers");
     assert_eq!(a1.link.as_deref(), Some("k111"), "the original array still follows the original curve");
     assert_eq!(a2n.link.as_deref(), Some(new_tok.as_str()), "the copied array follows the copied curve");
     // the copied array parted ways from the shared array block and was built again for its new numbers

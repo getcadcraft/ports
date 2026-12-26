@@ -16,6 +16,12 @@ pub static CATALOG: cc_lang::Catalog = cc_lang::Catalog::new(include_str!("../la
 pub static PART_0140: cc_lang::Catalog =
     cc_lang::Catalog::new(include_str!("../lang/0.14.0/en.json"), include_str!("../lang/0.14.0/es-MX.json"));
 
+/// PartCraft 0.16.0's catalog additions that the code reads (`lang/0.16.0/*.json`: the manufacturing keys, `mfg.*`), keys and
+/// texts unchanged from the 0.16.0 `app/lang/` catalogs. NOT yet consulted by `t`/`has`: the CAM and sheet-metal oracles
+/// (`cam_*_oracle`, `sheet*_oracle`) pin the JS run under node without a catalog, i.e. the key text; the language-key check reads it.
+pub static PART_0160: cc_lang::Catalog =
+    cc_lang::Catalog::new(include_str!("../lang/0.16.0/en.json"), include_str!("../lang/0.16.0/es-MX.json"));
+
 /// A fill value: a JS number or a string (`String(v)` is what lands in the text).
 #[derive(Clone, Debug)]
 pub enum F {

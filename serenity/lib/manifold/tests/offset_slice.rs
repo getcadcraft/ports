@@ -67,6 +67,7 @@ fn same_set(cs: &CrossSection, want: &[Vec<[f64; 2]>], tol: f64) -> Result<(), S
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)] // a test helper whose arguments are one JS oracle case
 fn offset_case(cs: &CrossSection, delta: f64, join: JoinType, ml: f64, seg: i32, key: &str, o: &Value, bad: &mut Vec<String>) {
     let r = cs.try_offset(delta, join, ml, seg);
     match r {

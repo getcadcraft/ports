@@ -319,7 +319,6 @@ fn properties_show_the_array_rows_and_edit_the_numbers() {
     }
     let count = defs.iter().find(|d| d.key == "arrays-array:count").expect("count row");
     assert_eq!(value_of(count, &c), PVal::V(json!("2")));
-    drop(c);
     drop(doc);
     let id = e.id.expect("array id");
     let mut docm = h.eng.doc_mut();

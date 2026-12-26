@@ -356,11 +356,7 @@ impl Offset {
         // CrossProduct(vec1, vec2) and DotProduct(vec1, vec2)
         let mut sin_a = nj.y * nk.x - nk.y * nj.x;
         let cos_a = nj.x * nk.x + nj.y * nk.y;
-        if sin_a > 1.0 {
-            sin_a = 1.0;
-        } else if sin_a < -1.0 {
-            sin_a = -1.0;
-        }
+        sin_a = sin_a.clamp(-1.0, 1.0);
         if self.group_delta.abs() <= FPT {
             self.path_out.push(path[j]);
             return;

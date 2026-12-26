@@ -29,6 +29,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("serenit
 [lints.clippy]
 dbg_macro = "deny"
 print_stderr = "allow"
+len_zero = "allow"
 useless_vec = "allow"
 inconsistent_digit_grouping = "allow"
 field_reassign_with_default = "allow"

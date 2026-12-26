@@ -265,10 +265,36 @@ fn summary() -> Value {
     json!({"ggx": ggx_part(), "sampler": sampler_part(), "tables": tables_part()})
 }
 
+/// `a == b`, except that a non-integer number may differ by 1e-12 (relative): another maths library (macOS) rounds the last
+/// digits of `pow`, `exp` and `sin` differently. Integers (the checksums, bytes, lengths) and all the text stay exact.
+fn same_canon(a: &str, b: &str) -> bool {
+    let (mut pa, mut pb) = (a.split("n:"), b.split("n:"));
+    if pa.next() != pb.next() {
+        return false;
+    }
+    let (la, lb): (Vec<&str>, Vec<&str>) = (pa.collect(), pb.collect());
+    if la.len() != lb.len() {
+        return false;
+    }
+    let is_num = |c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E');
+    la.iter().zip(&lb).all(|(x, y)| {
+        let (nx, ny) = (x.find(|c| !is_num(c)).unwrap_or(x.len()), y.find(|c| !is_num(c)).unwrap_or(y.len()));
+        if x.get(nx..) != y.get(ny..) {
+            return false;
+        }
+        match (x.get(..nx).and_then(|t| t.parse::<f64>().ok()), y.get(..ny).and_then(|t| t.parse::<f64>().ok())) {
+            (Some(u), Some(v)) => {
+                u == v || (u.fract() != 0.0 && v.fract() != 0.0 && (u - v).abs() <= 1e-12 * u.abs().max(v.abs()).max(1.0))
+            }
+            _ => x.get(..nx) == y.get(..ny),
+        }
+    })
+}
+
 #[test]
 fn pt_ggx_sampler_tables_oracle() {
     let got = canon(&summary());
-    if got != ORACLE {
+    if !same_canon(&got, ORACLE) {
         let i = got.bytes().zip(ORACLE.bytes()).position(|(a, b)| a != b).unwrap_or(got.len().min(ORACLE.len()));
         let lo = i.saturating_sub(200);
         panic!(

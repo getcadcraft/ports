@@ -2032,7 +2032,7 @@ impl Mesh {
         for (i, &f) in faces.iter().enumerate() {
             let cs = self.face_corners(f as i32);
             fc[i] = cs.len() as i32;
-            fm[i] = if (self.f_mat[f] as usize) < self.paints.len() { self.f_mat[f] } else { -1 };
+            fm[i] = self.f_mat[f];
             ff[i] = self.f_fl[f] & FL_HIDE;
             for h in cs {
                 corners[k] = h;
@@ -2308,7 +2308,14 @@ impl Mesh {
     /// `toJSON()`: the plain JSON value (format 1, base64 little-endian typed arrays, dead elements left out).
     pub fn to_json(&self) -> serde_json::Value {
         use serde_json::json;
-        let a = self.to_arrays();
+        let mut a = self.to_arrays();
+        // only an index `paints` holds (`fromJSON` reads any other as none, so the file says what a reopen gives)
+        let np = self.paints.len();
+        for x in a.fm.iter_mut() {
+            if *x < 0 || (*x as usize) >= np {
+                *x = -1;
+            }
+        }
         let any_fm = a.fm.iter().any(|x| *x >= 0);
         let any_ff = a.ff.iter().any(|x| *x != 0);
         let any_vf = a.vf.iter().any(|x| *x != 0);
