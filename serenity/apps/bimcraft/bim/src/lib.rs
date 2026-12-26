@@ -22,6 +22,7 @@
 
 pub mod acoustics_model;
 pub mod analysis_bim;
+pub mod analytical_ifc;
 pub mod api;
 pub mod appraisal;
 pub mod arch_curtain_roof_cut;
