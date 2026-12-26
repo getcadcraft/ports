@@ -342,6 +342,9 @@ pub struct Imported3dm {
     pub report: Map<String, Value>,
 }
 
+/// The curves of one layer and hidden flag: the key, the first item and the pieces.
+type CurveGroup = (String, usize, Vec<[[f64; 3]; 2]>);
+
 struct Imp<'a> {
     scene: &'a Scene3dm,
     k: f64,
@@ -430,7 +433,7 @@ impl Imp<'_> {
     }
 
     fn fill(&mut self, model: &mut Model, def: &str, items: &[Item3dm], depth: usize) {
-        let mut curves: Vec<(String, usize, Vec<[[f64; 3]; 2]>)> = Vec::new();
+        let mut curves: Vec<CurveGroup> = Vec::new();
         for (n, it) in items.iter().enumerate() {
             match it.kind {
                 Kind3dm::Mesh => {

@@ -118,8 +118,11 @@ fn strip_class(s: &str) -> &str {
     if n > 0 && s[n..].starts_with("::") { &s[n + 2..] } else { s }
 }
 
+/// What `readFbxScene` asks for a texture file by name: its bytes, or none.
+pub type Resolver<'a> = dyn FnMut(&str) -> Option<Vec<u8>> + 'a;
+
 /// `readFbxScene(tree, { resolve })`.
-pub fn read_fbx_scene(mut tree: Tree, mut resolve: Option<&mut dyn FnMut(&str) -> Option<Vec<u8>>>) -> Result<FbxScene, FbxError> {
+pub fn read_fbx_scene(mut tree: Tree, mut resolve: Option<&mut Resolver<'_>>) -> Result<FbxScene, FbxError> {
     if tree.version != 0.0 && tree.version < 7000.0 {
         return Err(FbxError::new("unsupported", t("fbx.version", &[("version", &js::num_str(tree.version))])));
     }

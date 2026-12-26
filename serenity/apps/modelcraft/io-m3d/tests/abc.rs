@@ -3,12 +3,12 @@
 //! The oracle: `tests/data/abc_oracle.json`, written by `node gen-abc.mjs > abc_oracle.json`: a script that writes
 //! Alembic (Ogawa) archives by hand (a small writer for groups, data, compound / scalar / array properties with size
 //! hints, stored-sample ranges, constant properties, indexed and inline metadata, four time samplings), reads each with
-//! `io/abc.js` (`i18n.js` initialised with `lang/en.json`) at several times and imports it into a `Model`. 28 archives:
+//! `io/abc.js` (`i18n.js` initialised with `lang/en.json`) at several times and imports it into a `Model`. 29 archives:
 //! a clockwise cube with no normals, with outward and with inward normals, uv as an array and as an indexed compound,
 //! `uni` and `con` scopes and an index past the values, every xform operation with nesting, an object that does not
 //! inherit and a mesh with children, control characters and long names, a cache read at 11 times, stored-sample ranges,
 //! eleven POD types, subdivision surfaces, points / cameras / unknown schemas as notes, faces under three corners, a
-//! file with no time samplings, xforms with unknown operations / too few values / NaN / infinite scale / string values.
+//! file with no time samplings, string face counts, xforms with unknown operations / too few values / NaN / infinite scale / string values.
 //! Then 5 × 118 archives cut short or with one byte changed (digest of what was read) and 16 refused by hand.
 
 mod common;
@@ -87,7 +87,7 @@ fn check_lite(want: &Value, got: &Value, tag: &str) {
 fn read_and_import_match_the_javascript() {
     let o: Value = serde_json::from_str(ORACLE).expect("oracle");
     let cases = o["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 28);
+    assert_eq!(cases.len(), 29);
     for c in cases {
         let name = c["name"].as_str().expect("name");
         let bytes = unhex(c["hex"].as_str().expect("hex"));

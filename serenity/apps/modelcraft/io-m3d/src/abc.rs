@@ -4,8 +4,9 @@
 //! unless the file's own normals say they were counter-clockwise. The small helpers `half`, `axisAngle` and `metaParse` are
 //! in [`crate::formats_small`]. Untrusted input: every position, count and size is checked against the file.
 //!
-//! Where the JavaScript would read a string-typed property as numbers (a `P` property of strings), the strings are read as
-//! the numbers JavaScript makes of them; an xform's `.vals` of strings fails with the JavaScript's own TypeError text.
+//! A string-typed property is read as the numbers JavaScript makes of its strings; an xform's `.vals` of strings fails with
+//! the JavaScript's own TypeError text and string face counts never add up. Known difference: string `P` values with
+//! normals present would make JavaScript's `newell` add them as text (not mirrored).
 
 use std::collections::HashMap;
 
@@ -594,6 +595,8 @@ impl Reader<'_> {
         let at = self.sample_at(fc);
         let cnt = self.sample(gk, fc, at)?;
         let (Some(pos), Some(idx), Some(cnt)) = (pos, idx, cnt) else { return Ok(()) };
+        // JavaScript adds string face sizes to a number as text, so the sum is never the corner count
+        let cnt_text = matches!(&cnt, Sample::Str(v) if !v.is_empty());
         let (pos, idx, cnt) = (pos.nums(), idx.nums(), cnt.nums());
         if pos.len() % 3 != 0 {
             return Err(bad("a mesh has positions that are not points"));
@@ -605,7 +608,7 @@ impl Reader<'_> {
             }
             sum += c;
         }
-        if sum != idx.len() as f64 {
+        if cnt_text || sum != idx.len() as f64 {
             return Err(bad("a mesh's face sizes do not add up to its corners"));
         }
         let nv = (pos.len() / 3) as f64;
