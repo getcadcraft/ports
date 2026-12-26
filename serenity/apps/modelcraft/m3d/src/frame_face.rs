@@ -72,6 +72,10 @@ pub fn mesh_face_axes(mesh: &crate::mesh_ws::Mesh, f: f64) -> Result<Axes, Frame
     if !(f >= 0.0 && f < mesh.nf as f64) || mesh.face_dead(f as i32) {
         return Err(FrameErr("frame.no_face"));
     }
+    if f.fract() != 0.0 {
+        // a fractional index reads nothing from the typed arrays: the JS gets a one-corner loop of NaN
+        return Err(FrameErr("frame.not_flat"));
+    }
     let loop_: Vec<P3> = mesh.face_verts(f as i32).iter().map(|v| mesh.pos(*v)).collect();
     let n = norm(mesh.face_normal(f as i32));
     if len(n) == 0.0 || len(n).is_nan() || loop_.len() < 3 {
