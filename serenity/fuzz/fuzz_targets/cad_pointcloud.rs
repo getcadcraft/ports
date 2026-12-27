@@ -15,7 +15,11 @@ fn guard() {
     ONCE.call_once(|| {
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            if info.location().is_some_and(|l| l.file().contains("/laz-")) {
+            // the location is in laz-rs, or in core (an overflowing iterator `sum`, a slice index) reached from laz-rs
+            let in_laz = info.location().is_some_and(|l| {
+                l.file().contains("/laz-") || (l.file().starts_with("/rustc/") && std::backtrace::Backtrace::force_capture().to_string().contains("laz-"))
+            });
+            if in_laz {
                 return;
             }
             prev(info);

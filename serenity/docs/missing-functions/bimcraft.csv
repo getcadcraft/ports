@@ -27,21 +27,6 @@ analysis-bim.js,analysedLengths,4,bimcraft
 analysis-bim.js,analysedAxes,4,bimcraft
 analysis-bim.js,frameOfElements,1,bimcraft
 analysis-bim.js,analyseIfc,1,bimcraft
-analytical-ifc.js,readLoadsAndPlates,147,bimcraft
-analytical-ifc.js,writeAnalyticalIfc,119,bimcraft
-analytical-ifc.js,readAnalyticalIfc,67,bimcraft
-analytical-ifc.js,readRecordsChoice,16,bimcraft
-analytical-ifc.js,ourIds,14,bimcraft
-analytical-ifc.js,springsOf,13,bimcraft
-analytical-ifc.js,settingsFromFile,5,bimcraft
-analytical-ifc.js,ours,5,bimcraft
-analytical-ifc.js,analyticalIfcInfo,4,bimcraft
-analytical-ifc.js,zSign,4,bimcraft
-analytical-ifc.js,forceUnitN,4,bimcraft
-analytical-ifc.js,removeAnalyticalIfc,3,bimcraft
-analytical-ifc.js,putRecordsChoice,1,bimcraft
-analytical-ifc.js,frameFromFile,1,bimcraft
-analytical-ifc.js,clearRecordsChoice,1,bimcraft
 anno-heads.js,saveHeadType,16,bimcraft
 anno-heads.js,headBook,14,bimcraft
 anno-heads.js,setHeadUse,10,bimcraft
@@ -69,7 +54,6 @@ anno-only.js,setAnnoState,1,bimcraft
 anno-only.js,clearAnnoState,1,bimcraft
 anno-scale-bim.js,setAnnoStandard,7,bimcraft
 anno-scale-bim.js,annoRatio,6,bimcraft
-anno-scale-bim.js,officeStandard,5,bimcraft
 anno-scale-bim.js,planSymbolScale,5,bimcraft
 anno-scale-bim.js,sceneAnno,4,bimcraft
 anno-scale-bim.js,annoPt,4,bimcraft
@@ -89,7 +73,6 @@ anno-symbols.js,addViewSymbol,10,bimcraft
 anno-symbols.js,changeViewSymbol,10,bimcraft
 anno-symbols.js,removeViewSymbol,7,bimcraft
 anno-symbols.js,turnGeometry,6,bimcraft
-anno-symbols.js,tagWords,4,bimcraft
 anno-symbols.js,fillTagFields,4,bimcraft
 anno-symbols.js,familiesOf,1,bimcraft
 anno-symbols.js,mapGeometry,1,bimcraft
@@ -295,7 +278,6 @@ clash-record.js,buildRecord,36,bimcraft
 clash-record.js,defKey,26,bimcraft
 clash-record.js,diffRecords,25,bimcraft
 clash-record.js,describeRecord,20,bimcraft
-clash-record.js,leftOut,15,bimcraft
 clash-record.js,setWords,11,bimcraft
 clash-record.js,diffWords,9,bimcraft
 clash-record.js,cleanDef,7,bimcraft
@@ -564,7 +546,6 @@ cutters-model.js,worldPoints,8,bimcraft
 cutters-model.js,cutVolumes,8,bimcraft
 cutters-model.js,removeCutters,7,bimcraft
 cutters-model.js,lpOf,7,bimcraft
-cutters-model.js,profilePoints,5,bimcraft
 cutters-model.js,meshesOf,5,bimcraft
 cutters-model.js,boxOfElement,5,bimcraft
 cutters-model.js,relativeFrame,5,bimcraft
@@ -694,7 +675,6 @@ design-options.js,viewHidden,1,bimcraft
 design-problems.js,designProblems,1,bimcraft
 design-read.js,prismsOf,33,bimcraft
 design-read.js,readThings,29,bimcraft
-design-read.js,profilePoints,20,bimcraft
 design-read.js,aggregates,8,bimcraft
 design-read.js,guidOfId,4,bimcraft
 design-read.js,readDesignInput,1,bimcraft
@@ -804,7 +784,6 @@ elec-panel-space.js,overlapDepth,16,bimcraft
 elec-panel-space.js,spaceProblems,7,bimcraft
 elec-panel-space.js,panelSpaces,1,bimcraft
 elec-panel-space.js,checkPanelSpaces,1,bimcraft
-elec-panel-space.js,worlds,1,bimcraft
 element-numbers.js,ensureNumbers,20,bimcraft
 element-numbers.js,numberAfter,9,bimcraft
 element-numbers.js,findByNumber,7,bimcraft
@@ -842,7 +821,6 @@ elev-crop.js,snapTo,4,bimcraft
 elev-crop.js,dragEdge,1,bimcraft
 elev-crop.js,cropOwner,1,bimcraft
 elev-draft.js,trimExtend,32,bimcraft
-elev-draft.js,sheetItems,13,bimcraft
 elev-draft.js,viewItemsDrafting,12,bimcraft
 elev-draft.js,cropItem,12,bimcraft
 elev-draft.js,itemSegments,8,bimcraft
@@ -955,7 +933,6 @@ export-review.js,readGlbMesh,42,bimcraft
 export-review.js,readAccessor,8,bimcraft
 export-review.js,topRows,4,bimcraft
 export-review.js,classWords,4,bimcraft
-export-review.js,leftOut,1,bimcraft
 export-review.js,categoryCounts,1,bimcraft
 export-review.js,batchPreview,1,bimcraft
 export-review.js,toSrgb,1,bimcraft
@@ -986,7 +963,6 @@ family-host.js,turnDiff,26,bimcraft
 family-host.js,syncFamilyHosts,23,bimcraft
 family-host.js,writeHost,10,bimcraft
 family-host.js,dropHost,9,bimcraft
-family-host.js,standing,7,bimcraft
 family-host.js,nearOnSeg,5,bimcraft
 family-host.js,hostsOf,5,bimcraft
 family-host.js,setWriterPatch,1,bimcraft
@@ -1032,10 +1008,7 @@ fbx-bim.js,findType,6,bimcraft
 fbx-bim.js,bimFbx,1,bimcraft
 fbx-ref.js,readFbxRef,95,bimcraft
 fbx-ref.js,inverseTurn,11,bimcraft
-fbx-ref.js,geometricMatrix,10,bimcraft
-fbx-ref.js,axisMatrix,7,bimcraft
 fbx-ref.js,move,7,bimcraft
-fbx-ref.js,props70,6,bimcraft
 fence-bim.js,writeFenceParts,38,bimcraft
 fence-bim.js,rebuildFencesOnGround,38,bimcraft
 fence-bim.js,placeFence,22,bimcraft
@@ -1070,7 +1043,6 @@ find-table.js,fillDown,7,bimcraft
 find-table.js,cellState,6,bimcraft
 find-table.js,pickColumns,5,bimcraft
 find-table.js,sortRows,5,bimcraft
-find-table.js,buildTable,1,bimcraft
 find-table.js,filterRows,1,bimcraft
 find-table.js,replaceText,1,bimcraft
 find-table.js,replaceEdits,1,bimcraft
@@ -1104,7 +1076,6 @@ finishes/lib/model.js,withoutZone,7,bimcraft
 finishes/lib/model.js,substrates,7,bimcraft
 finishes/lib/model.js,withZoneChanged,6,bimcraft
 finishes/lib/model.js,typeById,6,bimcraft
-finishes/lib/model.js,tileOf,6,bimcraft
 finishes/lib/model.js,withoutType,5,bimcraft
 finishes/lib/model.js,forgetWalls,5,bimcraft
 finishes/lib/model.js,buildUp,4,bimcraft
@@ -1133,7 +1104,6 @@ finishes/lib/tiles.js,bestStart,1,bimcraft
 finishes/lib/tiles.js,setOutShape,1,bimcraft
 finishes/lib/tiles.js,boxPart,1,bimcraft
 floor-adopt.js,slabIds,40,bimcraft
-floor-adopt.js,inspect,36,bimcraft
 floor-adopt.js,slabBody,17,bimcraft
 floor-adopt.js,floorAdoptPlan,16,bimcraft
 floor-adopt.js,profileRings,11,bimcraft
@@ -1363,7 +1333,6 @@ ifc-4d.js,inGroup,6,bimcraft
 ifc-4d.js,groupKeys,5,bimcraft
 ifc-4d.js,groupState,5,bimcraft
 ifc-4d.js,baselineOf,3,bimcraft
-ifc-edit.js,sameBy,356,bimcraft
 ifc-export-tidy.js,tidyForExport,69,bimcraft
 ifc-export-tidy.js,typedLines,12,bimcraft
 ifc-geo.js,readGeoref,40,bimcraft
@@ -1563,7 +1532,6 @@ kind-template-store.js,readTemplateRefs,5,bimcraft
 kind-template-store.js,box,2,bimcraft
 kind-template-store.js,cloudBox,1,bimcraft
 kind-template-store.js,psetOf,1,bimcraft
-kind-templates.js,copyInto,27,bimcraft
 kind-templates.js,captureSettings,19,bimcraft
 kind-templates.js,writeTemplate,14,bimcraft
 kind-templates.js,deleteKindTemplate,11,bimcraft
@@ -1673,7 +1641,6 @@ load-takedown-read.js,projectOp,1,bimcraft
 load-takedown.js,takedown,194,bimcraft
 load-takedown.js,shareFloor,26,bimcraft
 load-takedown.js,planDist,14,bimcraft
-load-takedown.js,half,13,bimcraft
 load-takedown.js,reaches,11,bimcraft
 load-takedown.js,meetsPlan,7,bimcraft
 load-takedown.js,nearPolygon,1,bimcraft
@@ -1735,7 +1702,6 @@ mass-link.js,addMissingLevels,12,bimcraft
 mass-link.js,planIn,12,bimcraft
 mass-link.js,sideMatch,10,bimcraft
 mass-link.js,noteMade,9,bimcraft
-mass-link.js,follows,9,bimcraft
 mass-link.js,massShape,8,bimcraft
 mass-link.js,setFollow,8,bimcraft
 mass-link.js,sideFaces,7,bimcraft
@@ -2195,7 +2161,6 @@ model-site-limits.js,writeUtility,3,bimcraft
 model-site-limits.js,floodProblems,1,bimcraft
 model-site-limits.js,utilityProblems,1,bimcraft
 model-site-limits.js,findOne,1,bimcraft
-model-site-limits.js,prob,1,bimcraft
 model-site-mass.js,footprintOf,16,bimcraft
 model-site-mass.js,ownBuilding,14,bimcraft
 model-site-mass.js,insidePoint,11,bimcraft
@@ -2207,7 +2172,6 @@ model-site-plot.js,setPlot,1,bimcraft
 model-site-plot.js,plotMeasures,1,bimcraft
 model-site-plot.js,plotRows,1,bimcraft
 model-site-plot.js,plotProblems,1,bimcraft
-model-site-plot.js,prob,1,bimcraft
 model-site-totals.js,modelTotals,17,bimcraft
 model-site.js,readSite,15,bimcraft
 model-site.js,ensureSite,15,bimcraft
@@ -2682,7 +2646,6 @@ plan-marks.js,markClashes,10,bimcraft
 plan-marks.js,typeOfEl,10,bimcraft
 plan-marks.js,markText,9,bimcraft
 plan-marks.js,markSrcOf,9,bimcraft
-plan-marks.js,pieceOf,8,bimcraft
 plan-marks.js,defaultOffset,6,bimcraft
 plan-marks.js,longestPiece,5,bimcraft
 plan-marks.js,markExample,4,bimcraft
@@ -2755,7 +2718,6 @@ plan-turn.js,cleanTurn,4,bimcraft
 plan-turn.js,viewCrop,4,bimcraft
 plan-turn.js,storedCrop,4,bimcraft
 plan-turn.js,rectCorners,3,bimcraft
-plan-turn.js,turnPt,1,bimcraft
 plan-turn.js,unturnPt,1,bimcraft
 plan-turn.js,setActiveTurn,1,bimcraft
 plane-pick.js,levelHit,1,bimcraft
@@ -2815,7 +2777,6 @@ portalframe-bim.js,writePortal,1,bimcraft
 portalframe.js,ridgeHeight,9,bimcraft
 portalframe.js,slopeFromText,7,bimcraft
 portalframe.js,roofYs,6,bimcraft
-portalframe.js,zTop,4,bimcraft
 precast-shapes.js,precastLoops,52,bimcraft
 precast-shapes.js,precastArea,9,bimcraft
 precast-shapes.js,readSizes,8,bimcraft
@@ -2862,7 +2823,6 @@ project-info.js,storedValue,7,bimcraft
 project-info.js,infoMap,5,bimcraft
 project-info.js,infoValue,4,bimcraft
 project-info.js,isOurs,4,bimcraft
-project-info.js,cleanInfo,1,bimcraft
 project-info.js,readProjectInfo,1,bimcraft
 project-info.js,infoText,1,bimcraft
 project-materials.js,materialEntity,12,bimcraft
@@ -3260,7 +3220,6 @@ scan-progress.js,scanProgress,113,bimcraft
 scan-progress.js,progressCsv,7,bimcraft
 scan-progress.js,matchedKeys,2,bimcraft
 scan-propose.js,shiftProposals,4,bimcraft
-scan-propose.js,prob,3,bimcraft
 scan-propose.js,meshSlice,1,bimcraft
 scan-propose.js,cloudSlice,1,bimcraft
 scan-propose.js,proposeFromScan,1,bimcraft
@@ -3299,7 +3258,6 @@ schedule-layouts.js,convertOf,7,bimcraft
 schedule-layouts.js,literalUnit,7,bimcraft
 schedule-layouts.js,classGrouped,6,bimcraft
 schedule-layouts.js,formulaWords,5,bimcraft
-schedule-layouts.js,officeStandard,5,bimcraft
 schedule-layouts.js,fmtVol,2,bimcraft
 schedule-layouts.js,propReader,1,bimcraft
 schedule-layouts.js,formulaColumns,1,bimcraft
@@ -3411,7 +3369,6 @@ sheet-formats.js,importLibrary,14,bimcraft
 sheet-formats.js,readFormats,10,bimcraft
 sheet-formats.js,deleteFormat,8,bimcraft
 sheet-formats.js,cleanLogo,7,bimcraft
-sheet-formats.js,cleanFormat,6,bimcraft
 sheet-formats.js,paperKey,6,bimcraft
 sheet-formats.js,cleanSvgBlock,5,bimcraft
 sheet-formats.js,registerPapers,4,bimcraft
@@ -3536,7 +3493,6 @@ space-boundaries.js,onRing,1,bimcraft
 spaces-geom.js,cleanTagLines,23,bimcraft
 spaces-geom.js,roomSize,17,bimcraft
 spaces-geom.js,groupContent,15,bimcraft
-spaces-geom.js,alike,10,bimcraft
 spaces-geom.js,xAt,10,bimcraft
 spaces-geom.js,zOverlap,8,bimcraft
 spaces-geom.js,sameContent,6,bimcraft
@@ -3656,7 +3612,6 @@ stair-steps.js,readStairSteps,9,bimcraft
 stair-steps.js,stepsChosen,5,bimcraft
 standards-file.js,typedName,8,bimcraft
 standards-file.js,matchOf,7,bimcraft
-standards-file.js,fileText,6,bimcraft
 standards-file.js,patternsNeeded,4,bimcraft
 standards-file.js,applyOp,1,bimcraft
 standards-file.js,materialEntry,1,bimcraft
@@ -3945,7 +3900,6 @@ type-values.js,readTypeValues,6,bimcraft
 type-values.js,writeTypeValues,5,bimcraft
 type-values.js,withoutValue,5,bimcraft
 type-values.js,firstProblem,4,bimcraft
-type-values.js,workOut,1,bimcraft
 type-values.js,typeValueReader,1,bimcraft
 type-values.js,listTypeValues,1,bimcraft
 ui-util.js,fillDl,7,bimcraft
@@ -3960,7 +3914,6 @@ unrolled-cut.js,cutWalls,1,bimcraft
 unrolled-cut.js,cutSolids,1,bimcraft
 unrolled-cut.js,cutDrawing,1,bimcraft
 unrolled-cut.js,pieceBox,1,bimcraft
-unrolled-model.js,alongPath,18,bimcraft
 unrolled-model.js,chainRun,16,bimcraft
 unrolled-model.js,deleteUnrolled,15,bimcraft
 unrolled-model.js,cleanUnrolled,14,bimcraft
@@ -4129,7 +4082,6 @@ views-model.js,cleanPlanTemplate,3,bimcraft
 views-model.js,placedTurn,1,bimcraft
 views-model.js,turnRows,1,bimcraft
 views-model.js,parseChoice,1,bimcraft
-views-model.js,phaseOf,1,bimcraft
 views-model.js,sunOf,1,bimcraft
 walk-doors.js,readDoors,44,bimcraft
 walk-doors.js,placementXAxis,24,bimcraft
@@ -4158,35 +4110,13 @@ walk-wheel.js,setWheelMode,5,bimcraft
 walk-wheel.js,addRoll,4,bimcraft
 walk-wheel.js,rollTake,4,bimcraft
 walk-wheel.js,wheelMode,4,bimcraft
-wall-adopt-shape.js,outlineLines,16,bimcraft
-wall-adopt-shape.js,breaks,6,bimcraft
-wall-adopt-shape.js,clippedLines,1,bimcraft
-wall-adopt.js,inspect,69,bimcraft
 wall-adopt.js,joinCheck,36,bimcraft
 wall-adopt.js,writeWall,34,bimcraft
-wall-adopt.js,sameLayers,30,bimcraft
-wall-adopt.js,keyOfGuid,29,bimcraft
 wall-adopt.js,typePlan,27,bimcraft
 wall-adopt.js,writeType,26,bimcraft
 wall-adopt.js,adoptPlan,25,bimcraft
-wall-adopt.js,axisEnds,22,bimcraft
-wall-adopt.js,wallBody,20,bimcraft
-wall-adopt.js,profilePoints,18,bimcraft
 wall-adopt.js,thicker,15,bimcraft
-wall-adopt.js,unshare,14,bimcraft
-wall-adopt.js,halfSpace,13,bimcraft
-wall-adopt.js,extrusion,12,bimcraft
-wall-adopt.js,dress,10,bimcraft
-wall-adopt.js,typeCommon,8,bimcraft
-wall-adopt.js,wallIds,8,bimcraft
-wall-adopt.js,hang,7,bimcraft
 wall-adopt.js,adoptedThickness,7,bimcraft
-wall-adopt.js,typeRel,7,bimcraft
-wall-adopt.js,adoptable,6,bimcraft
-wall-adopt.js,reps,4,bimcraft
-wall-adopt.js,fixedWallsOn,4,bimcraft
-wall-adopt.js,samePlan,4,bimcraft
-wall-adopt.js,openingsOf,1,bimcraft
 wall-adopt.js,adoptWalls,1,bimcraft
 wall-adopt.js,adoptWallsIn,1,bimcraft
 wall-assemblies.js,validateAssembly,31,bimcraft
@@ -4421,7 +4351,6 @@ workplane/plane.js,insetConvex,13,bimcraft
 workplane/plane.js,fromPlane,10,bimcraft
 workplane/plane.js,acrossPlane,8,bimcraft
 workplane/plane.js,isLevel,8,bimcraft
-workplane/plane.js,frameKey,7,bimcraft
 workplane/plane.js,linePlane,6,bimcraft
 workplane/plane.js,levelPlane,1,bimcraft
 workspace/availability.js,availability,1,bimcraft

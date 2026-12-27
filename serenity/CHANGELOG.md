@@ -17,6 +17,13 @@ behaviour is the CadCraft JavaScript application this port derives from.
   (header and title), `docs/forward-port-0.16.0.md`, `ROADMAP.md` (stage line and log) and `tools/port/STATUS.md`
   are updated to match.
 
+## 2026-12-26 — function-level port wave 2 (REPO.24)
+
+- `FP18.401`–`FP18.899`: ModelCraft's file formats (PLY, STL, TGA, OBJ, glTF, FBX, Alembic, Nastran, VRML, AMF, SCAD,
+  3dm and STEP importers), mesh remeshing, growth, soft bodies, animation, print preparation and the 0.16 shape shelf,
+  and the DetailCraft, MarkupCraft and TakeoffCraft helpers, each tested against the 0.16.0 JavaScript. The status of
+  every row is in `docs/missing-functions/ledger-wave2.csv`.
+
 ## 2026-12-26 — function-level port wave 1 (REPO.23)
 
 - `FP18`: PartCraft `hardware`, `cam-paths` (part) and `gear-math`; BimCraft `wall-adopt`, `analytical-ifc` and the

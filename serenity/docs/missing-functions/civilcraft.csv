@@ -9,7 +9,6 @@ adjust.js,bowditch,1,civilcraft
 alignment-cross.js,crossingAlignments,1,civilcraft
 alignment-from-line.js,controlLine,35,civilcraft
 alignment-from-line.js,offBy,13,civilcraft
-alignment-from-line.js,splitLong,9,civilcraft
 alignment-from-line.js,segmentsFromFeature,8,civilcraft
 alignment-from-line.js,dirIn,7,civilcraft
 alignment-from-line.js,alignmentFromPath,1,civilcraft
@@ -22,7 +21,6 @@ alignment-table.js,startDir,16,civilcraft
 alignment-table.js,gisement,6,civilcraft
 alignment-table.js,elementsCsv,1,civilcraft
 apply-draft.js,snapBody,15,civilcraft
-apply-draft.js,rebase,9,civilcraft
 apply-draft.js,changedFields,6,civilcraft
 apply-draft.js,splitDrafts,5,civilcraft
 apply-draft.js,isDraft,5,civilcraft
@@ -133,7 +131,6 @@ drawing.js,moveShape,5,civilcraft
 drawing.js,rotateShape,5,civilcraft
 drawing.js,toParcelPoints,4,civilcraft
 drawing.js,d2,3,civilcraft
-drawing.js,buildShape,1,civilcraft
 drawing.js,toFeatureData,1,civilcraft
 drawing.js,zOfPt,1,civilcraft
 earthwork.js,moment,7,civilcraft
@@ -259,7 +256,6 @@ grading.js,keepTerrainSupport,10,civilcraft
 grading.js,nearLine,8,civilcraft
 gridding.js,est_kriging,20,civilcraft
 handles-layer-cv.js,layerHandleColor,6,civilcraft
-handles-layer-cv.js,readHandlesSetting,3,civilcraft
 hydro.js,inletFlows,23,civilcraft
 hydro.js,rsPart,5,civilcraft
 ifc-civil-networks.js,writeIfcNetworks,102,civilcraft
@@ -281,7 +277,6 @@ ifc-native.js,hash64,7,civilcraft
 ifc-native.js,hash64Parts,7,civilcraft
 ifc-native.js,productHashes,1,civilcraft
 ifc-native.js,writePair,1,civilcraft
-ifc-native.js,prettyJson,1,civilcraft
 inlet.js,GR,18,civilcraft
 inlet.js,gg0,5,civilcraft
 issues.js,cleanIssues,17,civilcraft
@@ -329,7 +324,6 @@ landscape/glb.js,container,25,civilcraft
 landscape/glb.js,readAccessor,25,civilcraft
 landscape/glb.js,isIdx,22,civilcraft
 landscape/glb.js,imageSize,19,civilcraft
-landscape/glb.js,viewBytes,11,civilcraft
 landscape/glb.js,readGlbModel,1,civilcraft
 landscape/grade.js,swalePatch,40,civilcraft
 landscape/grade.js,cleanGrading,31,civilcraft
@@ -471,7 +465,6 @@ measure-tools.js,rawPts,12,civilcraft
 measure-tools.js,bearingOpts,1,civilcraft
 mining.js,gradeTonnage,7,civilcraft
 mining.js,overallSlope,1,civilcraft
-mining.js,makeModel,1,civilcraft
 mining.js,idw,1,civilcraft
 mining.js,blockValues,1,civilcraft
 mining.js,ultimatePit,1,civilcraft
@@ -621,7 +614,6 @@ powerline/outputs.js,stringingCsv,1,civilcraft
 powerline/outputs.js,supportRows,1,civilcraft
 powerline/outputs.js,supportTableCsv,1,civilcraft
 powerline/outputs.js,quantitiesXlsx,1,civilcraft
-powerline/outputs.js,takeoffQuantities,1,civilcraft
 powerline/outputs.js,geoFeatures,1,civilcraft
 powerline/outputs.js,geoGroups,1,civilcraft
 powerline/pack.js,writePack,1,civilcraft
@@ -681,7 +673,6 @@ restation.js,restation,22,civilcraft
 river-extent.js,floodExtent,54,civilcraft
 river-structures.js,barrel,13,civilcraft
 roadstd-check.js,roadStdFindings,15,civilcraft
-roadstd/data-fr.js,ramp,14,civilcraft
 roadstd/data-fr.js,vruCat,11,civilcraft
 roadstd/data-fr.js,mainCat,8,civilcraft
 roadstd/roadstd.js,citeText,26,civilcraft

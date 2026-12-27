@@ -1,0 +1,959 @@
+module,function,status,path_or_reason,slice
+agents.js,installAgents,blocked,needs the host tool registry (no Rust host registry in the crate),d
+agents.js,objS,ported,serenity/apps/takeoffcraft/takeoff/src/agents.rs (FP18.403),d
+agents.js,refsFor,exists,serenity/apps/takeoffcraft/takeoff/src/cad_ui.rs,d
+agents.js,takeoffEstimate,ported,serenity/apps/takeoffcraft/takeoff/src/agents.rs (FP18.403),d
+agents.js,takeoffQuantities,ported,serenity/apps/takeoffcraft/takeoff/src/agents.rs (FP18.403),d
+analysis-view.js,clearResults,ui,DOM panel,d
+analysis-view.js,clearUtilisation,ui,DOM panel,d
+analysis-view.js,showResults,ui,DOM panel,d
+analysis-view.js,showUtilisation,ui,DOM panel,d
+analysis-view.js,utilGroup,ui,DOM panel,d
+analysis.js,ANALYSIS_DEFAULTS,blocked,"needs frameOf (~170 lines) and defaultAnalysis/cleanAnalysis (cleanLoads, cleanDyn, normalLocks) from frame/frame-panel.js, none ported",d
+analysis.js,analyse,blocked,"needs frameOf (~170 lines) and defaultAnalysis/cleanAnalysis (cleanLoads, cleanDyn, normalLocks) from frame/frame-panel.js, none ported",d
+autopilot.js,enParams,exists,serenity/apps/detailcraft/detail/src/autopilot.rs apply_en_params,d
+base-edit.js,OPAQUE,exists,serenity/apps/markupcraft/markup/src (inline),d
+base-edit.js,addedId,exists,serenity/apps/markupcraft/markup/src (inline),d
+base-edit.js,isAdded,exists,serenity/apps/markupcraft/markup/src (inline),d
+bcf.js,recordTopicFiles,exists,serenity/apps/markupcraft/markup/src/bcf.rs build_record_bcf,d
+clash.js,sectionPoints,exists,serenity/apps/detailcraft/detail/src/clash.rs samples,d
+clash.js,solidIndex,ported,serenity/apps/detailcraft/detail/src/clash.rs SolidIndex (FP18.420),d
+clipboard.js,pickItems,exists,serenity/apps/takeoffcraft/takeoff/src/clipboard.rs (inline),d
+connections.js,membersAt,exists,serenity/apps/detailcraft/detail/src/connections.rs (inline seg_dist filter),d
+connections.js,pointGrid,ported,serenity/apps/detailcraft/detail/src/connections.rs PointGrid (FP18.416),d
+constructability.js,REF,exists,serenity/apps/detailcraft/detail/src/constructability.rs (inline),d
+constructability.js,b2grip,exists,serenity/apps/detailcraft/detail/src/constructability.rs (inline),d
+constructability.js,bottomEnd,exists,serenity/apps/detailcraft/detail/src/constructability.rs (inline),d
+countmarker.js,crowding,ported,serenity/apps/takeoffcraft/takeoff/src/countmarker.rs (FP18.401),d
+countmarker.js,markerKey,ported,serenity/apps/takeoffcraft/takeoff/src/countmarker.rs (FP18.401),d
+countmarker.js,markerPdfRadius,ported,serenity/apps/takeoffcraft/takeoff/src/countmarker.rs (FP18.401),d
+countmarker.js,markerPx,ported,serenity/apps/takeoffcraft/takeoff/src/countmarker.rs (FP18.401),d
+countmarker.js,pageMarkerRadius,ported,serenity/apps/takeoffcraft/takeoff/src/countmarker.rs (FP18.401),d
+csv.js,colValue,ported,serenity/apps/markupcraft/markup/src/csv.rs col_value (FP18.409),d
+drawings.js,anchorDiagonals,ported,serenity/apps/detailcraft/detail/src/drawings.rs anchor_diagonals (FP18.417; not yet used by anchor_sheet),d
+drawings.js,sheetBuilder,exists,serenity/apps/detailcraft/detail/src/drawings.rs S,d
+drawings.js,treadDetailOf,exists,serenity/apps/detailcraft/detail/src/drawings.rs (inline in stair_sheet),d
+drawings.js,usePaper,exists,serenity/apps/detailcraft/detail/src/drawings.rs Ctx::new / paper_of,d
+dwgout.js,lineElements,exists,serenity/apps/detailcraft/io-detail/src/dwgout.rs (line entities written inline),d
+estimate-layout.js,officeStandard,ported,serenity/apps/takeoffcraft/takeoff/src/estimate_layout.rs office_standard (FP18.403),d
+export.js,alternatesSheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,areasSheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,bidSheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,bySheetRows,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,colCells,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,divisionSheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,estimateSheetRows,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,levelingSheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,marksSheetRows,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,materialSheets,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,notesSheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,scalesSheetRows,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+export.js,summarySheet,exists,"serenity/apps/takeoffcraft/io-takeoff/src/export.rs (estimate_sheets_full and helpers, inlined)",d
+forms.js,freshLook,blocked,pdf-lib defaultUpdateAppearances (Helvetica appearance regeneration) is not ported: Rust sets values and NeedAppearances only,d
+forms.js,giveButtonLooks,ported,serenity/apps/markupcraft/io-markup/src/forms_write.rs give_button_looks (FP18.410; vName inlined),d
+forms.js,isButton,exists,serenity/apps/markupcraft/io-markup/src/forms_write.rs (kind from /FT Btn + flags; no pdf-lib class test needed),d
+forms.js,vName,ported,serenity/apps/markupcraft/io-markup/src/forms_write.rs give_button_looks (FP18.410; vName inlined),d
+handles-item-to.js,markHandleColor,ported,serenity/apps/takeoffcraft/takeoff/src/handlecolor.rs (FP18.402),d
+handles-item-to.js,readHandlesSetting,ported,serenity/apps/takeoffcraft/takeoff/src/handlecolor.rs (FP18.402),d
+handles-layer.js,readHandlesSetting,ported,serenity/apps/markupcraft/markup/src/handles_layer.rs (FP18.410),d
+handles-layer.js,selectionPaint,ported,serenity/apps/markupcraft/markup/src/handles_layer.rs (FP18.410),d
+hatch.js,cleanHatch,ported,serenity/apps/markupcraft/markup/src/hatch.rs (FP18.406),d
+hatch.js,cleanHatchGap,ported,serenity/apps/markupcraft/markup/src/hatch.rs (FP18.406),d
+hatch.js,hatchPath,ported,serenity/apps/markupcraft/markup/src/hatch.rs (FP18.406),d
+imagestamp.js,b64bytes,ported,serenity/apps/markupcraft/markup/src/imagestamp.rs (FP18.405),d
+imagestamp.js,cleanSignatures,ported,serenity/apps/markupcraft/markup/src/imagestamp.rs (FP18.405),d
+imagestamp.js,clearPaper,ported,serenity/apps/markupcraft/markup/src/imagestamp.rs (FP18.405),d
+imagestamp.js,inkBox,ported,serenity/apps/markupcraft/markup/src/imagestamp.rs (FP18.405),d
+imagestamp.js,pictureKind,ported,serenity/apps/markupcraft/markup/src/imagestamp.rs (FP18.405),d
+interfaces-detailcraft.js,dcInterfaceInput,ported,serenity/apps/detailcraft/detail/src/interfaces.rs (FP18.421),d
+interfaces-detailcraft.js,dcInterfaces,ported,serenity/apps/detailcraft/detail/src/interfaces.rs (FP18.421),d
+joint-check.js,Nmm,exists,serenity/apps/detailcraft/detail/src/joint_check.rs (inline),d
+joint-check.js,effectiveBoltClass,ported,serenity/apps/detailcraft/detail/src/joint_check.rs effective_bolt_class (FP18.418),d
+kept-marks.js,claimKept,ported,serenity/apps/detailcraft/detail/src/kept_marks.rs (FP18.413),d
+kept-marks.js,keptFrom,ported,serenity/apps/detailcraft/detail/src/kept_marks.rs (FP18.413),d
+kept-marks.js,lettersOf,ported,serenity/apps/detailcraft/detail/src/kept_marks.rs (FP18.413),d
+kept-marks.js,printOf,ported,serenity/apps/detailcraft/detail/src/kept_marks.rs (FP18.413),d
+legend.js,cleanLegendFilter,ported,serenity/apps/markupcraft/markup/src/spaces.rs (FP18.408),d
+legend.js,leftOut,ported,serenity/apps/markupcraft/markup/src/spaces.rs (FP18.408),d
+legend.js,legendKinds,ported,serenity/apps/markupcraft/markup/src/spaces.rs (FP18.408),d
+level.js,itemCosts,exists,"serenity/apps/takeoffcraft/takeoff/src/level.rs and model.rs (inline, no separate function)",d
+level.js,itemsMap,exists,"serenity/apps/takeoffcraft/takeoff/src/level.rs and model.rs (inline, no separate function)",d
+marks.js,centerOf,exists,serenity/apps/detailcraft/detail/src/marks.rs (closures inside part_sig/mark_parts),d
+marks.js,endTrims,exists,serenity/apps/detailcraft/detail/src/marks.rs (closures inside part_sig/mark_parts),d
+marks.js,liesOf,exists,serenity/apps/detailcraft/detail/src/marks.rs (closures inside part_sig/mark_parts),d
+marks.js,waysOf,exists,serenity/apps/detailcraft/detail/src/marks.rs (closures inside part_sig/mark_parts),d
+mitre-preview.js,mitrePreview,ported,serenity/apps/detailcraft/detail/src/mitre_preview.rs (FP18.422),d
+model.js,areaIds,exists,serenity/apps/takeoffcraft/takeoff/src/model.rs (inline),d
+model.js,backouts,exists,serenity/apps/takeoffcraft/takeoff/src/model.rs (inline),d
+model.js,cleanDim,ported,serenity/apps/markupcraft/markup/src/model.rs clean_dim (FP18.409),d
+model.js,conds,exists,serenity/apps/takeoffcraft/takeoff/src/model.rs (inline),d
+model.js,givenFields,exists,serenity/apps/takeoffcraft/takeoff/src/model.rs (inline),d
+model.js,handoverOut,ported,serenity/apps/takeoffcraft/takeoff/src/model.rs handover_out (FP18.404),d
+model.js,kelvinOk,exists,serenity/apps/takeoffcraft/takeoff/src/model.rs (inline),d
+nc1.js,dataRow,ported,serenity/apps/detailcraft/io-detail/src/nc1_read.rs (FP18.419),d
+nest.js,plateCutTable,ported,serenity/apps/detailcraft/detail/src/nest.rs (FP18.414),d
+nest.js,spliceList,ported,serenity/apps/detailcraft/detail/src/nest.rs (FP18.414),d
+pdf-read.js,apLook,exists,"serenity/apps/markupcraft/io-markup/src/annots.rs (AP dict test, inline ~223)",d
+pdf-read.js,closePdf,ui,"loading-task teardown (pdf.js document handle), no Rust equivalent needed",d
+pdf-read.js,dropTakenAnnots,exists,"serenity/apps/markupcraft/io-markup/src/write.rs (Annots filtering, inline ~574)",d
+pdf-read.js,noteFromData,ported,"serenity/apps/markupcraft/io-markup/src/read.rs, markup/src/model.rs raw_subject (FP18.411)",d
+pdf-read.js,rawSubject,ported,"serenity/apps/markupcraft/io-markup/src/read.rs, markup/src/model.rs raw_subject (FP18.411)",d
+pdf-read.js,readNotesStream,ported,"serenity/apps/markupcraft/io-markup/src/read.rs, markup/src/model.rs raw_subject (FP18.411)",d
+pdf-write.js,arcAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,areaAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,boxAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,countAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,freeTextAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,imageAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,inkAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,legendAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,lineAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,noteAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,polygonAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,polylineAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,spaceAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf-write.js,stampAnnot,exists,serenity/apps/markupcraft/io-markup/src/write.rs write_marked_up (one match arm per kind),d
+pdf.js,needsFont,ported,serenity/apps/detailcraft/detail/src/pdf.rs needs_font (FP18.418),d
+pdf.js,setPdfFont,blocked,TrueType font embedding is not ported: Rust to_pdf stays on the standard WinAnsi font (needs_font tells when the JS would embed),d
+prep-draw.js,assemblyNotes,blocked,Rust Part has no preps and Hole no cone; prep.rs lacks partPreps/partCones/prepText/coneText/prepMark/coneMark (the FX.1153/1154 prep pipeline is missing),d
+prep-draw.js,coneLines,blocked,Rust Part has no preps and Hole no cone; prep.rs lacks partPreps/partCones/prepText/coneText/prepMark/coneMark (the FX.1153/1154 prep pipeline is missing),d
+prep-draw.js,coneMarks,blocked,Rust Part has no preps and Hole no cone; prep.rs lacks partPreps/partCones/prepText/coneText/prepMark/coneMark (the FX.1153/1154 prep pipeline is missing),d
+prep-draw.js,edgeMarks,blocked,Rust Part has no preps and Hole no cone; prep.rs lacks partPreps/partCones/prepText/coneText/prepMark/coneMark (the FX.1153/1154 prep pipeline is missing),d
+prep-draw.js,prepBlock,blocked,Rust Part has no preps and Hole no cone; prep.rs lacks partPreps/partCones/prepText/coneText/prepMark/coneMark (the FX.1153/1154 prep pipeline is missing),d
+prep-draw.js,prepBlockHeight,blocked,Rust Part has no preps and Hole no cone; prep.rs lacks partPreps/partCones/prepText/coneText/prepMark/coneMark (the FX.1153/1154 prep pipeline is missing),d
+private-notes.js,createKeychain,exists,serenity/apps/markupcraft/markup/src/private_notes.rs Keychain,d
+private-notes.js,idbStorage,ui,IndexedDB storage,d
+profiles.js,cleanLibrary,ported,serenity/apps/detailcraft/detail/src/profiles.rs clean_library (FP18.415),d
+rc-detail.js,cleanOne,exists,serenity/apps/detailcraft/detail/src/rc (clean_rc_uid / clean_element),d
+rc/elements.js,F0,exists,serenity/apps/detailcraft/detail/src/rc/elements.rs panel_frame,d
+rc/elements.js,collector,exists,serenity/apps/detailcraft/detail/src/rc/elements.rs Collector,d
+rc/laps.js,lapPlace,ported,serenity/apps/detailcraft/detail/src/rc/laps.rs lap_place (FP18.415),d
+rc/sheets.js,bendingSheets,blocked,large drawing builders; no rc/sheets.rs in the Rust crate and their inputs (rc detailing drawing kit) are not ported,d
+rc/sheets.js,elementSheet,blocked,large drawing builders; no rc/sheets.rs in the Rust crate and their inputs (rc detailing drawing kit) are not ported,d
+rc/sheets.js,placer,blocked,large drawing builders; no rc/sheets.rs in the Rust crate and their inputs (rc detailing drawing kit) are not ported,d
+rc/sheets.js,sheetKit,blocked,large drawing builders; no rc/sheets.rs in the Rust crate and their inputs (rc detailing drawing kit) are not ported,d
+review-link.js,browserTransport,ui,fetch / host-bridge transport,d
+review-link.js,desktopTransport,ui,fetch / host-bridge transport,d
+rotate.js,rotateCenter,ported,serenity/apps/markupcraft/markup/src/rotate.rs (FP18.407),d
+rotate.js,rotatePatch,ported,serenity/apps/markupcraft/markup/src/rotate.rs (FP18.407),d
+rotate.js,turnPt,ported,serenity/apps/markupcraft/markup/src/rotate.rs (FP18.407),d
+rotate.js,turnable,ported,serenity/apps/markupcraft/markup/src/rotate.rs (FP18.407),d
+shapes.js,fxOf,exists,serenity/apps/markupcraft/markup/src/shapes.rs (bold/face/italic inline),d
+shapes.js,legendSwatch,ported,serenity/apps/markupcraft/markup/src/shapes.rs legend_swatch (FP18.412),d
+shop.js,shopSet,ported,serenity/apps/detailcraft/detail/src/shop.rs shop_set (FP18.418),d
+snap.js,buildGrid,exists,serenity/apps/takeoffcraft/takeoff/src/snap.rs (grid built inline),d
+tasks.js,cleanSegs,exists,serenity/apps/markupcraft/markup/src/tasks.rs seg_list,d
+textsearch.js,hitCloud,exists,serenity/apps/markupcraft/markup/src/textsearch.rs hit_cloud_rect,d
+ui-util.js,fillDl,ui,DOM datalist,d
+units.js,parseLengthCalc,ported,serenity/apps/markupcraft/markup/src/units.rs parse_length_calc (FP18.409),d
+usd-detailcraft.js,steelUsd,ported,serenity/apps/detailcraft/detail/src/steel_usd.rs (FP18.423),d
+usd-takeoffcraft.js,checkUsd,blocked,"needs cc-usd UsdBuilder, a dependency only the detail crate has; adding it needs a Cargo.toml edit (not allowed)",d
+io.js,addDrawingExtras,blocked,kernel has no add_leader (model.addLeader); Model::add_dim exists in m3d/src/dims.rs,m1
+io.js,cadExportInfo,blocked,kernel Def has no mesh-definition `mods` array (def.rs only has the group GroupMods),m1
+io/draco.js,dracoDecode,blocked,needs the Draco WASM decoder loaded at run time; none in the tree,m1
+io/gltf-import.js,addCamera,ported,apps/modelcraft/io-m3d/src/gltf_import.rs Ctx::add_camera,m1
+io/gltf-import.js,importGltfScene,ported,apps/modelcraft/io-m3d/src/gltf_import.rs import_gltf_scene,m1
+io/gltf-import.js,posed,ported,apps/modelcraft/io-m3d/src/gltf_import.rs posed,m1
+io/gltf-import.js,sameKey,ported,apps/modelcraft/io-m3d/src/gltf_import.rs same_key,m1
+io/gltf-import.js,tableSize,ported,apps/modelcraft/io-m3d/src/gltf_import.rs table_size,m1
+io/gltf-import.js,uvTransform,ported,apps/modelcraft/io-m3d/src/gltf_import.rs uv_transform,m1
+io/gltf-read.js,dataUri,exists,apps/modelcraft/io-m3d/src/gltf_read.rs data_uri,m1
+io/gltf-read.js,parseContainer,exists,apps/modelcraft/io-m3d/src/gltf_read.rs parse_container,m1
+io/gltf-write.js,aim,ported,apps/modelcraft/io-m3d/src/formats_small.rs aim,m1
+io/ifc-graft.js,classInfo,ported,apps/modelcraft/io-m3d/src/formats_small.rs class_info,m1
+io/ifc-graft.js,classWord,ported,apps/modelcraft/io-m3d/src/formats_small.rs class_word,m1
+io/ifc-graft.js,graftIfc,blocked,needs tagNamed (kernel Tag.ifcMade) and the ifc-read.js package,m1
+io/ifc-graft.js,tagMode,ported,apps/modelcraft/io-m3d/src/formats_small.rs tag_mode,m1
+io/ifc-graft.js,tagNamed,blocked,same: kernel Tag has no ifcMade,m1
+io/ifc-graft.js,wantedTag,blocked,"kernel model::Tag has no `ifcMade` flag (model.rs Tag {name, hidden}); adding it breaks existing struct literals in tests I may not touch",m1
+io/ifc-read.js,indexes,blocked,needs the web-ifc IfcAPI (WASM geometry engine); Rust ifc.rs only writes IFC,m1
+io/ifc-read.js,materialNames,blocked,needs the web-ifc IfcAPI (WASM geometry engine); Rust ifc.rs only writes IFC,m1
+io/ifc-read.js,readIfc,blocked,needs the web-ifc IfcAPI (WASM geometry engine); Rust ifc.rs only writes IFC,m1
+io/ifc-read.js,ref,blocked,needs the web-ifc IfcAPI (WASM geometry engine); Rust ifc.rs only writes IFC,m1
+io/ifc-read.js,unzipIfc,blocked,needs the web-ifc IfcAPI (WASM geometry engine); Rust ifc.rs only writes IFC,m1
+io/mesh-up.js,cleanUp,ported,apps/modelcraft/io-m3d/src/meshup.rs clean_up,m1
+io/mesh-up.js,follows,ported,apps/modelcraft/io-m3d/src/meshup.rs follows,m1
+io/mesh-up.js,toY,ported,apps/modelcraft/io-m3d/src/meshup.rs to_y,m1
+io/mesh-up.js,turnCorners,ported,apps/modelcraft/io-m3d/src/meshup.rs turn_corners,m1
+io/mesh-up.js,upFor,ported,apps/modelcraft/io-m3d/src/meshup.rs up_for,m1
+io/mesh-up.js,zy,ported,apps/modelcraft/io-m3d/src/meshup.rs zy,m1
+io/mesh-writers.js,exportAmf,ported,apps/modelcraft/io-m3d/src/mesh_writers.rs export_amf (with write-vrml/amf/scad),m1
+io/mesh-writers.js,exportScad,ported,apps/modelcraft/io-m3d/src/mesh_writers.rs export_scad (with write-vrml/amf/scad),m1
+io/mesh-writers.js,exportVrml,ported,apps/modelcraft/io-m3d/src/mesh_writers.rs export_vrml (with write-vrml/amf/scad),m1
+io/mesh-writers.js,meshObjects,ported,apps/modelcraft/io-m3d/src/mesh_writers.rs mesh_objects (with write-vrml/amf/scad),m1
+io/obj.js,anyPainted,ported,apps/modelcraft/io-m3d/src/obj_mtl.rs any_painted,m1
+io/obj.js,mapOption,ported,apps/modelcraft/io-m3d/src/obj_mtl.rs map_option,m1
+io/obj.js,markSharp,ported,apps/modelcraft/io-m3d/src/meshimp.rs mark_sharp,m1
+io/obj.js,readMtl,ported,apps/modelcraft/io-m3d/src/obj_mtl.rs read_mtl,m1
+io/obj.js,zy,ported,"apps/modelcraft/io-m3d/src/meshup.rs zy (the turn itself; the zUpFile flag belongs to exportObjFile, which is blocked)",m1
+io/pbr.js,ap1,ported,apps/modelcraft/io-m3d/src/pbr.rs ap1,m1
+io/pbr.js,fbxToOpenPBR,ported,apps/modelcraft/io-m3d/src/pbr.rs fbx_to_open_pbr,m1
+io/pbr.js,gltfToOpenPBR,ported,apps/modelcraft/io-m3d/src/pbr.rs gltf_to_open_pbr,m1
+io/pbr.js,openPBRToGltf,ported,apps/modelcraft/io-m3d/src/pbr.rs open_pbr_to_gltf,m1
+io/pbr.js,rec709,ported,apps/modelcraft/io-m3d/src/pbr.rs rec709,m1
+io/ply.js,exportPly,ported,apps/modelcraft/io-m3d/src/ply.rs export_ply,m1
+io/ply.js,faceNormalOf,ported,apps/modelcraft/io-m3d/src/meshimp.rs face_normal_of,m1
+io/ply.js,importPly,ported,apps/modelcraft/io-m3d/src/ply.rs import_ply,m1
+io/ply.js,readPly,ported,apps/modelcraft/io-m3d/src/ply.rs read_ply,m1
+io/ply.js,worldFaces,ported,apps/modelcraft/io-m3d/src/meshimp.rs world_faces,m1
+io/sheet-dxf.js,clipLoop,ported,apps/modelcraft/io-m3d/src/sheet_export.rs clip_loop,m1
+io/sheet-export.js,pickSheets,ported,apps/modelcraft/io-m3d/src/sheet_export.rs pick_sheets,m1
+io/sheet-export.js,sheetItems,ported,apps/modelcraft/io-m3d/src/sheet_export.rs sheet_items,m1
+io/stl.js,importStl,ported,apps/modelcraft/io-m3d/src/stl.rs import_stl,m1
+io/stl.js,readAscii,ported,apps/modelcraft/io-m3d/src/stl.rs read_ascii,m1
+io/stl.js,readBinary,ported,apps/modelcraft/io-m3d/src/stl.rs read_binary,m1
+io/tga.js,decodeTga,ported,apps/modelcraft/io-m3d/src/tga.rs decode_tga,m1
+io/tga.js,tgaToPng,ported,apps/modelcraft/io-m3d/src/tga.rs tga_to_png,m1
+io/view-cut.js,capTriangles,ported,apps/modelcraft/io-m3d/src/view_cut.rs cap_triangles,m1
+io/view-cut.js,cutPolys,ported,apps/modelcraft/io-m3d/src/view_cut.rs cut_polys,m1
+io/view-cut.js,openLoops,ported,apps/modelcraft/io-m3d/src/view_cut.rs open_loops,m1
+io/view-dxf.js,drawingDxf,ported,apps/modelcraft/io-m3d/src/view_dxf.rs drawing_dxf,m1
+io/view-hatch.js,clipToLoops,ported,apps/modelcraft/io-m3d/src/view_hatch.rs clip_to_loops,m1
+io/view-hatch.js,customSegments,ported,apps/modelcraft/io-m3d/src/view_hatch.rs custom_segments,m1
+io/view-pdf.js,drawingPdf,ported,apps/modelcraft/io-m3d/src/view_pdf.rs drawing_pdf,m1
+io/view-svg.js,countFaces,ported,"apps/modelcraft/io-m3d/src/view_svg.rs count_faces (uses meshimp::world_faces_shown); test checks a cube counts 6, expected value reasoned from the JS, not run from node",m1
+io/view-svg.js,mergeFaces,ported,apps/modelcraft/io-m3d/src/view_svg.rs merge_faces,m1
+io/view-svg.js,topoOrder,ported,apps/modelcraft/io-m3d/src/view_svg.rs topo_order,m1
+io/view-svg.js,writeSvg,ported,apps/modelcraft/io-m3d/src/view_svg.rs write_svg,m1
+game-set-names.js,setMembers / hasGameSet / leaveOutMember (used by exportFbx),ported,"apps/modelcraft/io-m3d/src/fbx_export.rs set_members, has_game_set, leave_out_member",m1b
+io/3dm-import.js,import3dm,ported,apps/modelcraft/io-m3d/src/dm3_import.rs import_3dm (on a Scene3dm struct; placements keep no userText: Inst has no such field in the kernel),m1b
+io/3dm-import.js,importMessage / buildMesh / placement / cleanName,ported,"apps/modelcraft/io-m3d/src/dm3_import.rs import_message (and private build_mesh, placement, clean)",m1b
+io/3dm-import.js,read3dmFile,blocked,"needs cc-3dm reader modules io/3dm/{archive,objects,tess,cdt,earcut,geom,scene,read,write,util,zlib,index}.js (about 2,700 lines), none in Rust; dm3_import.rs read_3dm_file only refuses",m1b
+io/3dm/messages.js,msg,ported,apps/modelcraft/io-m3d/src/dm3_import.rs msg (with the MESSAGES table),m1b
+io/abc.js,axisAngle,exists,apps/modelcraft/io-m3d/src/formats_small.rs axis_angle,m1b
+io/abc.js,half,exists,apps/modelcraft/io-m3d/src/formats_small.rs half,m1b
+io/abc.js,importAbc,ported,apps/modelcraft/io-m3d/src/abc.rs import_abc,m1b
+io/abc.js,metaParse,exists,apps/modelcraft/io-m3d/src/formats_small.rs meta_parse,m1b
+io/abc.js,readAbc,ported,apps/modelcraft/io-m3d/src/abc.rs read_abc,m1b
+io/fbx-export.js,exportFbx,ported,"apps/modelcraft/io-m3d/src/fbx_export.rs export_fbx (JS def.maps is passed in as a map, the Rust Def has no such field)",m1b
+io/fbx-export.js,hex3,exists,apps/modelcraft/io-m3d/src/formats_small.rs hex3,m1b
+io/fbx-import.js,Ry,exists,apps/modelcraft/io-m3d/src/formats_small.rs ry,m1b
+io/fbx-import.js,addCamera,ported,apps/modelcraft/io-m3d/src/fbx_import.rs add_camera,m1b
+io/fbx-import.js,axisMatrix,exists,apps/modelcraft/io-m3d/src/formats_small.rs axis_matrix,m1b
+io/fbx-import.js,geometricMatrix,ported,apps/modelcraft/io-m3d/src/fbx_import.rs geometric_matrix,m1b
+io/fbx-import.js,importFbx,ported,apps/modelcraft/io-m3d/src/fbx_import.rs import_fbx,m1b
+io/fbx-import.js,mapSlot,exists,apps/modelcraft/io-m3d/src/formats_small.rs map_slot,m1b
+io/fbx-import.js,props70,ported,apps/modelcraft/io-m3d/src/fbx_import.rs props70,m1b
+io/fbx-import.js,readFbxScene,ported,apps/modelcraft/io-m3d/src/fbx_import.rs read_fbx_scene,m1b
+io/fbx-parse.js,bad / FbxError,ported,"apps/modelcraft/io-m3d/src/fbx_parse.rs bad, FbxError",m1b
+io/fbx-parse.js,child,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs child,m1b
+io/fbx-parse.js,i64,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs (inside parse_fbx),m1b
+io/fbx-parse.js,"inflate (exr/zlib.js, used for zlib arrays)",ported,"apps/modelcraft/io-m3d/src/inflate.rs inflate_zlib, adler32",m1b
+io/fbx-parse.js,isFbx,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs is_fbx,m1b
+io/fbx-parse.js,kids,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs kids,m1b
+io/fbx-parse.js,parseAscii,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs (inside parse_fbx),m1b
+io/fbx-parse.js,parseBinary,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs (inside parse_fbx),m1b
+io/fbx-parse.js,parseFbx,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs parse_fbx,m1b
+io/fbx-parse.js,typedArray,ported,apps/modelcraft/io-m3d/src/fbx_parse.rs (inside parse_fbx),m1b
+io/fbx-write.js,UNIT_CM,ported,apps/modelcraft/io-m3d/src/fbx_write.rs unit_cm,m1b
+io/fbx-write.js,axisRows,ported,apps/modelcraft/io-m3d/src/fbx_write.rs axis_rows,m1b
+io/fbx-write.js,clean,ported,apps/modelcraft/io-m3d/src/fbx_write.rs clean,m1b
+io/fbx-write.js,cls,ported,apps/modelcraft/io-m3d/src/fbx_write.rs cls,m1b
+io/fbx-write.js,compose,ported,apps/modelcraft/io-m3d/src/fbx_write.rs compose,m1b
+io/fbx-write.js,decompose,ported,apps/modelcraft/io-m3d/src/fbx_write.rs decompose,m1b
+io/fbx-write.js,isIdentity,ported,apps/modelcraft/io-m3d/src/fbx_write.rs (inside write_fbx),m1b
+io/fbx-write.js,mmul,ported,apps/modelcraft/io-m3d/src/fbx_write.rs (inside write_fbx),m1b
+io/fbx-write.js,node,ported,apps/modelcraft/io-m3d/src/fbx_write.rs (inside write_fbx),m1b
+io/fbx-write.js,toLinear,ported,apps/modelcraft/io-m3d/src/fbx_write.rs to_linear,m1b
+io/fbx-write.js,unitOf,ported,apps/modelcraft/io-m3d/src/fbx_write.rs unit_of,m1b
+io/fbx-write.js,writeFbx,ported,apps/modelcraft/io-m3d/src/fbx_write.rs write_fbx,m1b
+io/fbx-write.js,writeProp,ported,apps/modelcraft/io-m3d/src/fbx_write.rs (inside write_fbx),m1b
+io/step-import.js,importStep,ported,apps/modelcraft/io-m3d/src/step_import.rs import_step (on a StepRead struct),m1b
+io/step-import.js,readStepFile,blocked,"needs cc-step reader modules io/step/{part21,geom,csg,tess,read}.js (about 2,400 lines), none in Rust; step_import.rs read_step_file only refuses",m1b
+io.js,acisGroup,ported,apps/modelcraft/io-m3d/src/site_ent.rs acis_group,m1c
+io.js,dwgEnt0,ported,apps/modelcraft/io-m3d/src/site_ent.rs dwg_ent0 (and dwg_ent with layer/handle),m1c
+io.js,dxfEnt0,ported,apps/modelcraft/io-m3d/src/site_ent.rs dxf_ent0 (and dxf_ent with layer/handle),m1c
+io.js,placementPositions,ported,apps/modelcraft/io-m3d/src/site_ent.rs placement_positions,m1c
+io/gltf-write.js,exportGltf,ported,apps/modelcraft/io-m3d/src/gltf_write.rs export_gltf (0.16 writer beside the 0.5 gltf.rs export_glb; the 0.5 row stays as it was; no userText / baked maps: the kernel has no field for them),m1c
+io/ifc-graft.js,buildMeshes,ported,apps/modelcraft/io-m3d/src/ifc_graft.rs build_meshes (and mesh_of = meshOf),m1c
+io/meshfmt-import.js,importScene,ported,apps/modelcraft/io-m3d/src/meshfmt_import.rs import_scene (not a row of the missing-functions list; found while porting),m1c
+io/meshfmt-import.js,readScene,blocked,needs the 19 meshfmt readers (AMF 3MF X3D WRL OFF PCD SPLAT ...) of meshfmt/index.js which no Rust crate has; scene_options and import_scene take what they return,m1c
+io/meshfmt-import.js,sceneExts,ported,"apps/modelcraft/io-m3d/src/meshfmt_import.rs scene_exts (with MESH_EXTS, ext_of, scene_options)",m1c
+io/meshfmt-import.js,toPly,ported,apps/modelcraft/io-m3d/src/meshfmt_import.rs to_ply,m1c
+io/nastran-io.js,exportBdf,ported,apps/modelcraft/io-m3d/src/nastran_io.rs export_bdf,m1c
+io/nastran-io.js,importBdf,ported,apps/modelcraft/io-m3d/src/nastran_io.rs import_bdf,m1c
+io/obj.js,brushedOf,ported,apps/modelcraft/io-m3d/src/obj_export.rs brushed_of,m1c
+io/obj.js,exportObj,ported,apps/modelcraft/io-m3d/src/obj_export.rs export_obj_up (the Up axis choice; not a row of the missing-functions list),m1c
+io/obj.js,exportObjFile,ported,apps/modelcraft/io-m3d/src/obj_export.rs export_obj_file,m1c
+io/sc-import.js,buildBodies,ported,apps/modelcraft/io-m3d/src/sc_import.rs build_bodies,m1c
+io/sc-import.js,importSc,ported,apps/modelcraft/io-m3d/src/sc_import.rs import_sc,m1c
+io/sc-import.js,readScFile,blocked,needs cc-sc openDesign / ZipIndex (the .sc container reader) which no Rust crate has; build_bodies takes the design it would return,m1c
+io/sc-import.js,scWorkerRun,ui,"runs the reader in a browser Worker (postMessage, Worker URL); no pure logic",m1c
+io/sheet-pdf.js,sheetsPdf,ported,apps/modelcraft/io-m3d/src/sheet_pdf.rs sheets_pdf (font writer copied to pdf_font.rs; kernel gained lencalc::nfc),m1c
+io/view-svg.js,viewSvg,ported,apps/modelcraft/io-m3d/src/view_svg.rs view_svg (world_faces_in gained an on-definition hook in meshimp.rs),m1c
+mesh/paint.js,cornerColor,exists,apps/modelcraft/m3d/src/mesh_paint.rs corner_color (already ported; used by brushed_triangles and gltf_write),m1c
+mesh/paint.js,standIn,exists,apps/modelcraft/m3d/src/mesh_paint.rs stand_in (already ported; used by brushed_triangles),m1c
+nastran/index.js,cards,ported,apps/modelcraft/io-m3d/src/nastran.rs cards,m1c
+nastran/index.js,isNastranName,ported,apps/modelcraft/io-m3d/src/nastran.rs is_nastran_name,m1c
+nastran/index.js,number,ported,apps/modelcraft/io-m3d/src/nastran.rs number,m1c
+nastran/index.js,readBdf,ported,apps/modelcraft/io-m3d/src/nastran.rs read_bdf / read_bdf_text (not a row of the missing-functions list),m1c
+nastran/index.js,real,ported,apps/modelcraft/io-m3d/src/nastran.rs real,m1c
+nastran/index.js,surfaceGroups,ported,apps/modelcraft/io-m3d/src/nastran.rs surface_groups,m1c
+nastran/index.js,writeBdf,ported,apps/modelcraft/io-m3d/src/nastran.rs write_bdf,m1c
+grow/blades.js,cleanBlades,ported,apps/modelcraft/m3d/src/grow.rs clean_blades,m2
+grow/blades.js,growBlades,ported,apps/modelcraft/m3d/src/grow.rs grow_blades,m2
+grow/blades.js,newBlades,ported,apps/modelcraft/m3d/src/grow.rs new_blades,m2
+grow/branching.js,cleanPlant,ported,apps/modelcraft/m3d/src/grow.rs clean_plant,m2
+grow/branching.js,course,ported,apps/modelcraft/m3d/src/grow.rs course,m2
+grow/branching.js,finer,ported,apps/modelcraft/m3d/src/grow.rs finer,m2
+grow/branching.js,growPlant,ported,apps/modelcraft/m3d/src/grow.rs grow_plant,m2
+grow/branching.js,newPlant,ported,apps/modelcraft/m3d/src/grow.rs new_plant,m2
+grow/fur-grown.js,furOf,ported,apps/modelcraft/m3d/src/grow_fur.rs fur_of (grown afresh each call: the JS WeakMap cache is not kept),m2
+grow/fur.js,addGuide,ported,apps/modelcraft/m3d/src/grow_fur.rs add_guide,m2
+grow/fur.js,bandColours,ported,apps/modelcraft/m3d/src/grow_fur.rs band_colours,m2
+grow/fur.js,cleanFur,ported,apps/modelcraft/m3d/src/grow_fur.rs clean_fur,m2
+grow/fur.js,clumpStrands,ported,apps/modelcraft/m3d/src/grow_fur.rs clump_strands (private),m2
+grow/fur.js,furCards,ported,apps/modelcraft/m3d/src/grow_fur.rs fur_cards,m2
+grow/fur.js,growFur,ported,apps/modelcraft/m3d/src/grow_fur.rs grow_fur,m2
+grow/fur.js,hitMesh,ported,apps/modelcraft/m3d/src/grow_fur.rs hit_mesh,m2
+grow/fur.js,newFur,ported,apps/modelcraft/m3d/src/grow_fur.rs new_fur,m2
+grow/fur.js,strandLines,ported,apps/modelcraft/m3d/src/grow_fur.rs strand_lines,m2
+grow/fur.js,strandRibbons,ported,apps/modelcraft/m3d/src/grow_fur.rs strand_ribbons,m2
+grow/fur.js,strandSegments,ported,apps/modelcraft/m3d/src/grow_fur.rs strand_segments,m2
+grow/fur.js,toRest,ported,apps/modelcraft/m3d/src/grow_fur.rs to_rest,m2
+grow/grow-mc.js,addBlades,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,addPlant,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,addVine,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,growHost,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,growSection,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,growToMesh,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,pickedCurve,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mc.js,pickedSurface,ui,"needs the page: the model, the host definition, the picked curve/surface and the document environment (app.grow.* dialogs); the pure part is grow::grow_mesh",m2
+grow/grow-mesh.js,cleanGrow,ported,apps/modelcraft/m3d/src/grow.rs clean_grow,m2
+grow/grow-mesh.js,growMesh,ported,apps/modelcraft/m3d/src/grow.rs grow_mesh,m2
+mesh/bake-core.js,bakeCore,exists,"apps/modelcraft/m3d/src/mesh_bake.rs bake_maps (pack and core are one function here; same limits, rays, margin fill, progress/cancel as callbacks)",m2
+mesh/bake-job.js,bakeJob,ui,"runs bakeCore in the page worker pool (ctx.progress / ctx.cancelled, setTimeout pauses); the work itself is mesh_bake::bake_maps with cancel and progress callbacks",m2
+mesh/bake-maps.js,bakePack,exists,"apps/modelcraft/m3d/src/mesh_bake.rs bake_maps (the first half: triangles, smooth normals, colours, boxes, BoxTree)",m2
+mesh/decimate-guard.js,conflict,ported,apps/modelcraft/m3d/src/decimate_guard.rs conflict,m2
+mesh/decimate-guard.js,wallGuard,ported,apps/modelcraft/m3d/src/decimate_guard.rs WallGuard::new / blocks / moved,m2
+mesh/edit-tool.js,rotateAbout,ported,apps/modelcraft/m3d/src/mesh_edit_tool.rs rotate_about,m2
+mesh/edit-tool.js,selectFaces,ported,apps/modelcraft/m3d/src/mesh_edit_tool.rs select_faces,m2
+mesh/mask.js,maskSolid,ported,apps/modelcraft/m3d/src/mesh_mask.rs mask_solid,m2
+mesh/mask.js,maskWeights,ported,apps/modelcraft/m3d/src/mesh_mask.rs mask_weights,m2
+mesh/mask.js,solidPart,ported,apps/modelcraft/m3d/src/mesh_mask.rs solid_part,m2
+mesh/modifiers.js,facs,exists,apps/modelcraft/m3d/src/mesh_modifiers.rs vfacs,m2
+mesh/modifiers.js,nearestOnTris,exists,"apps/modelcraft/m3d/src/mesh_modifiers.rs NearestOnTris::new / nearest (and within, added by FP18.604)",m2
+mesh/modifiers.js,ref,exists,apps/modelcraft/m3d/src/mesh_modifiers.rs vref / valid_ref,m2
+mesh/modifiers.js,vnormals,exists,apps/modelcraft/m3d/src/mesh_ops.rs vertex_normals,m2
+mesh/ops.js,asSet,ported,apps/modelcraft/m3d/src/mesh_ops.rs as_set,m2
+mesh/ops.js,blendCorner,ported,apps/modelcraft/m3d/src/mesh_ops.rs blend_corner,m2
+mesh/paint-export.js,brushedTriangles,ported,apps/modelcraft/m3d/src/mesh_paint.rs brushed_triangles,m2
+mesh/paint.js,edgeWeight,ported,apps/modelcraft/m3d/src/mesh_paint.rs edge_weight,m2
+mesh/paint.js,facesInBand,ported,apps/modelcraft/m3d/src/mesh_paint.rs faces_in_band,m2
+mesh/pattern-skin.js,clampP,exists,apps/modelcraft/m3d/src/mesh_pattern.rs pattern_params,m2
+mesh/pattern-skin.js,dt,exists,"apps/modelcraft/m3d/src/mesh_pattern.rs dot (private, same arithmetic)",m2
+mesh/pieces.js,joinMeshes,ported,apps/modelcraft/m3d/src/mesh_pieces.rs join_meshes,m2
+mesh/pieces.js,pieceFaces,ported,apps/modelcraft/m3d/src/mesh_pieces.rs piece_faces,m2
+mesh/pieces.js,turnNormals,ported,apps/modelcraft/m3d/src/mesh_pieces.rs turn_normals,m2
+mesh/quad-field.js,buildLevels,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs build_levels,m2
+mesh/quad-field.js,coarsen,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs coarsen,m2
+mesh/quad-field.js,crossField,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs cross_field,m2
+mesh/quad-field.js,graphOf,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs graph_of,m2
+mesh/quad-field.js,shuffled,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs shuffled,m2
+mesh/quad-field.js,splitLong,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs split_long,m2
+mesh/quad-field.js,sweepCross,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs sweep_cross,m2
+mesh/quad-field.js,turnMatch,ported,apps/modelcraft/m3d/src/mesh_quad_field.rs turn_match,m2
+mesh/quad-guides.js,guideChoices,blocked,"needs the page model: worldOf/resolveRef (mesh/mod-eval.js, not in the Rust tree), curve objects (def.curve, curveLines of an effective curve) and the t() catalog; the Rust Def has no curve field",m2
+mesh/quad-guides.js,guideSegments,blocked,"needs the page model: worldOf/resolveRef (mesh/mod-eval.js, not in the Rust tree), curve objects (def.curve, curveLines of an effective curve) and the t() catalog; the Rust Def has no curve field",m2
+mesh/quad-job.js,quadRemesh,ported,apps/modelcraft/m3d/src/mesh_quad.rs quad_job,m2
+mesh/quad-remesh.js,buildFaces,ported,apps/modelcraft/m3d/src/mesh_quad.rs build_faces,m2
+mesh/quad-remesh.js,cleanQuadOpts,ported,apps/modelcraft/m3d/src/mesh_quad.rs clean_quad_opts,m2
+mesh/quad-remesh.js,closeHoles,ported,apps/modelcraft/m3d/src/mesh_quad.rs close_holes,m2
+mesh/quad-remesh.js,cutPolygon,ported,apps/modelcraft/m3d/src/mesh_quad.rs cut_polygon,m2
+mesh/quad-remesh.js,holdsTogether,ported,apps/modelcraft/m3d/src/mesh_quad.rs holds_together,m2
+mesh/quad-remesh.js,joinOdd,ported,apps/modelcraft/m3d/src/mesh_quad.rs join_odd,m2
+mesh/quad-remesh.js,joinTriangles,ported,apps/modelcraft/m3d/src/mesh_quad.rs join_triangles,m2
+mesh/quad-remesh.js,moveNear,ported,apps/modelcraft/m3d/src/mesh_quad.rs move_near,m2
+mesh/quad-remesh.js,oneRun,ported,apps/modelcraft/m3d/src/mesh_quad.rs one_run,m2
+mesh/quad-remesh.js,pairMove,ported,apps/modelcraft/m3d/src/mesh_quad.rs pair_move,m2
+mesh/quad-remesh.js,positionField,ported,apps/modelcraft/m3d/src/mesh_quad.rs position_field,m2
+mesh/quad-remesh.js,quadRemesh,ported,apps/modelcraft/m3d/src/mesh_quad.rs quad_remesh,m2
+mesh/quad-remesh.js,quadScore,ported,apps/modelcraft/m3d/src/mesh_quad.rs quad_score,m2
+mesh/quad-remesh.js,segmentIndex,ported,apps/modelcraft/m3d/src/mesh_quad.rs segment_index,m2
+mesh/quad-remesh.js,sourceSegments,ported,apps/modelcraft/m3d/src/mesh_quad.rs source_segments,m2
+mesh/quad-remesh.js,weldCoincident,ported,apps/modelcraft/m3d/src/mesh_quad.rs weld_coincident,m2
+mesh/relief.js,grain,ported,apps/modelcraft/m3d/src/mesh_relief.rs grain,m2
+mesh/relief.js,grainSetup,ported,apps/modelcraft/m3d/src/mesh_relief.rs grain_setup,m2
+mesh/relief.js,mod,ported,apps/modelcraft/m3d/src/mesh_relief.rs mod_ (private fmod used by the patterns; mod_ is the public name),m2
+mesh/relief.js,reliefPart,ported,apps/modelcraft/m3d/src/mesh_relief.rs relief_part,m2
+mesh/sculpt-tool.js,symAxes,ported,apps/modelcraft/m3d/src/mesh_sculpt.rs sym_axes,m2
+mesh/uv.js,triGrid,exists,apps/modelcraft/m3d/src/mesh_uv.rs TriGrid (add / any),m2
+skp/legacy.js,asciiBytes,ported,lib/io-skp/src/legacy.rs ascii_bytes,m2
+skp/legacy.js,readArcCurve,ported,lib/io-skp/src/legacy.rs read_arc_curve (named method; was an inline match arm),m2
+skp/legacy.js,readCamera,ported,lib/io-skp/src/legacy.rs read_camera (named method; was an inline match arm),m2
+skp/legacy.js,readConstructionPoint,ported,lib/io-skp/src/legacy.rs read_construction_point (named method; was an inline match arm),m2
+skp/legacy.js,readRelationship,ported,lib/io-skp/src/legacy.rs read_relationship (named method; was an inline match arm),m2
+skp/legacy.js,readSkFont,ported,lib/io-skp/src/legacy.rs read_sk_font (named method; was an inline match arm),m2
+skp/legacy.js,readThumbnail,ported,lib/io-skp/src/legacy.rs read_thumbnail (named method; was an inline match arm),m2
+skp/read.js,loadLegacy,exists,"lib/io-skp/src/read.rs read_skp (the legacy reader is linked in: no dynamic import, no ""unsupported pre-2021"" fallback needed)",m2
+skp/vff.js,tagHex,ported,lib/io-skp/src/vff.rs tag_hex,m2
+soft/field.js,cleanSoft,ported,apps/modelcraft/m3d/src/soft.rs clean_soft,m2
+soft/field.js,newShape,ported,apps/modelcraft/m3d/src/soft.rs new_shape,m2
+soft/field.js,shapeField,ported,apps/modelcraft/m3d/src/soft.rs shape_field,m2
+soft/field.js,smoothMax,ported,apps/modelcraft/m3d/src/soft.rs smooth_max,m2
+soft/field.js,smoothMin,ported,apps/modelcraft/m3d/src/soft.rs smooth_min,m2
+soft/mesher.js,meshSoft,ported,apps/modelcraft/m3d/src/soft.rs mesh_soft,m2
+soft/soft-mc.js,addSoftObject,ui,"needs the page: the model, the host definition, the picked shape and dialogs (app.soft.*); the pure part is soft::soft_mesh",m2
+soft/soft-mc.js,niceSize,ported,apps/modelcraft/m3d/src/soft.rs nice_size,m2
+soft/soft-mc.js,softHost,ui,"needs the page: the model, the host definition, the picked shape and dialogs (app.soft.*); the pure part is soft::soft_mesh",m2
+soft/soft-mc.js,softSection,ui,"needs the page: the model, the host definition, the picked shape and dialogs (app.soft.*); the pure part is soft::soft_mesh",m2
+soft/soft-mc.js,softToMesh,ui,"needs the page: the model, the host definition, the picked shape and dialogs (app.soft.*); the pure part is soft::soft_mesh",m2
+soft/soft-mc.js,startSoft,ui,"needs the page: the model, the host definition, the picked shape and dialogs (app.soft.*); the pure part is soft::soft_mesh",m2
+soft/soft-mesh.js,meshOfSkin,ported,apps/modelcraft/m3d/src/soft.rs mesh_of_skin,m2
+soft/soft-mesh.js,softMesh,ported,apps/modelcraft/m3d/src/soft.rs soft_mesh,m2
+soft/soft-tool.js,dragShape,ported,apps/modelcraft/m3d/src/soft.rs drag_shape,m2
+soft/soft-tool.js,handlesOf,ported,apps/modelcraft/m3d/src/soft.rs handles_of,m2
+soft/soft-tool.js,pickShape,ported,apps/modelcraft/m3d/src/soft.rs PickedShapes::pick_shape,m2
+soft/soft-tool.js,pickedShape,ported,apps/modelcraft/m3d/src/soft.rs PickedShapes::picked_shape,m2
+soft/soft-tool.js,shapeWire,ported,apps/modelcraft/m3d/src/soft.rs shape_wire,m2
+anim/bake,bakePhysics,blocked,"needs render/anim.js (putKeys, removeKey, toPropTracks, setRest, propsAt) and the Model; neither is in the Rust tree",m3
+anim/bake,clearBaked,blocked,needs render/anim.js removeKey/toPropTracks (not in the Rust tree),m3
+anim/cns-model,objectCtx,blocked,needs render/anim.js posesAt and Model.placementAt (not in the Rust tree),m3
+anim/cns-model,objectPoses,blocked,needs render/anim.js posesAt and Model.placementAt (not in the Rust tree),m3
+anim/cns-model,rigCtx,blocked,"needs render/anim.js posesAt, Model placement matrices and MESH_HOOKS.lines (not in the Rust tree)",m3
+anim/constraints,aim,ported,m3d/src/anim_constraints.rs aim,m3
+anim/constraints,alongPath,ported,m3d/src/anim_constraints.rs along_path,m3
+anim/constraints,blend,ported,m3d/src/anim_constraints.rs blend,m3
+anim/constraints,clampTRS,ported,m3d/src/anim_constraints.rs clamp_trs,m3
+anim/constraints,fabrik,ported,m3d/src/anim_constraints.rs fabrik,m3
+anim/constraints,qmul,ported,m3d/src/anim_math.rs qmul,m3
+anim/constraints,solveObjects,ported,m3d/src/anim_constraints.rs solve_objects,m3
+anim/constraints,solveRig,ported,m3d/src/anim_constraints.rs solve_rig,m3
+anim/constraints,swing,ported,m3d/src/anim_constraints.rs swing,m3
+anim/constraints,turnAbout,ported,m3d/src/anim_constraints.rs turn_about,m3
+anim/constraints,twoBoneIK,ported,m3d/src/anim_constraints.rs two_bone_ik,m3
+anim/deform,animateDeformer,blocked,needs render/anim.js bonePose/shapeWeights and the deformer object (not in the Rust tree),m3
+anim/deform,createDeformer,ui,holds a three.js mesh clone and the page Model; no Rust equivalent of render/anim.js bonePose/shapeWeights,m3
+anim/deform,deformerOf,ui,looks up the page deformer cache keyed by three.js objects,m3
+anim/deform,modelReadVar,blocked,reads variables through render/anim.js propsAt (not in the Rust tree),m3
+anim/deform,rigWorld,ported,m3d/src/anim_constraints.rs rig_world,m3
+anim/graph,dragKey,blocked,needs render/anim.js moveKey/setPropKey/setHandle (not in the Rust tree),m3
+anim/graph,fromPx,ported,m3d/src/anim_graph.rs from_px,m3
+anim/graph,trackOf,ported,m3d/src/anim_graph.rs track_of,m3
+anim/physics,add4,ported,m3d/src/anim_physics.rs add4,m3
+anim/physics,applyImpulse,ported,m3d/src/anim_physics.rs apply_impulse,m3
+anim/physics,applyPositional,ported,m3d/src/anim_physics.rs apply_positional,m3
+anim/physics,applyVelocity,ported,m3d/src/anim_physics.rs apply_velocity,m3
+anim/physics,bodyFromPlacement,ported,m3d/src/anim_physics.rs body_from_placement,m3
+anim/physics,contacts,ported,m3d/src/anim_physics.rs contacts,m3
+anim/physics,genMass,ported,m3d/src/anim_physics.rs gen_mass,m3
+anim/physics,invIw,ported,m3d/src/anim_physics.rs inv_iw,m3
+anim/physics,matToQuat,ported,m3d/src/anim_physics.rs mat_to_quat,m3
+anim/physics,placementAt,ported,m3d/src/anim_physics.rs placement_at,m3
+anim/physics,qconj,ported,m3d/src/anim_physics.rs qconj,m3
+anim/physics,qmul,ported,m3d/src/anim_physics.rs qmul,m3
+anim/physics,qnorm,ported,m3d/src/anim_physics.rs qnorm,m3
+anim/physics,rotInv,ported,m3d/src/anim_physics.rs rot_inv,m3
+anim/physics,scl4,ported,m3d/src/anim_physics.rs scl4,m3
+anim/physics,sphereBox,ported,m3d/src/anim_physics.rs sphere_box,m3
+anim/physics,velAt,ported,m3d/src/anim_physics.rs vel_at,m3
+anim/retarget,boneKey,ported,m3d/src/anim_retarget.rs bone_key,m3
+anim/retarget,matchBones,ported,m3d/src/anim_retarget.rs match_bones,m3
+anim/retarget,qc,ported,m3d/src/anim_retarget.rs qc,m3
+anim/retarget,qm,ported,m3d/src/anim_retarget.rs qm,m3
+anim/retarget,rigsInAction,ported,m3d/src/anim_retarget.rs rigs_in_action,m3
+anim/retarget,trackMap,ported,m3d/src/anim_retarget.rs track_map,m3
+anim/rig,bonePoints,ported,m3d/src/anim_rig.rs bone_points,m3
+anim/rig,boneRest,ported,m3d/src/anim_rig.rs bone_rest,m3
+anim/rig,dualQuats,ported,m3d/src/anim_rig.rs dual_quats,m3
+anim/rig,packWeights,ported,m3d/src/anim_rig.rs pack_weights,m3
+anim/rig,poseMatrices,ported,m3d/src/anim_rig.rs pose_matrices,m3
+anim/rig,restMatrices,ported,m3d/src/anim_rig.rs rest_matrices,m3
+anim/rig,skinDQS,ported,m3d/src/anim_rig.rs skin_dqs,m3
+anim/rig,skinMatrixArray,ported,m3d/src/anim_rig.rs skin_matrix_array,m3
+anim/rig,skinPoints,ported,m3d/src/anim_rig.rs skin_points,m3
+anim/rig-view,bonesOnScreen,blocked,needs render/anim.js tl.values/tl.shown and anim/cns-model rigCtx (blocked); the screen-bone struct and picking are in anim_rig_view.rs,m3
+anim/rig-view,installBones,ui,draws bones on the page canvas (view.drawExtra),m3
+anim/rig-view,invDir,ported,m3d/src/anim_rig_view.rs inv_dir,m3
+anim/rig-view,keyOrPose,blocked,needs render/anim.js findProp/setPropKey/setPose (not in the Rust tree),m3
+anim/rig-view,nearestBone,ported,m3d/src/anim_rig_view.rs nearest_bone,m3
+anim/rig-view,placementsOf,ported,m3d/src/anim_rig_view.rs placements_of,m3
+anim/rig-view,rigOf,ui,reads the pose tool singleton RIG and the timeline tl.anim,m3
+anim/shapes,addShape,ported,m3d/src/anim_shapes.rs add_shape,m3
+anim/shapes,beginEdit,ported,m3d/src/anim_shapes.rs begin_edit,m3
+anim/shapes,blendShapes,ported,m3d/src/anim_shapes.rs blend_shapes,m3
+anim/shapes,finishEdit,ported,m3d/src/anim_shapes.rs finish_edit,m3
+anim/shapes,nextShapeId,ported,m3d/src/anim_shapes.rs next_shape_id,m3
+anim/shapes,removeShape,ported,m3d/src/anim_shapes.rs remove_shape,m3
+anim/shapes,setFromPositions,ported,m3d/src/anim_shapes.rs set_from_positions,m3
+anim/skin-gpu,createGpuSkinner,ui,"WebGPU device, shaders and buffers",m3
+anim/skin-gpu,packBones,ported,m3d/src/anim_rig.rs pack_bones,m3
+anim/weights,autoWeights,ported,m3d/src/anim_weights.rs auto_weights,m3
+anim/weights,fromJoints,ported,m3d/src/anim_weights.rs from_joints,m3
+anim/weights,paintDab,ported,m3d/src/anim_weights.rs paint_dab,m3
+anim/weights,writeWeights,ported,m3d/src/anim_weights.rs write_weights,m3
+compute-pt,cpuKernel,blocked,needs cpu-render.js and pt-pack.js kernel host (pt-pack.js scene packing exists as pt_pack.rs but the CPU kernel host does not),m3
+compute-pt,cpuRenderFor,ui,worker pool and cpu-render.js (not in the Rust tree),m3
+compute-pt,mean3,ported,m3d/src/compute_pt.rs mean3,m3
+contours,countLevels,ported,m3d/src/contours.rs count_levels,m3
+contours,joinOpen,ported,m3d/src/contours.rs join_open,m3
+contours,layFlat,ported,m3d/src/contours.rs lay_flat,m3
+contours,planLevels,ported,m3d/src/contours.rs plan_levels,m3
+contours,sliceLevels,ported,m3d/src/contours.rs slice_levels,m3
+contours,trisOfMesh,ported,m3d/src/contours.rs tris_of_mesh,m3
+four-views,fitCorner,ported,m3d-tools/src/four_views.rs fit_corner,m3
+four-views,niceLength,ported,m3d-tools/src/four_views.rs nice_length,m3
+four-views,planViews,ported,m3d-tools/src/four_views.rs plan_views,m3
+four-views,shadeView,ported,m3d-tools/src/four_views.rs shade_view,m3
+print-hollow,asTris,ported,io-m3d/src/print_hollow.rs as_tris,m3
+print-hollow,drainHole,ported,io-m3d/src/print_hollow.rs drain_hole,m3
+print-hollow,fieldCavity,ported,io-m3d/src/print_hollow.rs field_cavity,m3
+print-hollow,hollowMesh,ported,io-m3d/src/print_hollow.rs hollow_mesh,m3
+print-hollow,moveFor,ported,io-m3d/src/print_hollow.rs move_for,m3
+print-hollow,offsetCavity,ported,io-m3d/src/print_hollow.rs offset_cavity,m3
+print-job,printCheckJob,ported,io-m3d/src/print_job.rs print_check_job (no progress/cancel hooks: Rust print_check has none),m3
+print-mc,cageQuads,ported,io-m3d/src/print_cage.rs cage_quads,m3
+print-repair,joinOverlaps,ported,io-m3d/src/print_repair.rs join_overlaps,m3
+print-repair,rotKey,ported,io-m3d/src/print_repair.rs rot_key,m3
+print-solid,booleanTris,ported,io-m3d/src/print_solid.rs boolean_tris,m3
+print-solid,meshFromTris,ported,io-m3d/src/print_solid.rs mesh_from_tris,m3
+print-solid,replaceWithMesh,ported,io-m3d/src/print_solid.rs replace_with_mesh,m3
+print-solid,replaceWithPart,ported,io-m3d/src/print_solid.rs replace_with_part,m3
+print-split-mc,placePieces,ported,io-m3d/src/print_solid.rs place_pieces,m3
+print-supports,supportPreview,ported,io-m3d/src/print_supports.rs support_preview,m3
+printprep,bedSize,ported,io-m3d/src/printprep.rs bed_size,m3
+printprep,fixParts,ported,io-m3d/src/printprep.rs fix_parts,m3
+printprep,okBed,ported,io-m3d/src/printprep.rs ok_bed,m3
+printprep,partsToFix,ported,io-m3d/src/printprep.rs parts_to_fix,m3
+printprep,plainReport,ported,io-m3d/src/printprep.rs plain_report,m3
+printprep,printedDefs,ported,io-m3d/src/printprep.rs printed_defs,m3
+printstage/ps-arrange,arrange,ported,m3d/src/ps_arrange.rs arrange,m3
+printstage/ps-arrange,checkPlate,ported,m3d/src/ps_arrange.rs check_plate,m3
+printstage/ps-plates,arrangePlates,ported,m3d/src/ps_plates.rs arrange_plates,m3
+printstage/ps-plates,bedAt,ported,m3d/src/ps_plates.rs bed_at,m3
+printstage/ps-plates,bedsOf,ported,m3d/src/ps_plates.rs beds_of,m3
+printstage/ps-plates,parkSpots,ported,m3d/src/ps_plates.rs park_spots,m3
+printstage/ps-plates,piecePlates,ported,m3d/src/ps_plates.rs piece_plates,m3
+printstage/ps-plates,plateLines,ported,m3d/src/ps_plates.rs plate_lines,m3
+printstage/ps-plates,plateMargin,ported,m3d/src/ps_plates.rs plate_margin,m3
+printstage/ps-plates,plateOf,ported,m3d/src/ps_plates.rs plate_of,m3
+printstage/ps-plates,plateOrigin,ported,m3d/src/ps_plates.rs plate_origin,m3
+printstage/ps-plates,plateStep,ported,m3d/src/ps_plates.rs plate_step,m3
+printstage/ps-plates,plateView,ui,needs the ps-panel host object (DOM panel),m3
+printstage/ps-plates,printerKey,ported,m3d/src/ps_plates.rs printer_key,m3
+printstage/ps-profiles,advancedDefaults,ported,m3d/src/ps_profiles.rs advanced_defaults,m3
+printstage/ps-profiles,cleanPauses,ported,m3d/src/ps_profiles.rs clean_pauses,m3
+printstage/ps-profiles,defaultEnd,ported,m3d/src/ps_profiles.rs default_end,m3
+printstage/ps-profiles,defaultPause,ported,m3d/src/ps_profiles.rs default_pause,m3
+printstage/ps-profiles,defaultStart,ported,m3d/src/ps_profiles.rs default_start,m3
+printstage/ps-profiles,endLines,ported,m3d/src/ps_profiles.rs end_lines,m3
+printstage/ps-profiles,given,ported,m3d/src/ps_profiles.rs given,m3
+printstage/ps-profiles,layerGrid,ported,m3d/src/ps_profiles.rs layer_grid,m3
+printstage/ps-profiles,pauseLayers,ported,m3d/src/ps_profiles.rs pause_layers,m3
+printstage/ps-profiles,pauseLines,ported,m3d/src/ps_profiles.rs pause_lines,m3
+printstage/ps-profiles,speedsOf,ported,m3d/src/ps_profiles.rs speeds_of,m3
+printstage/ps-profiles,startLines,ported,m3d/src/ps_profiles.rs start_lines,m3
+render-frame-mc,drawFrame,ui,draws on a canvas,m3
+render-frame-mc,frameRect,ported,m3d/src/render_frame.rs frame_rect,m3
+render-mc,buildDef,ui,builds three.js geometry and decals for a definition,m3
+render-mc,buildMeshDef,ui,builds three.js BufferGeometry per paint with material baking,m3
+render-mc,camSpec,ported,m3d-tools/src/render_mc.rs cam_spec,m3
+render-mc,displacementOf,blocked,needs MaterialEntry.bake(512) of the node material (shading_bake.rs bakes a graph but the library entry has no bake handle),m3
+render-mc,mcColors,ported,m3d-tools/src/render_mc.rs mc_colors,m3
+render-mc,mcFlatColors,ported,m3d-tools/src/render_mc.rs mc_flat_colors,m3
+render-mc,mcScene,ui,"assembles the three.js scene, animation frames and deformers",m3
+render-mc,mcSun,ported,m3d-tools/src/render_mc.rs mc_sun,m3
+render-mc,scanDots,ui,builds three.js point geometry from scans,m3
+render-mc,tileOf,ported,m3d-tools/src/render_mc.rs tile_of,m3
+render-mc,walkPosed,ported,m3d-tools/src/render_mc.rs walk_posed,m3
+speed-meter,Meter,ported,m3d/src/speed_meter.rs Meter,m3
+speed-meter,memoryEstimate,ported,m3d/src/speed_meter.rs memory_estimate,m3
+view-lod,faceNormals,ported,m3d/src/view_lod.rs face_normals,m3
+view-lod,inputOf,ported,m3d/src/view_lod.rs input_of,m3
+view-lod,lodJob,ported,m3d/src/view_lod.rs lod_job,m3
+view-lod,pickLevel,ported,m3d/src/view_lod.rs pick_level,m3
+view-lod-mc,createViewLod,ui,three.js meshes and the page view,m3
+addon-bodies-mc.js,addBody,blocked,add-on body mounting over live Model + DOM,m4
+addon-bodies-mc.js,findOurs,blocked,add-on body mounting over live Model + DOM,m4
+addon-bodies-mc.js,listBodies,blocked,add-on body mounting over live Model + DOM,m4
+addon-bodies-mc.js,placeBodies,blocked,add-on body mounting over live Model + DOM,m4
+addon-bodies-mc.js,removeBodies,blocked,add-on body mounting over live Model + DOM,m4
+addon-hatches-mc.js,addLocationApi,ui,DOM/add-on mount glue,m4
+addon-hatches-mc.js,makeHatchesApi,ui,DOM/add-on mount glue,m4
+addon-hatches-mc.js,mountHatches,ui,DOM/add-on mount glue,m4
+autosave-journal.js,meshBytes,blocked,"Mesh slots, workers and storage quota glue",m4
+autosave-journal.js,modelJournal,blocked,"Mesh slots, workers and storage quota glue",m4
+autosave-journal.js,recoverModelText,blocked,"Mesh slots, workers and storage quota glue",m4
+autosave-journal.js,structuredCloneLite,blocked,"Mesh slots, workers and storage quota glue",m4
+beginner.js,beside,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,buildShape,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,dropToGround,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,holeDef,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,isHole,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,mirrorAcross,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,placementBox,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,setHole,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+beginner.js,solidsAndHoles,ported,apps/modelcraft/m3d/src/beginner.rs,m4
+clarify-mc.js,mountClarifyMC,ui,DOM panel,m4
+decals-mc.js,decalItems,blocked,three.js geometry glue,m4
+decals-mc.js,decalMeshes,blocked,three.js geometry glue,m4
+decals-mc.js,decalsOn,blocked,three.js geometry glue,m4
+decals-mc.js,defTriangles,blocked,three.js geometry glue,m4
+decals-mc.js,toGeometry,blocked,three.js geometry glue,m4
+engine-export.js,bodiesOf,blocked,needs the convert/ engine adapters,m4
+engine-export.js,meshesOf,blocked,needs the convert/ engine adapters,m4
+engine-export.js,writeCadFile,blocked,needs the convert/ engine adapters,m4
+engine-import.js,exportEngineIfc,blocked,needs the convert/ engine adapters and DOM report,m4
+engine-import.js,keepSource,blocked,needs the convert/ engine adapters and DOM report,m4
+engine-import.js,read1,blocked,needs the convert/ engine adapters and DOM report,m4
+engine-import.js,readViaEngine,blocked,needs the convert/ engine adapters and DOM report,m4
+engine-import.js,showReport,blocked,needs the convert/ engine adapters and DOM report,m4
+entourage.js,birch,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+entourage.js,canopyPlan,blocked,"libraryItem / canopyPlan write the library item (plan symbol, name, description, size) that the Rust Item does not hold; LibraryCraft owns it",m4
+entourage.js,entourage,exists,apps/modelcraft/m3d-tools/src/entourage.rs (item / SLUGS = entourage()),m4
+entourage.js,grassTuft,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+entourage.js,groundCover,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+entourage.js,libraryItem,blocked,"libraryItem / canopyPlan write the library item (plan symbol, name, description, size) that the Rust Item does not hold; LibraryCraft owns it",m4
+entourage.js,palm,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+entourage.js,partsText,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+entourage.js,readPartsText,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+entourage.js,rock,ported,apps/modelcraft/m3d-tools/src/entourage.rs,m4
+exact-3dm.js,exactFrom3dm,blocked,needs the 3dm reader (io/3dm) which cc-m3d cannot reach,m4
+face-angle.js,angleAfter,exists,apps/modelcraft/m3d/src/faceangle.rs (inline in plan_face: FacePlan.angle),m4
+face-angle.js,vertFaceMap,exists,apps/modelcraft/m3d/src/faceangle.rs (private vert_faces),m4
+file-text.js,fileText,ported,"apps/modelcraft/m3d/src/file_text.rs (the meshes arrays are already base64 text in the Value, so fileText is prettyJson of it)",m4
+file-text.js,fileTextChecked,ported,"apps/modelcraft/m3d/src/file_text.rs (the meshes arrays are already base64 text in the Value, so fileText is prettyJson of it)",m4
+file-text.js,prettyJson,ported,"apps/modelcraft/m3d/src/file_text.rs (the meshes arrays are already base64 text in the Value, so fileText is prettyJson of it)",m4
+file-text.js,useLang,ui,installs the page language into the worker (i18n init); the Rust catalog is loaded by the host,m4
+firstmodel.js,guideFacts,ported,apps/modelcraft/m3d/src/firstmodel.rs,m4
+firstmodel.js,guideStep,ported,apps/modelcraft/m3d/src/firstmodel.rs,m4
+firstmodel.js,hasFace,ported,apps/modelcraft/m3d/src/firstmodel.rs,m4
+firstmodel.js,hasSolid,ported,apps/modelcraft/m3d/src/firstmodel.rs,m4
+firstmodel.js,keepShells,blocked,"memo only (a WeakMap keyed by mesh state, filled by an import worker); the Rust code recomputes, nothing to port",m4
+firstmodel.js,meshShells,ported,apps/modelcraft/m3d/src/firstmodel.rs mesh_shells (oracle on Mesh.fromLists meshes: tests/mesh_face.rs),m4
+firstmodel.js,shells,ported,apps/modelcraft/m3d/src/firstmodel.rs,m4
+flexi-links.js,flexiLinks,blocked,manifold handle handed in; no JS oracle without the wasm,m4
+flexi-links.js,headSeat,blocked,manifold handle handed in; no JS oracle without the wasm,m4
+flexi-links.js,planCuts,blocked,manifold handle handed in; no JS oracle without the wasm,m4
+frame-face.js,alignFrameToAxes,ported,apps/modelcraft/m3d/src/frame_face.rs,m4
+frame-face.js,alignFrameToFace,ported,apps/modelcraft/m3d/src/frame_face.rs,m4
+frame-face.js,alignFrameToMeshFace,blocked,"mesh-object path: Rust Def has no rev/shape/modifier array nor a shown mesh; rebase refuses mesh objects with frame.mesh_not_ported (carryMods, alignFrameToMeshFace)",m4
+frame-face.js,axesOfPlacement,ported,apps/modelcraft/m3d/src/frame_face.rs,m4
+frame-face.js,carryMods,blocked,"mesh-object path: Rust Def has no rev/shape/modifier array nor a shown mesh; rebase refuses mesh objects with frame.mesh_not_ported (carryMods, alignFrameToMeshFace)",m4
+frame-face.js,faceAxes,ported,apps/modelcraft/m3d/src/frame_face.rs,m4
+frame-face.js,meshFaceAxes,ported,apps/modelcraft/m3d/src/frame_face.rs mesh_face_axes (oracle: tests/mesh_face.rs; a fractional face number now refuses as in the JS),m4
+frame-face.js,rebase,ported,apps/modelcraft/m3d/src/frame_face.rs,m4
+frame-face.js,resetFrame,ported,apps/modelcraft/m3d/src/frame_face.rs,m4
+furnish-mc.js,furnishRoom,blocked,"stands on furnish.js (bimcraft furnish_model.rs), unreachable from cc-m3d; Model glue",m4
+furnish-mc.js,matrixFor,blocked,"stands on furnish.js (bimcraft furnish_model.rs), unreachable from cc-m3d; Model glue",m4
+furnish-mc.js,openingsNear,blocked,"stands on furnish.js (bimcraft furnish_model.rs), unreachable from cc-m3d; Model glue",m4
+furnish-mc.js,planRoom,blocked,"stands on furnish.js (bimcraft furnish_model.rs), unreachable from cc-m3d; Model glue",m4
+furnish-mc.js,roomOfFace,blocked,"stands on furnish.js (bimcraft furnish_model.rs), unreachable from cc-m3d; Model glue",m4
+game-set-names.js,hasGameSet,ported,apps/modelcraft/m3d/src/game_set_names.rs,m4
+game-set-names.js,isPartOf,ported,apps/modelcraft/m3d/src/game_set_names.rs,m4
+game-set-names.js,leaveOutMember,ported,apps/modelcraft/m3d/src/game_set_names.rs,m4
+game-set-names.js,nameOfPlacement,ported,apps/modelcraft/m3d/src/game_set_names.rs,m4
+game-set.js,loosePieces,ported,apps/modelcraft/m3d/src/game_set.rs,m4
+game-set.js,planSet,ported,apps/modelcraft/m3d/src/game_set.rs,m4
+game-set.js,workOut,ported,apps/modelcraft/m3d/src/game_set.rs,m4
+grid-bin-solid.js,evenLayout,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,labelSolid,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,labelWords,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,layoutRects,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,pocketWords,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,prismXZ,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,resizeLayout,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+grid-bin-solid.js,splitCell,ported,apps/modelcraft/m3d/src/gridbin_layout.rs,m4
+group-bool.js,cutterIds,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,hasBoolean,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,hasManifold,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,inputs,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,moveTris,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,needsWork,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,placeSource,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,reaches,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,useManifold,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-bool.js,wipe,blocked,manifold handle `M` is handed in by the browser; no JS oracle without the wasm,m4
+group-mods.js,canModify,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,cleanGroupOps,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,copyCount,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,groupMatrices,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,modifierDef,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,radialStep,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,setModifiers,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,stackBox,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+group-mods.js,wholeTurn,ported,apps/modelcraft/m3d/src/group_mods.rs,m4
+handoff-mc.js,mcHandoff,ui,DOM hand-off dialog,m4
+ids-mc.js,fileIds,ported,"apps/modelcraft/m3d/src/ids_mc.rs (uses m3d/src/history_ids.rs, history/ids.js, the same scheme as the takeoff and markup crates)",m4
+ids-mc.js,fileNumbers,ported,"apps/modelcraft/m3d/src/ids_mc.rs (uses m3d/src/history_ids.rs, history/ids.js, the same scheme as the takeoff and markup crates)",m4
+ids-mc.js,innerIds,ported,"apps/modelcraft/m3d/src/ids_mc.rs (uses m3d/src/history_ids.rs, history/ids.js, the same scheme as the takeoff and markup crates)",m4
+ids-mc.js,modelIds,ported,"apps/modelcraft/m3d/src/ids_mc.rs (uses m3d/src/history_ids.rs, history/ids.js, the same scheme as the takeoff and markup crates)",m4
+ids-mc.js,takeIdBlock,ported,"apps/modelcraft/m3d/src/ids_mc.rs (uses m3d/src/history_ids.rs, history/ids.js, the same scheme as the takeoff and markup crates)",m4
+import-job.js,graftImport,blocked,worker job over importers,m4
+import-job.js,importJob,blocked,worker job over importers,m4
+import-job.js,useLang,blocked,worker job over importers,m4
+import-reduce.js,countTris,blocked,worker job over mesh-reduce,m4
+import-reduce.js,lockedVertices,blocked,worker job over mesh-reduce,m4
+import-reduce.js,reduceArrays,blocked,worker job over mesh-reduce,m4
+import-reduce.js,reduceJob,blocked,worker job over mesh-reduce,m4
+lessons-data.js,holeFacts,ported,apps/modelcraft/m3d/src/lessons_data.rs,m4
+lessons-data.js,modelLessons,ported,apps/modelcraft/m3d/src/lessons_data.rs,m4
+lessons-data.js,pieceFacts,ported,apps/modelcraft/m3d/src/lessons_data.rs,m4
+lights-solo-mc.js,duplicateLight,ported,apps/modelcraft/m3d/src/lights_solo.rs,m4
+lights-solo-mc.js,isSolo,ported,apps/modelcraft/m3d/src/lights_solo.rs,m4
+lights-solo-mc.js,soloPlan,ported,apps/modelcraft/m3d/src/lights_solo.rs,m4
+link-mc.js,applyLink,blocked,link UI glue over linked-file readers,m4
+link-mc.js,linkedPlacements,blocked,link UI glue over linked-file readers,m4
+link-mc.js,modelLinkTools,blocked,link UI glue over linked-file readers,m4
+look-tools.js,lookTools,ui,DOM tool panel,m4
+map-under.js,cornerLonLats,ported,"apps/modelcraft/m3d/src/basemap_grid.rs (plan_square, corner_lon_lats; with the basemap.js Mercator, tile grid, clean, checkImageData and xyzUrl they stand on)",m4
+map-under.js,estimateKeptBytes,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,groundPerMercator,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,isMapDef,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,localToLonLat,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,lonLatToLocal,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,placeSquare,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,placedKeys,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,planSquare,ported,"apps/modelcraft/m3d/src/basemap_grid.rs (plan_square, corner_lon_lats; with the basemap.js Mercator, tile grid, clean, checkImageData and xyzUrl they stand on)",m4
+map-under.js,radiiAt,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+map-under.js,readRecords,blocked,"cleanRecord/readRecords call basemap.js checkTemplate/checkUrl, which need the WHATWG URL parser (new URL); cc-m3d has no URL parser and may not take a new dependency",m4
+map-under.js,shownSquares,ported,apps/modelcraft/m3d/src/map_under.rs,m4
+massing-mc.js,massingFile,blocked,"stands on lib/massing in the civil crate, unreachable from cc-m3d",m4
+massing-mc.js,massingSolids,blocked,"stands on lib/massing in the civil crate, unreachable from cc-m3d",m4
+mesh-parts-mc.js,mountMeshParts,ui,DOM panel over three.js meshes,m4
+mesh-parts-mc.js,ownPaint,ui,DOM panel over three.js meshes,m4
+mesh-parts-mc.js,unpainted,ui,DOM panel over three.js meshes,m4
+model-info.js,cleanFormat,ported,apps/modelcraft/m3d/src/model_info.rs,m4
+model-info.js,cleanInfo,ported,apps/modelcraft/m3d/src/model_info.rs,m4
+model-info.js,componentList,ported,apps/modelcraft/m3d/src/model_info.rs,m4
+model-info.js,modelStats,ported,apps/modelcraft/m3d/src/model_info.rs,m4
+model-info.js,saveVersion,ported,apps/modelcraft/m3d/src/model_info.rs,m4
+model-info.js,writeTemplate,ui,writeTemplate keeps the new-model start in localStorage,m4
+model.js,clipDefs,ported,"apps/modelcraft/m3d/src/model_kernel.rs (rollId, copyInto, copyOwnGeometry, clipDefs; flatMesh is the Model method that uses copyInto) and m3d/src/file.rs (starterFrom: rule fixed to 1-40 characters of a-z 0-9 _ -)",m4
+model.js,copyInto,ported,"apps/modelcraft/m3d/src/model_kernel.rs (rollId, copyInto, copyOwnGeometry, clipDefs; flatMesh is the Model method that uses copyInto) and m3d/src/file.rs (starterFrom: rule fixed to 1-40 characters of a-z 0-9 _ -)",m4
+model.js,copyOwnGeometry,ported,"apps/modelcraft/m3d/src/model_kernel.rs (rollId, copyInto, copyOwnGeometry, clipDefs; flatMesh is the Model method that uses copyInto) and m3d/src/file.rs (starterFrom: rule fixed to 1-40 characters of a-z 0-9 _ -)",m4
+model.js,curveRemapper,exists,apps/modelcraft/m3d/src/ops.rs CurveRemap,m4
+model.js,defToJSON,exists,apps/modelcraft/m3d/src/file.rs def_value / def_json (mesh definitions are written by the same function),m4
+model.js,furOfJSON,blocked,"Def has no soft, fur, grow, lattice, curve, maps, shape or gridLabel fields and file.rs writes none of them; needs a Def and file-format change across the crate, and the cleaners (cleanSoft, cleanFur) live in the soft/ and fur modules",m4
+model.js,latticeOf,exists,apps/modelcraft/m3d/src/mesh_modifiers.rs clean_lattice (not stored on Def: Def has no lattice field),m4
+model.js,meshHead,blocked,"Def has no soft, fur, grow, lattice, curve, maps, shape or gridLabel fields and file.rs writes none of them; needs a Def and file-format change across the crate, and the cleaners (cleanSoft, cleanFur) live in the soft/ and fur modules",m4
+model.js,rollId,ported,"apps/modelcraft/m3d/src/model_kernel.rs (rollId, copyInto, copyOwnGeometry, clipDefs; flatMesh is the Model method that uses copyInto) and m3d/src/file.rs (starterFrom: rule fixed to 1-40 characters of a-z 0-9 _ -)",m4
+model.js,sameIds,exists,apps/modelcraft/m3d/src/dims.rs anchor_at (the same-path test is inline),m4
+model.js,setImageColors,exists,apps/modelcraft/m3d/src/paint.rs paint_hex takes the image-colour lookup as an argument,m4
+model.js,setMeshHooks,ui,MESH_HOOKS: the page installs the mesh cleaners here (no Rust counterpart is needed: the crate calls its own),m4
+model.js,snapJSON,blocked,"Def has no soft, fur, grow, lattice, curve, maps, shape or gridLabel fields and file.rs writes none of them; needs a Def and file-format change across the crate, and the cleaners (cleanSoft, cleanFur) live in the soft/ and fur modules",m4
+model.js,softOf,blocked,"Def has no soft, fur, grow, lattice, curve, maps, shape or gridLabel fields and file.rs writes none of them; needs a Def and file-format change across the crate, and the cleaners (cleanSoft, cleanFur) live in the soft/ and fur modules",m4
+model.js,starterFrom,ported,"apps/modelcraft/m3d/src/model_kernel.rs (rollId, copyInto, copyOwnGeometry, clipDefs; flatMesh is the Model method that uses copyInto) and m3d/src/file.rs (starterFrom: rule fixed to 1-40 characters of a-z 0-9 _ -)",m4
+model.js,structuredLight,exists,apps/modelcraft/m3d/src/model.rs Light derives Clone (a copy owns its arrays),m4
+mold-solid.js,box,exists,apps/modelcraft/io-m3d/src/mold_solid.rs (boxm),m4
+near-mc.js,closestSegSeg,ported,apps/modelcraft/m3d/src/near_mc.rs,m4
+near-mc.js,d2of,ported,apps/modelcraft/m3d/src/near_mc.rs,m4
+near-mc.js,nearObjects,ported,apps/modelcraft/m3d/src/near_mc.rs,m4
+near-mc.js,objDist,ported,apps/modelcraft/m3d/src/near_mc.rs,m4
+part-link-mc.js,contextObject,blocked,BIM link UI glue over bimcraft modules,m4
+part-link-mc.js,linkedPlacements,blocked,BIM link UI glue over bimcraft modules,m4
+part-link-mc.js,meshOfPlacement,blocked,BIM link UI glue over bimcraft modules,m4
+part-link-mc.js,mountBimLink,blocked,BIM link UI glue over bimcraft modules,m4
+part-link-mc.js,placePackage,blocked,BIM link UI glue over bimcraft modules,m4
+part-link-mc.js,updateFromModel,blocked,BIM link UI glue over bimcraft modules,m4
+photo-tools.js,photoTools,ui,DOM tool panel,m4
+picture-frame-solid.js,builder,exists,apps/modelcraft/m3d/src/pictureframe.rs Builder (builder) and split_cuts (cuts),m4
+picture-frame-solid.js,cuts,exists,apps/modelcraft/m3d/src/pictureframe.rs Builder (builder) and split_cuts (cuts),m4
+picture-frame-solid.js,fn,exists,apps/modelcraft/m3d/src/pictureframe.rs Builder (builder) and split_cuts (cuts),m4
+picture-solid.js,boxBlur,ported,apps/modelcraft/m3d/src/picture_solid.rs,m4
+picture-solid.js,maxCols,ported,apps/modelcraft/m3d/src/picture_solid.rs,m4
+picture-solid.js,pictureGrid,ported,apps/modelcraft/m3d/src/picture_solid.rs,m4
+picture-solid.js,pictureSolid,ported,apps/modelcraft/m3d/src/picture_solid.rs,m4
+pivot.js,defaultPivot,ported,apps/modelcraft/m3d/src/pivot.rs (the crate Inst has no pivot field: functions take Option<P3>),m4
+pivot.js,pivotIn,ported,apps/modelcraft/m3d/src/pivot.rs (the crate Inst has no pivot field: functions take Option<P3>),m4
+pivot.js,pivotLocal,ported,apps/modelcraft/m3d/src/pivot.rs (the crate Inst has no pivot field: functions take Option<P3>),m4
+pivot.js,setPivotFrom,ported,apps/modelcraft/m3d/src/pivot.rs (the crate Inst has no pivot field: functions take Option<P3>),m4
+pivot.js,turnAbout,ported,apps/modelcraft/m3d/src/pivot.rs (the crate Inst has no pivot field: functions take Option<P3>),m4
+punch-solid.js,punchThrough,blocked,manifold handle handed in; no JS oracle without the wasm,m4
+recipe-commands.js,backToOriginal,ported,apps/modelcraft/m3d/src/recipe_commands.rs,m4
+recipe-commands.js,canRecipe,ported,apps/modelcraft/m3d/src/recipe_commands.rs,m4
+recipe-commands.js,makeRecipe,ported,apps/modelcraft/m3d/src/recipe_commands.rs,m4
+recipe-commands.js,recipeStart,ported,apps/modelcraft/m3d/src/recipe_commands.rs,m4
+recipe-commands.js,stackedAt,ported,apps/modelcraft/m3d/src/recipe_commands.rs,m4
+scale-each.js,eachObjects,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-each.js,factorOf,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-each.js,gradientChoice,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-each.js,scaleEach,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-each.js,scaleEachCommit,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-each.js,scaleEachPlan,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-each.js,scaleEachPreview,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-nu.js,scaleSelection,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scale-nu.js,selectionBox,ported,apps/modelcraft/m3d/src/scale_each.rs,m4
+scatter-copies.js,mixSeedP,exists,apps/modelcraft/m3d/src/scatter_copies.rs (mix_seed),m4
+scene-entourage.js,clearScene,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,ensureTag,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,personDef,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,plantPeople,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,plantTrees,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,regionFor,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,sceneCounts,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,sceneKind,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,seedOf,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,setTreeSeason,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,treeDef,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-entourage.js,umbrellaDef,ported,apps/modelcraft/m3d-tools/src/scene_entourage.rs,m4
+scene-pictures.js,modelMark,ported,apps/modelcraft/m3d/src/scene_pictures.rs,m4
+scene-pictures.js,newPid,ported,apps/modelcraft/m3d/src/scene_pictures.rs,m4
+scene-say.js,cleanSay,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,dayTimes,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,engineNotes,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,habitOf,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,hourFor,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,seasonDate,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,seasonOf,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+scene-say.js,weatherLook,ported,apps/modelcraft/m3d-tools/src/scene_say.rs,m4
+select-look-mc.js,sameLookFaces,ported,apps/modelcraft/m3d/src/select_look_mc.rs,m4
+select-look-mc.js,sharpEdges,ported,apps/modelcraft/m3d/src/select_look_mc.rs,m4
+shapes-shelf-brick.js,angleGrid,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,archLayout,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,archPiece,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,archPlan,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,brickArchSolid,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,brickCapBoxes,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,brickCapPlan,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,brickCapSolid,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,capLayout,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-brick.js,openingPiece,ported,apps/modelcraft/m3d/src/shelf_brick.rs,m4
+shapes-shelf-deck.js,deckBoxes,ported,apps/modelcraft/m3d/src/shelf_deck.rs,m4
+shapes-shelf-deck.js,deckPlan,ported,apps/modelcraft/m3d/src/shelf_deck.rs,m4
+shapes-shelf-deck.js,deckSolid,ported,apps/modelcraft/m3d/src/shelf_deck.rs,m4
+shapes-shelf-deck.js,deckThin,ported,apps/modelcraft/m3d/src/shelf_deck.rs,m4
+shapes-shelf-deck.js,unionBoxes,ported,apps/modelcraft/m3d/src/shelf_deck.rs,m4
+shapes-shelf-extra.js,cleanRecent,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-extra.js,clearRecent,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-extra.js,forgetGone,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-extra.js,hiddenAmong,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-extra.js,loadHiddenTabs,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-extra.js,noteRecent,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-extra.js,saveHiddenTabs,ported,apps/modelcraft/m3d/src/shelf_recent.rs,m4
+shapes-shelf-head.js,headPlan,ported,apps/modelcraft/m3d/src/shelf_head.rs,m4
+shapes-shelf-head.js,headSolid,ported,apps/modelcraft/m3d/src/shelf_head.rs,m4
+shapes-shelf-head.js,ringPoints,ported,apps/modelcraft/m3d/src/shelf_head.rs,m4
+shapes-shelf-nametag.js,checkExpansion,blocked,svgread.js (cc-io-cad) not reachable from cc-io-m3d,m4
+shapes-shelf-nametag.js,darkRuns,ported,apps/modelcraft/io-m3d/src/nametag.rs,m4
+shapes-shelf-nametag.js,imageLogo,blocked,raster/ PNG and JPEG decoders (readScan) are not in the tree,m4
+shapes-shelf-nametag.js,isWhite,ported,apps/modelcraft/io-m3d/src/nametag.rs,m4
+shapes-shelf-nametag.js,logoCross,blocked,needs cc-manifold CrossSection + text3d; the manifold wasm for a JS oracle is not installed here,m4
+shapes-shelf-nametag.js,readLogo,blocked,raster/ PNG and JPEG decoders (readScan) are not in the tree,m4
+shapes-shelf-nametag.js,sniffLogo,ported,apps/modelcraft/io-m3d/src/nametag.rs,m4
+shapes-shelf-nametag.js,svgLogo,blocked,svgread.js (cc-io-cad) not reachable from cc-io-m3d,m4
+shapes-shelf-nametag.js,tagLayout,ported,apps/modelcraft/io-m3d/src/nametag.rs,m4
+shapes-shelf-nametag.js,tagPieces,blocked,needs cc-manifold CrossSection + text3d; the manifold wasm for a JS oracle is not installed here,m4
+shapes-shelf-place.js,handleSizes,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,keepMiddle,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,loadFromMiddle,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,localDrag,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,meshMiddle,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,middleRate,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,recipeOf,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,saveFromMiddle,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-place.js,sizeFromDrag,ported,apps/modelcraft/m3d/src/shelf_place.rs,m4
+shapes-shelf-touch.js,touchDrag,ported,apps/modelcraft/m3d/src/shelf_place.rs (TouchDrag),m4
+shapes-shelf.js,brickArchPlan,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,brickCapPlan,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,capTop,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,deckCentre,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,entryStair,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,entryStairPlan,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,flatIn,ported,apps/modelcraft/m3d/src/shelf_place.rs (with_dir) / shelf_stair.rs (size lists),m4
+shapes-shelf.js,gratedDeckPlan,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,gratedDeckThin,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,headFormPlan,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,stairPlan,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,stairSolid,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,trapezohedron,ported,apps/modelcraft/m3d/src/shelf_stair.rs,m4
+shapes-shelf.js,withDir,ported,apps/modelcraft/m3d/src/shelf_place.rs (with_dir) / shelf_stair.rs (size lists),m4
+sheet-notes.js,bubble,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,bubbleR,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,calloutOf,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,calloutSvg,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,callouts,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,chainDir,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,chainGeometry,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,chainOffset,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,chainSvg,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,endMark,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,markSvg,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,noteSvg,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,notesLow,blocked,"viewMap, viewSection and sectionPlace need resolveSource and extent of sheet-views.js (a scene id the Rust Scene does not keep; extent needs worldFaces/cutPolys of io/ply.js and io/view-cut.js) and the sheet set (model.sheets), which has no Rust model; notesLow and notesSvg call viewMap",m4
+sheet-notes.js,notesSvg,blocked,"viewMap, viewSection and sectionPlace need resolveSource and extent of sheet-views.js (a scene id the Rust Scene does not keep; extent needs worldFaces/cutPolys of io/ply.js and io/view-cut.js) and the sheet set (model.sheets), which has no Rust model; notesLow and notesSvg call viewMap",m4
+sheet-notes.js,sectionCode,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,sectionMarks,ported,apps/modelcraft/m3d-tools/src/sheet_notes.rs (the caller gives the view map and the anchors points),m4
+sheet-notes.js,sectionPlace,blocked,"viewMap, viewSection and sectionPlace need resolveSource and extent of sheet-views.js (a scene id the Rust Scene does not keep; extent needs worldFaces/cutPolys of io/ply.js and io/view-cut.js) and the sheet set (model.sheets), which has no Rust model; notesLow and notesSvg call viewMap",m4
+sheet-notes.js,viewMap,blocked,"viewMap, viewSection and sectionPlace need resolveSource and extent of sheet-views.js (a scene id the Rust Scene does not keep; extent needs worldFaces/cutPolys of io/ply.js and io/view-cut.js) and the sheet set (model.sheets), which has no Rust model; notesLow and notesSvg call viewMap",m4
+sheet-notes.js,viewSection,blocked,"viewMap, viewSection and sectionPlace need resolveSource and extent of sheet-views.js (a scene id the Rust Scene does not keep; extent needs worldFaces/cutPolys of io/ply.js and io/view-cut.js) and the sheet set (model.sheets), which has no Rust model; notesLow and notesSvg call viewMap",m4
+sheet-views.js,findScene,blocked,findScene and resolveSource need a scene id (pid) that the Rust Scene does not keep and the scene camera as a JSON the model does not hold; scenePlanes needs the section box (the Rust Model has none; boxFaces is section-box.js),m4
+sheet-views.js,frameCamera,ported,apps/modelcraft/m3d-tools/src/sheet_views.rs,m4
+sheet-views.js,resolveSource,blocked,findScene and resolveSource need a scene id (pid) that the Rust Scene does not keep and the scene camera as a JSON the model does not hold; scenePlanes needs the section box (the Rust Model has none; boxFaces is section-box.js),m4
+sheet-views.js,sceneModel,ported,apps/modelcraft/m3d-tools/src/sheet_views.rs,m4
+sheet-views.js,scenePlanes,blocked,findScene and resolveSource need a scene id (pid) that the Rust Scene does not keep and the scene camera as a JSON the model does not hold; scenePlanes needs the section box (the Rust Model has none; boxFaces is section-box.js),m4
+sheet-views.js,vectorView,blocked,"vectorView is the hidden-line drawing of io/view-svg.js (viewSvg, writeSvg, cutPolys, worldFaces), which has no Rust counterpart in this tree",m4
+similar-solids.js,alike,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+similar-solids.js,eigenSym3,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+similar-solids.js,findAlike,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+similar-solids.js,findBySize,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+similar-solids.js,makeMeasurer,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+similar-solids.js,measureTris,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+similar-solids.js,scaleKey,ported,apps/modelcraft/m3d/src/similar_solids.rs,m4
+size-map.js,b64Bytes,ported,apps/modelcraft/m3d/src/size_tree.rs (sizeTreeAsync as size_tree_sliced with a hand-over callback; b64Bytes takes the byte length),m4
+size-map.js,defNode,ported,apps/modelcraft/m3d/src/size_tree.rs (sizeTreeAsync as size_tree_sliced with a hand-over callback; b64Bytes takes the byte length),m4
+size-map.js,jsonBytes,ported,apps/modelcraft/m3d/src/size_map.rs,m4
+size-map.js,largest,ported,apps/modelcraft/m3d/src/size_map.rs,m4
+size-map.js,lineBytes,ported,apps/modelcraft/m3d/src/size_map.rs,m4
+size-map.js,sizeTree,ported,apps/modelcraft/m3d/src/size_tree.rs (sizeTreeAsync as size_tree_sliced with a hand-over callback; b64Bytes takes the byte length),m4
+size-map.js,sizeTreeAsync,ported,apps/modelcraft/m3d/src/size_tree.rs (sizeTreeAsync as size_tree_sliced with a hand-over callback; b64Bytes takes the byte length),m4
+size-map.js,squarify,ported,apps/modelcraft/m3d/src/size_map.rs,m4
+sketch-photo-mc.js,addSketch,ui,DOM/canvas photo sketch,m4
+sketch-photo-mc.js,sketchPhoto,ui,DOM/canvas photo sketch,m4
+solids.js,defIsSolid,exists,apps/modelcraft/io-m3d/src/solids.rs (is_solid carries defIsSolid inline),m4
+solids.js,insideBody,ported,apps/modelcraft/m3d/src/solid_tris.rs,m4
+solids.js,outerBodies,ported,apps/modelcraft/m3d/src/solid_tris.rs,m4
+solids.js,shells,ported,apps/modelcraft/m3d/src/solid_tris.rs,m4
+solids.js,smoothIds,ported,apps/modelcraft/m3d/src/solid_tris.rs,m4
+solids.js,softenSmooth,ported,apps/modelcraft/m3d/src/solid_tris.rs,m4
+solids.js,volume6,ported,apps/modelcraft/m3d/src/solid_tris.rs,m4
+split-see-mc.js,seeCutFor,ui,DOM/three.js see-cut view,m4
+starter.js,box,exists,apps/modelcraft/m3d-tools/src/starter.rs (Mk::bx),m4
+starter.js,buildEntourage,ported,apps/modelcraft/m3d-tools/src/starter.rs,m4
+starter.js,buildPlant,blocked,"buildPlant needs plants/plants.js modelOf and the species list, which are not in the Rust tree",m4
+starter.js,buildUmbrella,ported,apps/modelcraft/m3d-tools/src/starter.rs,m4
+starter.js,entourageParts,ported,apps/modelcraft/m3d-tools/src/starter.rs,m4
+starter.js,plantList,ui,plantList fetches and dynamically imports the plant list (network),m4
+stretch-solid.js,sectionMatch,blocked,"all three call manifold-3d (trimByPlane, slice, extrude, union, decompose, CrossSection.intersection); no Rust implementation and no oracle (the wasm is not installed here)",m4
+stretch-solid.js,stretchOp,blocked,"all three call manifold-3d (trimByPlane, slice, extrude, union, decompose, CrossSection.intersection); no Rust implementation and no oracle (the wasm is not installed here)",m4
+stretch-solid.js,stretchTris,blocked,"all three call manifold-3d (trimByPlane, slice, extrude, union, decompose, CrossSection.intersection); no Rust implementation and no oracle (the wasm is not installed here)",m4
+support-rib.js,closedTris,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+support-rib.js,lerpAt,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+support-rib.js,ribLine,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+support-rib.js,ribProfile,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+support-rib.js,ribSolid,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+support-rib.js,ribs,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+support-rib.js,wallTop,ported,apps/modelcraft/io-m3d/src/support_rib.rs,m4
+swept-solid.js,makeUnion,blocked,manifold handle handed in; no JS oracle without the wasm,m4
+swept-solid.js,meshTris,blocked,manifold handle handed in; no JS oracle without the wasm,m4
+text3d.js,crossDef,blocked,needs CrossSection from the manifold wasm; no JS oracle here,m4
+tools.js,boxLines,ported,apps/modelcraft/m3d-tools/src/tool_hints.rs,m4
+tools.js,liveArrayTip,ported,apps/modelcraft/m3d-tools/src/tool_hints.rs,m4
+tools.js,pieceOf,ported,apps/modelcraft/m3d-tools/src/tool_hints.rs,m4
+tools.js,planeText,ported,apps/modelcraft/m3d-tools/src/tool_hints.rs,m4
+tools.js,previewHint,ported,apps/modelcraft/m3d-tools/src/tool_hints.rs,m4
+tools.js,registerTool,ui,registerTool adds a tool class to the page's tool table,m4
+tools.js,standHere,blocked,standHere reads a definition's `stands` setting (stands-on.js standsOf/cleanStands/faceOk/standMatrix/frameOn): the Rust Def has no `stands` field and stands-on.js is not in the tree,m4
+tools.js,stoppedWords,ported,apps/modelcraft/m3d-tools/src/tool_hints.rs,m4
+tree-sort.js,treeLevel,ui,DOM tree list ordering,m4
+vase-solid.js,builder,exists,apps/modelcraft/m3d/src/vase.rs VBuilder,m4
+vase-solid.js,checkCommon,ported,"apps/modelcraft/m3d/src/vase_straight.rs (shapedMin, straightParts, profileFn with the pieces, makeRing, straightFacts, checkCommon). The vase solid of vase.rs is the 0.13 one and does not call them yet",m4
+vase-solid.js,makeRing,ported,"apps/modelcraft/m3d/src/vase_straight.rs (shapedMin, straightParts, profileFn with the pieces, makeRing, straightFacts, checkCommon). The vase solid of vase.rs is the 0.13 one and does not call them yet",m4
+vase-solid.js,shapedMin,ported,"apps/modelcraft/m3d/src/vase_straight.rs (shapedMin, straightParts, profileFn with the pieces, makeRing, straightFacts, checkCommon). The vase solid of vase.rs is the 0.13 one and does not call them yet",m4
+vase-solid.js,straightFacts,ported,"apps/modelcraft/m3d/src/vase_straight.rs (shapedMin, straightParts, profileFn with the pieces, makeRing, straightFacts, checkCommon). The vase solid of vase.rs is the 0.13 one and does not call them yet",m4
+viewpdf.js,viewPdf,ui,DOM/canvas PDF viewer,m4
+wood-joint.js,needNum,exists,apps/modelcraft/io-m3d/src/woodjoint_solid.rs (inline finite checks at the gap/shoulders/length refusals),m4
+workspaces.js,getWorkspace,exists,apps/modelcraft/m3d/src/workspaces.rs (register / get / list),m4
+workspaces.js,listWorkspaces,exists,apps/modelcraft/m3d/src/workspaces.rs (register / get / list),m4
+workspaces.js,registerWorkspace,exists,apps/modelcraft/m3d/src/workspaces.rs (register / get / list),m4
+workspaces.js,switcher,ui,DOM switcher,m4
+ws-curve.js,addDialog,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,applyInflate,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,endInflate,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,inflateSelected,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,inflateSessionPanel,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,keydown,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,niceSize,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,startInflate,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,textCurve,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4
+ws-curve.js,widest,ui,"DOM keyboard, dialogs and panels of the curve workspace",m4

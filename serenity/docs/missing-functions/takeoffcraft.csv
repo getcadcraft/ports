@@ -1,16 +1,7 @@
 module,function,lines,apps
 agents.js,installAgents,177,takeoffcraft
-agents.js,takeoffEstimate,22,takeoffcraft
-agents.js,takeoffQuantities,1,takeoffcraft
-agents.js,objS,1,takeoffcraft
 agents.js,refsFor,1,takeoffcraft
 clipboard.js,pickItems,1,takeoffcraft
-countmarker.js,markerKey,28,takeoffcraft
-countmarker.js,markerPx,26,takeoffcraft
-countmarker.js,markerPdfRadius,24,takeoffcraft
-countmarker.js,crowding,18,takeoffcraft
-countmarker.js,pageMarkerRadius,5,takeoffcraft
-estimate-layout.js,officeStandard,15,takeoffcraft
 export.js,estimateSheetRows,60,takeoffcraft
 export.js,marksSheetRows,37,takeoffcraft
 export.js,levelingSheet,21,takeoffcraft
@@ -24,8 +15,6 @@ export.js,bySheetRows,7,takeoffcraft
 export.js,colCells,5,takeoffcraft
 export.js,areasSheet,4,takeoffcraft
 export.js,alternatesSheet,4,takeoffcraft
-handles-item-to.js,markHandleColor,4,takeoffcraft
-handles-item-to.js,readHandlesSetting,3,takeoffcraft
 level.js,itemsMap,13,takeoffcraft
 level.js,itemCosts,5,takeoffcraft
 model.js,backouts,28,takeoffcraft
@@ -33,6 +22,5 @@ model.js,kelvinOk,18,takeoffcraft
 model.js,conds,6,takeoffcraft
 model.js,givenFields,5,takeoffcraft
 model.js,areaIds,2,takeoffcraft
-model.js,handoverOut,1,takeoffcraft
 snap.js,buildGrid,1,takeoffcraft
 usd-takeoffcraft.js,checkUsd,1,takeoffcraft

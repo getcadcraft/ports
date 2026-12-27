@@ -10,7 +10,6 @@ access.js,sayBetween,5,cadcraft
 access.js,sayPoint,4,cadcraft
 access.js,directionOf,4,cadcraft
 access.js,sayDirection,4,cadcraft
-access.js,nearObjects,1,cadcraft
 access.js,describeNear,1,cadcraft
 access.js,snapTargets,1,cadcraft
 acis-cad.js,keptFromDxf,62,cadcraft
@@ -185,7 +184,6 @@ autodim.js,sortedUnique,5,cadcraft
 autodim.js,planDimensions,1,cadcraft
 autosheet.js,legendFor,10,cadcraft
 autosheet.js,sizeAt,4,cadcraft
-autosheet.js,arrange,1,cadcraft
 autosheet.js,applySheets,1,cadcraft
 bconstruct.js,planConstruction,11,cadcraft
 bconstruct.js,splitConstruction,7,cadcraft
@@ -284,7 +282,6 @@ bomzones/bomzones.js,zoneBounds,5,cadcraft
 bomzones/bomzones.js,packTable,3,cadcraft
 bomzones/bomzones.js,defaultTable,1,cadcraft
 bomzones/bomzones.js,syncColumns,1,cadcraft
-bomzones/bomzones.js,buildTable,1,cadcraft
 bomzones/bomzones.js,layoutTable,1,cadcraft
 bundle-cad.js,bundleDrawings,5,cadcraft
 bundle-cad.js,readDrawingFile,4,cadcraft
@@ -428,7 +425,6 @@ cvt2d/cdr.js,loda,13,cadcraft
 cvt2d/cdr.js,zlibInflate,10,cadcraft
 cvt2d/cdr.js,readOutlines,8,cadcraft
 cvt2d/cdr.js,ellipsePath,6,cadcraft
-cvt2d/cgm.js,readBinary,78,cadcraft
 cvt2d/cgm.js,readClear,49,cadcraft
 cvt2d/cgm.js,readCgm,8,cadcraft
 cvt2d/cnckad.js,readCnckad,27,cadcraft
@@ -584,7 +580,6 @@ drawing-content.js,isBuiltLinetype,7,cadcraft
 drawing-content.js,hatchesOf,5,cadcraft
 drawing-content.js,fillScale,5,cadcraft
 drawing-content.js,gradientName,4,cadcraft
-drawing-content.js,cleanDim,2,cadcraft
 drawing-content.js,bringIn,1,cadcraft
 drawing-content.js,takeFills,1,cadcraft
 drawing-content.js,layerShape,1,cadcraft
@@ -633,7 +628,6 @@ dxf.js,placeOcs,12,cadcraft
 dxf.js,inPlan,10,cadcraft
 dxf.js,mtextRich,5,cadcraft
 dxf.js,pushAll,1,cadcraft
-dxf.js,extrusion,1,cadcraft
 dxf2000.js,enc0,12,cadcraft
 dxf2000.js,encU,10,cadcraft
 dyn-blocks.js,sameGeometry,47,cadcraft
@@ -737,7 +731,6 @@ fills-store.js,saveGrads,3,cadcraft
 findtext.js,findRegExp,1,cadcraft
 findtext.js,m0,1,cadcraft
 flatview.js,installFlatView,53,cadcraft
-flatview.js,edgeKey,34,cadcraft
 floors.js,floorsToLayers,23,cadcraft
 floors.js,deleteFloor,18,cadcraft
 floors.js,moveFloorTo,15,cadcraft
@@ -797,7 +790,6 @@ geom.js,blockBox,38,cadcraft
 geom.js,richRuns,34,cadcraft
 geom.js,entityBoundsSteps,29,cadcraft
 geom.js,centreOfRing,29,cadcraft
-geom.js,trackOf,24,cadcraft
 geom.js,distFlat,22,cadcraft
 geom.js,shxTrack,22,cadcraft
 geom.js,lineCell,19,cadcraft
@@ -1064,20 +1056,11 @@ lockedlayers.js,fadeFraction,4,cadcraft
 lockedlayers.js,cleanFade,1,cadcraft
 lwdisplay.js,lwPixels,6,cadcraft
 lwdisplay.js,lwDisplayOf,4,cadcraft
-m3d/io.js,dwgEnt0,87,cadcraft
-m3d/io.js,dxfEnt0,86,cadcraft
-m3d/io.js,acisGroup,40,cadcraft
-m3d/io.js,placementPositions,20,cadcraft
 m3d/io.js,addDrawingExtras,7,cadcraft
 m3d/io.js,cadExportInfo,5,cadcraft
-m3d/model.js,copyInto,20,cadcraft
-m3d/model.js,clipDefs,16,cadcraft
 m3d/model.js,defToJSON,12,cadcraft
 m3d/model.js,sameIds,10,cadcraft
-m3d/model.js,rollId,6,cadcraft
-m3d/model.js,softOf,5,cadcraft
 m3d/model.js,curveRemapper,4,cadcraft
-m3d/model.js,copyOwnGeometry,3,cadcraft
 m3d/model.js,meshHead,3,cadcraft
 m3d/model.js,furOfJSON,3,cadcraft
 m3d/model.js,setMeshHooks,1,cadcraft
@@ -1086,13 +1069,7 @@ m3d/model.js,structuredLight,1,cadcraft
 m3d/model.js,snapJSON,1,cadcraft
 m3d/model.js,starterFrom,1,cadcraft
 m3d/model.js,latticeOf,1,cadcraft
-m3d/tools.js,pieceOf,18,cadcraft
 m3d/tools.js,standHere,11,cadcraft
-m3d/tools.js,previewHint,7,cadcraft
-m3d/tools.js,planeText,6,cadcraft
-m3d/tools.js,stoppedWords,6,cadcraft
-m3d/tools.js,boxLines,5,cadcraft
-m3d/tools.js,liveArrayTip,4,cadcraft
 m3d/tools.js,registerTool,1,cadcraft
 makeviewport-cmd.js,box,1,cadcraft
 makeviewport.js,zoneOf,7,cadcraft
@@ -1135,7 +1112,6 @@ mline-edit.js,planMledit,68,cadcraft
 mline-edit.js,bundle,39,cadcraft
 mline-edit.js,endOp,15,cadcraft
 mline-edit.js,keptSide,9,cadcraft
-mline-edit.js,hasArc,8,cadcraft
 mline-edit.js,withMarks,7,cadcraft
 mline-edit.js,gapOp,7,cadcraft
 mline-edit.js,runOf,6,cadcraft
@@ -1384,7 +1360,6 @@ process/capeopen/foreign.js,materialToStream,7,cadcraft
 process/capeopen/foreign.js,solveWithForeign,1,cadcraft
 process/capeopen/host.js,loadPackages,9,cadcraft
 process/capeopen/host.js,runHost,1,cadcraft
-process/capeopen/mthermo.js,ours,62,cadcraft
 process/capeopen/names.js,casValid,5,cadcraft
 process/capeopen/names.js,phaseLabelOf,4,cadcraft
 process/capeopen/package.js,isAct,201,cadcraft
@@ -1476,7 +1451,6 @@ reviewlink.js,mapOfSheet,4,cadcraft
 rulers-cmd.js,kwOf,27,cadcraft
 rulers/guides.js,spaceKey,17,cadcraft
 rulers/guides.js,listFor,10,cadcraft
-rulers/guides.js,addGuide,8,cadcraft
 rulers/guides.js,hitGuide,8,cadcraft
 rulers/guides.js,toChunks,8,cadcraft
 rulers/guides.js,removeGuide,7,cadcraft
@@ -1742,7 +1716,6 @@ textrecover.js,isStraight,8,cadcraft
 textrecover.js,groupsBy,8,cadcraft
 textrecover.js,pointSeg,5,cadcraft
 textrecover.js,recognize,4,cadcraft
-textrecover.js,compOf,4,cadcraft
 textrecover.js,makeRef,1,cadcraft
 textrecover.js,recognizeSteps,1,cadcraft
 textrecover.js,letteringCount,1,cadcraft
@@ -1940,7 +1913,6 @@ walls-tools.js,styleFits,4,cadcraft
 walls-tools.js,wallsOf,3,cadcraft
 walls-tools.js,libWall,1,cadcraft
 walls-tools.js,newOne,1,cadcraft
-walls-tools.js,openingsOf,1,cadcraft
 walls-tools.js,needId,1,cadcraft
 walls-tools.js,installWallTools,1,cadcraft
 wblock.js,copyStyles,9,cadcraft
