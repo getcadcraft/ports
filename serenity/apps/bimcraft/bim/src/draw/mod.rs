@@ -31,6 +31,7 @@ pub mod resterrain;
 pub mod resviews;
 pub mod roof;
 pub mod rooms;
+pub mod section_cut_priority;
 pub mod schedule;
 pub mod sheetjob;
 pub mod skeleton;
