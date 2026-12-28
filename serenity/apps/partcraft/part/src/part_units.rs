@@ -239,3 +239,272 @@ mod tests {
         assert!(back.get("sizeUnits").is_none());
     }
 }
+
+// ── 0.15 MW.745: lengths in the assembly's panels and in Manufacture (millimeters stored; these only convert words).
+// The unit set here is the one this port's [`Units`] holds: millimeters, inches and feet-inches (no cm, m, decimal feet
+// or own unit: `drawing_units` does not read them).
+
+/// `isImperial(u)`: inches or feet-inches.
+pub fn is_imperial(u: Option<&Units>) -> bool {
+    u.is_some_and(|u| u.unit == "in" || u.unit == "ftin" || u.unit == "ft")
+}
+
+/// `isMm(u)`: no units, or millimeters.
+pub fn is_mm(u: Option<&Units>) -> bool {
+    u.is_none_or(|u| u.unit == "mm")
+}
+
+/// `markOf(u)`: the unit's mark (`mm`, `in`; feet-inches carries its own, so the empty text).
+pub fn mark_of(u: Option<&Units>) -> String {
+    match u {
+        None => "mm".to_string(),
+        Some(u) if u.unit == "mm" => "mm".to_string(),
+        Some(u) if u.unit == "ftin" => String::new(),
+        Some(u) => u.unit.clone(),
+    }
+}
+
+/// `perUnit(u)`: millimeters in one of the part's units.
+pub fn per_unit(u: Option<&Units>) -> f64 {
+    if is_mm(u) { 1.0 } else { INCH }
+}
+
+fn mark_in(u: Option<&Units>) -> String {
+    match u {
+        Some(x) if x.unit == "ftin" => "in".to_string(),
+        _ => mark_of(u),
+    }
+}
+
+fn factor_of(kind: &str, u: Option<&Units>) -> f64 {
+    match kind {
+        "feed" => {
+            if is_imperial(u) {
+                INCH
+            } else {
+                1.0
+            }
+        }
+        "speed" => {
+            if is_imperial(u) {
+                0.3048
+            } else {
+                1.0
+            }
+        }
+        "cm3" => {
+            if is_imperial(u) {
+                16.387064
+            } else {
+                1.0
+            }
+        }
+        "area" => per_unit(u).powi(2),
+        "vol" => per_unit(u).powi(3),
+        _ => per_unit(u),
+    }
+}
+
+/// `num(v, kind, u, dp)`: one number of that kind, converted and written (no unit mark). Millimeters: written to `dp`
+/// places, trailing zeros trimmed. A value that is not finite comes back as its text.
+pub fn num(v: f64, kind: &str, u: Option<&Units>, dp: usize) -> String {
+    if !v.is_finite() {
+        return js::num_str(v);
+    }
+    if is_mm(u) {
+        return js::num_str(js::fixed_num(v, dp));
+    }
+    let k = factor_of(kind, u);
+    if k == 1.0 {
+        return js::num_str(js::fixed_num(v, dp));
+    }
+    let p: f64 = js::to_precision(v / k, 6).parse().unwrap_or(f64::NAN);
+    js::num_str(p + 0.0)
+}
+
+fn is_letter(c: char) -> bool {
+    c.is_alphabetic()
+}
+
+/// The unit word at the start of `s` (`cm³`, `m/min`, `mm` / `мм` / `مم` with `/min`, `/tooth`, `²`, `³`), its length in
+/// bytes, when no letter follows it.
+fn unit_word(s: &str) -> Option<usize> {
+    let word = |w: &str| s.starts_with(w).then_some(w.len());
+    let end = if let Some(n) = word("cm³") {
+        n
+    } else if let Some(n) = word("m/min") {
+        n
+    } else {
+        let mut n = 0;
+        for base in ["mm", "мм", "مم"] {
+            if s.starts_with(base) {
+                n = base.len();
+                for tail in ["/min", "/tooth", "²", "³"] {
+                    if s[n..].starts_with(tail) {
+                        n += tail.len();
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        if n == 0 {
+            return None;
+        }
+        n
+    };
+    if s[end..].chars().next().is_some_and(is_letter) { None } else { Some(end) }
+}
+
+fn mark_for2(word: &str, u: Option<&Units>) -> String {
+    if word == "m/min" {
+        return if is_imperial(u) { "ft/min".into() } else { word.into() };
+    }
+    if word == "cm³" {
+        return if is_imperial(u) { "in³".into() } else { word.into() };
+    }
+    let base = word.chars().take(2).map(char::len_utf8).sum::<usize>();
+    let tail = &word[base..];
+    if tail == "/min" || tail == "/tooth" {
+        return if is_imperial(u) { format!("in{tail}") } else { word.into() };
+    }
+    format!("{}{}", mark_in(u), tail)
+}
+
+/// `words(text, u)`: a label or a sentence with no numbers of its own: "Feed (mm/min)" → "Feed (in/min)".
+pub fn words(text: &str, u: Option<&Units>) -> String {
+    if is_mm(u) {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    let mut i = 0;
+    while i < text.len() {
+        let rest = &text[i..];
+        let c = rest.chars().next().unwrap_or(' ');
+        if !prev.is_some_and(is_letter)
+            && let Some(n) = unit_word(rest)
+        {
+            out.push_str(&mark_for2(&rest[..n], u));
+            prev = rest[..n].chars().last();
+            i += n;
+            continue;
+        }
+        out.push(c);
+        prev = Some(c);
+        i += c.len_utf8();
+    }
+    out
+}
+
+/// A number `-?\d+(\.\d+)?` at the start of `s`: its byte length.
+fn number_at(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut i = usize::from(b.first() == Some(&b'-'));
+    let d0 = i;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == d0 {
+        return None;
+    }
+    if i + 1 < b.len() && b[i] == b'.' && b[i + 1].is_ascii_digit() {
+        i += 1;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+    }
+    Some(i)
+}
+
+/// The separator of a number list (`\s*(×|,|–| to )\s*`) at the start of `s`: its byte length.
+fn list_sep(s: &str) -> Option<usize> {
+    let ws = |t: &str| t.len() - t.trim_start_matches(char::is_whitespace).len();
+    let a = ws(s);
+    let rest = &s[a..];
+    for sep in ["×", ",", "–"] {
+        if rest.starts_with(sep) {
+            let r2 = &rest[sep.len()..];
+            return Some(a + sep.len() + ws(r2));
+        }
+    }
+    // " to ": the regex's `\s*` gives its last space back
+    if rest.starts_with("to ") && s[..a].ends_with(' ') {
+        let r2 = &rest[3..];
+        return Some(a + 3 + ws(r2));
+    }
+    None
+}
+
+/// What the sentence regex takes at the start of `s`: (end of the numbers, end of the gap, end of the word).
+fn sentence_at(s: &str) -> Option<(usize, usize, usize)> {
+    // the list ends after each number it can end after; longest first, as the regex's greedy loop backs off
+    let mut ends = vec![number_at(s)?];
+    loop {
+        let last = *ends.last()?;
+        let Some(sep) = list_sep(&s[last..]) else { break };
+        let Some(n) = number_at(&s[last + sep..]) else { break };
+        ends.push(last + sep + n);
+    }
+    for &e in ends.iter().rev() {
+        let gap = s[e..].len() - s[e..].trim_start_matches(char::is_whitespace).len();
+        if let Some(w) = unit_word(&s[e + gap..]) {
+            return Some((e, e + gap, e + gap + w));
+        }
+    }
+    None
+}
+
+/// `sentence(text, u)`: a finished sentence with numbers before their unit ("12 × 8 mm", "0.5 mm/tooth"): both converted.
+pub fn sentence(text: &str, u: Option<&Units>) -> String {
+    if is_mm(u) {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    let mut i = 0;
+    while i < text.len() {
+        let rest = &text[i..];
+        let c = rest.chars().next().unwrap_or(' ');
+        let blocked = prev.is_some_and(|p| p.is_alphanumeric() || p == '_' || p == '.');
+        if !blocked && let Some((ne, ge, we)) = sentence_at(rest) {
+            let word = &rest[ge..we];
+            let kind = if word == "m/min" {
+                "speed"
+            } else if word == "cm³" {
+                "cm3"
+            } else if word.ends_with("/min") || word.ends_with("/tooth") {
+                "feed"
+            } else if word.ends_with('²') {
+                "area"
+            } else if word.ends_with('³') {
+                "vol"
+            } else {
+                "len"
+            };
+            // every number of the list converted
+            let nums = &rest[..ne];
+            let mut j = 0;
+            while j < nums.len() {
+                if let Some(n) = number_at(&nums[j..]) {
+                    let v = cc_cad::js::str_to_number(&nums[j..j + n]);
+                    out.push_str(&num(v, kind, u, 3));
+                    j += n;
+                } else {
+                    let ch = nums[j..].chars().next().unwrap_or(' ');
+                    out.push(ch);
+                    j += ch.len_utf8();
+                }
+            }
+            out.push_str(&rest[ne..ge]);
+            out.push_str(&mark_for2(word, u));
+            prev = word.chars().last();
+            i += we;
+            continue;
+        }
+        out.push(c);
+        prev = Some(c);
+        i += c.len_utf8();
+    }
+    words(&out, u)
+}
