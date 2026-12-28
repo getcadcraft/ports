@@ -55,6 +55,7 @@ pub mod geom2d;
 pub mod geomclean;
 pub mod hatch;
 pub mod hatch_gradient;
+pub mod hatch_real;
 pub mod holenote;
 pub mod jsmath;
 pub mod layermove;
