@@ -1,5 +1,5 @@
 //! generateProgram and the cam-paths.js operations (0.17.0) against the JS: `tests/cam_program_a3_oracle.mjs` built small
-//! solids (three blocks with a pocket, a through hole, a blind hole and a big hole, and a wedge), ran the unchanged JS on 76 studies and
+//! solids (three blocks with a pocket, a through hole, a blind hole and a big hole, and a wedge), ran the unchanged JS on 84 studies and
 //! saved every path (moves up to 40 per path), the info, warnings, simulation result and holder result, and the grbl and fanuc
 //! G-code (length, FNV-1a hash of the bytes and its first lines). Every case is replayed here. Numbers at 1e-9 (relative), G-code
 //! byte for byte.
@@ -101,6 +101,8 @@ fn run_case(regen: &Value, c: &Value) -> Result<Vec<String>, String> {
         let m = jv::arr(q.get("moves")).to_vec();
         jv::set(&mut q, "nMoves", jv::unum(m.len()));
         jv::del(&mut q, "moves");
+        jv::del(&mut q, "op");
+        jv::del(&mut q, "tool");
         paths.push(q);
         moves.push(Value::Array(m));
     }

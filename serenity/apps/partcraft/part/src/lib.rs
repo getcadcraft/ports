@@ -102,6 +102,7 @@ pub mod cam_pattern;
 pub mod cam_post;
 pub mod cam_postdef;
 pub mod cam_posts_builtin;
+pub mod cam_probe_ops;
 pub mod cam_program;
 pub mod cam_radial;
 pub mod cam_relief;
