@@ -250,3 +250,75 @@ pub fn parse(text: &str) -> Option<J> {
     p.ws();
     if p.i == p.b.len() { Some(v) } else { None }
 }
+
+impl J {
+    /// `JSON.stringify(v)`.
+    pub fn stringify(&self) -> String {
+        let mut o = String::new();
+        self.write(&mut o, None, 0);
+        o
+    }
+    /// `JSON.stringify(v, null, indent)`.
+    pub fn stringify_pretty(&self, indent: usize) -> String {
+        let mut o = String::new();
+        self.write(&mut o, Some(indent), 0);
+        o
+    }
+    fn write(&self, o: &mut String, indent: Option<usize>, level: usize) {
+        let nl = |o: &mut String, lv: usize| {
+            if let Some(n) = indent {
+                o.push('\n');
+                o.push_str(&" ".repeat(n.saturating_mul(lv)));
+            }
+        };
+        match self {
+            J::Null => o.push_str("null"),
+            J::Bool(b) => o.push_str(if *b { "true" } else { "false" }),
+            J::Num(n) => {
+                if n.is_finite() {
+                    o.push_str(&crate::write::js_num(*n));
+                } else {
+                    o.push_str("null");
+                }
+            }
+            J::Str(s) => crate::util::push_json_str(o, s),
+            J::Arr(a) => {
+                if a.is_empty() {
+                    o.push_str("[]");
+                    return;
+                }
+                o.push('[');
+                for (k, x) in a.iter().enumerate() {
+                    if k > 0 {
+                        o.push(',');
+                    }
+                    nl(o, level.saturating_add(1));
+                    x.write(o, indent, level.saturating_add(1));
+                }
+                nl(o, level);
+                o.push(']');
+            }
+            J::Obj(m) => {
+                if m.is_empty() {
+                    o.push_str("{}");
+                    return;
+                }
+                o.push('{');
+                for (k, (n, x)) in m.iter().enumerate() {
+                    if k > 0 {
+                        o.push(',');
+                    }
+                    nl(o, level.saturating_add(1));
+                    crate::util::push_json_str(o, n);
+                    o.push(':');
+                    if indent.is_some() {
+                        o.push(' ');
+                    }
+                    x.write(o, indent, level.saturating_add(1));
+                }
+                nl(o, level);
+                o.push('}');
+            }
+        }
+    }
+}
