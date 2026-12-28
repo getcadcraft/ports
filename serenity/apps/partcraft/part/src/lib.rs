@@ -160,6 +160,7 @@ pub mod sheet_forms_own;
 pub mod sheet_gusset;
 pub mod sheet_join;
 pub mod sheet_limits;
+pub mod sheet_loft;
 pub mod sheet_mesh;
 pub mod sheet_profile;
 pub mod sheet_projcut;
