@@ -49,6 +49,7 @@ pub mod dimstyle;
 pub mod display;
 pub mod draft_small;
 pub mod edit;
+pub mod fills_store;
 pub mod font;
 pub mod geom;
 pub mod geom2d;
