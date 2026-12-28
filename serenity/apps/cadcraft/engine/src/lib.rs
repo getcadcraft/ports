@@ -60,6 +60,7 @@ pub mod shortcuts;
 pub mod tancircle;
 pub mod ucs;
 pub mod ws3d;
+pub mod xref_watch;
 
 pub use engine::{Ctx, Engine, Host, IdSet, Opts, Pick, PickedDrawing, PickedFile, Reply, Sel, Tan};
 pub use lang::Lang;
