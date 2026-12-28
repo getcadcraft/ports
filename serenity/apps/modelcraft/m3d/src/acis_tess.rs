@@ -1,5 +1,6 @@
 //! acis/tess.js — the faces of decoded ACIS bodies → triangles for display (cc-acis, docs/ACIS-READER.md § 5–6).
-//! Ported from `modelcraft-v0.16.0/app/acis/tess.js` (shipped unchanged by CadCraft, ModelCraft and PartCraft), on
+//! Ported from `modelcraft-v0.16.0/app/acis/tess.js` (shipped unchanged by CadCraft, ModelCraft and PartCraft), plus the
+//! 0.17.0 change that alters results (a cone face's row step has a floor of 1/64 of the solid's size), on
 //! [`crate::acis_geom`] (`geom.js`) and [`crate::acis_cdt`] (`cdt.js`).
 //!
 //! Every edge is sampled once and shared by the faces on both sides, so a closed shell stays closed. Faces are laid out
@@ -8,7 +9,7 @@
 //!
 //! What it runs on is a [`Dec`]: the records `model.js` `decode()` makes from a SAT / SAB token list (bodies, lumps,
 //! shells, faces, loops, coedges, edges, vertices, points, transforms, surfaces and curves). The tokeniser and the
-//! decoder (`tokens.js`, `model.js`, `index.js`) are not part of this module; a `Dec` is built by the caller.
+//! decoder are [`crate::acis_tokens`] and [`crate::acis_model`] (`decode` builds the `Dec`); `index.js` is [`crate::acis_read`].
 //!
 //! Where the JS would throw a TypeError (an ellipse edge whose major axis lies along its normal: `unit()` is null and
 //! `cross` reads it) the port returns [`AcisError::Type`]. Where a JS loop would never end on an infinite angle the port
@@ -477,6 +478,8 @@ struct Qual<'a> {
     q: &'a Q,
     sag_abs: f64,
     dry: bool,
+    /// the size of the whole thing (for tolerances), as `tessellate` measures it
+    size: f64,
 }
 
 impl Qual<'_> {
@@ -746,13 +749,19 @@ fn face_steps(surf: &Surf, qual: &Qual) -> (f64, f64) {
     let su = js::or(surf.scale_u, 1.0);
     let sv = js::or(surf.scale_v, 1.0);
     if q.legacy {
-        return (q.step, if surf.kind == SurfType::Cone { js::max(q.step * su * 3.0, 1e-12) } else { q.step });
+        // (0.17.0: along the axis a cone face needs no rows finer than 1/64 of the solid's size)
+        return (q.step, if surf.kind == SurfType::Cone { js::max(js::max(q.step * su * 3.0, qual.size / 64.0), 1e-12) } else { q.step });
     }
     if surf.kind == SurfType::Cone {
         // v is a length: a grid of one arc step when a distance or an edge is asked for (so no facet leaps over rim points)
         let step_u = qual.rad_step(su, 1.3, 2.0);
         // (with the angle alone, three arc steps as before: nothing is promised about the distance then)
         let mut v = js::max(step_u * su * (if qual.sag_abs > 0.0 || q.max_edge > 0.0 { 1.0 } else { 3.0 }), 1e-12);
+        // along the axis the face is straight: more rows add no accuracy. With only the angle set, a minimum step of 1/64 of
+        // the solid's size (0.17.0: a 5.6 m profile with 3 mm round corners became millions of triangles)
+        if !(qual.sag_abs > 0.0) && !(q.max_edge > 0.0) && qual.size > 0.0 {
+            v = js::max(v, qual.size / 64.0);
+        }
         if q.max_edge > 0.0 {
             v = js::min(v, q.max_edge / 2.0);
         }
@@ -1808,7 +1817,7 @@ fn tessellate_once(dec: &Dec, opts: &Opts, q: &Q, dry: bool) -> Result<Tess, Aci
     } else {
         q.sag
     };
-    let qual = Qual { q, sag_abs, dry };
+    let qual = Qual { q, sag_abs, dry, size };
     let sampler = Sampler {
         dec,
         qual: &qual,
