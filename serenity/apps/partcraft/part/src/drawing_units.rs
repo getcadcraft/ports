@@ -9,49 +9,137 @@
 
 use crate::display_units::{FRACTION_STEPS, INCH, fmt_shop, on_step};
 use crate::js;
+use crate::jv;
 use serde_json::Value;
 
 pub use crate::display_units::FRACTION_STEPS as STEPS;
 
-/// The choices a person is offered.
-pub const CHOICES: [&str; 4] = ["mm", "in", "infrac", "ftin"];
+/// The choices a person is offered (0.15 MW.745: a sheet takes decimal feet too, and a unit of one's own).
+pub const CHOICES: [&str; 7] = ["mm", "cm", "m", "ft", "in", "infrac", "ftin"];
+/// `MEASURE_CHOICES`.
+pub const MEASURE_CHOICES: [&str; 7] = ["mm", "cm", "m", "ft", "in", "infrac", "ftin"];
+/// `PICK_MM`: millimeters in one of the plain decimal units beside millimeters.
+pub const PICK_MM: [(&str, f64); 3] = [("cm", 10.0), ("m", 1000.0), ("ft", 304.8)];
+/// `OWN_MM`: the range of millimeters in one of a unit of one's own.
+pub const OWN_MM: [f64; 2] = [0.001, 1e6];
+
+/// A unit the person named: `{ name, mark, mm (millimeters in one) }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Own {
+    pub name: String,
+    pub mark: String,
+    pub mm: f64,
+}
 
 /// A saved units object (checked and tidied by [`read_units`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Units {
     pub unit: String,
     pub style: Option<String>,
     pub step: Option<u32>,
     pub dual: bool,
+    /// 0.15 MW.745: the named unit of `unit: 'own'`.
+    pub own: Option<Own>,
+    /// 0.15 MW.620: decimal places kept with the part's unit (only read for a part, `metric`).
+    pub places: Option<u32>,
 }
 
 impl Units {
     /// Plain millimeters.
     pub fn mm() -> Units {
-        Units { unit: "mm".into(), style: None, step: None, dual: false }
+        Units { unit: "mm".into(), style: None, step: None, dual: false, own: None, places: None }
     }
-    /// The object as the JS holds it: `{ unit, style?, step?, dual? }`.
+    /// The object as the JS holds it: `{ unit, name?, mark?, mm?, style?, step?, dual?, places? }`.
     pub fn to_json(&self) -> Value {
-        let mut o = crate::jv::obj(vec![("unit", self.unit.as_str().into())]);
+        let mut o = jv::obj(vec![("unit", self.unit.as_str().into())]);
+        if let Some(w) = &self.own {
+            jv::set(&mut o, "name", w.name.as_str().into());
+            jv::set(&mut o, "mark", w.mark.as_str().into());
+            jv::set(&mut o, "mm", jv::num(w.mm));
+        }
         if let Some(s) = &self.style {
-            crate::jv::set(&mut o, "style", s.as_str().into());
+            jv::set(&mut o, "style", s.as_str().into());
         }
         if let Some(s) = self.step {
-            crate::jv::set(&mut o, "step", Value::from(s));
+            jv::set(&mut o, "step", Value::from(s));
         }
         if self.dual {
-            crate::jv::set(&mut o, "dual", true.into());
+            jv::set(&mut o, "dual", true.into());
+        }
+        if let Some(p) = self.places {
+            jv::set(&mut o, "places", Value::from(p));
         }
         o
     }
 }
 
+/// `perOf(u)`: millimeters in one of a plain decimal unit, else 0 (millimeters, inches, feet and inches).
+pub fn per_of(u: Option<&Units>) -> f64 {
+    match u {
+        None => 0.0,
+        Some(u) if u.unit == "own" => {
+            let mm = u.own.as_ref().map_or(0.0, |o| o.mm);
+            if mm.is_nan() { 0.0 } else { mm }
+        }
+        Some(u) => PICK_MM.iter().find(|(k, _)| *k == u.unit).map_or(0.0, |(_, v)| *v),
+    }
+}
+/// `isMetricPick(u)`.
+pub fn is_metric_pick(u: Option<&Units>) -> bool {
+    per_of(u) > 0.0
+}
+/// `markFor(u)`: the unit's mark.
+pub fn mark_for(u: Option<&Units>) -> String {
+    match u {
+        None => "mm".into(),
+        Some(u) if u.unit == "own" => u.own.as_ref().map_or_else(String::new, |o| o.mark.clone()),
+        Some(u) => u.unit.clone(),
+    }
+}
+
+/// `readOwnUnit(v)`: a named unit checked and tidied → `{ name, mark, mm }`, or none.
+pub fn read_own_unit(v: Option<&Value>) -> Option<Own> {
+    let v = v.filter(|v| v.is_object())?;
+    let clean = |x: Option<&Value>, n: usize| -> String {
+        match x.and_then(Value::as_str) {
+            Some(s) => {
+                let t: String = s.chars().filter(|c| !(*c <= '\u{1f}' || *c == '<' || *c == '>')).collect();
+                js::slice16(js::trim(&t), n)
+            }
+            None => String::new(),
+        }
+    };
+    let name = clean(v.get("name"), 24);
+    let mark = clean(v.get("mark"), 8);
+    let mm = number_of(v.get("mm"));
+    if !name.is_empty() && !mark.is_empty() && mm >= OWN_MM[0] && mm <= OWN_MM[1] { Some(Own { name, mark, mm }) } else { None }
+}
+/// JS `Number(x)` of a JSON value.
+fn number_of(x: Option<&Value>) -> f64 {
+    match x {
+        None | Some(Value::Null) => {
+            if x.is_none() {
+                f64::NAN
+            } else {
+                0.0
+            }
+        }
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::String(s)) => js::str_num(s),
+        Some(other) => jv::as_num(Some(other)).unwrap_or(f64::NAN),
+    }
+}
+
 /// `readUnits(v)`: a saved units object checked and tidied → a new object, or none when it is not one.
 pub fn read_units(v: Option<&Value>) -> Option<Units> {
+    read_units_with(v, false)
+}
+/// `readUnits(v, metric)`: with `metric` the decimal places of the part's unit count too (never a drawing's).
+pub fn read_units_with(v: Option<&Value>, metric: bool) -> Option<Units> {
     let v = v?;
     let o = v.as_object()?;
     let unit = o.get("unit").and_then(Value::as_str)?;
-    if !matches!(unit, "mm" | "in" | "ftin") {
+    if !matches!(unit, "mm" | "cm" | "m" | "ft" | "in" | "ftin" | "own") {
         return None;
     }
     if let Some(style) = o.get("style")
@@ -72,13 +160,17 @@ pub fn read_units(v: Option<&Value>) -> Option<Units> {
         }
         step_out = Some(n);
     }
-    let mut out = Units { unit: unit.to_string(), style: None, step: None, dual: false };
-    if unit != "mm" && o.get("style").and_then(Value::as_str) == Some("fraction") {
+    let own = if unit == "own" { Some(read_own_unit(Some(v))?) } else { None };
+    let mut out = Units { unit: unit.to_string(), style: None, step: None, dual: false, own, places: None };
+    if (unit == "in" || unit == "ftin") && o.get("style").and_then(Value::as_str) == Some("fraction") {
         out.style = Some("fraction".into());
         out.step = Some(step_out.unwrap_or(16));
     }
     if o.get("dual") == Some(&Value::Bool(true)) {
         out.dual = true;
+    }
+    if metric && let Some(p) = jv::int(o.get("places")).filter(|p| *p >= 0.0 && *p <= 4.0) {
+        out.places = Some(p as u32);
     }
     Some(out)
 }
@@ -97,6 +189,12 @@ pub fn choice_of(u: Option<&Units>) -> &'static str {
     match u {
         None => "mm",
         Some(u) if u.unit == "mm" => "mm",
+        Some(u) if per_of(Some(u)) != 0.0 || u.unit == "own" => match u.unit.as_str() {
+            "cm" => "cm",
+            "m" => "m",
+            "ft" => "ft",
+            _ => "own",
+        },
         Some(u) if u.unit == "ftin" => "ftin",
         Some(u) if u.style.as_deref() == Some("fraction") => "infrac",
         Some(_) => "in",
@@ -105,11 +203,29 @@ pub fn choice_of(u: Option<&Units>) -> &'static str {
 
 /// `unitsFor(choice, step, dual)`.
 pub fn units_for(choice: &str, step: u32, dual: bool) -> Units {
-    let mut u = match choice {
-        "in" => Units { unit: "in".into(), style: None, step: None, dual: false },
-        "infrac" => Units { unit: "in".into(), style: Some("fraction".into()), step: Some(step), dual: false },
-        "ftin" => Units { unit: "ftin".into(), style: Some("fraction".into()), step: Some(step), dual: false },
-        _ => Units::mm(),
+    units_for_own(choice, step, dual, None)
+}
+/// `unitsFor(choice, step, dual, own)`: with a unit of one's own for the choice 'own'.
+pub fn units_for_own(choice: &str, step: u32, dual: bool, own: Option<&Value>) -> Units {
+    let mk = |unit: &str, style: Option<&str>, step: Option<u32>, own: Option<Own>| Units {
+        unit: unit.into(),
+        style: style.map(str::to_string),
+        step,
+        dual: false,
+        own,
+        places: None,
+    };
+    let mut u = if choice == "own" && read_own_unit(own).is_some() {
+        mk("own", None, None, read_own_unit(own))
+    } else if PICK_MM.iter().any(|(k, _)| *k == choice) {
+        mk(choice, None, None, None)
+    } else {
+        match choice {
+            "in" => mk("in", None, None, None),
+            "infrac" => mk("in", Some("fraction"), Some(step), None),
+            "ftin" => mk("ftin", Some("fraction"), Some(step), None),
+            _ => Units::mm(),
+        }
     };
     if dual {
         u.dual = true;
@@ -131,14 +247,33 @@ fn plain_value(v: Option<&Value>) -> bool {
     let unit = o.get("unit").and_then(Value::as_str).unwrap_or("mm");
     unit != "mm" || o.get("dual") == Some(&Value::Bool(true))
 }
+fn unit_is(v: Option<&Value>, names: &[&str]) -> bool {
+    v.and_then(|u| u.get("unit")).and_then(Value::as_str).is_some_and(|s| names.contains(&s))
+}
 
 /// `drawingUsesUnits(d)`: does this drawing show anything other than plain millimeters?
 pub fn drawing_uses_units(d: Option<&Value>) -> bool {
-    let Some(d) = d else { return false };
+    let Some(d) = d.filter(|d| jv::truthy(Some(d))) else { return false };
     if plain_value(d.get("units")) {
         return true;
     }
-    d.get("dims").and_then(Value::as_array).is_some_and(|dims| dims.iter().any(|m| plain_value(m.get("units"))))
+    jv::arr(d.get("dims")).iter().any(|m| plain_value(m.get("units")))
+}
+fn uses_pick(d: Option<&Value>, names: &[&str]) -> bool {
+    let Some(d) = d.filter(|d| jv::truthy(Some(d))) else { return false };
+    unit_is(d.get("units"), names)
+        || jv::arr(d.get("dims")).iter().any(|m| unit_is(m.get("units"), names))
+        || jv::arr(d.get("sheets"))
+            .iter()
+            .any(|s| unit_is(s.get("units"), names) || jv::arr(s.get("dims")).iter().any(|m| unit_is(m.get("units"), names)))
+}
+/// `drawingUsesMetric(d)`: centimeters or meters on a sheet or a dimension?
+pub fn drawing_uses_metric(d: Option<&Value>) -> bool {
+    uses_pick(d, &["cm", "m"])
+}
+/// `drawingUsesFeetOwn(d)`: decimal feet or a named unit on a sheet or a dimension?
+pub fn drawing_uses_feet_own(d: Option<&Value>) -> bool {
+    uses_pick(d, &["ft", "own"])
 }
 
 /// The result of [`units_of_dim`].
@@ -155,7 +290,9 @@ pub fn units_of_dim(drawing: Option<&Value>, m: Option<&Value>) -> DimUnits {
     let sheet = drawing.and_then(|d| read_units(d.get("units")));
     let own = m.and_then(|x| read_units(x.get("units")));
     let u = own.clone().or_else(|| sheet.clone());
-    let mark = own.is_some() && is_inch(own.as_ref()) != is_inch(sheet.as_ref());
+    let family =
+        |x: Option<&Units>| -> String { if is_inch(x) { "in".into() } else { x.map_or_else(|| "mm".to_string(), |u| u.unit.clone()) } };
+    let mark = own.is_some() && family(own.as_ref()) != family(sheet.as_ref());
     if mark { DimUnits { units: u, mark: true } } else { DimUnits { units: plain(u.as_ref()), mark: false } }
 }
 
@@ -179,9 +316,33 @@ pub struct FigureOpts<'a> {
     pub exact: bool,
 }
 
+/// `pickWords(mm, u, dec)`: a figure in cm, m, ft or a unit of one's own: the dimension's decimals, else trimmed.
+pub fn pick_words(mm: f64, u: &Units, dec: Option<u32>) -> String {
+    let v = mm / per_of(Some(u));
+    let s = match dec {
+        Some(d) => js::to_fixed(v, d as usize),
+        None => {
+            let dp = match u.unit.as_str() {
+                "cm" => 3,
+                "m" => 5,
+                _ => 4,
+            };
+            js::num_str(js::fixed_num(v, dp))
+        }
+    };
+    // /^-[0.]+$/
+    if s.starts_with('-') && s.len() > 1 && s[1..].chars().all(|c| c == '0' || c == '.') { s[1..].to_string() } else { s }
+}
+
 /// `figure(mm, u, opts)`: one length as a figure, e.g. "Ø0.500 [Ø12.7]".
 pub fn figure(mm: f64, u: Option<&Units>, o: FigureOpts) -> String {
     let sym = o.sym;
+    if per_of(u) != 0.0
+        && let Some(x) = u
+    {
+        let main = format!("{sym}{}{}", pick_words(mm, x, o.dec), if o.mark { format!(" {}", mark_for(u)) } else { String::new() });
+        return if x.dual { format!("{main} [{sym}{}]", fmt_shop(mm, "in", "decimal", None, None)) } else { main };
+    }
     if !is_inch(u) {
         let mut main = format!("{sym}{}", mm_words(mm, o.dec));
         if o.mark {
@@ -204,6 +365,195 @@ pub fn figure(mm: f64, u: Option<&Units>, o: FigureOpts) -> String {
         words.push('"');
     }
     if u.is_some_and(|x| x.dual) { format!("{sym}{words} [{sym}{}]", mm_words(mm, None)) } else { format!("{sym}{words}") }
+}
+
+/// `noLeadZero(text)`: ASME writes an inch figure below one with no zero before the mark: "0.500" → ".500", "-0.25" → "-.25".
+pub fn no_lead_zero(text: &str) -> String {
+    let c: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    // /(^|[^0-9.])0\.(?=[0-9])/g
+    while i < c.len() {
+        let try_at = |p: usize| p + 2 < c.len() && c[p] == '0' && c[p + 1] == '.' && c[p + 2].is_ascii_digit();
+        if i == 0 && try_at(0) {
+            out.push('.');
+            i += 2;
+            continue;
+        }
+        if !(c[i].is_ascii_digit() || c[i] == '.') && i + 1 < c.len() && try_at(i + 1) {
+            out.push(c[i]);
+            out.push('.');
+            i += 3;
+            continue;
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
+}
+
+/// How a drawing writes its figures (MW.385).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rules {
+    /// Text level in a break of the line.
+    pub level: bool,
+    /// A comma for the decimal mark.
+    pub comma: bool,
+    /// No zeros after the mark.
+    pub trim: bool,
+    /// No zero before the mark in inches.
+    pub asme: bool,
+}
+
+/// `dimRules(d, appLang)`: how a drawing writes its figures.
+pub fn dim_rules(d: Option<&Value>, app_lang: &str) -> Rules {
+    let d = d.filter(|d| jv::truthy(Some(d)));
+    let get = |k: &str| d.and_then(|d| d.get(k));
+    let asme = jv::is_str(get("standard"), "asme");
+    let level = if jv::truthy(get("dimText")) { jv::is_str(get("dimText"), "level") } else { asme };
+    let lang = if jv::truthy(get("language")) { js::string_of(get("language")) } else { app_lang.to_string() };
+    Rules {
+        level,
+        comma: jv::is_str(get("decimal"), "comma") || (jv::is_str(get("decimal"), "lang") && comma_lang(&lang)),
+        trim: jv::is_str(get("zeros"), "trim"),
+        asme,
+    }
+}
+
+/// `commaLang(code)`: does this language write a comma for the decimal mark? (ICU's number patterns for the language tags.)
+pub fn comma_lang(code: &str) -> bool {
+    if code.contains('_') {
+        return false;
+    }
+    let tag = code.to_string();
+    let mut parts = tag.split('-');
+    let lang = parts.next().unwrap_or("").to_ascii_lowercase();
+    let region = parts.find(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic())).map(str::to_ascii_uppercase);
+    if lang.is_empty() || !lang.chars().all(|c| c.is_ascii_alphabetic()) || lang.len() < 2 || lang.len() > 3 {
+        return false;
+    }
+    const COMMA: [&str; 50] = [
+        "af", "az", "be", "bg", "bs", "ca", "cs", "da", "de", "el", "es", "et", "eu", "fi", "fo", "fr", "gl", "hr", "hu", "hy", "id", "is",
+        "it", "ka", "kk", "kl", "lt", "lv", "mk", "nb", "nl", "nn", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "tr", "uk",
+        "uz", "vi", "ky", "lo", "lb", "tk",
+    ];
+    // regions whose usage differs from the language's own
+    const POINT_REGIONS: [(&str, &str); 7] =
+        [("es", "MX"), ("es", "US"), ("es", "PR"), ("es", "DO"), ("es", "GT"), ("de", "CH"), ("it", "CH")];
+    const COMMA_REGIONS: [(&str, &str); 1] = [("en", "ZA")];
+    let base = COMMA.contains(&lang.as_str());
+    match region.as_deref() {
+        Some(r) if POINT_REGIONS.iter().any(|(l, rr)| *l == lang && *rr == r) => false,
+        Some(r) if COMMA_REGIONS.iter().any(|(l, rr)| *l == lang && *rr == r) => true,
+        _ => base,
+    }
+}
+
+/// `styleFigure(text, rules, inch)`: a figure written by those rules. Only digits next to a point change.
+pub fn style_figure(text: &str, rules: Option<&Rules>, inch: bool) -> String {
+    let mut s = text.to_string();
+    let Some(r) = rules else { return s };
+    if r.trim {
+        s = trim_zeros(&s);
+    }
+    if r.asme && inch {
+        s = no_lead_zero(&s);
+    }
+    if r.comma {
+        s = commas(&s);
+    }
+    s
+}
+fn trim_zeros(s: &str) -> String {
+    // s.replace(/(\d*\.\d*?)0+(?![\d])/g, '$1').replace(/(\d)\.(?![\d])/g, '$1')
+    let c: Vec<char> = s.chars().collect();
+    let n = c.len();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < n {
+        let mut j = i;
+        while j < n && c[j].is_ascii_digit() {
+            j += 1;
+        }
+        let mut hit: Option<(usize, usize)> = None;
+        if j < n && c[j] == '.' {
+            let mut p = j + 1;
+            loop {
+                let mut z = p;
+                while z < n && c[z] == '0' {
+                    z += 1;
+                }
+                if z > p && !(z < n && c[z].is_ascii_digit()) {
+                    hit = Some((p, z));
+                    break;
+                }
+                if p < n && c[p].is_ascii_digit() {
+                    p += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        match hit {
+            Some((p, z)) => {
+                out.extend(&c[i..p]);
+                i = z;
+            }
+            None => {
+                out.push(c[i]);
+                i += 1;
+            }
+        }
+    }
+    let c: Vec<char> = out.chars().collect();
+    let mut o2 = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i].is_ascii_digit() && i + 1 < c.len() && c[i + 1] == '.' && !(i + 2 < c.len() && c[i + 2].is_ascii_digit()) {
+            o2.push(c[i]);
+            i += 2;
+        } else {
+            o2.push(c[i]);
+            i += 1;
+        }
+    }
+    o2
+}
+fn commas(s: &str) -> String {
+    // s.replace(/(\d)\.(?=\d)/g, '$1,').replace(/(^|[^\d.,])\.(?=\d)/g, '$1,')
+    let c: Vec<char> = s.chars().collect();
+    let mut a = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i].is_ascii_digit() && i + 2 < c.len() && c[i + 1] == '.' && c[i + 2].is_ascii_digit() {
+            a.push(c[i]);
+            a.push(',');
+            i += 2;
+        } else {
+            a.push(c[i]);
+            i += 1;
+        }
+    }
+    let c: Vec<char> = a.chars().collect();
+    let mut b = String::new();
+    let mut i = 0;
+    let dot_digit = |p: usize| p + 1 < c.len() && c[p] == '.' && c[p + 1].is_ascii_digit();
+    while i < c.len() {
+        if i == 0 && dot_digit(0) {
+            b.push(',');
+            i += 1;
+            continue;
+        }
+        if !(c[i].is_ascii_digit() || c[i] == '.' || c[i] == ',') && dot_digit(i + 1) {
+            b.push(c[i]);
+            b.push(',');
+            i += 2;
+            continue;
+        }
+        b.push(c[i]);
+        i += 1;
+    }
+    b
 }
 
 fn is_zero(s: &str) -> bool {
@@ -243,7 +593,7 @@ pub fn tol_words(mm: f64, u: Option<&Units>, signed: bool) -> (String, Option<St
     let sign = if signed && mm > 5e-7 { "+" } else { "" };
     let zero = mm.abs() < 5e-7;
     let inch = if zero { "0".to_string() } else { format!("{sign}{}{}", tol_inch(mm), if is_fraction(u) { "\"" } else { "" }) };
-    let metric = if zero { "0".to_string() } else { format!("{sign}{}", trim4(mm)) };
+    let metric = if zero { "0".to_string() } else { format!("{sign}{}", trim4(if per_of(u) != 0.0 { mm / per_of(u) } else { mm })) };
     let dual = u.is_some_and(|x| x.dual);
     if is_inch(u) { (inch, if dual { Some(metric) } else { None }) } else { (metric, if dual { Some(inch) } else { None }) }
 }
@@ -258,7 +608,8 @@ pub fn limit_words(hi: f64, lo: f64, u: Option<&Units>, sym: &str) -> Vec<String
     a = format!("{}{}", js::to_fixed(hi / INCH, n), if is_fraction(u) { "\"" } else { "" });
     b = format!("{}{}", js::to_fixed(lo / INCH, n), if is_fraction(u) { "\"" } else { "" });
     let inch = [a, b];
-    let metric = [trim4(hi), trim4(lo)];
+    let per = if per_of(u) != 0.0 { per_of(u) } else { 1.0 };
+    let metric = [trim4(hi / per), trim4(lo / per)];
     let (main, other) = if is_inch(u) { (inch, metric) } else { (metric, inch) };
     let dual = u.is_some_and(|x| x.dual);
     main.iter()
@@ -284,10 +635,10 @@ mod tests {
     use super::*;
 
     fn frac() -> Units {
-        Units { unit: "in".into(), style: Some("fraction".into()), step: Some(16), dual: false }
+        Units { unit: "in".into(), style: Some("fraction".into()), step: Some(16), dual: false, own: None, places: None }
     }
     fn dec() -> Units {
-        Units { unit: "in".into(), style: None, step: None, dual: false }
+        Units { unit: "in".into(), style: None, step: None, dual: false, own: None, places: None }
     }
 
     #[test]
@@ -339,7 +690,7 @@ mod tests {
         assert_eq!(figure(25.4, None, FigureOpts::default()), "25.4");
         assert_eq!(figure(25.4, Some(&Units::mm()), FigureOpts { mark: true, ..FigureOpts::default() }), "25.4 mm");
         assert_eq!(figure(25.4, Some(&frac()), FigureOpts { sym: "Ø", ..FigureOpts::default() }), "Ø1\"");
-        let dual = Units { unit: "in".into(), style: Some("fraction".into()), step: Some(16), dual: true };
+        let dual = Units { unit: "in".into(), style: Some("fraction".into()), step: Some(16), dual: true, own: None, places: None };
         assert_eq!(figure(12.7, Some(&dual), FigureOpts::default()), "1/2\" [12.7]");
         assert_eq!(figure(10.0, Some(&frac()), FigureOpts::default()), "3/8\"");
         assert_eq!(figure(10.0, Some(&frac()), FigureOpts { exact: true, ..FigureOpts::default() }), "0.3937\"");
@@ -350,7 +701,7 @@ mod tests {
         assert_eq!(tol_words(0.0254, Some(&frac()), true), ("+0.001\"".into(), None));
         assert_eq!(tol_words(0.0, Some(&frac()), false), ("0".into(), None));
         assert_eq!(tol_words(0.05, Some(&mm), false), ("0.05".into(), None));
-        let dualmm = Units { unit: "mm".into(), style: None, step: None, dual: true };
+        let dualmm = Units { unit: "mm".into(), style: None, step: None, dual: true, own: None, places: None };
         assert_eq!(tol_words(0.05, Some(&dualmm), false), ("0.05".into(), Some("0.002".into())));
         assert_eq!(limit_words(25.4, 24.4, Some(&dec()), ""), ["1.0000", "0.9606"]);
         assert_eq!(limit_words(25.4, 24.4, Some(&dec()), "Ø"), ["Ø1.0000", "Ø0.9606"]);
@@ -359,6 +710,6 @@ mod tests {
         assert_eq!(rounded_from(25.4, Some(&frac())), None);
         assert_eq!(rounded_from(10.0, Some(&dec())), None);
         assert_eq!(STEPS, FRACTION_STEPS);
-        assert_eq!(CHOICES, ["mm", "in", "infrac", "ftin"]);
+        assert_eq!(CHOICES, ["mm", "cm", "m", "ft", "in", "infrac", "ftin"]);
     }
 }
