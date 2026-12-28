@@ -29,5 +29,6 @@ fn offset_matches_manifold_wasm() {
     let poly = grown.to_polygons();
     assert_eq!(poly.len(), 1);
     assert_eq!(poly[0][0], [2.4, 4.956_925_35]);
-    assert_eq!(*poly[0].last().unwrap(), [2.4, -0.7]);
+    // (the wasm's last vertex is -0.7000000000000001: Clipper2 scales the integer result back by 1/1e8, it does not divide)
+    assert_eq!(*poly[0].last().unwrap(), [2.4, -0.700_000_000_000_000_1]);
 }

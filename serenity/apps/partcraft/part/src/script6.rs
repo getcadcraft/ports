@@ -95,6 +95,9 @@ fn pick(b: &Built, get: &str) -> Result<Value, String> {
         }),
         "capTriTool" => r.last_named.as_ref().map_or(Value::Null, |c| Value::Array(c.tri_tool.iter().map(|&x| Value::from(x)).collect())),
         "capSurfs" => r.last_named.as_ref().map_or(Value::Null, |c| Value::Array(c.lists.clone())),
+        "capTriHint" => r.last_named.as_ref().map_or(Value::Null, |c| {
+            c.tri_hint.as_ref().map_or(Value::Null, |h| Value::Array(h.iter().map(|&x| Value::from(x)).collect()))
+        }),
         "capSeg" => r.last_named.as_ref().map_or(Value::Null, |c| jv::num(c.segments)),
         "drawG" => {
             let mut th = jv::Obj::new();

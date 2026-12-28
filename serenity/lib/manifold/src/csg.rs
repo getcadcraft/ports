@@ -421,6 +421,20 @@ impl Manifold {
         Manifold::from_impl(imp)
     }
 
+    /// `RefineToLength(length)`: every edge cut into pieces no longer than `length` (`int(|edge| / length)` vertices added to
+    /// each edge, interior vertices by barycentric interpolation), the faces kept flat.
+    pub fn refine_to_length(&self, length: f64) -> Manifold {
+        let old = self.leaf_impl();
+        if old.status != Status::NoError {
+            return Manifold::with_status(old.status);
+        }
+        let mut imp = (*old).clone();
+        match imp.refine_to_length(length) {
+            Ok(()) => Manifold::from_impl(imp),
+            Err(f) => Manifold::with_status(f.status()),
+        }
+    }
+
     /// The number of `Decompose()` pieces: the vertex-connected components that have at least one triangle (the
     /// C++ builds a Manifold per piece; no mesh IDs are used, so counting gives the same answer).
     pub fn decompose_count(&self) -> usize {
@@ -493,30 +507,20 @@ impl Manifold {
         (above, below)
     }
 
-    /// `Decompose()`: the vertex-connected components that have at least one triangle, in the order their first
-    /// triangle appears in the mesh. Each piece is a Manifold of its own; an error or empty mesh gives none.
+    /// `Decompose()`: the vertex-connected components, numbered by their first vertex. Each piece is gathered from this
+    /// mesh as it is (double-precision positions, the halfedges and relations of its faces, then sorted again as a
+    /// finished mesh is); a mesh of one component is returned whole. An error or empty mesh gives none.
     pub fn decompose(&self) -> Vec<Manifold> {
         let imp = self.leaf_impl();
         if imp.status != Status::NoError || imp.is_empty() {
             return Vec::new();
         }
-        let Ok(mesh) = crate::export::get_mesh(&imp) else { return Vec::new() };
-        let np = usize::try_from(mesh.num_prop).unwrap_or(3);
-        if np < 3 {
-            return Vec::new();
-        }
-        let nv = mesh.vert_properties.len() / np;
-        let ntri = mesh.tri_verts.len() / 3;
-        let vert = |t: usize, k: usize| -> Option<usize> {
-            mesh.tri_verts.get(t.saturating_mul(3).saturating_add(k)).copied().and_then(|v| usize::try_from(v).ok()).filter(|&v| v < nv)
-        };
-        let mut uf = match crate::disjoint::DisjointSets::new(nv) {
-            Ok(u) => u,
-            Err(_) => return Vec::new(),
-        };
-        for t in 0..ntri {
-            let (Some(a), Some(b), Some(c)) = (vert(t, 0), vert(t, 1), vert(t, 2)) else { return Vec::new() };
-            if uf.unite(a, b).is_err() || uf.unite(b, c).is_err() {
+        let nv = imp.num_vert();
+        let Ok(mut uf) = crate::disjoint::DisjointSets::new(nv) else { return Vec::new() };
+        for e in 0..imp.halfedge.len() {
+            let Ok(e) = i32::try_from(e) else { return Vec::new() };
+            let (Ok(s), Ok(t)) = (imp.halfedge.start(e), imp.halfedge.end(e)) else { return Vec::new() };
+            if s >= 0 && s < t && !matches!((usize::try_from(s), usize::try_from(t)), (Ok(a), Ok(b)) if uf.unite(a, b).is_ok()) {
                 return Vec::new();
             }
         }
@@ -525,82 +529,30 @@ impl Manifold {
             Ok(n) => usize::try_from(n).unwrap_or(0),
             Err(_) => return Vec::new(),
         };
-        let mut slot: Vec<Option<usize>> = vec![None; n];
-        let mut comps: Vec<Vec<usize>> = Vec::new();
-        for t in 0..ntri {
-            let Some(v0) = vert(t, 0) else { return Vec::new() };
-            let Some(&lv) = labels.get(v0) else { return Vec::new() };
-            let Ok(r) = usize::try_from(lv) else { return Vec::new() };
-            let Some(cell) = slot.get_mut(r) else { return Vec::new() };
-            match cell {
-                Some(ci) => {
-                    if let Some(list) = comps.get_mut(*ci) {
-                        list.push(t);
-                    } else {
-                        return Vec::new();
-                    }
-                }
-                None => {
-                    *cell = Some(comps.len());
-                    comps.push(vec![t]);
-                }
-            }
+        if n == 1 {
+            return vec![self.clone()];
         }
-        let mut out = Vec::with_capacity(comps.len());
-        for tris in comps {
-            let mut remap: Vec<u32> = vec![u32::MAX; nv];
-            let mut verts: Vec<f32> = Vec::new();
-            let mut idx: Vec<u32> = Vec::with_capacity(tris.len().saturating_mul(3));
-            for &t in &tris {
-                for k in 0..3 {
-                    let Some(vi) = vert(t, k) else { return Vec::new() };
-                    let Some(slotv) = remap.get_mut(vi) else { return Vec::new() };
-                    let ni = if *slotv == u32::MAX {
-                        let ni = u32::try_from(verts.len() / 3).unwrap_or(u32::MAX);
-                        *slotv = ni;
-                        for c in 0..3 {
-                            verts.push(mesh.vert_properties.get(vi.saturating_mul(np).saturating_add(c)).copied().unwrap_or(0.0));
-                        }
-                        ni
-                    } else {
-                        *slotv
-                    };
-                    idx.push(ni);
+        let mut out = Vec::with_capacity(n);
+        for comp in 0..n {
+            let Ok(comp) = i32::try_from(comp) else { return Vec::new() };
+            let verts: Vec<i32> =
+                labels.iter().enumerate().filter(|(_, l)| **l == comp).filter_map(|(v, _)| i32::try_from(v).ok()).collect();
+            let mut faces: Vec<i32> = Vec::new();
+            for f in 0..imp.num_tri() {
+                let (Ok(f), true) = (i32::try_from(f), true) else { return Vec::new() };
+                let Ok(sv) = imp.halfedge.start(f.saturating_mul(3)) else { return Vec::new() };
+                let label = usize::try_from(sv).ok().and_then(|v| labels.get(v)).copied();
+                if label == Some(comp) {
+                    faces.push(f);
                 }
             }
-            let mut sub = Mesh::new(3, verts, idx);
-            // the pieces keep what the whole knew of where each triangle came from (the C++ keeps the mesh relation)
-            if mesh.run_original_id.len() + 1 == mesh.run_index.len() && !mesh.run_original_id.is_empty() {
-                let run_of = |t: usize| -> Option<usize> {
-                    let at = u32::try_from(t.saturating_mul(3)).ok()?;
-                    mesh.run_index.iter().skip(1).position(|&e| at < e)
-                };
-                let mut run_index: Vec<u32> = vec![0];
-                let mut ids: Vec<u32> = Vec::new();
-                let mut last: Option<usize> = None;
-                for (k, &t) in tris.iter().enumerate() {
-                    let r = run_of(t);
-                    if r != last {
-                        if let Some(r) = r {
-                            if k > 0 {
-                                run_index.push(u32::try_from(k.saturating_mul(3)).unwrap_or(u32::MAX));
-                            }
-                            ids.push(mesh.run_original_id.get(r).copied().unwrap_or(0));
-                        }
-                        last = r;
-                    }
-                }
-                run_index.push(u32::try_from(tris.len().saturating_mul(3)).unwrap_or(u32::MAX));
-                if ids.len() + 1 == run_index.len() {
-                    sub.run_transform = ids.iter().flat_map(|_| [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]).collect();
-                    sub.run_original_id = ids;
-                    sub.run_index = run_index;
-                }
+            if faces.is_empty() {
+                continue;
             }
-            if mesh.face_id.len() == ntri {
-                sub.face_id = tris.iter().map(|&t| mesh.face_id.get(t).copied().unwrap_or(0)).collect();
+            match imp.decompose_piece(&verts, &faces) {
+                Ok(p) => out.push(Manifold::from_impl(p)),
+                Err(_) => return Vec::new(),
             }
-            out.push(Manifold::from_mesh_unchecked(&sub));
         }
         out
     }

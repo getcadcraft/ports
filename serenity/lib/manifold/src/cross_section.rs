@@ -330,6 +330,50 @@ impl CrossSection {
         self.try_decompose().unwrap_or_default()
     }
 
+    /// `Hull(crossSections)`: the convex hull of the vertices of the cross-sections (the contours of each, in turn).
+    pub fn hull(list: &[CrossSection]) -> CrossSection {
+        let mut pts: Vec<[f64; 2]> = Vec::new();
+        for cs in list {
+            for path in cs.get_paths().iter() {
+                pts.extend(path.iter().map(|q| [q.x, q.y]));
+            }
+        }
+        CrossSection::hull_points(&pts)
+    }
+
+    /// `Hull(pts)`: the convex hull of points by the monotone chain (lower hull from the smallest point, then the upper):
+    /// counter-clockwise, without collinear points; fewer than three points make an empty cross-section.
+    pub fn hull_points(pts: &[[f64; 2]]) -> CrossSection {
+        if pts.len() < 3 {
+            return CrossSection::default();
+        }
+        let mut p: Vec<[f64; 2]> = pts.to_vec();
+        p.sort_by(|a, b| {
+            a[0].partial_cmp(&b[0])
+                .unwrap_or(core::cmp::Ordering::Equal)
+                .then(a[1].partial_cmp(&b[1]).unwrap_or(core::cmp::Ordering::Equal))
+        });
+        let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        let chain = |order: &mut dyn Iterator<Item = [f64; 2]>| {
+            let mut h: Vec<[f64; 2]> = Vec::new();
+            for q in order {
+                while let [.., a, b] = h.as_slice() {
+                    if cross(*a, *b, q) <= 0.0 {
+                        h.pop();
+                    } else {
+                        break;
+                    }
+                }
+                h.push(q);
+            }
+            h.pop();
+            h
+        };
+        let mut hull = chain(&mut p.iter().copied());
+        hull.extend(chain(&mut p.iter().rev().copied()));
+        CrossSection::from_paths(vec![hull.iter().map(|q| PD { x: q[0], y: q[1] }).collect()])
+    }
+
     /// `ToPolygons()`.
     pub fn to_polygons(&self) -> Vec<Vec<[f64; 2]>> {
         self.get_paths().iter().map(|p| p.iter().map(|q| [q.x, q.y]).collect()).collect()
@@ -398,9 +442,11 @@ impl CrossSection {
         let paths = self.get_paths();
         let scaled = crate::clipper::scale_paths_to_64(&paths, scale)?;
         let out = crate::clipper::offset::inflate_paths_64(&scaled, delta * scale, join, miter_limit, arc_tol * scale);
-        // divide by the scale (not multiply by its reciprocal): the last-bit rounding the wasm oracle records
+        // multiply by the reciprocal of the scale, as Clipper2's `InflatePaths` does (`ScalePaths(solution, 1 / scale)`): the
+        // last-bit rounding of the wasm (a division turns 2000006284 into 20.00006284, the wasm gives 20.000062840000002)
+        let inv_scale = 1.0 / scale;
         let polys: Vec<PathD> =
-            out.iter().map(|p| p.iter().map(|q| PD { x: q.x as f64 / scale, y: q.y as f64 / scale }).collect()).collect();
+            out.iter().map(|p| p.iter().map(|q| PD { x: q.x as f64 * inv_scale, y: q.y as f64 * inv_scale }).collect()).collect();
         Ok(CrossSection::from_paths(polys))
     }
 

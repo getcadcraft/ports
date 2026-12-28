@@ -185,8 +185,8 @@ fn ellipse(center: P64, radius_x: f64, radius_y: f64, steps: usize) -> Path64 {
     if steps == 0 {
         return Vec::new();
     }
-    let si = (2.0 * PI / steps as f64).sin();
-    let co = (2.0 * PI / steps as f64).cos();
+    let si = crate::math::sin(2.0 * PI / steps as f64);
+    let co = crate::math::cos(2.0 * PI / steps as f64);
     let mut dx = co;
     let mut dy = si;
     let mut result = Vec::with_capacity(steps);
@@ -375,7 +375,7 @@ impl Offset {
                 self.do_square(path, j, k);
             }
         } else if self.join_type == JoinType::Round {
-            self.do_round(path, j, k, sin_a.atan2(cos_a));
+            self.do_round(path, j, k, crate::math::atan2(sin_a, cos_a));
         } else if self.join_type == JoinType::Bevel {
             self.do_bevel(path, j, k);
         } else {
@@ -404,9 +404,9 @@ impl Offset {
         self.join_type = group.join;
         if group.join == JoinType::Round {
             let arc_tol = if self.arc_tolerance > FPT { abs_delta.min(self.arc_tolerance) } else { abs_delta * ARC_CONST };
-            let steps_per_360 = (PI / (1.0 - arc_tol / abs_delta).acos()).min(abs_delta * PI);
-            self.step_sin = (2.0 * PI / steps_per_360).sin();
-            self.step_cos = (2.0 * PI / steps_per_360).cos();
+            let steps_per_360 = (PI / crate::math::acos(1.0 - arc_tol / abs_delta)).min(abs_delta * PI);
+            self.step_sin = crate::math::sin(2.0 * PI / steps_per_360);
+            self.step_cos = crate::math::cos(2.0 * PI / steps_per_360);
             if self.group_delta < 0.0 {
                 self.step_sin = -self.step_sin;
             }

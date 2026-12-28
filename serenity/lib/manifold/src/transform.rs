@@ -137,21 +137,19 @@ impl Impl {
             e.make_empty(Status::NonFiniteVertex);
             return e;
         }
-        // the moved vertices need their normals, coplanar groups and epsilon again (the C++ Warp refits the mesh)
-        if r.set_normals_and_coplanar().is_err() {
-            return Impl::with_status(Status::Internal);
-        }
+        // the C++ Warp refits the mesh: the box and epsilon of the moved vertices, `Finish()` (the vertices and faces sorted along
+        // the Morton curve again, as a fresh mesh's are), then the normals and coplanar groups of the moved faces
         r.calculate_bbox();
         r.epsilon = -1.0;
         r.set_epsilon(-1.0, false);
-        if !r.is_empty() {
-            let fitted = r.face_box_morton().and_then(|(face_box, _)| {
-                r.collider = self.collider.clone();
-                r.collider.update_boxes(&face_box)
-            });
-            if let Err(f) = fitted {
-                return Impl::with_status(f.status());
-            }
+        if !r.is_empty()
+            && let Err(f) = r.sort_geometry()
+        {
+            return Impl::with_status(f.status());
+        }
+        r.face_normal.clear();
+        if r.set_normals_and_coplanar().is_err() {
+            return Impl::with_status(Status::Internal);
         }
         r
     }

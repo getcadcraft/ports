@@ -497,6 +497,9 @@ pub struct NamedCall {
     pub tri_tool: Vec<i64>,
     pub lists: Vec<Value>,
     pub segments: f64,
+    /// The `triHint` the call got (`faceHintsOf`): per triangle the flat face it came from, -1 on no surface, -2 not known;
+    /// none when the body has no hints.
+    pub tri_hint: Option<Vec<i32>>,
 }
 
 /// A body's mesh as meshfaces.js and the edge tools read it, with the named faces and edges (K.2b).
@@ -511,14 +514,15 @@ pub fn body_faces(ctx: &Ctx) -> Option<BodyFaces> {
     let gm = body.get_mesh();
     let (mesh, tri_tool, lists, lists_json) = mesh_and_tools(&gm, &ctx.tool_surfs);
     let ord = crate::lineage::order_of(ctx.part);
-    let named =
-        mf::named_faces_hinted(&mesh, &tri_tool, &lists, ctx.resolution_or64(), Some(&ord), face_hints_of(&gm, &ctx.face_hints).as_deref());
+    let tri_hint = face_hints_of(&gm, &ctx.face_hints);
+    let named = mf::named_faces_hinted(&mesh, &tri_tool, &lists, ctx.resolution_or64(), Some(&ord), tri_hint.as_deref());
     *ctx.last_named.borrow_mut() = Some(NamedCall {
         positions: mesh.positions.clone(),
         indices: mesh.indices.clone(),
         tri_tool,
         lists: lists_json,
         segments: ctx.resolution_or64(),
+        tri_hint,
     });
     Some(BodyFaces { mesh, named })
 }
@@ -1825,6 +1829,9 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetform" => crate::sheet_form_mesh::sheet_form(f, ctx)?,
         "sheetcorner" => crate::sheet_corner_mesh::sheet_corner(f, ctx)?,
         "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
+        "sheetconvert" => crate::sheet_convert_mesh::sheet_convert(f, ctx)?,
+        "sheetprojcut" => crate::sheet_projcut_mesh::sheet_projcut(f, ctx)?,
+        "sheetflatcut" => crate::sheet_flatcut_mesh::sheet_flatcut(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
     };
     if let Some(s) = out.solve {
@@ -1939,20 +1946,15 @@ fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
             ("bbox", jv::obj(vec![("min", jv::pt3(mn)), ("max", jv::pt3(mx))])),
         ]);
         let ord = crate::lineage::order_of(ctx.part);
-        let named = mf::named_faces_hinted(
-            &m,
-            &tri_tool,
-            &lists,
-            ctx.resolution_or64(),
-            Some(&ord),
-            face_hints_of(&gm, &ctx.face_hints).as_deref(),
-        );
+        let tri_hint = face_hints_of(&gm, &ctx.face_hints);
+        let named = mf::named_faces_hinted(&m, &tri_tool, &lists, ctx.resolution_or64(), Some(&ord), tri_hint.as_deref());
         *ctx.last_named.borrow_mut() = Some(NamedCall {
             positions: m.positions.clone(),
             indices: m.indices.clone(),
             tri_tool: tri_tool.clone(),
             lists: lists_json,
             segments: ctx.resolution_or64(),
+            tri_hint,
         });
         let mut mo = jv::obj(vec![
             ("positions", f32s(&m.positions)),

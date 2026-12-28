@@ -7,7 +7,7 @@
 //! `o`, `e` along the bend, `u` out from the edge, `v` toward the side the bend turns to; the bend's axis at
 //! (u, v) = (0, r3). The round is faceted like the bend in the solid (`nseg` chords).
 //!
-//! Not ported: `foldTool` (it calls the Manifold method `refineToLength`, which `cc-manifold` does not have).
+//! `foldTool` (a closed tool carried onto the folded part) is [`fold_tool`].
 
 use crate::js;
 use crate::jv;
@@ -114,4 +114,18 @@ pub fn unfold_map(bend: &FoldBend, p: V3, th: f64, inside: bool) -> V3 {
         m = js::hypot2(w[0], w[1]) / js::hypot2(lx, ly) - r3;
     }
     [x, y, if inside { th - m } else { m }]
+}
+
+/// `foldTool(M, T, tool, bend, th, inside, alongOf)`: a closed tool (a manifold in strip coordinates, apart from x which the
+/// caller maps with `along_of`) carried onto the folded part: its long edges are divided first, so it follows the curve, then
+/// every vertex goes through [`fold_map`]. (One warp of one mesh: the tool stays closed.)
+pub fn fold_tool(
+    tool: &cc_manifold::Manifold,
+    bend: &FoldBend,
+    th: f64,
+    inside: bool,
+    along_of: &dyn Fn(f64) -> f64,
+) -> cc_manifold::Manifold {
+    let fine = js::min(js::max(2.0 * bend.ba / bend.nseg, 0.2 * th), 0.75 * th);
+    tool.refine_to_length(fine).warp(&|p: [f64; 3]| fold_map(bend, [along_of(p[0]), p[1], p[2]], th, inside))
 }

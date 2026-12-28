@@ -5,8 +5,7 @@
 //! ([`divided`]), the region of loops ([`region`]), the coverage of an angle by triangles ([`coverage`]) and the two
 //! flat-pattern helpers [`snap_to_cuts`] and [`cut_circle`].
 //!
-//! Not ported: `wrapped` (warps a solid through a map: needs `refineToLength` of the manifold, not in cc-manifold),
-//! `convertRound` and `installSheetFlatcut` (they stand on the sheet-mesh kernel helper set that is not complete here).
+//! `wrapped`, `convertRound` and `installSheetFlatcut` are in `sheet_flatcut_mesh.rs`.
 
 use crate::i18n::t;
 use crate::js;
