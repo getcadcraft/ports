@@ -143,6 +143,7 @@ pub mod seismic_asce7;
 pub mod select_like;
 pub mod sheet_units;
 pub mod shop;
+pub mod sideblock;
 pub mod slot;
 pub mod solidview;
 pub mod spectrum_asce7;
