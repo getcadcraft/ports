@@ -398,9 +398,11 @@ impl CrossSection {
         let paths = self.get_paths();
         let scaled = crate::clipper::scale_paths_to_64(&paths, scale)?;
         let out = crate::clipper::offset::inflate_paths_64(&scaled, delta * scale, join, miter_limit, arc_tol * scale);
-        // divide by the scale (not multiply by its reciprocal): the last-bit rounding the wasm oracle records
+        // multiply by the reciprocal of the scale, as Clipper2's `InflatePaths` does (`ScalePaths(solution, 1 / scale)`): the
+        // last-bit rounding of the wasm (a division turns 2000006284 into 20.00006284, the wasm gives 20.000062840000002)
+        let inv_scale = 1.0 / scale;
         let polys: Vec<PathD> =
-            out.iter().map(|p| p.iter().map(|q| PD { x: q.x as f64 / scale, y: q.y as f64 / scale }).collect()).collect();
+            out.iter().map(|p| p.iter().map(|q| PD { x: q.x as f64 * inv_scale, y: q.y as f64 * inv_scale }).collect()).collect();
         Ok(CrossSection::from_paths(polys))
     }
 
