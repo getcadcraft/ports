@@ -307,6 +307,7 @@ fn mk_part(p: &Value) -> Part {
         loose: None,
         outline: p.get("outline").filter(|v| v.is_object()).cloned(),
         asm_as: None,
+        shaped: Default::default(),
         weight: 0.0,
     }
 }

@@ -24,7 +24,9 @@ use crate::weld_list::{CLASSES, MAX_SPOTS, clean_spot, clean_treatments, clean_w
 use serde_json::{Map, Value, json};
 
 pub const FORMAT: &str = "detailcraft";
-pub const VERSION: f64 = 4.0;
+/// The newest file version this reads (0.17: 8 = a member rolled to an arc or a plate bent, 9 = a cope at an angle or an end cut plumb,
+/// skew or saddle; 5 to 7 are the hand-placed bar versions, whose bars this build does not open).
+pub const VERSION: f64 = 9.0;
 pub const MAX_PHASE: f64 = 999.0;
 pub const MEMBER_TYPES: [&str; 4] = ["beam", "column", "brace", "plate"];
 pub const MATERIALS: [&str; 7] = ["A992", "A36", "A572 Gr 50", "A500 Gr C", "S235", "S275", "S355"];
@@ -499,6 +501,24 @@ impl Model {
         {
             o.insert("version".into(), json!(4));
         }
+        // a member rolled to an arc or a plate bent: an older build would draw it straight or flat, so it says it cannot read the file
+        let members = crate::js::arr(v.get("members"));
+        if members.iter().any(|m| m.get("curve").is_some_and(|c| truthy(Some(c))) || m.get("bends").is_some_and(|b| truthy(Some(b))))
+            && let Some(o) = v.as_object_mut()
+        {
+            o.insert("version".into(), json!(8));
+        }
+        // a cope cut at an angle, a tube end saddle cut, or an end cut plumb or at an angle: an older build would cut it level or square
+        let cut_kind = |m: &Value| {
+            crate::js::arr(m.get("cuts"))
+                .iter()
+                .any(|c| matches!(c.get("kind").and_then(Value::as_str), Some("saddle" | "plumb" | "skew")) || num(c.get("depthIn")) > 0.0)
+        };
+        if crate::js::arr(v.get("members")).iter().any(cut_kind)
+            && let Some(o) = v.as_object_mut()
+        {
+            o.insert("version".into(), json!(9));
+        }
         // 0.11 DC.27 (b): every normal save writes the id-block format version (history/ids.js FILE_IDS)
         if let Some(o) = v.as_object_mut() {
             o.insert("formatVersion".into(), json!(3));
@@ -764,13 +784,38 @@ fn check_member(m: &mut Map<String, Value>, custom: &[Value]) -> Res<()> {
     if m.get("outline").is_some_and(|v| truthy(Some(v))) {
         shape_member(m, custom)?;
     }
+    let chord = hypot3(dx, dy, dz);
+    if m.get("curve").is_some_and(|c| truthy(Some(c))) && m.get("type").and_then(Value::as_str) == Some("plate") {
+        m.remove("curve");
+    }
+    if let Some(c) = m.get("curve").filter(|c| truthy(Some(c))).and_then(crate::curve::clean_curve)
+        && !crate::curve::rise_fits(chord, c.rise)
+    {
+        return Err(t0("model.err.curve-rise"));
+    }
+    if m.get("bends").is_some_and(|b| truthy(Some(b))) {
+        let pl = get_profile(m.get("profile").unwrap_or(&Value::Null), custom);
+        if m.get("type").and_then(Value::as_str) != Some("plate") || pl.as_ref().is_none_or(|p| p.kind != "PL") {
+            m.remove("bends");
+        } else {
+            let why = if m.get("outline").is_some_and(|o| truthy(Some(o))) {
+                Some("outline")
+            } else {
+                let b = crate::bend::clean_bends(m.get("bends").unwrap_or(&Value::Null));
+                crate::bend::check(&b, chord, pl.as_ref().map_or(f64::NAN, |p| p.t()))
+            };
+            if let Some(why) = why {
+                return Err(t0(&format!("bend.err.{why}")));
+            }
+        }
+    }
     Ok(())
 }
 fn r3v(v: f64) -> f64 {
     round(v * 1000.0) / 1000.0 + 0.0
 }
 /// `shapeFields(mem, src)`: the optional shaped-plate and assembly fields of an untrusted member/patch.
-fn shape_fields(mem: &mut Map<String, Value>, src: &Value) {
+fn shape_fields(mem: &mut Map<String, Value>, src: &Value, custom: &[Value]) {
     let ty_plate = mem.get("type").and_then(Value::as_str) == Some("plate");
     if let Some(o) = src.get("outline").filter(|v| truthy(Some(v)))
         && ty_plate
@@ -811,6 +856,47 @@ fn shape_fields(mem: &mut Map<String, Value>, src: &Value) {
             mem.insert("builtup".into(), spec.clone());
         }
     }
+    // curve.js: a member rolled to an arc (one that does not fit its chord is let go); bend.js: a plate bent on a press brake
+    let chord = member_chord(mem);
+    if mem.get("type").and_then(Value::as_str) != Some("plate")
+        && let Some(cv) = src.get("curve").and_then(crate::curve::clean_curve)
+        && crate::curve::rise_fits(chord, cv.rise)
+    {
+        mem.insert("curve".into(), json!({ "rise": cv.rise, "axis": cv.axis }));
+    }
+    if mem.get("type").and_then(Value::as_str) == Some("plate") && !mem.get("outline").is_some_and(|o| truthy(Some(o))) {
+        let bends = crate::bend::clean_bends(src.get("bends").unwrap_or(&Value::Null));
+        let pl = if bends.is_empty() { None } else { get_profile(mem.get("profile").unwrap_or(&Value::Null), custom) };
+        if let Some(pl) = pl
+            && pl.kind == "PL"
+            && crate::bend::check(&bends, chord, pl.t()).is_none()
+        {
+            mem.insert("bends".into(), bends_json(&bends));
+        }
+    }
+}
+/// A member's chord: the length of its line from start to end.
+fn member_chord(m: &Map<String, Value>) -> f64 {
+    let st = crate::js::arr(m.get("start"));
+    let en = crate::js::arr(m.get("end"));
+    let g = |a: &[Value], i: usize| num(a.get(i));
+    hypot3(g(en, 0) - g(st, 0), g(en, 1) - g(st, 1), g(en, 2) - g(st, 2))
+}
+/// Bends as the model stores them: `{ at, angle, r? }`.
+fn bends_json(list: &[crate::bend::Bend]) -> Value {
+    Value::Array(
+        list.iter()
+            .map(|b| {
+                let mut o = Map::new();
+                o.insert("at".into(), n(b.at));
+                o.insert("angle".into(), n(b.angle));
+                if let Some(r) = b.r {
+                    o.insert("r".into(), n(r));
+                }
+                Value::Object(o)
+            })
+            .collect(),
+    )
 }
 /// `shapeMember(m, custom)`: a plate with an outline is checked and its line and width are made the outline's box
 /// (holes keep their place on the steel). A rectangle that fills the box is stored as an ordinary plate.
@@ -987,11 +1073,21 @@ fn clean_hole_s<S: Src>(h: &S) -> Option<JObj> {
     o.0.push((JStr::S("d"), JVal::num(d)));
     // FX.1154: optional; a cone that does not fit this hole is dropped, never kept
     let cv = h.get("cone").map(|c| c.js_value().into_owned());
-    if let Some(cone) = crate::prep::clean_cone(cv.as_ref()) {
-        let big = num(cone.get("D"));
-        if big > d {
-            o.0.push((JStr::S("cone"), JVal::from_value(&cone)));
-        }
+    let cone = crate::prep::clean_cone(cv.as_ref());
+    let slot = crate::slot::clean_slot(h.get("slot").map(|c| c.js_value().into_owned()).as_ref());
+    if h.get("face").and_then(Jsv::js_str) == Some("web")
+        && let Some(w) = h.get("wall").and_then(Jsv::js_f64)
+        && (w == 1.0 || w == -1.0)
+    {
+        o.0.push((JStr::S("wall"), JVal::num(w)));
+    }
+    // a slot takes no countersink
+    if let Some(sl) = slot {
+        o.0.push((JStr::S("slot"), JVal::from_value(&json!({ "run": sl.run, "a": sl.a }))));
+    } else if let Some(cone) = cone
+        && num(cone.get("D")) > d
+    {
+        o.0.push((JStr::S("cone"), JVal::from_value(&cone)));
     }
     Some(o)
 }
@@ -999,22 +1095,78 @@ fn clean_cut_s<S: Src>(c: &S) -> Option<JObj> {
     if !c.truthy() {
         return None;
     }
-    if c.get("kind").and_then(Jsv::js_str) != Some("cope")
-        || !includes(&["start", "end"], c.get("end"))
-        || !includes(&["top", "bottom"], c.get("side"))
-    {
+    let kind = c.get("kind").and_then(Jsv::js_str);
+    if kind == Some("saddle") {
+        // a round tube's end on another round tube (saddle.js)
+        let mut raw = Map::new();
+        for k in ["kind", "end", "d", "angle", "turn", "offset", "shift", "gap"] {
+            if let Some(v) = c.get(k) {
+                raw.insert(k.to_string(), v.js_value().into_owned());
+            }
+        }
+        let sd = crate::saddle::clean_saddle(&Value::Object(raw))?;
+        let mut o = JObj::with_capacity(8);
+        o.0.push((JStr::S("kind"), JVal::Str(JStr::S("saddle"))));
+        o.0.push((JStr::S("end"), JVal::Str(JStr::from_string(sd.end.clone()))));
+        for (k, v) in [("d", sd.d), ("angle", sd.angle), ("turn", sd.turn), ("offset", sd.offset), ("shift", sd.shift), ("gap", sd.gap)] {
+            o.0.push((JStr::S(k), JVal::num(v)));
+        }
+        return Some(o);
+    }
+    if (kind == Some("plumb") || kind == Some("skew")) && includes(&["start", "end"], c.get("end")) {
+        let or0 = |k: &str| match c.get(k) {
+            None => 0.0,
+            Some(v) if v.js_null() => 0.0,
+            v => num(v),
+        };
+        let (back, web, flange) = (or0("back"), or0("web"), or0("flange"));
+        if !(back >= 0.0 && back < 5000.0) {
+            return None;
+        }
+        let end = c.get("end").map_or(JVal::Null, Jsv::js_jval);
+        let mut o = JObj::with_capacity(6);
+        if kind == Some("plumb") {
+            o.0.push((JStr::S("kind"), JVal::Str(JStr::S("plumb"))));
+            o.0.push((JStr::S("end"), end));
+            o.0.push((JStr::S("back"), JVal::num(back)));
+            return Some(o);
+        }
+        if web.abs() <= 75.0 && flange.abs() <= 75.0 && (web != 0.0 || flange != 0.0) {
+            o.0.push((JStr::S("kind"), JVal::Str(JStr::S("skew"))));
+            o.0.push((JStr::S("end"), end));
+            o.0.push((JStr::S("web"), JVal::num(web)));
+            o.0.push((JStr::S("flange"), JVal::num(flange)));
+            o.0.push((JStr::S("back"), JVal::num(back)));
+            return Some(o);
+        }
+        return None;
+    }
+    if kind != Some("cope") || !includes(&["start", "end"], c.get("end")) || !includes(&["top", "bottom"], c.get("side")) {
         return None;
     }
     let (length, depth) = (num(c.get("length")), num(c.get("depth")));
     if !(length > 0.0 && length < 1e5 && depth > 0.0 && depth < 5000.0) {
         return None;
     }
-    let mut o = JObj::with_capacity(6);
+    // its depth at the inside corner (cope.js), when the long cut runs at an angle
+    let di = num(c.get("depthIn"));
+    let depth_in = if di > 0.0 && di < 5000.0 && (di - depth).abs() > 0.05 { di } else { 0.0 };
+    // the inside corner's radius (cope.js); 0 = square
+    let r0 = num(c.get("r"));
+    let r =
+        crate::js::min(if r0.is_nan() { 0.0 } else { r0 }, crate::cope::cope_r_max(&crate::cope::Cope { length, depth, depth_in, r: 0.0 }));
+    let mut o = JObj::with_capacity(8);
     o.0.push((JStr::S("kind"), JVal::Str(JStr::S("cope"))));
     o.0.push((JStr::S("end"), c.get("end").map_or(JVal::Null, Jsv::js_jval)));
     o.0.push((JStr::S("side"), c.get("side").map_or(JVal::Null, Jsv::js_jval)));
     o.0.push((JStr::S("length"), JVal::num(length)));
     o.0.push((JStr::S("depth"), JVal::num(depth)));
+    if depth_in != 0.0 {
+        o.0.push((JStr::S("depthIn"), JVal::num(depth_in)));
+    }
+    if r > 0.0 {
+        o.0.push((JStr::S("r"), JVal::num(r)));
+    }
     Some(o)
 }
 
@@ -1306,7 +1458,8 @@ impl Tx<'_> {
             let v = clean_text(Some(g), 60);
             mem.insert("gen".into(), Value::from(v));
         }
-        shape_fields(&mut mem, m.unwrap_or(&Value::Null));
+        let custom0 = self.profiles();
+        shape_fields(&mut mem, m.unwrap_or(&Value::Null), &custom0);
         if let Some(a) = mem.get("attach").and_then(Value::as_str).map(str::to_string)
             && !self.recs("members").iter().any(|x| strict_eq(x.get("id"), Some(&Value::from(a.as_str()))))
         {
@@ -1336,6 +1489,24 @@ impl Tx<'_> {
         if field(patch, "rotation").is_some() {
             next.insert("rotation".into(), n(num(field(patch, "rotation"))));
         }
+        if field(patch, "curve").is_some() {
+            match field(patch, "curve").and_then(crate::curve::clean_curve) {
+                Some(c) => next.insert("curve".into(), json!({ "rise": c.rise, "axis": c.axis })),
+                None => next.remove("curve"),
+            };
+        }
+        if field(patch, "bends").is_some() {
+            let raw = field(patch, "bends").cloned().unwrap_or(Value::Null);
+            let b = crate::bend::clean_bends(&raw);
+            if b.len() != raw.as_array().map_or(0, Vec::len) {
+                return Err(t("bend.err.values", &[("max", F::N(crate::bend::MAX_BENDS as f64))]));
+            }
+            if b.is_empty() {
+                next.remove("bends");
+            } else {
+                next.insert("bends".into(), bends_json(&b));
+            }
+        }
         if field(patch, "noLift").is_some() {
             // FX.1099: only `true` keeps it
             if field(patch, "noLift") == Some(&Value::Bool(true)) {
@@ -1363,7 +1534,7 @@ impl Tx<'_> {
         let reshaped = !field(patch, "rigid").is_some_and(|v| truthy(Some(v)))
             && (field(patch, "outline").is_some() || (field(patch, "profile").is_some() && field(patch, "profile") != cur.get("profile")));
         check_member(&mut next, &custom)?;
-        for k in ["outline", "attach", "weld", "builtup", "role", "asmAs", "noLift"] {
+        for k in ["outline", "attach", "weld", "builtup", "role", "asmAs", "noLift", "curve", "bends"] {
             if next.get(k).is_none_or(Value::is_null) {
                 next.remove(k);
             }
@@ -1374,7 +1545,7 @@ impl Tx<'_> {
             && let Some(m) = list.get_mut(idx)
         {
             let mm = jm_of(m);
-            for k in ["outline", "attach", "weld", "builtup", "role", "asmAs", "noLift"] {
+            for k in ["outline", "attach", "weld", "builtup", "role", "asmAs", "noLift", "curve", "bends"] {
                 mm.0.retain(|(key, _)| key.as_str() != k);
             }
             for (k, v) in next {
@@ -2713,13 +2884,13 @@ fn read_core<M: MemberSrc, C: ConnSrc, FT: Jsv>(
             mem.0.push((JStr::S("gen"), JVal::Str(JStr::from_string(g))));
         }
         let mut srcv = Map::new();
-        for k in ["id", "outline", "attach", "weld", "asmAs", "role", "noLift", "builtup"] {
+        for k in ["id", "outline", "attach", "weld", "asmAs", "role", "noLift", "builtup", "curve", "bends"] {
             if let Some(v) = Src::get(m, k) {
                 srcv.insert(k.to_string(), v.js_value().into_owned());
             }
         }
         let mut mm = JVal::Obj(mem).to_value().as_object().cloned().unwrap_or_default();
-        shape_fields(&mut mm, &Value::Object(srcv));
+        shape_fields(&mut mm, &Value::Object(srcv), &profiles);
         if mm.get("outline").is_some_and(|v| truthy(Some(v))) && shape_member(&mut mm, &profiles).is_err() {
             dropped = dropped.saturating_add(1);
             continue;

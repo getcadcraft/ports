@@ -500,7 +500,17 @@ mod tests {
                 a.iter()
                     .map(|h| {
                         let p = h.as_array().cloned().unwrap_or_default();
-                        Hole { face: JStr::new("web"), x: f(&p[0]), y: 0.0, d: f(&p[1]), id: None, conn: None }
+                        Hole {
+                            face: JStr::new("web"),
+                            x: f(&p[0]),
+                            y: 0.0,
+                            d: f(&p[1]),
+                            id: None,
+                            conn: None,
+                            cone: None,
+                            slot: None,
+                            wall: 0.0,
+                        }
                     })
                     .collect()
             })
@@ -518,6 +528,7 @@ mod tests {
                             side: String::new(),
                             length: f(&p[1]),
                             depth: 0.0,
+                            ..Cut::default()
                         }
                     })
                     .collect()
@@ -551,6 +562,7 @@ mod tests {
             loose: None,
             outline: None,
             asm_as: None,
+            shaped: Default::default(),
             weight: 0.0,
         }
     }

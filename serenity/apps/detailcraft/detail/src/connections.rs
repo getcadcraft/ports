@@ -8,7 +8,7 @@ use crate::geom::{Frame, V3, add, cross, dot, frame, len, mul, norm, sub};
 use crate::i18n::{F, t, t0};
 use crate::js::{Obj, acos, asin, atan2, fixed_num, max, max_of, min, min_of, num_to_string, p3v, round, sign};
 use crate::profiles::{P, get_profile_str};
-use crate::state::{Conn, Mem};
+use crate::state::{Conn, Cut, Mem};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -123,6 +123,10 @@ pub struct PlateDraft {
     pub loose: bool,
     /// a shaped plate's outline (`plate.js`): clipped column stiffeners carry one
     pub outline: Option<Value>,
+    /// prepared edges of the plate (prep.js)
+    pub preps: Vec<Value>,
+    /// the part's type and IFC class when it is not a plate (`p.type`, a clip angle is an `angle`)
+    pub kind: Option<(&'static str, &'static str)>,
 }
 /// A hole in world space, for a member or a plate.
 #[derive(Clone, Debug)]
@@ -157,6 +161,12 @@ pub struct Weld {
     pub length: f64,
     pub r#where: String,
     pub all_round: bool,
+    /// a groove weld says so on the drawings (`open`), or says on which sides it is (`both`)
+    pub open: bool,
+    pub both: bool,
+    /// the groove's depth (0: none), and whether it is still to be decided
+    pub groove: f64,
+    pub pending: bool,
 }
 /// A cut-back of a member end.
 #[derive(Clone, Debug)]
@@ -185,6 +195,23 @@ pub struct Made {
     pub welds: Vec<Weld>,
     pub problems: Vec<String>,
     pub info: Option<Value>,
+    /// copes a connection cuts on its members
+    pub cuts: Vec<MemberCut>,
+    /// member ends beveled for a groove weld to a plate
+    pub bevels: Vec<MemberBevel>,
+}
+/// A cope a connection cuts at a member's end.
+#[derive(Clone, Debug)]
+pub struct MemberCut {
+    pub member: String,
+    pub cut: Cut,
+}
+/// An end whose flanges are beveled for a groove weld: `{ member, end, groove }`.
+#[derive(Clone, Debug)]
+pub struct MemberBevel {
+    pub member: String,
+    pub end: String,
+    pub groove: Value,
 }
 fn fail(problems: Vec<String>) -> Made {
     Made { built: false, problems, ..Made::default() }
@@ -209,6 +236,10 @@ pub struct Draft {
     pub setback: [f64; 2],
     /// cut planes on the start and end (`plane.start`, `plane.end`)
     pub plane: [Option<Plane>; 2],
+    /// a member end whose flanges are beveled for a groove weld: `bevels.start`, `bevels.end`
+    pub bevels: [Option<Value>; 2],
+    /// copes a connection cut at a corner (not those typed in: those stay as typed)
+    pub cuts: Vec<Cut>,
 }
 /// `ctx.parts`: drafts by member id, in the state's order.
 #[derive(Default)]
@@ -664,6 +695,8 @@ fn column_stiffeners(
                 attach_to: conn.column.clone(),
                 loose: false,
                 outline,
+                preps: Vec::new(),
+                kind: None,
             });
             welds.push(Weld {
                 conn: Some(conn.id.clone()),
@@ -674,6 +707,10 @@ fn column_stiffeners(
                 length: 2.0 * (l - 2.0 * c) + 4.0 * (w - c),
                 r#where: t0("conn.weld.col-stiffener"),
                 all_round: false,
+                open: false,
+                both: false,
+                groove: 0.0,
+                pending: false,
             });
         }
     }
@@ -735,6 +772,8 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
         attach_to: conn.beam.clone(),
         loose: false,
         outline: None,
+        preps: Vec::new(),
+        kind: None,
     };
     let w = norm([away[1], -away[0], 0.0]);
     let zc = (z_bot + z_top) / 2.0;
@@ -830,6 +869,10 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
         length: bp.perimeter,
         r#where: t0("conn.weld.beam-end"),
         all_round: true,
+        open: false,
+        both: false,
+        groove: 0.0,
+        pending: false,
     }];
     let cst_sides = p("cstSides");
     if cst_sides.is_finite() && cst_sides != 0.0 {
@@ -851,6 +894,8 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
         bolts,
         problems: uniq(problems),
         info: None,
+        cuts: vec![],
+        bevels: vec![],
     }
 }
 
@@ -927,6 +972,8 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
         attach_to: conn.column.clone(),
         loose: false,
         outline: None,
+        preps: Vec::new(),
+        kind: None,
     };
     let (mut holes, mut bolts) = (Vec::new(), Vec::new());
     let grip = p("tp") + bp.tw();
@@ -990,12 +1037,18 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
             length: 2.0 * len_,
             r#where: t0("conn.weld.tab"),
             all_round: false,
+            open: false,
+            both: false,
+            groove: 0.0,
+            pending: false,
         }],
         plates: vec![plate],
         holes,
         bolts,
         problems: uniq(problems),
         info: Some(Obj::new().set("face", if on_web { "web" } else { "flange" }).set("skew", skew).set("slope", slope).done()),
+        cuts: vec![],
+        bevels: vec![],
     }
 }
 
@@ -1027,6 +1080,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
         attach_to: conn.column.clone(),
         loose: false,
         outline: None,
+        preps: Vec::new(),
+        kind: None,
     };
     let (mut holes, mut bolts) = (Vec::new(), Vec::new());
     let grout = crate::js::or(p("grout"), 0.0);
@@ -1062,6 +1117,10 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
         length: cp.perimeter,
         r#where: t0("conn.weld.column-base"),
         all_round: true,
+        open: false,
+        both: false,
+        groove: 0.0,
+        pending: false,
     }];
     let top = bn[2] + p("tp");
     let stiff = p("stiffeners");
@@ -1092,6 +1151,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                 attach_to: conn.column.clone(),
                 loose: false,
                 outline: None,
+                preps: Vec::new(),
+                kind: None,
             };
             welds.push(Weld {
                 conn: Some(conn.id.clone()),
@@ -1102,6 +1163,10 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                 length: 2.0 * (p("stiffH") + (to - from)),
                 r#where: t0("conn.weld.stiffener"),
                 all_round: false,
+                open: false,
+                both: false,
+                groove: 0.0,
+                pending: false,
             });
             plates.push(st);
         }
@@ -1123,6 +1188,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
             attach_to: conn.column.clone(),
             loose: false,
             outline: None,
+            preps: Vec::new(),
+            kind: None,
         };
         welds.push(Weld {
             conn: Some(conn.id.clone()),
@@ -1133,6 +1200,10 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
             length: 2.0 * (p("lugW") + p("lugT")),
             r#where: t0("conn.weld.lug"),
             all_round: true,
+            open: false,
+            both: false,
+            groove: 0.0,
+            pending: false,
         });
         plates.push(lug);
         if p("lugD") <= grout + 1e-6 {
@@ -1165,6 +1236,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                     attach_to: conn.column.clone(),
                     loose: true,
                     outline: None,
+                    preps: Vec::new(),
+                    kind: None,
                 };
                 holes.push(WHole { target: w.key.clone(), world: [c0[0], c0[1], z], face: "plate", d: p("rodD") + 25.4 / 16.0 });
                 plates.push(w);
@@ -1197,6 +1270,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
         welds,
         problems: uniq(problems),
         info: None,
+        cuts: vec![],
+        bevels: vec![],
     }
 }
 
@@ -1260,6 +1335,8 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                 attach_to: conn.a.clone(),
                 loose: false,
                 outline: None,
+                preps: Vec::new(),
+                kind: None,
             });
             k
         };
@@ -1408,7 +1485,19 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
     if (n_w - 1.0) * p("webPitch") + 2.0 * 1.2 * d0 > hw + 1e-6 {
         problems.push(t0("conn.warn.sp-web-rows"));
     }
-    Made { built: true, planes: vec![], setbacks, plates, holes, bolts, welds: vec![], problems: uniq(problems), info: None }
+    Made {
+        built: true,
+        planes: vec![],
+        setbacks,
+        plates,
+        holes,
+        bolts,
+        welds: vec![],
+        problems: uniq(problems),
+        info: None,
+        cuts: vec![],
+        bevels: vec![],
+    }
 }
 
 /// `buildGusset(conn, ctx)` (`conns`: the model's connections, for a base plate under the support).
@@ -1580,6 +1669,10 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             length: 4.0 * p("lap"),
             r#where: t0("conn.weld.knife"),
             all_round: false,
+            open: false,
+            both: false,
+            groove: 0.0,
+            pending: false,
         });
     }
     let sc: Vec<V3> = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
@@ -1659,6 +1752,8 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
         attach_to: conn.support.clone(),
         loose: false,
         outline: None,
+        preps: Vec::new(),
+        kind: None,
     }];
     welds.insert(
         0,
@@ -1671,6 +1766,10 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             length: 2.0 * (a1 - a0),
             r#where: t0("conn.weld.gusset"),
             all_round: false,
+            open: false,
+            both: false,
+            groove: 0.0,
+            pending: false,
         },
     );
     Made {
@@ -1683,6 +1782,8 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
         welds,
         problems: uniq(problems),
         info: Some(Obj::new().set("mode", if bolt_mode { "bolt" } else { "knife" }).set("setback", setback).done()),
+        cuts: vec![],
+        bevels: vec![],
     }
 }
 
@@ -1826,6 +1927,8 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                 attach_to: Some(member.to_string()),
                 loose: false,
                 outline: None,
+                preps: Vec::new(),
+                kind: None,
             }
         };
         let pa_plate = plate("pa", &a_id, face_a, 1.0);
@@ -1907,6 +2010,10 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                 length: d.profile.perimeter / cos_x,
                 r#where: t0("conn.weld.mitre"),
                 all_round: true,
+                open: false,
+                both: false,
+                groove: 0.0,
+                pending: false,
             });
         }
         // checks (warnings; EN 1993-1-8 Table 3.3 minimums as for end plates)
@@ -1983,6 +2090,8 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     attach_to: Some(d.m.id.clone()),
                     loose: false,
                     outline: None,
+                    preps: Vec::new(),
+                    kind: None,
                 });
                 out.welds.push(Weld {
                     conn: Some(conn.id.clone()),
@@ -1993,6 +2102,10 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     length: 2.0 * h_s + 4.0 * w_s,
                     r#where: t0("conn.weld.mitre-stiffener"),
                     all_round: false,
+                    open: false,
+                    both: false,
+                    groove: 0.0,
+                    pending: false,
                 });
             }
         }
