@@ -118,7 +118,9 @@ pub fn clean_session(o: &Value) -> Option<Obj> {
         for n in js_keys(dim_in).into_iter().take(1000) {
             let Some(nm) = name_of(Some(&Value::String(n.clone()))) else { continue };
             let Some(strs) = dim_in.get(n).and_then(Value::as_array) else { continue };
-            let ok = |s: &Value| s.as_str().is_some_and(|s| s.encode_utf16().count() <= 400 && (s.starts_with("CCDIMST:") || !s.starts_with("CC")));
+            let ok = |s: &Value| {
+                s.as_str().is_some_and(|s| s.encode_utf16().count() <= 400 && (s.starts_with("CCDIMST:") || !s.starts_with("CC")))
+            };
             if strs.len() <= 64 && strs.iter().all(ok) {
                 d.insert(nm, Value::Array(strs.clone()));
             }
@@ -164,7 +166,7 @@ pub fn standard_st(doc: &Doc, current_dimstyle: Option<&str>) -> Obj {
 
 /// JSON.stringify's text with everything outside 0x20…0x7e written as \uXXXX (UTF-16 units).
 fn ascii_json(v: &Value) -> String {
-    let text = serde_json::to_string(v).unwrap_or_default();
+    let text = js::json_stringify(v);
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if (' '..='~').contains(&c) {
@@ -264,7 +266,11 @@ pub fn session_from_payload(ents: &[Value]) -> Option<Obj> {
         return None;
     }
     let o: Value = serde_json::from_str(&text).ok()?;
-    if o.get("format") == Some(&Value::String(PAYLOAD.into())) && o.get("version").and_then(Value::as_f64) == Some(1.0) { clean_session(o.get("state")?) } else { None }
+    if o.get("format") == Some(&Value::String(PAYLOAD.into())) && o.get("version").and_then(Value::as_f64) == Some(1.0) {
+        clean_session(o.get("state")?)
+    } else {
+        None
+    }
 }
 
 /// The parts of a session `apply_session` could not put on the document: the text style (the file's own spelling of an existing
@@ -318,7 +324,8 @@ pub fn apply_session(doc: &mut Doc, s: Option<&Obj>, header_layer: Option<&str>,
         let cur_name = current_dimstyle.filter(|x| !x.is_empty()).unwrap_or("Standard").to_uppercase();
         for n in js_keys(dim) {
             let key = n.to_uppercase();
-            let strs: Vec<String> = dim.get(n).and_then(Value::as_array).map(|a| a.iter().map(js::to_js_string).collect()).unwrap_or_default();
+            let strs: Vec<String> =
+                dim.get(n).and_then(Value::as_array).map(|a| a.iter().map(js::to_js_string).collect()).unwrap_or_default();
             let own = doc.dim_styles.keys().find(|k| k.to_uppercase() == key).cloned();
             if let Some(own) = own
                 && let Some(st) = doc.dim_styles.get_mut(&own)

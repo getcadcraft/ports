@@ -235,6 +235,47 @@ fn push_digits(out: &mut String, d: &[u8]) {
     }
 }
 
+/// `JSON.stringify(v)` of a JSON value: numbers as `String(number)` (so `1e-7`, `1e+21`, `0.000001` come out as JS writes them;
+/// a NaN or infinite number, which JSON.stringify writes as `null`, too), strings escaped as JSON.stringify does, keys in order.
+pub fn json_stringify(v: &Value) -> String {
+    let mut out = String::new();
+    push_json(&mut out, v);
+    out
+}
+fn push_json(out: &mut String, v: &Value) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => match n.as_f64() {
+            Some(x) if x.is_finite() => push_num(out, x),
+            _ => out.push_str("null"),
+        },
+        Value::String(s) => out.push_str(&serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())),
+        Value::Array(a) => {
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_json(out, x);
+            }
+            out.push(']');
+        }
+        Value::Object(o) => {
+            out.push('{');
+            for (i, (k, x)) in o.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(k).unwrap_or_else(|_| "\"\"".into()));
+                out.push(':');
+                push_json(out, x);
+            }
+            out.push('}');
+        }
+    }
+}
+
 /// `String(x)` for a number (ECMAScript Number::toString).
 pub fn num_to_string(x: f64) -> String {
     let mut out = String::new();
