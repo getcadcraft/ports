@@ -74,6 +74,7 @@ pub mod asm_tangent;
 pub mod asm_tree;
 pub mod asm_unload;
 pub mod asm_world;
+pub mod attachments;
 pub mod bodies_rows;
 pub mod bom;
 pub mod build_when;
