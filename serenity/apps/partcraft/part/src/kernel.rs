@@ -80,6 +80,9 @@ pub struct Out {
     /// A tool made from a mesh with a face id per triangle (D7.49: `tool.oid` and `tool.faceHint`): the number of surfaces of
     /// the flat faces it lists. Its tools are kept as they are (not made original again) so that the face ids stay.
     pub face_hint: Option<usize>,
+    /// manifold original ids of solids the feature made and built into the body itself (a bend moves the body's own
+    /// pieces): the feature they belong to (`ctx.origin.set(id, f.id)`).
+    pub origin_ids: Vec<i32>,
 }
 
 /// The rebuild's working state (`ctx`).
@@ -1815,6 +1818,8 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetgusset" => crate::sheet_gusset_mesh::sheet_gusset(f, ctx)?,
         "sheetloft" => crate::sheet_loft_mesh::sheet_loft(f, ctx)?,
         "sheetrip" => crate::sheet_rip_mesh::sheet_rip(f, ctx)?,
+        "sheetbend" => crate::sheet_bend_mesh::sheet_bend(f, ctx)?,
+        "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
     };
     if let Some(s) = out.solve {
@@ -1828,6 +1833,9 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
     }
     if let Some(i) = out.info {
         jv::set(r, "info", i);
+    }
+    for oid in &out.origin_ids {
+        origin.insert(*oid, fid.to_string());
     }
     let Some(tools) = out.tools else { return Ok(()) };
     let hint = out.face_hint;

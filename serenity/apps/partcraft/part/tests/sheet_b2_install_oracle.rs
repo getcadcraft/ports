@@ -30,7 +30,7 @@ fn map_of(items: Vec<(String, Value)>) -> Value {
     Value::Object(m)
 }
 
-fn rebuilt_hash(part: &Value, loose: bool) -> String {
+fn rebuilt_hash(part: &Value, loose: bool, geom: bool) -> String {
     let r = kernel::regenerate(part, None);
     let mut results = Vec::new();
     for (k, v) in r.results.iter() {
@@ -46,6 +46,9 @@ fn rebuilt_hash(part: &Value, loose: bool) -> String {
     if loose {
         fl.dedup();
     }
+    if geom {
+        fl.clear();
+    }
     let faces = Value::Array(fl.into_iter().map(Value::String).collect());
     let r6 = |x: f64| jv::num(js::fixed_num(x, 6));
     let stats = match &r.stats {
@@ -54,6 +57,30 @@ fn rebuilt_hash(part: &Value, loose: bool) -> String {
             let axis = |a: Option<&Value>| Value::Array(jv::arr(a).iter().map(|x| r6(jv::as_num(Some(x)).unwrap_or(f64::NAN))).collect());
             // a `loose` case unions two sweeps whose triangulation the two solid libraries cut differently (same volume,
             // area, bbox and face names): its hash leaves the triangle count and the face-piece count out
+            if geom {
+                // a bend or jog: the one-hair stubs that join the bent strip to the sheet are slivers the two solid
+                // libraries resolve differently, so the volume (1 digit), bodies and bbox (3 digits) are compared
+                let g4 = |x: f64| jv::num(js::fixed_num(x, 3));
+                let axis =
+                    |a: Option<&Value>| Value::Array(jv::arr(a).iter().map(|x| g4(jv::as_num(Some(x)).unwrap_or(f64::NAN))).collect());
+                let bb = s.get("bbox").cloned().unwrap_or(Value::Null);
+                return {
+                    let o = jv::obj(vec![
+                        ("results", map_of(results)),
+                        ("sheetmetal", map_of(r.sheetmetal.items())),
+                        (
+                            "stats",
+                            jv::obj(vec![
+                                ("volume", jv::num(js::fixed_num(jv::n(s, "volume"), 1))),
+                                ("bodies", s.get("bodies").cloned().unwrap_or(Value::Null)),
+                                ("bbox", jv::obj(vec![("min", axis(bb.get("min"))), ("max", axis(bb.get("max")))])),
+                            ]),
+                        ),
+                        ("faces", Value::Array(Vec::new())),
+                    ]);
+                    fnv(&jv::stringify(&o))
+                };
+            }
             let mut pairs = vec![("volume", r6(jv::n(s, "volume"))), ("area", r6(jv::n(s, "area")))];
             if !loose {
                 pairs.push(("tris", s.get("tris").cloned().unwrap_or(Value::Null)));
@@ -74,7 +101,7 @@ fn rebuilt_hash(part: &Value, loose: bool) -> String {
 const HASHES: &str = include_str!("data/sheet_b2_install_hashes.json");
 
 /// The name prefixes of the cases whose installer is ported: the others of the fixture wait for theirs.
-const BUILT: [&str; 3] = ["gusset", "loft", "rip"];
+const BUILT: [&str; 5] = ["gusset", "loft", "rip", "bend", "jog"];
 
 #[test]
 fn sheet_b2_installers_match_the_js_under_node() {
@@ -89,7 +116,8 @@ fn sheet_b2_installers_match_the_js_under_node() {
             continue;
         }
         let p = c.get("part").cloned().unwrap_or(Value::Null);
-        let got = rebuilt_hash(&p, jv::truthy(c.get("loose")));
+        let geom = c.get("loose").and_then(Value::as_str) == Some("geom");
+        let got = rebuilt_hash(&p, jv::truthy(c.get("loose")), geom);
         match want.get(name).and_then(Value::as_str) {
             Some(w) if w == got => seen += 1,
             Some(w) => bad.push(format!("{name}: {got} != {w}\n{}", summary(&p))),
@@ -104,5 +132,11 @@ fn sheet_b2_installers_match_the_js_under_node() {
 fn summary(part: &Value) -> String {
     let r = kernel::regenerate(part, None);
     let res: Vec<String> = r.results.iter().map(|(k, v)| format!("{k}: {} {}", jv::s(v, "status"), jv::s(v, "message"))).collect();
-    format!("  {}\n  stats {}", res.join(" | "), jv::stringify(r.stats.as_ref().unwrap_or(&Value::Null)))
+    let names: Vec<String> = jv::arr(r.faces.as_ref())
+        .iter()
+        .map(|f| {
+            format!("{}|{}|{}", js::str_of(f.get("name")), js::str_of(f.get("type")), jv::stringify(f.get("area").unwrap_or(&Value::Null)))
+        })
+        .collect();
+    format!("  {}\n  stats {}\n  faces {}", res.join(" | "), jv::stringify(r.stats.as_ref().unwrap_or(&Value::Null)), names.join(" "))
 }

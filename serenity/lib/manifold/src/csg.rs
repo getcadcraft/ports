@@ -263,6 +263,22 @@ impl Manifold {
         }
     }
 
+    /// manifold-3d `Manifold.compose(list)`: one Manifold from pairwise-disjoint ones, by concatenating their meshes (a
+    /// purely topological operation: overlapping pieces are not resolved). The inverse of `decompose`.
+    pub fn compose(list: &[Manifold]) -> Manifold {
+        match list {
+            [] => Manifold::default(),
+            [one] => one.clone(),
+            _ => {
+                let leaves: Vec<Arc<Leaf>> = list.iter().map(Manifold::leaf).collect();
+                match compose(&leaves) {
+                    Ok(l) => Manifold::from_node(NodeRef::Leaf(l)),
+                    Err(f) => Manifold::with_status(f.status()),
+                }
+            }
+        }
+    }
+
     /// manifold-3d `Manifold.union(list)`.
     pub fn union(list: &[Manifold]) -> Manifold {
         Manifold::batch_boolean(list, OpType::Add)
@@ -552,7 +568,38 @@ impl Manifold {
                     idx.push(ni);
                 }
             }
-            let sub = Mesh::new(3, verts, idx);
+            let mut sub = Mesh::new(3, verts, idx);
+            // the pieces keep what the whole knew of where each triangle came from (the C++ keeps the mesh relation)
+            if mesh.run_original_id.len() + 1 == mesh.run_index.len() && !mesh.run_original_id.is_empty() {
+                let run_of = |t: usize| -> Option<usize> {
+                    let at = u32::try_from(t.saturating_mul(3)).ok()?;
+                    mesh.run_index.iter().skip(1).position(|&e| at < e)
+                };
+                let mut run_index: Vec<u32> = vec![0];
+                let mut ids: Vec<u32> = Vec::new();
+                let mut last: Option<usize> = None;
+                for (k, &t) in tris.iter().enumerate() {
+                    let r = run_of(t);
+                    if r != last {
+                        if let Some(r) = r {
+                            if k > 0 {
+                                run_index.push(u32::try_from(k.saturating_mul(3)).unwrap_or(u32::MAX));
+                            }
+                            ids.push(mesh.run_original_id.get(r).copied().unwrap_or(0));
+                        }
+                        last = r;
+                    }
+                }
+                run_index.push(u32::try_from(tris.len().saturating_mul(3)).unwrap_or(u32::MAX));
+                if ids.len() + 1 == run_index.len() {
+                    sub.run_transform = ids.iter().flat_map(|_| [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]).collect();
+                    sub.run_original_id = ids;
+                    sub.run_index = run_index;
+                }
+            }
+            if mesh.face_id.len() == ntri {
+                sub.face_id = tris.iter().map(|&t| mesh.face_id.get(t).copied().unwrap_or(0)).collect();
+            }
             out.push(Manifold::from_mesh_unchecked(&sub));
         }
         out

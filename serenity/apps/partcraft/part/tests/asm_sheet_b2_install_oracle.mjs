@@ -46,7 +46,14 @@ for (const c of fixture.cases) {
   // bbox and face names): its hash leaves the triangle count and the face-piece count out and compares the face names as
   // a set
   const loose = !!c.loose;
-  const st = r.stats ? (loose ? {
+  // `geom` (a bend or jog: the one-hair stubs that join the bent strip to the sheet are slivers the two solid libraries
+  // resolve differently): the volume (1 digit), bodies and bbox (3 digits) are compared, no face names or counts
+  const geom = c.loose === 'geom';
+  const g4 = (x) => +x.toFixed(3);
+  const st = r.stats ? (geom ? {
+    volume: +r.stats.volume.toFixed(1), bodies: r.stats.bodies,
+    bbox: { min: r.stats.bbox.min.map(g4), max: r.stats.bbox.max.map(g4) },
+  } : loose ? {
     volume: r6(r.stats.volume), area: r6(r.stats.area), bodies: r.stats.bodies,
     bbox: { min: r.stats.bbox.min.map(r6), max: r.stats.bbox.max.map(r6) },
   } : {
@@ -54,7 +61,8 @@ for (const c of fixture.cases) {
     bbox: { min: r.stats.bbox.min.map(r6), max: r.stats.bbox.max.map(r6) }, faces: r.stats.faces,
   }) : null;
   let faces = (r.faces || []).map((f) => f.name + '|' + f.type).sort();
-  if (loose) faces = [...new Set(faces)].sort();
+  if (geom) faces = [];
+  else if (loose) faces = [...new Set(faces)].sort();
   const o = { results, sheetmetal: Object.fromEntries(r.sheetmetal), stats: st, faces };
   out[c.name] = fnv(JSON.stringify(o));
 }

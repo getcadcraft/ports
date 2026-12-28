@@ -151,6 +151,7 @@ pub mod script4;
 pub mod script5;
 pub mod script6;
 pub mod shapes_parts;
+pub mod sheet_bend_mesh;
 pub mod sheet_check;
 pub mod sheet_corners_words;
 pub mod sheet_flatcut;

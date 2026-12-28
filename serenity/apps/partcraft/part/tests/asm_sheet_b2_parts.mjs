@@ -20,7 +20,7 @@ const tryPart = (name, part) => {
   try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; }
   const bad = [...r.results].filter(([, v]) => v.status !== 'ok').map(([k, v]) => `${k}:${v.message}`);
   console.log(name, bad.length ? 'FAIL ' + bad.join(' | ') : 'ok', r.sheetmetal?.size);
-  if (!bad.length) out.push({ name, part });
+  if (!bad.length) out.push(/^(bend|jog)/.test(name) ? { name, part, loose: 'geom' } : { name, part });
 };
 const base = (extra = []) => { const p = fx('plate'); p.features.push(...extra); return p; };
 const bent = (extra = []) => { const p = fx('bent'); p.features.push(...extra); return p; };
@@ -69,7 +69,7 @@ tryPart('projcut_bent2', bent([rect('s7', { kind: 'fixed', n: [0, 1, 0], o: [0, 
 tryPart('flatcut_circle', base([sketch('s7', FRONT, [], [[[50, 25], 8]]), { id: 'f6', type: 'sheetflatcut', name: 'FlatCut1', sketch: 's7', piece: 'f2:0' }]));
 tryPart('projcut', bent([rect('s7', { kind: 'fixed', n: [0, 1, 0], o: [0, -10, 0] }, 10, 10, 30, 30), { id: 'f6', type: 'sheetprojcut', name: 'Proj1', sketch: 's7', through: 'all', flip: false, tol: 0.005 }]));
 // ---- gusset variants (failures kept: the refusal is what the Rust port is compared on)
-const tryAny = (name, part) => { let r; try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; } const bad = [...r.results].filter(([, v]) => v.status !== 'ok').map(([k, v]) => `${k}:${v.message}`); console.log(name, bad.length ? 'FAIL ' + bad.join(' | ') : 'ok'); out.push({ name, part }); };
+const tryAny = (name, part) => { let r; try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; } const bad = [...r.results].filter(([, v]) => v.status !== 'ok').map(([k, v]) => `${k}:${v.message}`); console.log(name, bad.length ? 'FAIL ' + bad.join(' | ') : 'ok'); out.push(/^(bend|jog)/.test(name) && !bad.length ? { name, part, loose: 'geom' } : { name, part }); };
 const gus = (over, flange = fl) => base([flange, { id: 'f4', type: 'sheetgusset', name: 'Gusset1', ...GU.gussetDefaults(), bend: 'f3.0', ...over }]);
 tryAny('gusset_round', gus({ style: 'round', width: 8, reach: 10 }));
 tryAny('gusset_three', gus({ count: 3, width: 6, spacing: 12, from: 8 }));
@@ -140,4 +140,39 @@ tryAny('rip_corner_thick', Tube({ edge: { faces: ['f2.side:l01', 'f2.side:l02'],
 tryAny('rip_corner_not', Tube({ edge: { faces: ['f2.end', 'f2.side:l00'], at: [15, 0, 30] } }));
 tryAny('rip_corner_not_straight', Tube({ edge: { faces: ['f2.end', 'f2.side:l9'], at: [1, 1, 1] } }));
 tryAny('rip_corner_pick', Tube({ edge: null }));
+// ---- bend and jog variants
+const bendF = (sk, over = {}, plate = base, pre = []) => plate([...pre, sk, { id: 'f6', type: 'sheetbend', name: 'SBend1', sketch: sk.id, angle: 60, r: null, flip: false, swap: false, ...over }]);
+const jogF = (sk, over = {}, plate = base, pre = []) => plate([...pre, sk, { id: 'f6', type: 'sheetjog', name: 'Jog1', sketch: sk.id, offset: 10, angle: 90, r: null, flip: false, swap: false, ...over }]);
+const mid = lineSk('s6', FRONT, [50, 0], [50, 50]);
+tryAny('bend_swap', bendF(mid, { swap: true }));
+tryAny('bend_flip', bendF(mid, { flip: true }));
+tryAny('bend_flip_swap', bendF(mid, { flip: true, swap: true }));
+tryAny('bend_r5', bendF(mid, { r: 5, angle: 120 }));
+tryAny('bend_r0', bendF(mid, { r: 0, angle: 30 }));
+tryAny('bend_165', bendF(mid, { angle: 165 }));
+tryAny('bend_slant', bendF(lineSk('s6', FRONT, [20, 0], [80, 50]), { angle: 45 }));
+tryAny('bend_edge_short', bendF(lineSk('s6', FRONT, [10, 0], [10, 50]), { angle: 90 }));
+tryAny('bend_err_hole', bendF(lineSk('s6', FRONT, [50, 0], [50, 50]), {}, (x) => { const p = fx('plate_hole'); p.features.push(...x); return p; }));
+tryAny('bend_err_line_one', bendF(sketch('s6', FRONT, [[[50, 0], [50, 50]], [[30, 0], [30, 50]]])));
+tryAny('bend_err_off', bendF(lineSk('s6', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 20] }, [50, 0], [50, 50])));
+tryAny('bend_err_edge', bendF(lineSk('s6', FRONT, [0, 0], [0, 50])));
+tryAny('bend_two', base([mid, { id: 'f6', type: 'sheetbend', name: 'SBend1', sketch: 's6', angle: 60, r: null, flip: false, swap: false }, lineSk('s7', FRONT, [20, 0], [20, 50]), { id: 'f7', type: 'sheetbend', name: 'SBend2', sketch: 's7', angle: 45, r: 3, flip: true, swap: false }]));
+tryAny('bend_leg', bendF(lineSk('s6', LEGP, [50, -12], [50, -22]).plane ? lineSk('s6', LEGP, [30, -5], [30, -22]) : mid, { angle: 90 }, base, [fl]));
+tryAny('bend_bump_step', bendF(mid, { angle: 90, bump: { radius: 20, step: 3 } }));
+tryAny('bend_bump_count3', bendF(mid, { angle: 90, bump: { radius: 15, count: 3 } }));
+tryAny('bend_bump_count8_swap', bendF(mid, { angle: 120, swap: true, bump: { radius: 30, count: 8 } }));
+tryAny('bend_bump_err_few', bendF(mid, { angle: 90, bump: { radius: 2, count: 2 } }));
+tryAny('bend_bump_err_step', bendF(mid, { angle: 90, bump: { radius: 50, step: 0.1 } }));
+tryAny('bend_bump_err_none', bendF(mid, { angle: 90, bump: { radius: 0.6, count: 60 } }));
+tryAny('jog_swap', jogF(mid, { swap: true }));
+tryAny('jog_flip', jogF(mid, { flip: true, offset: 15 }));
+tryAny('jog_r', jogF(mid, { r: 4, offset: 20, angle: 60 }));
+tryAny('jog_45', jogF(mid, { offset: 8, angle: 45 }));
+tryAny('jog_err_small', jogF(mid, { offset: 1, angle: 90 }));
+tryAny('jog_err_edge', jogF(lineSk('s6', FRONT, [0, 0], [0, 50])));
+tryAny('jog_leg', jogF(lineSk('s6', LEGP, [30, -5], [30, -22]), {}, base, [fl]));
+const UPL = poly('s2', FRONT, [[0, 0], [100, 0], [100, 50], [70, 50], [70, 20], [30, 20], [30, 50], [0, 50]]);
+const uPlate = (extra) => { const p = fx('plate'); p.features[0] = UPL; p.features[0].id = 'f1'; p.features[1].sketch = 'f1'; p.features.push(...extra); return p; };
+tryAny('bend_u_prongs', uPlate([lineSk('s6', FRONT, [0, 35], [100, 35]), { id: 'f6', type: 'sheetbend', name: 'SBend1', sketch: 's6', angle: 60, r: null, flip: false, swap: false }]));
+tryAny('jog_u_prongs', uPlate([lineSk('s6', FRONT, [0, 35], [100, 35]), { id: 'f6', type: 'sheetjog', name: 'Jog1', sketch: 's6', offset: 10, angle: 90, r: null, flip: false, swap: false }]));
 writeFileSync(new URL('./parts-out.json', import.meta.url), JSON.stringify({ cases: out }));
