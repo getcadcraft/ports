@@ -599,6 +599,12 @@ pub struct TextLayout {
     /// {x, y, w, h}
     pub bx: [f64; 4],
     pub baselines: Vec<f64>,
+    /// a text with inline format codes: each line as styled runs
+    pub runs: Option<Vec<Vec<crate::text_layout::Run>>>,
+    /// a text with right-to-left letters: which lines read right to left
+    pub rtl: Option<Vec<bool>>,
+    /// each line's shift from where its attachment point alone puts it (paragraph alignment, ink ends)
+    pub dx: Option<Vec<f64>>,
 }
 impl TextLayout {
     pub fn to_value(&self) -> Value {
@@ -611,70 +617,10 @@ impl TextLayout {
     }
 }
 
-/// Lines (wrapped to `ww` when the text has a wrap width), each line's width and baseline, and the box. va:
-/// 'baseline' (first line's baseline at 0), 'bottom', 'middle' or 'top'; ha: 'left', 'center' or 'right'.
+/// A text's layout with the 0.17.0 rules (wrap room, Arial fit, line cells, accent rise) and no formatting codes or fonts of its own;
+/// a text entity with inline format codes or a font goes through [`crate::text_layout::text_layout_in`] with its [`TextIn`].
 pub fn text_layout(t: &Text) -> TextLayout {
-    let mut lines: Vec<String> = t.s.split('\n').map(str::to_string).collect();
-    if t.ww.is_some_and(|w| w > 0.0) {
-        lines = lines.iter().flat_map(|l| wrap_line(l, t)).collect();
-    }
-    let widths: Vec<f64> = lines.iter().map(|l| text_width(l, t)).collect();
-    let w = js::max(js::max_of(widths.iter().copied()), t.h * 0.4);
-    let ls = LINE_SPACING * js::or(t.ls, 1.0);
-    let h = t.h * (1.0 + (f(lines.len()) - 1.0) * ls);
-    let x = match t.ha.as_deref() {
-        Some("center") => -w / 2.0,
-        Some("right") => -w,
-        _ => 0.0,
-    };
-    let top = match t.va.as_deref() {
-        Some("top") => 0.0,
-        Some("middle") => h / 2.0,
-        Some("bottom") => h,
-        _ => t.h,
-    };
-    let baselines = (0..lines.len()).map(|k| top - t.h - f(k) * t.h * ls).collect();
-    TextLayout { lines, widths, bx: [x, top - h, w, h], baselines }
-}
-
-/// `line.split(/(?<= )/)`: pieces that each end just after a space.
-fn split_after_spaces(line: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    for (i, c) in line.char_indices() {
-        if c == ' ' {
-            let end = i + 1;
-            if end < line.len() {
-                out.push(line.get(start..end).unwrap_or(""));
-                start = end;
-            }
-        }
-    }
-    out.push(line.get(start..).unwrap_or(""));
-    out
-}
-
-/// Break one line into lines no wider than the wrap width (a word longer than that keeps its own line).
-fn wrap_line(line: &str, t: &Text) -> Vec<String> {
-    let ww = t.ww.unwrap_or(f64::NAN);
-    if text_width(line, t) <= ww {
-        return vec![line.to_string()];
-    }
-    let mut out: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    for word in split_after_spaces(line) {
-        let joined = format!("{cur}{word}");
-        if !cur.is_empty() && text_width(js::trim_end(&joined), t) > ww {
-            out.push(js::trim_end(&cur).to_string());
-            cur = js::trim_start(word).to_string();
-        } else {
-            cur.push_str(word);
-        }
-    }
-    if !cur.is_empty() || out.is_empty() {
-        out.push(js::trim_end(&cur).to_string());
-    }
-    out
+    crate::text_layout::text_layout_in(&crate::text_layout::TextIn::from_text(t), &crate::text_layout::TextHooks::default())
 }
 
 /// Corners of a text's box in world coordinates.
