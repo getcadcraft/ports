@@ -40,6 +40,7 @@
 
 pub mod acis_cdt;
 pub mod acis_geom;
+pub mod acis_model;
 pub mod acis_tess;
 pub mod acis_tokens;
 pub mod anim_constraints;
