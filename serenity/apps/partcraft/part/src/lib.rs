@@ -111,6 +111,7 @@ pub mod gdt;
 pub mod gear;
 pub mod gear_math;
 pub mod hardware;
+pub mod hardware_mesh_rows;
 pub mod helix;
 pub mod i18n;
 pub mod ifc_export;

@@ -185,8 +185,7 @@ fn nn(x: Option<&Value>) -> Option<&Value> {
 /// `faceRefPoint(rg, ref)`: a point inside the face a FaceRef means in a regen.
 pub fn face_ref_point(rg: Option<&Value>, r: &Value) -> Result<Option<V3>, String> {
     let Some(faces) = rg.and_then(|g| g.get("faces")).and_then(Value::as_array) else { return Ok(None) };
-    let cands: Vec<(usize, &Value)> =
-        faces.iter().enumerate().filter(|(_, f)| jv::strict_eq(f.get("name"), r.get("name"))).map(|(i, f)| (i, f)).collect();
+    let cands: Vec<(usize, &Value)> = faces.iter().enumerate().filter(|(_, f)| jv::strict_eq(f.get("name"), r.get("name"))).collect();
     let at = nn(r.get("at")).map(|x| v3_of(Some(x)));
     if at.is_some() {
         // the JS reads `[0]` of every candidate's `at`: a face without one throws
