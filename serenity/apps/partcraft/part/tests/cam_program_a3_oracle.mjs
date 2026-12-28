@@ -120,7 +120,7 @@ function addCase(name, ops, setupOver, cell = 1) {
     const prog = P.generateProgram(st, regen, { sim, model, simFor: (m) => new S.Sim(m, { cell }) });
     const text = {};
     for (const post of ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
-    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 60 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
+    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 40 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
   } catch (e) { out = { error: e.message }; }
   cases.push({ name, study: L.enc(st), cell, out });
 }
@@ -196,6 +196,12 @@ addCase('rough_even', [op('rough3d', 't1', {}, { stepover: 0.5, clearing: 'even'
 addCase('rough_then_rest', [op('rough3d', 't1', {}, { stepover: 0.5, stepdown: 6, leave: 0.6 }, { id: 'rr1' }), op('rest3d', 't2', {}, { stepover: 0.4, stepdown: 2, leave: 0.2 }, { id: 'rr2' })]);
 addCase('rest_alone', [op('rest3d', 't2', {}, { stepover: 0.4, stepdown: 3 })]);
 addCase('rough_drill_tool', [op('rough3d', 't3', {}, {})]);
+addCase('waterline_ball', [op('waterline', 't7', {}, { stepdown: 1.5 })]);
+addCase('waterline_ramp', [op('waterline', 't7', {}, { stepdown: 2, between: 'ramp', slopeLimit: 20, lead: 0.5 })]);
+addCase('waterline_bull_conv', [op('waterline', 't8', {}, { stepdown: 2.5, climb: false, leave: 0.2, lead: 0 })]);
+addCase('waterline_flat_band', [op('waterline', 't1', {}, { stepdown: 3, top: 11, bottom: 3, tolerance: 0.02 })]);
+addCase('waterline_none', [op('waterline', 't7', {}, { top: 1, bottom: 5 })]);
+addCase('waterline_drill_tool', [op('waterline', 't3', {}, {})]);
 addCase('scallop_ball', [op('scallop', 't7', {}, { height: 0.05 })]);
 addCase('scallop_top', [op('scallop', 't7', {}, { height: 0.08, from: 'top', climb: false })]);
 addCase('scallop_bull', [op('scallop', 't8', {}, { height: 0.05, leave: 0.2, slopeFrom: 5 })]);

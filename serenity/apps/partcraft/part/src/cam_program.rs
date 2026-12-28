@@ -37,6 +37,7 @@ pub fn op_table(ty: &str) -> Option<OpFn> {
         .into_iter()
         .chain(crate::cam_finish_ops::finish_ops())
         .chain(crate::cam_rough_ops::rough_ops())
+        .chain(crate::cam_waterline_ops::waterline_ops())
         .find(|(k, _)| *k == ty)
         .map(|(_, f)| f)
 }
