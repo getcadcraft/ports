@@ -105,6 +105,7 @@ pub mod cam_tabs;
 pub mod cam_tools;
 pub mod cam_turn;
 pub mod cam_turn_words;
+pub mod cam_waterline;
 pub mod clipboard;
 pub mod code_template;
 pub mod config_rules;
