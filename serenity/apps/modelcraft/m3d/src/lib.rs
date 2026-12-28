@@ -143,6 +143,7 @@ pub mod nurbs_analytic;
 pub mod nurbs_basis;
 pub mod nurbs_brep;
 pub mod nurbs_construct;
+pub mod nurbs_continuity;
 pub mod nurbs_curve;
 pub mod nurbs_fit;
 pub mod nurbs_reverse;

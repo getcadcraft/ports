@@ -653,7 +653,7 @@ pub fn area(s: &Surface) -> f64 {
 }
 
 /// `closestPoint(s, p, {uv0})`: sample the spans at deg+2 per span, then up to 40 damped Newton steps on
-/// (S−P)·Su = (S−P)·Sv = 0. (The JS's pole and seam-wrap refinements are open; a closed seam clamps at its edge.)
+/// (S−P)·Su = (S−P)·Sv = 0. (The pole and seam-wrap refinements of the JS are in; the first guess is the best sample, the patch centre only when no sample qualifies.)
 pub fn closest_point(s: &Surface, p: [f64; 3], uv0: Option<(f64, f64)>) -> (f64, f64, [f64; 3], f64) {
     let (ua, ub) = domain_u(s);
     let (va, vb) = domain_v(s);
@@ -673,9 +673,9 @@ pub fn closest_point(s: &Surface, p: [f64; 3], uv0: Option<(f64, f64)>) -> (f64,
         let one = |q0: [f64; 3], q1: [f64; 3], q2: [f64; 3]| v::dist(&q0, &q1) < 1e-12 * size && v::dist(&q0, &q2) < 1e-12 * size;
         let pole_u = |u: f64| one(point(s, u, va), point(s, u, (va + vb) / 2.0), point(s, u, vb));
         let pole_v = |vv: f64| one(point(s, ua, vv), point(s, (ua + ub) / 2.0, vv), point(s, ub, vv));
-        bu = (ua + ub) / 2.0;
-        bv = (va + vb) / 2.0;
-        bd = v::dist(&point(s, bu, bv), &p);
+        bu = f64::NAN;
+        bv = f64::NAN;
+        bd = f64::INFINITY;
         for a in 0..us.len().saturating_sub(1) {
             for i in 0..=pu {
                 let u = us[a] + (us[a + 1] - us[a]) * i as f64 / pu as f64;
@@ -697,6 +697,11 @@ pub fn closest_point(s: &Surface, p: [f64; 3], uv0: Option<(f64, f64)>) -> (f64,
                 }
             }
         }
+    }
+    if bu.is_nan() {
+        bu = (ua + ub) / 2.0;
+        bv = (va + vb) / 2.0;
+        bd = v::dist(&point(s, bu, bv), &p);
     }
     // seam wrap: when the two ends along a direction are the same curve, go round instead of sticking at the edge
     let scale = v::dist(&point(s, ua, va), &point(s, ub, vb))
