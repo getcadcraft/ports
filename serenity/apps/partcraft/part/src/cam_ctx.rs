@@ -59,6 +59,8 @@ pub struct Shared {
     pub kept: HashMap<String, Vec<Value>>,
     /// `shared.lathe`: the turned stock, once a turning operation made it
     pub lathe: Option<Value>,
+    /// the lathe's own state behind `shared.lathe` (the turned stock model, the spun profile, the drops)
+    pub lathe_state: Option<crate::cam_turn::LatheState>,
     /// anything else an operation module keeps (`shared.xxx`), by name
     pub extra: HashMap<String, Value>,
 }

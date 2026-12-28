@@ -125,7 +125,8 @@ fn run_case(regen: &Value, tools: &Value, c: &Value) -> Result<Vec<String>, Stri
         ("setup", prog.setup.clone()),
         ("tools", Value::Array(prog.tools.clone())),
     ]);
-    for kind in ["grbl", "fanuc"] {
+    let kinds: Vec<String> = out["text"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    for kind in kinds.iter().map(String::as_str) {
         let o = jv::obj(vec![("post", kind.into()), ("name", "Case".into())]);
         let want = &out["text"][kind];
         match post(&pv, Some(&o)) {

@@ -121,6 +121,7 @@ pub mod cam_tabs;
 pub mod cam_tap;
 pub mod cam_tools;
 pub mod cam_turn;
+pub mod cam_turn_ops;
 pub mod cam_turn_words;
 pub mod cam_waterline;
 pub mod cam_waterline_ops;

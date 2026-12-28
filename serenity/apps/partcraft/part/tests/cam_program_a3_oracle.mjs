@@ -96,10 +96,19 @@ function build() {
   disk(plane('f5.btop', 16, [150, 15, 16]), bE, 3, 16);
   sides('f5', E);
   { const fi = plane('f5.bottom', 0, [150, 15, 0], [0, 0, -1]); const q = [[140, 0], [160, 0], [160, 30], [140, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
+  // F: a flange 20 x 30 x 2 floating at z 15 to 17 above block A, so the spun profile has a groove between the boss and it
+  { const Fx = [0, 0, 20, 30], z0 = 15, z1 = 17;
+    const top = plane('f6.top', z1, [10, 15, z1]), bot = plane('f6.bottom', z0, [10, 15, z0], [0, 0, -1]);
+    const q = (z) => [[Fx[0], Fx[1]], [Fx[2], Fx[1]], [Fx[2], Fx[3]], [Fx[0], Fx[3]]].map((p) => V(p[0], p[1], z));
+    const a = q(z1), b = q(z0);
+    Tr(a[0], a[1], a[2], top); Tr(a[0], a[2], a[3], top); Tr(b[0], b[2], b[1], bot); Tr(b[0], b[3], b[2], bot);
+    const ns = [[0, -1, 0], [1, 0, 0], [0, 1, 0], [-1, 0, 0]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, fi = plane('f6.w' + 'abcd'[i], z0, [(a[i] ? 0 : 0) + (Fx[0] + Fx[2]) / 2, 15, 16], ns[i]); Tr(b[i], b[j], a[j], fi); Tr(b[i], a[j], a[i], fi); }
+  }
   // D: a wedge 20 x 30, its top sloping from z 4 (x 110) to z 12 (x 130)
   { const fi = plane('f4.top', 4, [120, 15, 8], [-0.3714, 0, 0.9285]); const q = [V(110, 0, 4), V(130, 0, 12), V(130, 30, 12), V(110, 30, 4)]; Tr(q[0], q[1], q[2], fi); Tr(q[0], q[2], q[3], fi); }
   { const fi = plane('f4.bottom', 0, [120, 15, 0], [0, 0, -1]); const q = [[110, 0], [130, 0], [130, 30], [110, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
-  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [160, 30, 16] } } };
+  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [160, 30, 17] } } };
 }
 const regen = build();
 const rect = (x0, y0, x1, y1, id) => ({ t: 'poly', id, close: true, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
@@ -149,7 +158,7 @@ function addCase(name, ops, setupOver, cell = 1) {
     const sim = new S.Sim(model, { cell });
     const prog = P.generateProgram(st, regen, { sim, model, simFor: (m) => new S.Sim(m, { cell }) });
     const text = {};
-    for (const post of ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
+    for (const post of /^turn/.test(name) ? ['fanuc-lathe', 'linuxcnc-lathe'] : ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
     out = { paths: L.enc(prog.paths.map((p) => ({ ...p, op: undefined, tool: undefined, moves: undefined, breaks: p.breaks ? { n: p.breaks.length, sample: p.breaks.filter((_, i) => i % 25 === 0) } : undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 40 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
   } catch (e) { out = { error: e.message }; }
   cases.push({ name, study: L.enc({ ...st, tools: '$tools' }), cell, out }); toolsOnce = L.enc(st.tools);
@@ -298,5 +307,26 @@ addCase('rotary_around', [op('rotary', 't7', {}, { pattern: 'around', stepover: 
 addCase('rotary_range', [op('rotary', 't7', {}, { xFrom: 75, xTo: 105, angleFrom: -30, angleTo: 90, stepover: 0.5, tolerance: 0.1, leave: 0.1, axisY: 15, axisZ: 0 })], KIN('a', { pivot: [0, 15, 0] }));
 addCase('rotary_pivot_warn', [op('rotary', 't7', {}, { xFrom: 0, xTo: 40, stepover: 0.5, tolerance: 0.1 })], KIN('a', { pivot: [0, 3, 3] }));
 addCase('rotary_errors', [op('rotary', 't1', {}, {}, { id: 'ro1' }), op('rotary', 't7', {}, { xFrom: 5, xTo: 5 }, { id: 'ro2' }), op('rotary', 't7', {}, { angleFrom: 10, angleTo: 10 }, { id: 'ro3' })], KIN('a'));
+const LATHE = { stock: { ...C.newStudy().setup.stock, kind: 'cylinder', r: 90 } };
+const lathe = (more = {}) => ({ ...LATHE, ...more });
+tools.turn = T.newTool('turn', { id: 't20' }); tools.groove = T.newTool('groove', { id: 't21', d: 2 }); tools.groove2 = T.newTool('groove', { id: 't22', d: 4, cornerR: 0.4 }); tools.tdrill = T.newTool('drill', { id: 't23', d: 8 });
+addCase('turn_face', [op('turnface', 't20', {})], lathe());
+addCase('turn_face_box', [op('turnface', 't20', {}, { stepdown: 0.5, past: 1, leave: 0.2 })]);
+addCase('turn_rough', [op('turnrough', 't20', {})], lathe());
+addCase('turn_rough_params', [op('turnrough', 't20', {}, { depth: 3, leave: 0.5, stopZ: -8, pullout: 1, clearance: 3 })], lathe());
+addCase('turn_finish', [op('turnfinish', 't20', {})], lathe());
+addCase('turn_finish_params', [op('turnfinish', 't20', {}, { leave: 0.1, stopZ: -10, tolerance: 0.05, feedFactor: 0.7 })], lathe());
+addCase('turn_groove', [op('turngroove', 't21', {})], lathe());
+addCase('turn_groove_peck', [op('turngroove', 't22', {}, { peck: 2, minDepth: 1, leave: 0.1, zFrom: -1, zTo: -9 })], lathe());
+addCase('turn_groove_finish', [op('turngroovefinish', 't21', {})], lathe());
+addCase('turn_groove_finish2', [op('turngroovefinish', 't22', {}, { overlap: 0.3, minDepth: 1, leave: 0.05 })], lathe());
+addCase('turn_part', [op('turnpart', 't21', {})], lathe());
+addCase('turn_part_peck', [op('turnpart', 't22', {}, { z: -6, peck: 3, past: 1 })], lathe());
+addCase('turn_thread', [op('turnthread', 't20', {}, { diameter: 6, pitch: 1, length: 8 })], lathe());
+addCase('turn_thread_params', [op('turnthread', 't20', {}, { diameter: 12, pitch: 1.5, length: 12, passes: 5, spring: 2, depth: 0.8, zStart: 5 })], lathe());
+addCase('turn_drill', [op('turndrill', 't23', {}, { depth: 10 })], lathe());
+addCase('turn_drill_peck', [op('turndrill', 't23', {}, { depth: 40, peck: 5 })], lathe());
+addCase('turn_program', [op('turnface', 't20', {}, {}, { id: 'tp1' }), op('turnrough', 't20', {}, {}, { id: 'tp2' }), op('turnfinish', 't20', {}, {}, { id: 'tp3' }), op('turngroove', 't21', {}, {}, { id: 'tp4' }), op('turnthread', 't20', {}, { diameter: 6, pitch: 1, length: 8 }, { id: 'tp5' }), op('turnpart', 't21', {}, {}, { id: 'tp6' })], lathe());
+addCase('turn_errors', [op('turnface', 't21', {}, {}, { id: 'te1' }), op('turngroove', 't20', {}, {}, { id: 'te2' }), op('turndrill', 't20', {}, {}, { id: 'te3' }), op('turngroove', 't21', {}, { zFrom: 3, zTo: 10 }, { id: 'te4' }), op('turnthread', 't20', {}, { diameter: 1, pitch: 1, length: 8, depth: 2 }, { id: 'te5' }), op('turnthread', 't20', {}, { diameter: 6, pitch: 1, length: 8, zStart: -3 }, { id: 'te6' }), op('turngroovefinish', 't21', {}, { zFrom: 8, zTo: 8.5 }, { id: 'te7' })], lathe());
 writeFileSync(process.argv[3], JSON.stringify({ regen, tools: toolsOnce, cases }));
 console.log(cases.length, 'cases,', JSON.stringify({ regen, tools: toolsOnce, cases }).length, 'bytes');

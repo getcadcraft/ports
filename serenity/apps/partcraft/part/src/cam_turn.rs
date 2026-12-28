@@ -23,7 +23,7 @@ pub struct Profile {
 }
 
 /// `spunProfile(model, c, zA, zB, dz)`: `positions` (x y z per vertex, as the f32 mesh holds them) and `indices` are the model's mesh.
-pub fn spun_profile(positions: &[f32], indices: &[u32], c: P2, z_a: f64, z_b: f64, dz: f64) -> Profile {
+pub fn spun_profile<T: Copy + Into<f64>>(positions: &[T], indices: &[u32], c: P2, z_a: f64, z_b: f64, dz: f64) -> Profile {
     let n = js::max(1.0, ((z_b - z_a) / dz).ceil()) as usize;
     let mut r2 = vec![-1.0; n];
     let mut put = |k: i64, x: f64, y: f64| {
@@ -35,7 +35,7 @@ pub fn spun_profile(positions: &[f32], indices: &[u32], c: P2, z_a: f64, z_b: f6
             r2[k as usize] = d;
         }
     };
-    let pv = |a: usize| [f64::from(positions[a]), f64::from(positions[a + 1]), f64::from(positions[a + 2])];
+    let pv = |a: usize| [positions[a].into(), positions[a + 1].into(), positions[a + 2].into()];
     let slab = |z: f64| ((z - z_a) / dz - 1e-7).floor();
     let mut tr = 0;
     while tr + 2 < indices.len() {
@@ -386,9 +386,9 @@ pub fn find_grooves(prof: &Profile, bottom: f64, top: f64, min_depth: f64) -> Ve
 /// `undercut(model, c, g)`: an overhanging wall: a triangle beside or in the groove, between its floor and its sides,
 /// that looks towards the axis. The spun profile holds only the largest radius per slab, so it cannot see under an
 /// overhang; the faces can.
-pub fn undercut(positions: &[f32], indices: &[u32], c: P2, g: &Groove) -> bool {
+pub fn undercut<T: Copy + Into<f64>>(positions: &[T], indices: &[u32], c: P2, g: &Groove) -> bool {
     let side = js::max(1.0, g.level - g.floor);
-    let p = |i: usize| f64::from(positions[i]);
+    let p = |i: usize| -> f64 { positions[i].into() };
     let mut vol = 0.0;
     let mut tr = 0;
     while tr + 2 < indices.len() {
@@ -462,6 +462,7 @@ pub fn thin2(pts: &[P2], eps: f64) -> Vec<P2> {
 }
 
 /// The lathe's view of the part, made once per program and shared by its turning operations (`ctx.shared.lathe`).
+#[derive(Clone, Debug)]
 pub struct LatheState {
     pub c: P2,
     pub r_stock: f64,
@@ -472,22 +473,24 @@ pub struct LatheState {
     pub stock_top: f64,
     pub box_: bool,
     pub drops: HashMap<String, Vec<f64>>,
+    /// `L.warnedBox`: the box-stock warning has been given
+    pub warned_box: bool,
 }
 
 /// What `latheState` reads of the model: its (first) stock, its top and bottom and its mesh.
-pub struct LatheModel<'a> {
+pub struct LatheModel<'a, T = f32> {
     /// `(centre, radius)` for a cylinder stock, None for a box.
     pub cylinder: Option<(P2, f64)>,
     pub stock_min: [f64; 3],
     pub stock_max: [f64; 3],
     pub top: f64,
     pub bottom: f64,
-    pub positions: &'a [f32],
+    pub positions: &'a [T],
     pub indices: &'a [u32],
 }
 
 /// `latheState(ctx)`.
-pub fn lathe_state(m: &LatheModel) -> LatheState {
+pub fn lathe_state<T: Copy + Into<f64>>(m: &LatheModel<T>) -> LatheState {
     let (st_min, st_max) = (m.stock_min, m.stock_max);
     let c = match m.cylinder {
         Some((c, _)) => c,
@@ -513,6 +516,7 @@ pub fn lathe_state(m: &LatheModel) -> LatheState {
         stock_top: st_max[2],
         box_: m.cylinder.is_none(),
         drops: HashMap::new(),
+        warned_box: false,
     }
 }
 
