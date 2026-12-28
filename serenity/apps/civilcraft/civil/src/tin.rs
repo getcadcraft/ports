@@ -1373,6 +1373,17 @@ impl Surface {
         Slope { slope: hypot(gx, gy), dir: (-gy).jatan2(-gx), gx, gy }
     }
 
+    /// `aspectOf(t, flatBelow = 0)` (0.17): the way triangle t's ground falls, degrees clockwise from grid north (+Y), 0 to 360, or -1
+    /// when it is flat (level, without plan area, or less steep than `flat_below` percent).
+    pub fn aspect_of(&self, t: usize, flat_below: f64) -> f64 {
+        let s = self.slope_of(t);
+        if !s.slope.is_finite() || s.slope == 0.0 || s.slope * 100.0 < flat_below {
+            return -1.0;
+        }
+        let deg = (-s.gx).jatan2(-s.gy) * 180.0 / std::f64::consts::PI;
+        if deg < 0.0 { deg + 360.0 } else { deg + 0.0 }
+    }
+
     pub fn slopes(&self) -> Vec<SlopeArrow> {
         let mut out = Vec::with_capacity(self.n_t);
         for t in 0..self.n_t {

@@ -208,6 +208,7 @@ pub mod plan_regions;
 pub mod plan_turn;
 pub mod render_bim_pure;
 pub mod res_stair_layout;
+pub mod res_terrain_clip;
 pub mod res_terrain_pure;
 pub mod services_row;
 pub mod sheet_order;
