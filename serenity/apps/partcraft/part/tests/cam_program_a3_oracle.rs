@@ -148,7 +148,8 @@ fn run_case(regen: &Value, tools: &Value, c: &Value) -> Result<Vec<String>, Stri
                 }
             }
             Err(e) => {
-                if !jv::s(want, "head").is_empty() || want.get("hash").is_some() {
+                // the JS oracle stores a failing post as "$error <message>"
+                if jv::s(want, "head") != format!("$error {e}") {
                     bad.push(format!("{kind}: post failed: {e}"));
                 }
             }

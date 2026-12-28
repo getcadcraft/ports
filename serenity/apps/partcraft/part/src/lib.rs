@@ -95,6 +95,7 @@ pub mod cam_machlib;
 pub mod cam_machview;
 pub mod cam_materials;
 pub mod cam_model;
+pub mod cam_multi_ops;
 pub mod cam_offset;
 pub mod cam_ops;
 pub mod cam_order;
