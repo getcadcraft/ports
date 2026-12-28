@@ -33,7 +33,13 @@ fn element(v: &J) -> Option<Element> {
     Some(Element { key: s(&v["key"]), category: s(&v["category"]), type_key: s(&v["typeKey"]), priority: v["priority"].as_f64() })
 }
 fn face(v: &J) -> Face {
-    Face { element: element(&v["element"]), category: s(&v["category"]), priority: v["priority"].as_f64(), type_key: s(&v["typeKey"]), loops: rings(&v["loops"]) }
+    Face {
+        element: element(&v["element"]),
+        category: s(&v["category"]),
+        priority: v["priority"].as_f64(),
+        type_key: s(&v["typeKey"]),
+        loops: rings(&v["loops"]),
+    }
 }
 
 #[test]
@@ -70,12 +76,25 @@ fn resolving_cuts() {
     assert!(cut_back > 10, "{cut_back}");
     let mut changed = 0;
     for e in d["vc"].as_array().unwrap() {
-        let cuts: Vec<ViewCut> = e["cuts"].as_array().unwrap().iter().map(|c| ViewCut { key: s(&c["key"]).unwrap(), cls: s(&c["cls"]).unwrap(), type_key: s(&c["typeKey"]), loops: rings(&c["loops"]) }).collect();
+        let cuts: Vec<ViewCut> = e["cuts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| ViewCut {
+                key: s(&c["key"]).unwrap(),
+                cls: s(&c["cls"]).unwrap(),
+                type_key: s(&c["typeKey"]),
+                loops: rings(&c["loops"]),
+            })
+            .collect();
         let p = &e["pr"];
         let pr = ViewPriorities {
             use_it: p["use"].as_bool().unwrap_or(true),
             own: nmap(&p["own"]).unwrap_or_default(),
-            type_of: p["typeOf"].as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.as_str().unwrap().to_string())).collect()).unwrap_or_default(),
+            type_of: p["typeOf"]
+                .as_object()
+                .map(|o| o.iter().map(|(k, x)| (k.clone(), x.as_str().unwrap().to_string())).collect())
+                .unwrap_or_default(),
             types: nmap(&p["types"]),
             cats: nmap(&p["cats"]),
             skip: p["skip"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()),

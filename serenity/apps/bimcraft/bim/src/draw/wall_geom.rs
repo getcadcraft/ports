@@ -253,7 +253,13 @@ fn triangulate(p: &[V2]) -> Vec<[usize; 3]> {
                 continue;
             }
             if idx.iter().any(|&j| {
-                j != i0 && j != i1 && j != i2 && in_tri(p[j], a, b, c) && dist(p[j], a) > 1e-9 && dist(p[j], b) > 1e-9 && dist(p[j], c) > 1e-9
+                j != i0
+                    && j != i1
+                    && j != i2
+                    && in_tri(p[j], a, b, c)
+                    && dist(p[j], a) > 1e-9
+                    && dist(p[j], b) > 1e-9
+                    && dist(p[j], c) > 1e-9
             }) {
                 continue;
             }
@@ -292,9 +298,11 @@ fn clip_by(pts: &[V2], k: f64, above: bool, side: &dyn Fn(V2) -> f64, cut_at: &d
 
 fn clip_s(poly: &[V2], a: V2, u: V2, lo: f64, hi: f64) -> Vec<V2> {
     let side = |p: V2| dot(sub(p, a), u);
-    let cut = |k: f64| move |p: V2, q: V2, sp: f64, sq: f64| {
-        let t = (k - sp) / (sq - sp);
-        [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+    let cut = |k: f64| {
+        move |p: V2, q: V2, sp: f64, sq: f64| {
+            let t = (k - sp) / (sq - sp);
+            [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+        }
     };
     let first = clip_by(poly, lo, true, &side, &cut(lo));
     clip_by(&first, hi, false, &side, &cut(hi))
@@ -302,9 +310,11 @@ fn clip_s(poly: &[V2], a: V2, u: V2, lo: f64, hi: f64) -> Vec<V2> {
 
 fn clip_local(poly: &[V2], lo: f64, hi: f64) -> Vec<V2> {
     let side = |p: V2| p[0];
-    let cut = |k: f64| move |p: V2, q: V2, _sp: f64, _sq: f64| {
-        let t = (k - p[0]) / (q[0] - p[0]);
-        [k, p[1] + (q[1] - p[1]) * t]
+    let cut = |k: f64| {
+        move |p: V2, q: V2, _sp: f64, _sq: f64| {
+            let t = (k - p[0]) / (q[0] - p[0]);
+            [k, p[1] + (q[1] - p[1]) * t]
+        }
     };
     let first = clip_by(poly, lo, true, &side, &cut(lo));
     clip_by(&first, hi, false, &side, &cut(hi))
@@ -415,7 +425,14 @@ fn volume_of(verts: &[[f64; 3]], faces: &[Vec<usize>]) -> f64 {
 }
 
 /// `shapeBody(wall, outline, { topAt, baseAt, breaks, slant })`
-pub fn shape_body(wall: &GWall, outline: &[V2], top_at: HeightAt<'_>, base_at: HeightAt<'_>, breaks: &[f64], slant: Option<&[f64]>) -> R<Body> {
+pub fn shape_body(
+    wall: &GWall,
+    outline: &[V2],
+    top_at: HeightAt<'_>,
+    base_at: HeightAt<'_>,
+    breaks: &[f64],
+    slant: Option<&[f64]>,
+) -> R<Body> {
     if let Some(f) = arc_frame(wall) {
         return arc_body(wall, outline, &f, top_at, base_at, breaks, slant);
     }
@@ -439,7 +456,8 @@ pub fn shape_body(wall: &GWall, outline: &[V2], top_at: HeightAt<'_>, base_at: H
         let (p, q) = (outline[i], outline[(i + 1) % outline.len()]);
         let (sp, sq) = (s_of(p), s_of(q));
         ring.push(p);
-        let mut inner: Vec<f64> = cuts.iter().copied().filter(|&s| (s - sp) * (s - sq) < 0.0 && (s - sp).abs() > 0.5 && (s - sq).abs() > 0.5).collect();
+        let mut inner: Vec<f64> =
+            cuts.iter().copied().filter(|&s| (s - sp) * (s - sq) < 0.0 && (s - sp).abs() > 0.5 && (s - sq).abs() > 0.5).collect();
         inner.sort_by(|x, y| if sq > sp { x.partial_cmp(y) } else { y.partial_cmp(x) }.unwrap_or(std::cmp::Ordering::Equal));
         for s in inner {
             let t = (s - sp) / (sq - sp);
@@ -624,7 +642,8 @@ fn arc_body(
         let (p, q) = (rl[i], rl[(i + 1) % rl.len()]);
         ring_l.push(p);
         ring.push(outline[i]);
-        let mut inner: Vec<f64> = cuts.iter().copied().filter(|&s| (s - p[0]) * (s - q[0]) < 0.0 && (s - p[0]).abs() > 0.5 && (s - q[0]).abs() > 0.5).collect();
+        let mut inner: Vec<f64> =
+            cuts.iter().copied().filter(|&s| (s - p[0]) * (s - q[0]) < 0.0 && (s - p[0]).abs() > 0.5 && (s - q[0]).abs() > 0.5).collect();
         inner.sort_by(|x, y| if q[0] > p[0] { x.partial_cmp(y) } else { y.partial_cmp(x) }.unwrap_or(std::cmp::Ordering::Equal));
         for s in inner {
             let t = (s - p[0]) / (q[0] - p[0]);
@@ -686,7 +705,14 @@ fn arc_body(
 }
 
 /// `cutOutline(wall, outline, { slant, cut, topAt, baseAt })`: a slanted wall's outline where a level plane `cut` above its base cuts it.
-pub fn cut_outline(wall: &GWall, outline: &[V2], slant: Option<&[f64]>, cut: f64, top_at: Option<HeightAt<'_>>, base_at: Option<HeightAt<'_>>) -> Vec<V2> {
+pub fn cut_outline(
+    wall: &GWall,
+    outline: &[V2],
+    slant: Option<&[f64]>,
+    cut: f64,
+    top_at: Option<HeightAt<'_>>,
+    base_at: Option<HeightAt<'_>>,
+) -> Vec<V2> {
     let Some(slant) = slant.filter(|s| s.iter().any(|v| v.abs() > 1e-9)) else { return outline.to_vec() };
     let sl = slant_pair(Some(slant));
     let (tan_l, tan_r) = (m::tan(sl[0] * D2R), m::tan(sl[1] * D2R));

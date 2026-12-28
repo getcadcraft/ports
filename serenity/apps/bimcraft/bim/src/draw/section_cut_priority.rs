@@ -222,7 +222,13 @@ fn key_of(f: &Face) -> String {
 }
 
 /// `resolveCuts(faces, { use, types, cats, skip })` (no joins): faces with the weaker polygons cut back.
-pub fn resolve_cuts(faces: &[Face], use_it: bool, types: Option<&HashMap<String, f64>>, cats: Option<&HashMap<String, f64>>, skip: Option<&HashSet<String>>) -> Vec<Face> {
+pub fn resolve_cuts(
+    faces: &[Face],
+    use_it: bool,
+    types: Option<&HashMap<String, f64>>,
+    cats: Option<&HashMap<String, f64>>,
+    skip: Option<&HashSet<String>>,
+) -> Vec<Face> {
     let mut list: Vec<Face> = faces.to_vec();
     if !use_it || list.len() < 2 {
         return list;

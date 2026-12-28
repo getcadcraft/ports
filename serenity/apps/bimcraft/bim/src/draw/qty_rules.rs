@@ -157,7 +157,10 @@ pub fn finish_faces(layers: &[J]) -> Vec<FinishFace> {
     for (index, l) in layers.iter().enumerate() {
         let centre = start + lay_t(l) / 2.0;
         start += lay_t(l);
-        if l.get("function").and_then(J::as_str) != Some("finish") || l.get("kind").and_then(J::as_str) == Some("cavity") || !(lay_t(l) > 0.0) {
+        if l.get("function").and_then(J::as_str) != Some("finish")
+            || l.get("kind").and_then(J::as_str) == Some("cavity")
+            || !(lay_t(l) > 0.0)
+        {
             continue;
         }
         if has_core && index >= first && index <= last {

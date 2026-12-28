@@ -10,7 +10,11 @@ fn es(v: &J) -> Option<EdgeSet> {
     if v.is_null() {
         return None;
     }
-    Some(EdgeSet { kind: v["kind"].as_str().unwrap().into(), pitch: v.get("pitch").and_then(J::as_f64), overhang: v.get("overhang").and_then(J::as_f64) })
+    Some(EdgeSet {
+        kind: v["kind"].as_str().unwrap().into(),
+        pitch: v.get("pitch").and_then(J::as_f64),
+        overhang: v.get("overhang").and_then(J::as_f64),
+    })
 }
 fn ej(e: &EdgeSet) -> J {
     let mut o = json!({ "kind": e.kind });
@@ -34,11 +38,17 @@ fn entries_keeps_and_clips() {
         let undef = |k: &str| e["has"].as_array().unwrap().iter().any(|x| x == k);
         let nan = |k: &str| e["nan"].as_array().unwrap().iter().any(|x| x == k);
         // a patch key set to undefined / NaN replaces the stored number by "no number"
-        let num = |k: &str| -> Option<Option<f64>> {
-            if undef(k) || nan(k) { Some(None) } else { patch.get(k).and_then(J::as_f64).map(Some) }
-        };
+        let num =
+            |k: &str| -> Option<Option<f64>> { if undef(k) || nan(k) { Some(None) } else { patch.get(k).and_then(J::as_f64).map(Some) } };
         let cur = es(&e["cur"]);
-        let got = edge_entry(cur.as_ref(), e["kind"].as_str().unwrap(), patch.get("kind").and_then(J::as_str), num("pitch"), num("overhang"), f(&e["roofPitch"]));
+        let got = edge_entry(
+            cur.as_ref(),
+            e["kind"].as_str().unwrap(),
+            patch.get("kind").and_then(J::as_str),
+            num("pitch"),
+            num("overhang"),
+            f(&e["roofPitch"]),
+        );
         close(&got.map_or(J::Null, |g| ej(&g)), &e["out"], &e.to_string());
     }
     for k in d["keeps"].as_array().unwrap() {

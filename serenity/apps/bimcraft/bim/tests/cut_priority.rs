@@ -86,7 +86,8 @@ fn the_write_ops() {
                 Ok(json!({ "id": t, "ids": [t] }))
             }
             _ => {
-                let table: HashMap<String, f64> = op["table"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), f(v))).collect()).unwrap_or_default();
+                let table: HashMap<String, f64> =
+                    op["table"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), f(v))).collect()).unwrap_or_default();
                 let pj = cp::set_category(w, &table)?;
                 Ok(json!({ "id": pj, "ids": [pj] }))
             }

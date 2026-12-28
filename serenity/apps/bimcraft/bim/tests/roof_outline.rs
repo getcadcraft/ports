@@ -25,10 +25,20 @@ fn roof(v: &J) -> RoofIn {
     }
 }
 fn loop_of(v: &J) -> LoopOut {
-    LoopOut { poly: pts(&v["poly"]), holes: v["holes"].as_array().map(|h| h.iter().map(pts).collect()).unwrap_or_default(), area: f(&v["area"]), perimeter: f(&v["perimeter"]) }
+    LoopOut {
+        poly: pts(&v["poly"]),
+        holes: v["holes"].as_array().map(|h| h.iter().map(pts).collect()).unwrap_or_default(),
+        area: f(&v["area"]),
+        perimeter: f(&v["perimeter"]),
+    }
 }
 fn walls(d: &J) -> Vec<WallSeg> {
-    d["walls"].as_array().unwrap().iter().map(|w| WallSeg { guid: w["guid"].as_str().unwrap().into(), a: v2(&w["a"]), b: v2(&w["b"]), t: f(&w["t"]) }).collect()
+    d["walls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| WallSeg { guid: w["guid"].as_str().unwrap().into(), a: v2(&w["a"]), b: v2(&w["b"]), t: f(&w["t"]) })
+        .collect()
 }
 fn lo_json(l: &Option<LoopOut>) -> J {
     l.as_ref().map_or(J::Null, |l| json!({ "poly": l.poly, "holes": l.holes, "area": l.area, "perimeter": l.perimeter }))
@@ -105,10 +115,8 @@ fn reshaping_and_going_back() {
 /// the oracle's `gutters: null` / `glazing: null` are keys the Rust leaves out when there are none
 fn with_nulls(v: &J) -> J {
     let mut v = v.clone();
-    for k in ["ok"] {
-        if let Some(o) = v.get_mut(k).and_then(J::as_object_mut) {
-            o.retain(|key, val| !((key == "gutters" || key == "glazing") && val.is_null()));
-        }
+    if let Some(o) = v.get_mut("ok").and_then(J::as_object_mut) {
+        o.retain(|key, val| !((key == "gutters" || key == "glazing") && val.is_null()));
     }
     v
 }

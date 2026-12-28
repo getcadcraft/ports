@@ -5,7 +5,14 @@ use crate::draw::roof::EdgeSet;
 
 /// `edgeEntry(cur, kind, patch, roofPitch)`: one wall's stored setting after a change in Properties. `patch` fields that are `Some`
 /// replace the stored ones (`Some(None)` clears a number, like a JS `undefined`/NaN patch). None = a plain pitched row.
-pub fn edge_entry(cur: Option<&EdgeSet>, kind: &str, patch_kind: Option<&str>, patch_pitch: Option<Option<f64>>, patch_overhang: Option<Option<f64>>, roof_pitch: f64) -> Option<EdgeSet> {
+pub fn edge_entry(
+    cur: Option<&EdgeSet>,
+    kind: &str,
+    patch_kind: Option<&str>,
+    patch_pitch: Option<Option<f64>>,
+    patch_overhang: Option<Option<f64>>,
+    roof_pitch: f64,
+) -> Option<EdgeSet> {
     let base = cur.cloned().unwrap_or(EdgeSet { kind: kind.to_string(), pitch: None, overhang: None });
     let k = patch_kind.map_or(base.kind.clone(), str::to_string);
     let pitch = patch_pitch.unwrap_or(base.pitch);

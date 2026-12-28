@@ -8,7 +8,14 @@ use common_e::{close, f, load, read_op};
 use serde_json::{Value as J, json};
 
 fn wall(v: &J) -> NicheWall {
-    NicheWall { t: f(&v["t"]), len: f(&v["len"]), height: f(&v["height"]), base_offset: f(&v["baseOffset"]), bulge: f(&v["bulge"]), lp: v["lp"].as_f64().unwrap_or(0.0) }
+    NicheWall {
+        t: f(&v["t"]),
+        len: f(&v["len"]),
+        height: f(&v["height"]),
+        base_offset: f(&v["baseOffset"]),
+        bulge: f(&v["bulge"]),
+        lp: v["lp"].as_f64().unwrap_or(0.0),
+    }
 }
 fn niche_json(n: &Option<NicheBox>) -> J {
     match n {

@@ -166,7 +166,11 @@ fn edge_of(v: &J, key: &str) -> Option<f64> {
     v.get(key).and_then(J::as_f64)
 }
 fn num_json(x: f64) -> J {
-    if x.is_finite() && x.fract() == 0.0 && x.abs() < 9.0e15 { J::from(x as i64) } else { serde_json::Number::from_f64(x).map_or(J::Null, J::Number) }
+    if x.is_finite() && x.fract() == 0.0 && x.abs() < 9.0e15 {
+        J::from(x as i64)
+    } else {
+        serde_json::Number::from_f64(x).map_or(J::Null, J::Number)
+    }
 }
 
 /// Gutters (picked edges and outlets) and glazing (picked edges) name edges by number: carried to the new outline.
@@ -203,7 +207,9 @@ fn carried(r: &RoofIn, prev: &[V2], next: &[V2], map: &[Option<usize>]) -> (Opti
             }
         }
         let edges = match g.get("edges") {
-            Some(J::Array(a)) => J::Array(edge_list(&a.iter().filter_map(J::as_f64).collect::<Vec<_>>()).into_iter().map(J::from).collect()),
+            Some(J::Array(a)) => {
+                J::Array(edge_list(&a.iter().filter_map(J::as_f64).collect::<Vec<_>>()).into_iter().map(J::from).collect())
+            }
             _ => J::String("all".into()),
         };
         let mut o: Map<String, J> = g.as_object().cloned().unwrap_or_default();

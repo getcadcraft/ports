@@ -78,7 +78,9 @@ fn rect_outline(w: &W<'_>, id: Id) -> R<Option<Vec<[f64; 2]>>> {
         let b = p.a("YDim").val().number() / 2.0;
         let o0 = if truthy(at(&o, 0)) { o[0] } else { 0.0 };
         let o1 = if truthy(at(&o, 1)) { o[1] } else { 0.0 };
-        return Ok(Some([[-a, -b], [a, -b], [a, b], [-a, b]].iter().map(|[u, v]| [o0 + x[0] * u + y[0] * v, o1 + x[1] * u + y[1] * v]).collect()));
+        return Ok(Some(
+            [[-a, -b], [a, -b], [a, b], [-a, b]].iter().map(|[u, v]| [o0 + x[0] * u + y[0] * v, o1 + x[1] * u + y[1] * v]).collect(),
+        ));
     }
     if !type_is(w, id, "IFCARBITRARYCLOSEDPROFILEDEF")? {
         return Ok(None);
@@ -297,6 +299,7 @@ pub fn foreign_niche(w: &mut W<'_>, l: &Line, wall: &NicheWall) -> R<Option<Nich
     let Some(place) = place else { return Ok(None) };
     let mx = w.rel_matrix(wall.lp, place)?;
     let u = w.unit_mm;
-    let corners: Vec<[f64; 3]> = local.iter().map(|[x, y, z]| [0, 1, 2].map(|i| (mx[i] * x + mx[4 + i] * y + mx[8 + i] * z) * u + mx[12 + i])).collect();
+    let corners: Vec<[f64; 3]> =
+        local.iter().map(|[x, y, z]| [0, 1, 2].map(|i| (mx[i] * x + mx[4 + i] * y + mx[8 + i] * z) * u + mx[12 + i])).collect();
     Ok(niche_of_box(&corners, wall, 0.5))
 }

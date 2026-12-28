@@ -313,7 +313,8 @@ pub fn hole_of(o: &HoleOpening) -> HoleOpening {
     if x0.abs() < EPS && y0.abs() < EPS && (x1 - o.width).abs() < EPS && (y1 - o.height).abs() < EPS {
         return o.clone();
     }
-    let moved: Vec<PtB> = pts.iter().map(|p| if truthy(p[2]) { [p[0] - x0, p[1] - y0, p[2]] } else { [p[0] - x0, p[1] - y0, 0.0] }).collect();
+    let moved: Vec<PtB> =
+        pts.iter().map(|p| if truthy(p[2]) { [p[0] - x0, p[1] - y0, p[2]] } else { [p[0] - x0, p[1] - y0, 0.0] }).collect();
     HoleOpening {
         offset: o.offset + x0,
         width: x1 - x0,

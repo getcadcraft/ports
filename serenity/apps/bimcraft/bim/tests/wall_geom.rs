@@ -127,7 +127,10 @@ fn shaped_bodies() {
         } else {
             threw += 1
         }
-        let got = ok_or_threw(r, |b| json!({ "verts": b.verts, "faces": b.faces, "volume": b.volume, "sideArea": b.side_area, "footArea": b.foot_area, "ring": b.ring }));
+        let got = ok_or_threw(
+            r,
+            |b| json!({ "verts": b.verts, "faces": b.faces, "volume": b.volume, "sideArea": b.side_area, "footArea": b.foot_area, "ring": b.ring }),
+        );
         close(&got, &e["out"], &format!("{} {} {}", e["wall"], e["top"], e["base"]));
     }
     assert!(ok > 80 && threw > 20, "{ok} {threw}");
@@ -141,7 +144,14 @@ fn slanted_outlines() {
         let slant: Option<Vec<f64>> = e["slant"].as_array().map(|a| a.iter().map(f).collect());
         let t = e["top"].as_str().map(top);
         let b = e["base"].as_str().map(base);
-        let got = cut_outline(&w, &pts(&e["outline"]), slant.as_deref(), f(&e["cut"]), t.as_deref().map(|g| g as HeightAt<'_>), b.as_deref().map(|g| g as HeightAt<'_>));
+        let got = cut_outline(
+            &w,
+            &pts(&e["outline"]),
+            slant.as_deref(),
+            f(&e["cut"]),
+            t.as_deref().map(|g| g as HeightAt<'_>),
+            b.as_deref().map(|g| g as HeightAt<'_>),
+        );
         close(&json!({ "ok": got }), &e["out"], &e.to_string());
     }
 }
@@ -183,7 +193,8 @@ fn quantity_rules() {
                         if o.is_null() {
                             return None;
                         }
-                        let id = o.get("id").map(|i| if i.is_string() { format!("s:{}", i.as_str().unwrap()) } else { format!("n:{}", f(i)) });
+                        let id =
+                            o.get("id").map(|i| if i.is_string() { format!("s:{}", i.as_str().unwrap()) } else { format!("n:{}", f(i)) });
                         // an `area` that is not a number (the oracle's 'x') counts 0 through num()
                         let area = o.get("area").map(|x| x.as_f64().unwrap_or(0.0));
                         Some(QOpening { id, area, width: o["width"].as_f64().unwrap_or(0.0), height: o["height"].as_f64().unwrap_or(0.0) })
@@ -192,7 +203,14 @@ fn quantity_rules() {
             })
             .unwrap_or_default();
         let r = rule(&a["rule"]);
-        let s = q::wall_side(a["length"].as_f64().unwrap_or(0.0), a["height"].as_f64().unwrap_or(0.0), a["gross"].as_f64(), &ops, r.as_ref(), a["cut"].as_f64().unwrap_or(0.0));
+        let s = q::wall_side(
+            a["length"].as_f64().unwrap_or(0.0),
+            a["height"].as_f64().unwrap_or(0.0),
+            a["gross"].as_f64(),
+            &ops,
+            r.as_ref(),
+            a["cut"].as_f64().unwrap_or(0.0),
+        );
         close(&json!({ "ok": side_json(&s) }), &e["out"], &a.to_string());
     }
     for e in d["measures"].as_array().unwrap() {
@@ -209,7 +227,10 @@ fn quantity_rules() {
     }
     for e in d["ffs"].as_array().unwrap() {
         let l = e["layers"].as_array().unwrap();
-        let got: Vec<J> = q::finish_faces(l).iter().map(|x| json!({ "index": x.index, "mat": x.mat, "materialId": x.material_id, "side": x.side })).collect();
+        let got: Vec<J> = q::finish_faces(l)
+            .iter()
+            .map(|x| json!({ "index": x.index, "mat": x.mat, "materialId": x.material_id, "side": x.side }))
+            .collect();
         close(&json!({ "ok": got }), &e["out"], &e.to_string());
     }
     for e in d["adds"].as_array().unwrap() {
@@ -221,7 +242,11 @@ fn quantity_rules() {
                 if m.is_null() {
                     None
                 } else {
-                    Some(q::Measure { gross: m["gross"].as_f64().unwrap_or(f64::NAN), deductions: m["deductions"].as_f64().unwrap_or(f64::NAN), net: m["net"].as_f64().unwrap_or(f64::NAN) })
+                    Some(q::Measure {
+                        gross: m["gross"].as_f64().unwrap_or(f64::NAN),
+                        deductions: m["deductions"].as_f64().unwrap_or(f64::NAN),
+                        net: m["net"].as_f64().unwrap_or(f64::NAN),
+                    })
                 }
             })
             .collect();

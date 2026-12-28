@@ -52,7 +52,13 @@ fn hole_json(o: &HoleOpening) -> J {
     j
 }
 fn hole(v: &J) -> HoleOpening {
-    HoleOpening { offset: f(&v["offset"]), width: f(&v["width"]), sill: f(&v["sill"]), height: f(&v["height"]), head: clean_head(raw(&v["head"]).as_ref()) }
+    HoleOpening {
+        offset: f(&v["offset"]),
+        width: f(&v["width"]),
+        sill: f(&v["sill"]),
+        height: f(&v["height"]),
+        head: clean_head(raw(&v["head"]).as_ref()),
+    }
 }
 
 #[test]
