@@ -47,3 +47,22 @@ pub fn assert_same(left: &Value, right: &Value, what: &str) {
     same(left, right, what, &mut out);
     assert!(out.is_empty(), "{} differences, first: {:?}", out.len(), &out[..out.len().min(8)]);
 }
+
+/// The keys `freshKey()` makes (`u` + base-36 text) differ on every run: they are replaced by `<fresh>` on both sides.
+pub fn fresh(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| {
+                    let r = match x {
+                        Value::String(s) if k == "key" && s.len() >= 8 && s.starts_with('u') && s.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()) => Value::String("<fresh>".into()),
+                        _ => fresh(x),
+                    };
+                    (k.clone(), r)
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(fresh).collect()),
+        _ => v.clone(),
+    }
+}
