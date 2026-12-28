@@ -167,6 +167,7 @@ pub mod sheetmetal;
 pub mod sketch;
 pub mod sketch3d;
 pub mod sketch3d_arc;
+pub mod sketch3d_mesh;
 pub mod sketch_intersect;
 pub mod sketch_text;
 pub mod sketch_tools;
