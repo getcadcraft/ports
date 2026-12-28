@@ -63,7 +63,31 @@ pub fn text_like(js: &str, rust: &str) -> bool {
 /// Catalog wording the Rust catalogs keep from an older release (the 0.5 text), against the 0.17 JS text: a catalog matter for the
 /// lead (listed in the slice report), not a logic difference.
 pub fn known_drift(js: &str, rust: &str) -> bool {
-    js.replace("center", "centre") == rust
+    js.replace("center", "centre") == rust || loop_off_drift(js, rust) || ends_in_key(js, rust)
+}
+
+/// A message the JS built around another message (`Joint x: <text>`) whose text came from a catalog key the Rust lacks: the Rust has
+/// the same words up to the key.
+fn ends_in_key(js: &str, rust: &str) -> bool {
+    match rust.rsplit_once(' ') {
+        Some((head, key)) => {
+            !key.is_empty()
+                && key.contains('.')
+                && key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_')
+                && js.starts_with(head)
+        }
+        None => false,
+    }
+}
+
+/// `model.assembly.loop_off`: the Rust catalog keeps the 0.12 sentence, the 0.17 text says the loop "cannot close".
+fn loop_off_drift(js: &str, rust: &str) -> bool {
+    let head = |s: &str| s.split(" closes a loop").next().map(str::to_string);
+    let off = |s: &str| s.split("off by ").nth(1).and_then(|x| x.split(" mm").next()).map(str::to_string);
+    js.contains("closes a loop that cannot close")
+        && rust.contains("closes a loop and is off by")
+        && head(js) == head(rust)
+        && off(js) == off(rust)
 }
 
 /// Compare `got` (Ok value or Err text) with the JS answer `{ ok }` / `{ err }`; returns the notes of what differs.

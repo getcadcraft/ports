@@ -190,7 +190,7 @@ pub fn read_limits_safe(l: &Value, ty: &str) -> Option<Value> {
 /// `rotVec(m)`: the rotation of a 3 x 3 (in a column-major 4 x 4) as a rotation vector (axis x angle in radians).
 pub fn rot_vec(m: &M4) -> [f64; 3] {
     let c = js::max(-1.0, js::min(1.0, (m[0] + m[5] + m[10] - 1.0) / 2.0));
-    let th = c.acos();
+    let th = js::acos(c);
     let w = [m[6] - m[9], m[8] - m[2], m[1] - m[4]];
     if th < 1e-6 {
         return [w[0] / 2.0, w[1] / 2.0, w[2] / 2.0];
@@ -210,8 +210,8 @@ pub fn rot_vec(m: &M4) -> [f64; 3] {
         }
         return ax.map(|x| x * th);
     }
-    let f = th / (2.0 * th.sin());
-    w.map(|x| x * f)
+    let d = 2.0 * js::sin(th);
+    w.map(|x| (x * th) / d)
 }
 
 /// What `loopJoints` answers: the joints on a loop (in the order of the joints) and the loop group of each.

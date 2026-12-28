@@ -36,7 +36,7 @@ fn joint_of<'a>(asm: &'a Value, id: &str) -> Option<&'a Value> {
 fn limit_for<'a>(j: &'a Value, key: &str) -> Option<&'a Value> {
     let l = j.get("limits")?;
     if jv::as_num(l.get("min")).is_some() {
-        return (dof(jv::s(j, "type")).first() == Some(&key)).then_some(l);
+        return (crate::asm_rows::dof_of(j).first().map(String::as_str) == Some(key)).then_some(l);
     }
     l.get(key).filter(|x| jv::as_num(x.get("min")).is_some())
 }
@@ -522,4 +522,41 @@ mod tests {
         jv::del(&mut p, "joints");
         assert_eq!(prune_couplings(&mut p), 2);
     }
+}
+
+/// One coupling whose driven value is past its joint's limit (`couplingLimitBreaks`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LimitBreak {
+    pub coupling: Value,
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// `couplingLimitBreaks(asm, values)`: the couplings whose driven value (`values`: joint id -> { key: value }, `coupledValues` of the
+/// assembly when none) lies outside the limit of the driven joint.
+pub fn coupling_limit_breaks(asm: &Value, values: Option<&Value>) -> Vec<LimitBreak> {
+    let own;
+    let values = match values {
+        Some(v) => v,
+        None => {
+            own = coupled_values(asm, None);
+            &own
+        }
+    };
+    let mut out = Vec::new();
+    for c in jv::arr(asm.get("couplings")) {
+        let dj = c.get("driven").and_then(|d| d.get("joint"));
+        let key = js::string_of(c.get("driven").and_then(|d| d.get("key")));
+        let joint = jv::arr(asm.get("joints")).iter().find(|j| jv::strict_eq(j.get("id"), dj));
+        let v = values.get(js::string_of(dj)).and_then(|o| o.get(&key)).and_then(Value::as_f64);
+        let lim = joint.and_then(|j| limit_for(j, &key));
+        if let (Some(l), Some(v)) = (lim, v) {
+            let (lo, hi) = (jv::n(l, "min"), jv::n(l, "max"));
+            if v < lo - 1e-9 || v > hi + 1e-9 {
+                out.push(LimitBreak { coupling: c.clone(), value: v, min: lo, max: hi });
+            }
+        }
+    }
+    out
 }

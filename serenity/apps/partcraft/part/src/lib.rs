@@ -59,6 +59,7 @@ pub mod asm_params_read;
 pub mod asm_path;
 pub mod asm_pattern;
 pub mod asm_place;
+pub mod asm_place17;
 pub mod asm_print;
 pub mod asm_print_plate;
 pub mod asm_rest;

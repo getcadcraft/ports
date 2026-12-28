@@ -1,25 +1,32 @@
-//! The placed world of an assembly as the 0.17 placing builds it: instance id → matrix, in the order the JS `Map` holds them (a
-//! second `set` of an id keeps its place).
+//! A JS `Map` as the placing builds it: insertion order kept, a second `set` of a key keeps its place. `World` is instance id → matrix.
 
 use crate::vec::M4;
 use std::collections::HashMap;
 
-/// `Map(instance id → matrix)`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct World {
+#[derive(Clone, Debug, PartialEq)]
+pub struct OMap<T> {
     order: Vec<String>,
     at: HashMap<String, usize>,
-    mats: Vec<M4>,
+    vals: Vec<T>,
 }
 
-impl World {
-    pub fn new() -> World {
-        World::default()
+impl<T> Default for OMap<T> {
+    fn default() -> Self {
+        OMap { order: Vec::new(), at: HashMap::new(), vals: Vec::new() }
     }
-    pub fn from_pairs(pairs: &[(String, M4)]) -> World {
-        let mut w = World::new();
+}
+
+/// `Map(instance id → matrix)`.
+pub type World = OMap<M4>;
+
+impl<T: Clone> OMap<T> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn from_pairs(pairs: &[(String, T)]) -> Self {
+        let mut w = Self::new();
         for (k, m) in pairs {
-            w.set(k, *m);
+            w.set(k, m.clone());
         }
         w
     }
@@ -32,28 +39,31 @@ impl World {
     pub fn has(&self, id: &str) -> bool {
         self.at.contains_key(id)
     }
-    pub fn get(&self, id: &str) -> Option<&M4> {
-        self.at.get(id).and_then(|k| self.mats.get(*k))
+    pub fn get(&self, id: &str) -> Option<&T> {
+        self.at.get(id).and_then(|k| self.vals.get(*k))
     }
-    pub fn set(&mut self, id: &str, m: M4) {
+    pub fn set(&mut self, id: &str, m: T) {
         match self.at.get(id) {
             Some(k) => {
-                if let Some(slot) = self.mats.get_mut(*k) {
+                if let Some(slot) = self.vals.get_mut(*k) {
                     *slot = m;
                 }
             }
             None => {
                 self.at.insert(id.to_string(), self.order.len());
                 self.order.push(id.to_string());
-                self.mats.push(m);
+                self.vals.push(m);
             }
         }
     }
     /// The entries in insertion order.
-    pub fn iter(&self) -> impl Iterator<Item = (&String, &M4)> {
-        self.order.iter().zip(self.mats.iter())
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &T)> {
+        self.order.iter().zip(self.vals.iter())
     }
-    pub fn to_pairs(&self) -> Vec<(String, M4)> {
-        self.iter().map(|(k, m)| (k.clone(), *m)).collect()
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.order.iter()
+    }
+    pub fn to_pairs(&self) -> Vec<(String, T)> {
+        self.iter().map(|(k, m)| (k.clone(), m.clone())).collect()
     }
 }
