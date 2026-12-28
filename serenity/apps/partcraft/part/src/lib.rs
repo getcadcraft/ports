@@ -213,6 +213,7 @@ pub mod text_font;
 pub mod thin_region;
 pub mod threads;
 pub mod topo_refs;
+pub mod tray;
 pub mod twist_mesh;
 pub mod typed_size;
 pub mod undo_report;
