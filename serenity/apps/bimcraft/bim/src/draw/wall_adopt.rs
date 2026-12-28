@@ -22,7 +22,7 @@ use crate::draw::wall_adopt_shape::{Clip, clipped_lines, outline_lines};
 use crate::draw::wall_model::{ModelWall, read_model_walls};
 use crate::draw::wall_outlines::{Off, Outline, WallSpec, wall_outlines};
 use crate::draw::walls::read_walls;
-use crate::draw::writer::{HostIndex, W, inv4j, scale_t};
+use crate::draw::writer::{HostIndex, W, inv4j, round6, row, scale_t};
 use crate::pin_core::is_pinned;
 use crate::util::{M4, mul4};
 use crate::wapi::{JV, Line, P};
@@ -1815,4 +1815,209 @@ pub fn thicker(w: &mut W<'_>, guid: &str, mm: f64) -> R<serde_json::Value> {
     out.insert("layers".into(), J::Array(layers));
     out.insert("name".into(), J::from(format!("{} ({} mm)", crate::js::slice16(stripped, 80), crate::js::num_str(size))));
     Ok(J::Object(out))
+}
+
+// ------------------------------------------------------------------------------------------------------------------ writing
+
+/// `JSON.stringify` of a wall profile (`{ top?, bottom? }`, points `[s, z]`).
+fn profile_json(p: &Profile) -> String {
+    let line = |pts: &[V2]| {
+        format!(
+            "[{}]",
+            pts.iter().map(|q| format!("[{},{}]", crate::js::num_str(q[0]), crate::js::num_str(q[1]))).collect::<Vec<_>>().join(",")
+        )
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(t) = &p.top {
+        parts.push(format!("\"top\":{}", line(t)));
+    }
+    if let Some(b) = &p.bottom {
+        parts.push(format!("\"bottom\":{}", line(b)));
+    }
+    format!("{{{}}}", parts.join(","))
+}
+
+/// `writeWall(w, c, placements, shared)`: one planned wall written (its placement, its openings and what hangs on them, its type, its
+/// values, its shape). `hooks` carries the Shape hooks the JavaScript reaches through `wallShapeHooks()` for a wall with a profile.
+pub fn write_wall(
+    w: &mut W<'_>,
+    c: &Convert,
+    placements: &HashMap<u64, Vec<Id>>,
+    shared: &Shared,
+    hooks: &mut crate::draw::wall_write::Hooks<'_>,
+) -> R<()> {
+    use crate::draw::wall_write::to_local3;
+    let i = &c.info;
+    let st_lp =
+        w.must(i.storey)?.a("ObjectPlacement").href().ok_or_else(|| JsErr("TypeError: Cannot read properties of undefined".into()))?;
+    let ang = m::atan2(i.b[1] - i.a[1], i.b[0] - i.a[0]) * 180.0 / std::f64::consts::PI;
+    let _ = to_local3;
+    // where everything that hangs on the wall is now, before anything moves
+    let holes: HashSet<u64> = i.openings.iter().map(|o| id_key(o.lp)).collect();
+    let mine: Vec<Id> =
+        if shared.placements.contains(&id_key(i.lp)) { Vec::new() } else { placements.get(&id_key(i.lp)).cloned().unwrap_or_default() };
+    let mut others: Vec<(Id, M4)> = Vec::new();
+    for lp in mine.into_iter().filter(|lp| !holes.contains(&id_key(*lp))) {
+        others.push((lp, world(w, lp)?));
+    }
+    let hix = w.host_index()?;
+    let mut fillers: Vec<Vec<(Id, M4, Id)>> = Vec::new();
+    for o in &i.openings {
+        let mut row = Vec::new();
+        for f in hix.fills.get(&id_key(o.id)).cloned().unwrap_or_default() {
+            let lp = w.must(f)?.a("ObjectPlacement").href().filter(|v| *v != 0.0);
+            if let Some(lp) = lp {
+                row.push((lp, world(w, lp)?, f));
+            }
+        }
+        fillers.push(row);
+    }
+    let lp = w.place_at(Some(st_lp), i.a[0], i.a[1], i.base, ang)?;
+    let mut line = w.touch(i.id)?;
+    line.set("ObjectPlacement", JV::H(lp));
+    w.write(&mut line)?;
+    for (child, mx) in &others {
+        hang(w, *child, lp, mx)?;
+    }
+    for (k, o) in i.openings.iter().enumerate() {
+        let olp = w.place_at(Some(lp), o.offset, 0.0, o.sill, 0.0)?;
+        let was = release(w, o.id, o.item_id, shared, &[o.item_id])?;
+        let mut l = w.touch(o.id)?;
+        l.set("ObjectPlacement", JV::H(olp));
+        w.write(&mut l)?;
+        let prof = w.profile(&[[0.0, o.y0], [o.width, o.y0], [o.width, o.y1], [0.0, o.y1]], None)?;
+        let ex = w.extrude(prof, 0.0, o.height)?;
+        let body = w.rep("body", "Body", "SweptSolid", &[ex])?;
+        w.set_shape(o.id, &[body])?;
+        dress(w, o.id, &was)?;
+        w.upsert_pset(
+            o.id,
+            "CadCraft_Opening",
+            &[
+                row("Width", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(o.width)))),
+                row("Height", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(o.height)))),
+                row("Kind", "IFCIDENTIFIER", P::s(ADOPTED_KIND)),
+                row("Through", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(i.t)))),
+            ],
+        )?;
+        for (child, mx, f) in fillers.get(k).cloned().unwrap_or_default() {
+            if !shared.placements.contains(&id_key(child)) {
+                hang(w, child, olp, &mx)?;
+                continue;
+            }
+            // the door or window shares its placement with other objects: it gets its own, theirs stays as it is
+            let own = w.place_at(Some(olp), 0.0, 0.0, 0.0, 0.0)?;
+            let mut filler = w.touch(f)?;
+            filler.set("ObjectPlacement", JV::H(own));
+            w.write(&mut filler)?;
+            hang(w, own, olp, &mx)?;
+        }
+    }
+    for name in PROPS_UNSHARE {
+        unshare(w, i.id, name)?;
+    }
+    let key = write_type(w, c)?;
+    let off = format!("{}{}", if c.off.0 { "a" } else { "" }, if c.off.1 { "b" } else { "" });
+    let mut rows = vec![
+        row("TypeKey", "IFCIDENTIFIER", P::s(&key)),
+        row("Length", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(i.len)))),
+        row("Thickness", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(i.t)))),
+        row("Height", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(i.height)))),
+        row("BaseOffset", "IFCLENGTHMEASURE", P::Num(round6(w.u(i.base)))),
+        row("TopLevel", "IFCIDENTIFIER", P::s("")),
+        row("TopOffset", "IFCLENGTHMEASURE", P::Num(0.0)),
+        row("ExteriorSide", "IFCLABEL", P::s(i.ext_side)),
+    ];
+    if i.justification != "center" {
+        rows.push(row("Justification", "IFCLABEL", P::s(i.justification)));
+    }
+    if !off.is_empty() {
+        rows.push(row("JoinOff", "IFCIDENTIFIER", P::s(&off)));
+    }
+    w.upsert_pset(i.id, crate::draw::walls::WALL_PSET, &rows)?;
+    let was = release(w, i.id, i.item_id, shared, &i.items)?;
+    let mut wall = crate::draw::wall_write::plain_wall(i.id, &i.guid, i.a, i.b, i.len, i.t, i.height, i.base, Some(i.storey), lp);
+    let outline = Outline { poly: i.foot.clone(), bulged: None, ends: None };
+    if let Some(p) = &i.profile {
+        let profile = profile_json(p);
+        w.upsert_pset(i.id, crate::draw::walls::WALL_PSET, &[row("Profile", "IFCTEXT", P::s(&profile))])?;
+        wall.shape = Some([profile, String::new(), String::new(), String::new()]);
+        let Some(sh) = hooks.shape.as_mut() else {
+            return Err(JsErr("TypeError: Cannot read properties of null (reading 'write')".into()));
+        };
+        let host = w.host_index()?;
+        sh.write(w, &wall, &outline, &host, true)?;
+    } else {
+        let host = w.host_index()?;
+        crate::draw::wall_write::write_wall_shape(w, &wall, &outline, &host)?;
+    }
+    dress(w, i.id, &was)
+}
+
+/// What `adoptWallsIn` hands back: `{ id?, ids, converted, refused }`.
+#[derive(Clone, Debug)]
+pub struct Adopted {
+    pub id: Option<Id>,
+    pub ids: Vec<Id>,
+    pub converted: Vec<String>,
+    pub refused: Vec<Refused>,
+}
+
+/// `adoptWallsIn(w, guids, { allowNone })`: the body of `adoptWalls` inside a running op.
+pub fn adopt_walls_in(w: &mut W<'_>, guids: &[String], allow_none: bool, hooks: &mut crate::draw::wall_write::Hooks<'_>) -> R<Adopted> {
+    let plan = adopt_plan(w, guids)?;
+    if plan.convert.is_empty() && allow_none {
+        return Ok(Adopted { id: None, ids: Vec::new(), converted: Vec::new(), refused: plan.refused });
+    }
+    if plan.convert.is_empty() {
+        return Err(crate::draw::writer::key_err("model.err.adopt.none"));
+    }
+    let mut placements: HashMap<u64, Vec<Id>> = HashMap::new();
+    let mut order: Vec<u64> = Vec::new();
+    for lp in w.ids("IFCLOCALPLACEMENT") {
+        let rel = w.must(lp)?.a("PlacementRelTo").href().filter(|v| *v != 0.0 && !v.is_nan());
+        if let Some(rel) = rel {
+            if !placements.contains_key(&id_key(rel)) {
+                order.push(id_key(rel));
+            }
+            placements.entry(id_key(rel)).or_default().push(lp);
+        }
+    }
+    let shared = sharing(w)?;
+    for c in &plan.convert {
+        write_wall(w, c, &placements, &shared, hooks)?;
+    }
+    let all = read_model_walls(w, None)?;
+    let mut storeys: Vec<Id> = Vec::new();
+    for c in &plan.convert {
+        if !storeys.contains(&c.info.storey) {
+            storeys.push(c.info.storey);
+        }
+    }
+    for st in storeys {
+        let here: Vec<ModelWall> = all.iter().filter(|x| x.base.storey == Some(st)).cloned().collect();
+        crate::draw::wall_model::sync_joins(w, &here)?;
+    }
+    Ok(Adopted {
+        id: plan.convert.first().map(|c| c.info.id),
+        ids: plan.convert.iter().map(|c| c.info.id).collect(),
+        converted: plan.convert.iter().map(|c| c.info.guid.clone()).collect(),
+        refused: plan.refused,
+    })
+}
+
+/// `adoptWalls(guids)` as an op.
+pub fn adopt_walls(w: &mut W<'_>, ctx: &mut crate::draw::wall_ops::Ctx<'_>, guids: &[String]) -> R<Adopted> {
+    crate::draw::wall_ops::op(w, ctx, |w, ctx| adopt_walls_in(w, guids, false, &mut ctx.wall))
+}
+
+/// `adoptedThickness(guid, mm)` as an op: a converted wall made `mm` thick (a type of its own recipe with the thickest layer changed).
+pub fn adopted_thickness(
+    w: &mut W<'_>,
+    ctx: &mut crate::draw::wall_ops::Ctx<'_>,
+    guid: &str,
+    mm: f64,
+) -> R<crate::draw::wall_ops::SavedAssembly> {
+    let recipe = thicker(w, guid, mm)?;
+    crate::draw::wall_ops::save_wall_assembly(w, ctx, &recipe, &[guid.to_string()])
 }

@@ -55,6 +55,7 @@ pub mod wall_model;
 pub mod wall_ops;
 pub mod wall_outlines;
 pub mod wall_shape;
+pub mod wall_shape_write;
 pub mod wall_square;
 pub mod wall_stack;
 pub mod wall_taper;

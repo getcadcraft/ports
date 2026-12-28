@@ -1675,3 +1675,63 @@ pub fn stale_wall_storeys(w: &mut W<'_>, has_shape_hooks: bool) -> R<Vec<Id>> {
     }
     Ok(out)
 }
+
+/// The stripped wall `writeWall` of wall-adopt.js hands to the shape writers: `{ id, guid, a, b, len, t, height, bulge: 0, topLevel: '',
+/// baseOffset, storey, lp }` and nothing else.
+#[allow(clippy::too_many_arguments)]
+pub fn plain_wall(
+    id: Id,
+    guid: &str,
+    a: V2,
+    b: V2,
+    len: f64,
+    t: f64,
+    height: f64,
+    base_offset: f64,
+    storey: Option<Id>,
+    lp: Id,
+) -> ModelWall {
+    ModelWall {
+        base: Wall {
+            id,
+            guid: guid.to_string(),
+            storey,
+            a,
+            b,
+            len,
+            t,
+            z: 0.0,
+            base_offset,
+            top_level: String::new(),
+            top_offset: 0.0,
+            fixed_height: 0.0,
+            type_key: String::new(),
+            type_name: String::new(),
+            ext_side: "left".into(),
+            lp,
+            name: String::new(),
+            height,
+        },
+        bulge: 0.0,
+        justification: "center",
+        join_off: Default::default(),
+        show_on: None,
+        show_as: None,
+        mark: None,
+        reference_issue: None,
+        assembly_layers: None,
+        assembly: None,
+        ts: None,
+        te: None,
+        fix: None,
+        taper_issue: None,
+        half: None,
+        shape: None,
+        opt: None,
+        stack_mark: None,
+        stack: false,
+        host_tie: None,
+        keynote: None,
+        joins: None,
+    }
+}
