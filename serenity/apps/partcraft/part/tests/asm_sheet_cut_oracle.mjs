@@ -4,7 +4,7 @@
 import { setup, withExports } from './fp19b/common.mjs';
 const { M, run, save, imp, appDir } = await setup(process.argv, { manifold: true });
 const FC = await withExports(appDir, 'sheet-flatcut.js', ['coverage', 'divided', 'curveAt']);
-const PC = await withExports(appDir, 'sheet-projcut.js', ['area2', 'ccw', 'divided', 'ccwProbe', 'pointIn', 'bendBand', 'rollBands', 'rollBand', 'bandPoint', 'silhouettes', 'edgeOnAt', 'hitBand', 'rollRadius']);
+const PC = await withExports(appDir, 'sheet-projcut.js', ['area2', 'ccw', 'divided', 'ccwProbe', 'pointIn', 'bendBand', 'rollBands', 'rollBand', 'bandPoint', 'silhouettes', 'edgeOnAt', 'hitBand', 'rollRadius', 'flipSign', 'paramSense']);
 const TAU = 2 * Math.PI;
 let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const g = { o: [1, 2, 3], a: [0, 0, 1], er: [1, 0, 0], et: [0, 1, 0] };
@@ -77,4 +77,11 @@ bands.forEach((S, bi) => {
     for (const q of [[2, 3, 20], [1, 1, 5], [-20, 1, 4], [4, 4, 30]]) for (const [a, b] of [[0, 3], [0, TAU], [-1, 1]]) run('hitBand', { S, q, d, a, b }, () => PC.hitBand(S, q, d, a, b));
   }
 });
+// the sense of a map of the parameter plane
+const maps = { keep: (q) => [q[0] * 2, q[1] + 1], mirror: (q) => [-q[0], q[1]], rot: (q) => [q[1], q[0]], shear: (q) => [q[0] + q[1], q[1]], polar: (q) => [Math.cos(q[0]) * (3 + q[1]), Math.sin(q[0]) * (3 + q[1])] };
+for (const k of Object.keys(maps)) run('flipSign', { k }, () => PC.flipSign(maps[k]));
+for (const k of Object.keys(maps)) for (const lp of [[[0, 0], [4, 0], [4, 4], [0, 4]], [[1, 1], [2, 1], [2, 3], [0, 3], [0, 2]]]) {
+  run('paramSense', { k, lp }, () => PC.paramSense({ back: (q) => ({ p: maps[k](q) }) }, lp));
+  run('paramSenseMiss', { k, lp }, () => PC.paramSense({ back: (q) => (q[0] > 1 ? null : { p: maps[k](q) }) }, lp));
+}
 save();

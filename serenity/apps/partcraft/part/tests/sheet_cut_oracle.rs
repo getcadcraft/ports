@@ -153,8 +153,27 @@ fn run(fname: &str, i: &Value) -> Option<Value> {
             None => Value::Null,
             Some(h) => jv::obj(vec![("th", jv::num(h.th)), ("tau", jv::num(h.tau)), ("lam", jv::num(h.lam)), ("off", jv::num(h.off))]),
         },
+        "flipSign" => jv::num(pc::flip_sign(&*map_of(jv::s(i, "k")))),
+        "paramSense" => {
+            let f = map_of(jv::s(i, "k"));
+            jv::num(pc::param_sense(&|q| Some(f(q)), &pts(i.get("lp"))))
+        }
+        "paramSenseMiss" => {
+            let f = map_of(jv::s(i, "k"));
+            jv::num(pc::param_sense(&|q| if q[0] > 1.0 { None } else { Some(f(q)) }, &pts(i.get("lp"))))
+        }
         _ => return None,
     })
+}
+
+fn map_of(k: &str) -> Box<dyn Fn(P2) -> P2> {
+    match k {
+        "keep" => Box::new(|q| [q[0] * 2.0, q[1] + 1.0]),
+        "mirror" => Box::new(|q| [-q[0], q[1]]),
+        "rot" => Box::new(|q| [q[1], q[0]]),
+        "shear" => Box::new(|q| [q[0] + q[1], q[1]]),
+        _ => Box::new(|q| [q[0].cos() * (3.0 + q[1]), q[0].sin() * (3.0 + q[1])]),
+    }
 }
 
 #[test]

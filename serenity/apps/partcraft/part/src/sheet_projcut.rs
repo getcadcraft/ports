@@ -430,3 +430,19 @@ pub fn on_projected(flat_cuts: &[ProjCut], a: P2, b: P2, tol: f64) -> Option<f64
     }
     None
 }
+
+/// `flipSign(map)`: +1 or -1: whether a map of the parameter plane keeps the sense of turning.
+pub fn flip_sign(map: &dyn Fn(P2) -> P2) -> f64 {
+    let o = map([0.0, 0.0]);
+    let a = map([1e-3, 0.0]);
+    let b = map([0.0, 1e-3]);
+    if (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]) < 0.0 { -1.0 } else { 1.0 }
+}
+
+/// `paramSense(p, loop)`: whether a patch's map from sketch coordinates to parameters mirrors: +1 keeps the loop's sense,
+/// -1 reverses it. `back(q)` is the patch's `back(q).p`, or none when the point misses the patch.
+pub fn param_sense(back: &dyn Fn(P2) -> Option<P2>, lp: &[P2]) -> f64 {
+    let l = ccw_probe(lp);
+    let (Some(a), Some(b), Some(c)) = (back(l), back([l[0] + 1e-3, l[1]]), back([l[0], l[1] + 1e-3])) else { return 1.0 };
+    if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0.0 { -1.0 } else { 1.0 }
+}
