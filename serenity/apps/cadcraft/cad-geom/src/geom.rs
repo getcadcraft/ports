@@ -469,7 +469,7 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
 
 /// geom.js `splinePrims`: a spline as short segments along the curve (spline.js: within 0.02 % of its size of the true curve);
 /// an object of another unknown type, or a spline that is not valid, has none.
-fn spline_prims(e: &Entity) -> Vec<Prim> {
+pub fn spline_prims(e: &Entity) -> Vec<Prim> {
     if e.typ() != "spline" {
         return Vec::new();
     }
