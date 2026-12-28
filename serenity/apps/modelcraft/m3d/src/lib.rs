@@ -89,6 +89,7 @@ pub mod file_text;
 pub mod firstmodel;
 pub mod frame_face;
 pub mod freehand;
+pub mod fzstd;
 pub mod game_set;
 pub mod game_set_names;
 pub mod gridbin;
