@@ -378,9 +378,8 @@ pub fn solve_section(c: &Conductor, spans: &[Span], cases: &[LoadCase], limits: 
             continue;
         };
         let w = loads[lc].w;
-        let h;
-        if lim.is_fixed() {
-            h = lim.fixed.unwrap_or(f64::NAN);
+        let h = if lim.is_fixed() {
+            lim.fixed.unwrap_or(f64::NAN)
         } else {
             let nn = match lim.n {
                 Some(n) if n > 0.0 => n,
@@ -393,8 +392,8 @@ pub fn solve_section(c: &Conductor, spans: &[Span], cases: &[LoadCase], limits: 
                 notes.push(crate::jo! { "why" => "limit", "caseId" => cases[lc].id });
                 continue;
             }
-            h = if lim.is_t() { h_for_t(nn, w, lr) } else { nn };
-        }
+            if lim.is_t() { h_for_t(nn, w, lr) } else { nn }
+        };
         cands.push(Cand { lim: lim.clone(), lc, hfirst: to_first(h, lc) });
     }
     if cands.is_empty() {

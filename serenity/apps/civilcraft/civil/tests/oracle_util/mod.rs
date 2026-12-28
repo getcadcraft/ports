@@ -7,7 +7,7 @@ pub fn same(a: &Value, b: &Value, path: &str, out: &mut Vec<String>) {
         (Value::Number(x), Value::Number(y)) => {
             let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
             let tol = 1e-9 * (1.0 + x.abs().max(y.abs()));
-            if !((x - y).abs() <= tol) {
+            if (x - y).abs().partial_cmp(&tol) != Some(std::cmp::Ordering::Less) && (x - y).abs() != tol {
                 out.push(format!("{path}: {x} vs {y}"));
             }
         }

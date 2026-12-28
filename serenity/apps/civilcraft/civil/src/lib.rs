@@ -66,6 +66,7 @@ pub mod powerline_don;
 pub mod powerline_library;
 pub mod powerline_model;
 pub mod powerline_sag;
+pub mod powerline_underground;
 pub mod masshaul;
 pub mod massing;
 pub mod measure_tools;
