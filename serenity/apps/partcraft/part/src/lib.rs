@@ -170,6 +170,7 @@ pub mod taper_mesh;
 pub mod text_font;
 pub mod thin_region;
 pub mod threads;
+pub mod tool_sweep;
 pub mod topo_refs;
 pub mod twist_mesh;
 pub mod typed_size;
