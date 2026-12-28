@@ -855,7 +855,7 @@ impl Collector {
         Collector { keys: Vec::new(), list: Vec::new() }
     }
     fn add(&mut self, role: &str, b: &crate::rebar::Bar, shape: &str, pts: &[[f64; 3]], rc: f64, meta: Option<(&str, Value)>) {
-        let dims = crate::rc::bars::out_dims(shape, pts, b, rc);
+        let dims = crate::rc::bars::out_dims_016(shape, pts, b, rc);
         let length = crate::rc::bars::cut_length(shape, pts, b, rc);
         let mut parts: Vec<String> = vec![role.to_string(), b.name.clone(), shape.to_string()];
         if let Some(o) = dims.as_object() {

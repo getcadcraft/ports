@@ -81,10 +81,63 @@ pub fn hook_tail(bar: &Bar, deg: f64, code: &str, kind: &str) -> Tail {
 #[derive(Clone, Debug)]
 pub enum Seg {
     Line { a: V3, b: V3 },
-    Arc { a: V3, m: V3, b: V3, c: V3, r: f64, angle: f64 },
+    Arc { a: V3, m: V3, b: V3, c: V3, r: f64, angle: f64, i: usize },
+}
+/// MW.1645: the centre-line radius of a bar: one for all its bends, or one per inner corner.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Rc {
+    One(f64),
+    Each(Vec<f64>),
+}
+impl From<f64> for Rc {
+    fn from(v: f64) -> Rc {
+        Rc::One(v)
+    }
+}
+impl From<&[f64]> for Rc {
+    fn from(v: &[f64]) -> Rc {
+        Rc::Each(v.to_vec())
+    }
+}
+impl From<Vec<f64>> for Rc {
+    fn from(v: Vec<f64>) -> Rc {
+        Rc::Each(v)
+    }
+}
+impl From<&Rc> for Rc {
+    fn from(v: &Rc) -> Rc {
+        v.clone()
+    }
+}
+/// `radiusAt(rc, i)`.
+pub fn radius_at(rc: &Rc, i: usize) -> f64 {
+    match rc {
+        Rc::One(r) => *r,
+        Rc::Each(v) => match i.checked_sub(1).and_then(|k| v.get(k)).copied() {
+            Some(x) if x != 0.0 && !x.is_nan() => x,
+            _ => 0.0,
+        },
+    }
+}
+/// An `rc` where the JS multiplies it as a number (`Number([r])` is r, an empty list 0, any longer list NaN).
+fn rc_num(rc: &Rc) -> f64 {
+    match rc {
+        Rc::One(r) => *r,
+        Rc::Each(v) => match v.as_slice() {
+            [] => 0.0,
+            [x] => *x,
+            _ => f64::NAN,
+        },
+    }
+}
+/// `turnAt(pts, i)`: how far the bar turns at vertex i (radians).
+fn turn_at(pts: &[V3], i: usize) -> f64 {
+    let g = |k: usize| pts.get(k).copied().unwrap_or([f64::NAN; 3]);
+    acos(dot(norm(sub(g(i), g(i.wrapping_sub(1)))), norm(sub(g(i + 1), g(i)))).clamp(-1.0, 1.0))
 }
 /// `segments(pts, rc)`.
-pub fn segments(pts: &[V3], rc: f64) -> Vec<Seg> {
+pub fn segments(pts: &[V3], rc: impl Into<Rc>) -> Vec<Seg> {
+    let rc: Rc = rc.into();
     let n = pts.len();
     if n < 2 {
         return Vec::new();
@@ -100,14 +153,15 @@ pub fn segments(pts: &[V3], rc: f64) -> Vec<Seg> {
         if th < 1e-6 {
             continue;
         }
-        let tl = rc * libm::tan(th / 2.0);
+        let r = radius_at(&rc, i);
+        let tl = r * libm::tan(th / 2.0);
         let t1 = sub(p1, mul(a, tl));
         let t2 = add(p1, mul(b, tl));
         let bis = norm(sub(b, a));
-        let c = add(p1, mul(bis, rc / cos(th / 2.0)));
-        let m = add(c, mul(norm(sub(p1, c)), rc));
+        let c = add(p1, mul(bis, r / cos(th / 2.0)));
+        let m = add(c, mul(norm(sub(p1, c)), r));
         out.push(Seg::Line { a: cur, b: t1 });
-        out.push(Seg::Arc { a: t1, m, b: t2, c, r: rc, angle: th });
+        out.push(Seg::Arc { a: t1, m, b: t2, c, r, angle: th, i });
         cur = t2;
     }
     let last = pts.get(n - 1).copied().unwrap_or([0.0; 3]);
@@ -115,7 +169,7 @@ pub fn segments(pts: &[V3], rc: f64) -> Vec<Seg> {
     out
 }
 /// Exact centre-line length.
-pub fn center_length(pts: &[V3], rc: f64) -> f64 {
+pub fn center_length(pts: &[V3], rc: impl Into<Rc>) -> f64 {
     let mut s = 0.0;
     for g in segments(pts, rc) {
         s += match g {
@@ -136,7 +190,16 @@ pub fn legs(pts: &[V3]) -> Vec<f64> {
     o
 }
 /// Out-to-out schedule dimensions.
-pub fn out_dims(shape: &str, pts: &[V3], bar: &Bar, rc: f64) -> Value {
+pub fn out_dims(shape: &str, pts: &[V3], bar: &Bar, rc: impl Into<Rc>) -> Value {
+    out_dims_as(shape, pts, bar, rc, false)
+}
+/// `outDims` as DetailCraft 0.16 gave it: a closed tie's outside width and height, and its tail, from the fixed 135 degree turn
+/// (the elements builder of this crate still draws its ties that way).
+pub fn out_dims_016(shape: &str, pts: &[V3], bar: &Bar, rc: impl Into<Rc>) -> Value {
+    out_dims_as(shape, pts, bar, rc, true)
+}
+fn out_dims_as(shape: &str, pts: &[V3], bar: &Bar, rc: impl Into<Rc>, v16: bool) -> Value {
+    let rc = rc_num(&rc.into());
     let l = legs(pts);
     let h = bar.db / 2.0;
     let g = |i: usize| l.get(i).copied().unwrap_or(f64::NAN);
@@ -149,11 +212,21 @@ pub fn out_dims(shape: &str, pts: &[V3], bar: &Bar, rc: f64) -> Value {
     if shape == "U" {
         return json!({ "A": g(1) + 2.0 * h, "B": g(0) + h, "C": g(2) + h });
     }
-    if shape == "T" {
+    if shape == "CT" {
+        // tail, leg, tail: how far each end vertex stands past the outside of its bend, and the tails past their bends
+        let t1 = rc * libm::tan(turn_at(pts, 1) / 2.0);
+        let t2 = rc * libm::tan(turn_at(pts, 2) / 2.0);
+        return json!({ "A": g(1) - (t1 - rc) - (t2 - rc) + 2.0 * h, "B": g(0) - t1, "C": g(2) - t2 });
+    }
+    if v16 && shape == "T" {
+        return json!({ "A": g(2) + 2.0 * h, "B": g(1) + 2.0 * h, "C": g(0) - rc * libm::tan(67.5 * std::f64::consts::PI / 180.0) });
+    }
+    if shape == "T" || shape == "T90" {
+        // tail, side, side, side, side, tail: outside width and height (of the sides without a hook), the tail
         return json!({
             "A": g(2) + 2.0 * h,
-            "B": g(1) + 2.0 * h,
-            "C": g(0) - rc * libm::tan(67.5 * std::f64::consts::PI / 180.0),
+            "B": g(3) + 2.0 * h,
+            "C": g(0) - rc * libm::tan(turn_at(pts, 1) / 2.0),
         });
     }
     let mut o = Map::new();
@@ -174,9 +247,10 @@ pub fn out_dims(shape: &str, pts: &[V3], bar: &Bar, rc: f64) -> Value {
     Value::Object(o)
 }
 /// Cut length (mm). BS bars of shapes L / U by BS 8666:2020, else the centre line.
-pub fn cut_length(shape: &str, pts: &[V3], bar: &Bar, rc: f64) -> f64 {
+pub fn cut_length(shape: &str, pts: &[V3], bar: &Bar, rc: impl Into<Rc>) -> f64 {
+    let rc: Rc = rc.into();
     if bar.set == "bs" && (shape == "S" || shape == "L" || shape == "U") {
-        let d = out_dims(shape, pts, bar, rc);
+        let d = out_dims(shape, pts, bar, &rc);
         let at = |k: &str| d.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
         if shape == "S" {
             return at("A");
@@ -186,11 +260,12 @@ pub fn cut_length(shape: &str, pts: &[V3], bar: &Bar, rc: f64) -> f64 {
         }
         return at("A") + at("B") + at("C") - bar.r - 2.0 * bar.db;
     }
-    center_length(pts, rc)
+    center_length(pts, &rc)
 }
 /// World polyline with arcs tessellated.
-pub fn tessellate(pts: &[V3], rc: f64, seg: usize) -> Vec<V3> {
-    let segs = segments(pts, rc);
+pub fn tessellate(pts: &[V3], rc: impl Into<Rc>, seg: usize) -> Vec<V3> {
+    let rc: Rc = rc.into();
+    let segs = segments(pts, &rc);
     let Some(first) = segs.first() else {
         return pts.to_vec();
     };
@@ -198,41 +273,130 @@ pub fn tessellate(pts: &[V3], rc: f64, seg: usize) -> Vec<V3> {
         Seg::Line { a, .. } => *a,
         Seg::Arc { a, .. } => *a,
     }];
+    let put = |out: &mut Vec<V3>, p: V3| {
+        if out.last().is_none_or(|l| length(sub(p, *l)) > 1e-6) {
+            out.push(p);
+        }
+    };
     for g in segs {
         match g {
-            Seg::Line { b, .. } => out.push(b),
+            Seg::Line { b, .. } => put(&mut out, b),
             Seg::Arc { a, b, c, r, angle, .. } => {
                 let u = norm(sub(a, c));
                 let w0 = sub(b, c);
                 let v = norm(sub(w0, mul(u, dot(w0, u))));
-                for i in 1..=seg {
-                    let t = angle * (i as f64) / (seg as f64);
-                    out.push(add(c, add(mul(u, r * cos(t)), mul(v, r * sin(t)))));
+                // MW.1645: a wide arc in 5 degree steps
+                let n = match rc {
+                    Rc::Each(_) => crate::js::max(seg as f64, (angle / (std::f64::consts::PI / 36.0)).ceil()),
+                    Rc::One(_) => seg as f64,
+                };
+                let mut i = 1.0;
+                while i <= n {
+                    let t = angle * i / n;
+                    i += 1.0;
+                    put(&mut out, add(c, add(mul(u, r * cos(t)), mul(v, r * sin(t)))));
                 }
             }
         }
     }
     out
 }
-/// The closed tie of a rectangle (centre-line corners in a plane) with two 135° hooks at the first corner, as a polyline.
+/// The closed tie of a rectangle with two 135 degree hooks at the first corner (no bend radius allowed for).
 #[allow(clippy::too_many_arguments)]
 pub fn closed_tie(o: V3, ex: V3, ey: V3, ez: V3, w: f64, h: f64, tail: f64, db: f64) -> Vec<V3> {
+    closed_tie_hooked(o, ex, ey, ez, w, h, tail, db, 135.0, 0.0)
+}
+/// `closedTie(o, ex, ey, ez, w, h, tail, db, hook, rc)`: the closed tie of a rectangle (centre-line corners in a plane) with two
+/// hooks of 135 (or 90: hook) degrees at the first corner, as a polyline. o = origin (the section's middle), ey, ez = the section's
+/// axes, w, h = centre-line width and height, tail = hook tail from its vertex, rc = the bend radius of a 135 degree hook. The overlap
+/// at the hook corner is set off by one bar diameter along `ex`. A vertex is where two centre lines meet: the side and the tail of a
+/// 135 degree hook meet sqrt(2) * rc beyond the corner.
+#[allow(clippy::too_many_arguments)]
+pub fn closed_tie_hooked(o: V3, ex: V3, ey: V3, ez: V3, w: f64, h: f64, tail: f64, db: f64, hook: f64, rc: f64) -> Vec<V3> {
     let p = |y: f64, z: f64, x: f64| -> V3 { add(add(add(o, mul(ey, y)), mul(ez, z)), mul(ex, x)) };
-    let y0 = -w / 2.0;
-    let y1 = w / 2.0;
-    let z0 = -h / 2.0;
-    let z1 = h / 2.0;
-    let s2 = FRAC_1_SQRT_2;
+    let (y0, y1, z0, z1) = (-w / 2.0, w / 2.0, -h / 2.0, h / 2.0);
+    let past = std::f64::consts::SQRT_2 * rc;
+    let s = tail * FRAC_1_SQRT_2;
     let off = db;
+    let sides = [p(y0, z1, 0.0), p(y0, z0, off / 4.0), p(y1, z0, off / 2.0), p(y1, z1, off * 3.0 / 4.0), p(y0, z1, off)];
+    if hook == 90.0 {
+        // each end goes on round the corner bar, along the next side
+        let mut v = vec![p(y0 + tail, z1, 0.0)];
+        v.extend(sides);
+        v.push(p(y0, z1 - tail, off));
+        return v;
+    }
     vec![
-        p(y0 + tail * s2, z1 - tail * s2, 0.0),
-        p(y0, z1, 0.0),
+        p(y0 + s, z1 + past - s, 0.0),
+        p(y0, z1 + past, 0.0),
         p(y0, z0, off / 4.0),
         p(y1, z0, off / 2.0),
         p(y1, z1, off * 3.0 / 4.0),
-        p(y0, z1, off),
-        p(y0 + tail * s2, z1 - tail * s2, off),
+        p(y0 - past, z1, off),
+        p(y0 - past + s, z1 - s, off),
     ]
+}
+/// `crossTie(P, v0, half, end, tail135, tail90, rc)`: a cross-tie as a polyline: a straight leg with a 135 degree hook at its first end
+/// and a 90 degree hook at the other, both turned the same way (ACI 318-19 25.3.5). `p(u, v)` = a point of its plane, u along the leg
+/// from the middle, v toward the side the hooks turn; the leg is at v = v0. half = from the middle to the outside of each bend (centre
+/// line); end 1 | -1 = which way the 135 degree end points; tail135, tail90 = the straight tails; rc = the bend radius.
+pub fn cross_tie(p: &dyn Fn(f64, f64) -> V3, v0: f64, half: f64, end: f64, tail135: f64, tail90: f64, rc: f64) -> Vec<V3> {
+    let e135 = tail135 + rc * libm::tan(67.5 * std::f64::consts::PI / 180.0);
+    let e90 = tail90 + rc;
+    let x135 = end * (half + std::f64::consts::SQRT_2 * rc);
+    let s = FRAC_1_SQRT_2;
+    vec![p(x135 - end * e135 * s, v0 + e135 * s), p(x135, v0), p(-end * half, v0), p(-end * half, v0 + e90)]
+}
+/// A hook of an end of a bar: angle 90, 135 or 180, tail, and the way it turns.
+#[derive(Clone, Copy, Debug)]
+pub struct EndHook {
+    pub angle: f64,
+    pub tail: f64,
+    pub u: V3,
+}
+/// `hookAdd(def, h)`: the length a hook adds to the centre line: its bend and its straight tail.
+pub fn hook_add(def: f64, h: Option<&EndHook>) -> f64 {
+    h.map_or(0.0, |h| def * h.angle * std::f64::consts::PI / 180.0 + h.tail)
+}
+/// `attachHooks(pts, rc, def, hooks)`: the line with a hook at either end, the bend starting where the bar ended. hooks = [start, end];
+/// def = the bend radius of the size. -> (pts, rc)
+pub fn attach_hooks(pts: &[V3], rc: impl Into<Rc>, def: f64, hooks: [Option<EndHook>; 2]) -> (Vec<V3>, Rc) {
+    let rc: Rc = rc.into();
+    if hooks[0].is_none() && hooks[1].is_none() {
+        return (pts.to_vec(), rc);
+    }
+    let verts = |e: V3, p: V3, h: &EndHook| -> Vec<V3> {
+        let d = norm(sub(e, p));
+        let t = h.angle * std::f64::consts::PI / 180.0;
+        if h.angle == 180.0 {
+            let a = add(e, mul(d, def));
+            let b = add(a, mul(h.u, 2.0 * def));
+            return vec![a, b, sub(b, mul(d, def + h.tail))];
+        }
+        let tl = def * libm::tan(t / 2.0);
+        let v = add(e, mul(d, tl));
+        vec![v, add(v, mul(add(mul(d, cos(t)), mul(h.u, sin(t))), tl + h.tail))]
+    };
+    let n = pts.len();
+    let mut out: Vec<V3> = pts.to_vec();
+    let mut radii: Vec<f64> = (1..n.saturating_sub(1)).map(|i| radius_at(&rc, i)).collect();
+    if let (Some(h), true) = (hooks[1].as_ref(), n >= 2) {
+        let v = verts(pts[n - 1], pts[n - 2], h);
+        let k = v.len() - 1;
+        out.splice(n - 1..n, v);
+        radii.extend(std::iter::repeat_n(def, k));
+    }
+    if let (Some(h), true) = (hooks[0].as_ref(), n >= 2) {
+        let mut v = verts(pts[0], pts[1], h);
+        v.reverse();
+        let k = v.len() - 1;
+        out.splice(0..1, v);
+        for _ in 0..k {
+            radii.insert(0, def);
+        }
+    }
+    let rc = if matches!(rc, Rc::Each(_)) { Rc::Each(radii) } else { Rc::One(def) };
+    (out, rc)
 }
 
 #[cfg(test)]
