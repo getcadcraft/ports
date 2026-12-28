@@ -151,6 +151,8 @@ pub struct Model {
     bins: Bins,
     ends: Vec<V3>,
     circles: Vec<(f64, EdgeCircle)>,
+    /// a stand-in for the solid (cam-sheets.js): the loops each face `i` gives, `faceIndex` reads `ref.i`
+    stand_loops: Option<Vec<Vec<Vec<Value>>>>,
 }
 
 fn p3(v: Option<&Value>) -> V3 {
@@ -569,10 +571,52 @@ pub fn machine_model(regen: &Value, setup: &Value, orient: Option<&Value>, side:
         bins: Bins { n: bin_n, x0: bx0, y0: by0, w: bw, h: bh, cells },
         ends,
         circles,
+        stand_loops: None,
     })
 }
 
 impl Model {
+    /// `standIn(w, h, thickness, faces)` of cam-sheets.js: a small stand-in for the solid, a sheet `w` x `h` x `thickness` with
+    /// flat faces at its top, each with the loops to follow (the contour operation reads nothing else).
+    pub fn stand_in(w: f64, h: f64, thickness: f64, faces: Vec<Vec<Vec<Value>>>) -> Model {
+        let stock = StockBox { kind: "box".into(), min: [0.0, 0.0, -thickness], max: [w, h, 0.0], c: None, r: None };
+        let fv: Vec<Value> = faces
+            .iter()
+            .map(|_| jv::obj(vec![("type", "plane".into()), ("n", Value::Array(vec![jv::num(0.0), jv::num(0.0), jv::num(1.0)]))]))
+            .collect();
+        Model {
+            places: None,
+            plate: None,
+            order: None,
+            axis: "+z".into(),
+            side: "a".into(),
+            frame: ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            sheet: false,
+            origin: [0.0, 0.0, 0.0],
+            stock: stock.clone(),
+            stock0: stock.clone(),
+            orient: None,
+            q: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            box_min: stock.min,
+            box_max: stock.max,
+            top: 0.0,
+            bottom: -thickness,
+            faces: fv,
+            edges: Vec::new(),
+            mesh: Mesh { positions: Vec::new(), indices: Vec::new(), tri_face: Some(Vec::new()) },
+            tol: 1e-6,
+            regen_faces: Vec::new(),
+            regen_edges: Vec::new(),
+            ax: ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            tilted: false,
+            o0: [0.0, 0.0, 0.0],
+            flip: Flip::None,
+            bins: Bins { n: 1, x0: 0.0, y0: 0.0, w: 1.0, h: 1.0, cells: vec![Vec::new()] },
+            ends: Vec::new(),
+            circles: Vec::new(),
+            stand_loops: Some(faces),
+        }
+    }
     /// `toM(p)`: a point of the setup's frame in the work frame.
     pub fn to_m(&self, p: V3) -> V3 {
         let r = [d3(p, self.ax.0), d3(p, self.ax.1), d3(p, self.ax.2)];
@@ -698,6 +742,9 @@ impl Model {
     }
     /// `faceLoops(i)`: the loops of planar face i in the work XY plane, curves exact → `(z, loops)`.
     pub fn face_loops(&self, i: i64) -> Result<(f64, Vec<Vec<Value>>), String> {
+        if let Some(st) = &self.stand_loops {
+            return Ok((0.0, usize::try_from(i).ok().and_then(|i| st.get(i)).cloned().unwrap_or_default()));
+        }
         let f = usize::try_from(i).ok().and_then(|i| self.faces.get(i));
         let Some(f) = f.filter(|f| jv::s(f, "type") == "plane" && (p3(f.get("n"))[2].abs() - 1.0).abs() <= 1e-9) else {
             return Err(t("mfg.pick.flat_square", &[]));
@@ -849,6 +896,9 @@ impl Model {
     }
     /// `faceIndex(ref)`: world-space FaceRef -> index, -1 when gone.
     pub fn face_index(&self, r: &Value) -> i64 {
+        if self.stand_loops.is_some() {
+            return jv::as_num(r.get("i")).map_or(-1, |v| v as i64);
+        }
         find_face(&self.regen_faces, r).map_or(-1, |i| i as i64)
     }
     /// `edgeIndex(ref)`: world-space EdgeRef -> index, -1 when gone.
