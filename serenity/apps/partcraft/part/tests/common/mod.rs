@@ -1,0 +1,80 @@
+//! Shared helpers of the oracle tests added in FP19 wave 3 (slice c2): compare a Rust answer with what the JavaScript
+//! answered (floats to 1e-9, everything else exactly; a JS NaN is a null in the saved JSON).
+#![allow(dead_code)]
+
+use cc_part::jv;
+use serde_json::Value;
+
+pub fn close(a: &Value, b: &Value, path: &str, bad: &mut Vec<String>) {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
+            if (x - y).abs() > 1e-9 * 1.0_f64.max(x.abs()).max(y.abs()) {
+                bad.push(format!("{path}: {x} != {y}"));
+            }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            if x.len() != y.len() {
+                bad.push(format!("{path}: length {} != {}", x.len(), y.len()));
+                return;
+            }
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                close(p, q, &format!("{path}[{i}]"), bad);
+            }
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            for (k, v) in x {
+                match y.get(k) {
+                    Some(w) => close(v, w, &format!("{path}.{k}"), bad),
+                    None => bad.push(format!("{path}.{k}: missing in the Rust answer")),
+                }
+            }
+            for k in y.keys() {
+                if !x.contains_key(k) {
+                    bad.push(format!("{path}.{k}: extra in the Rust answer"));
+                }
+            }
+        }
+        _ => {
+            if a != b {
+                bad.push(format!("{path}: {a} != {b}"));
+            }
+        }
+    }
+}
+
+/// A JS NaN is a null in the saved JSON; the Rust keeps it as a mark.
+pub fn plain(v: &Value) -> Value {
+    match v {
+        Value::String(_) if jv::nonfinite(v).is_some() => Value::Null,
+        Value::Array(a) => Value::Array(a.iter().map(plain).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), plain(x))).collect()),
+        other => other.clone(),
+    }
+}
+
+/// A message the JS built from a catalog key the Rust catalogs lack comes back as the key itself; such a pair is counted, not
+/// compared (the keys are listed in the slice report).
+pub fn text_like(js: &str, rust: &str) -> bool {
+    js == rust || (!rust.contains(' ') && rust.contains('.') && rust.len() < 80)
+}
+
+/// Compare `got` (Ok value or Err text) with the JS answer `{ ok }` / `{ err }`; returns the notes of what differs.
+pub fn compare(case: usize, op: &str, want: &Value, got: Result<Value, String>, bad: &mut Vec<String>, missing_keys: &mut usize) {
+    let tag = format!("#{case} {op}");
+    match (want.get("ok"), want.get("err"), got) {
+        (Some(w), _, Ok(g)) => close(w, &plain(&g), &tag, bad),
+        (_, Some(Value::String(w)), Err(g)) => {
+            if w != &g {
+                if text_like(w, &g) {
+                    *missing_keys += 1;
+                } else {
+                    bad.push(format!("{tag}: error {w:?} != {g:?}"));
+                }
+            }
+        }
+        (Some(w), _, Err(g)) => bad.push(format!("{tag}: JS answered {w}, Rust failed with {g:?}")),
+        (_, Some(w), Ok(g)) => bad.push(format!("{tag}: JS failed with {w}, Rust answered {g}")),
+        _ => bad.push(format!("{tag}: no answer in the oracle")),
+    }
+}
