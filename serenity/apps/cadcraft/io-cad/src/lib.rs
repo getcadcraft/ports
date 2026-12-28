@@ -35,6 +35,7 @@ pub mod attrs;
 pub mod backupfile;
 mod cc_chunks;
 pub mod docx_place;
+pub mod docx_read;
 pub mod dwg_import;
 pub mod dwg_save;
 pub mod dxf2000;
@@ -79,6 +80,7 @@ pub mod vault_facts;
 pub mod viewstate;
 pub mod vports;
 pub mod xlink_file;
+pub mod xmlnode;
 pub mod zip;
 
 pub use dwg_import::import_dwg;
