@@ -97,6 +97,7 @@ pub mod expr;
 pub mod extrude_dir;
 pub mod faces;
 pub mod fastener_check;
+pub mod fcstd_brep;
 pub mod fdlibm;
 pub mod fillet_second_words;
 pub mod font;
