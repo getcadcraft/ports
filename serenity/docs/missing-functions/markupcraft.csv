@@ -6,8 +6,10 @@ bcf.js,recordTopicFiles,33,markupcraft
 forms.js,isButton,12,markupcraft
 forms.js,freshLook,7,markupcraft
 forms.js,vName,1,markupcraft
+model.js,cleanBcfGuid,1,markupcraft
 pdf-read.js,apLook,18,markupcraft
 pdf-read.js,dropTakenAnnots,16,markupcraft
+pdf-read.js,noteIdentity,7,markupcraft
 pdf-read.js,closePdf,3,markupcraft
 pdf-write.js,freeTextAnnot,22,markupcraft
 pdf-write.js,lineAnnot,13,markupcraft
@@ -28,5 +30,6 @@ private-notes.js,createKeychain,1,markupcraft
 review-link.js,desktopTransport,8,markupcraft
 review-link.js,browserTransport,1,markupcraft
 shapes.js,fxOf,1,markupcraft
+slip.js,bcfMovedOn,4,markupcraft
 tasks.js,cleanSegs,18,markupcraft
 textsearch.js,hitCloud,1,markupcraft

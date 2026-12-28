@@ -22,5 +22,6 @@ model.js,kelvinOk,18,takeoffcraft
 model.js,conds,6,takeoffcraft
 model.js,givenFields,5,takeoffcraft
 model.js,areaIds,2,takeoffcraft
+modeltakeoff/read.js,fineAreas,10,takeoffcraft
 snap.js,buildGrid,1,takeoffcraft
 usd-takeoffcraft.js,checkUsd,1,takeoffcraft
