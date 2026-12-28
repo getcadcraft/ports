@@ -263,7 +263,6 @@ fn wire_runs(t: &Value, local: [f64; 4], list: &[[f64; 4]]) -> Runs {
 fn wire_area(d: f64) -> f64 {
     std::f64::consts::PI * d * d / 4.0
 }
-/// `layMesh(F, el, key)` where F is the panel frame JSON `{U,V,t,openings,O,eu,ev,en}`.
 thread_local! {
     static LEGACY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -274,6 +273,7 @@ pub fn lay_mesh_016(f: &Value, el: &Value, key: &str) -> Value {
     LEGACY.with(|l| l.set(false));
     r
 }
+/// `layMesh(F, el, key)` where F is the panel frame JSON `{U,V,t,openings,O,eu,ev,en}`.
 pub fn lay_mesh(f: &Value, el: &Value, key: &str) -> Value {
     let Some(m) = el.get("mesh").and_then(|x| x.get(key)) else { return Value::Null };
     let t = m.get("type").cloned().unwrap_or(json!({}));
