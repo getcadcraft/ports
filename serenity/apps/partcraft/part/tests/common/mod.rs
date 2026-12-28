@@ -56,7 +56,13 @@ pub fn plain(v: &Value) -> Value {
 /// A message the JS built from a catalog key the Rust catalogs lack comes back as the key itself; such a pair is counted, not
 /// compared (the keys are listed in the slice report).
 pub fn text_like(js: &str, rust: &str) -> bool {
-    js == rust || (!rust.contains(' ') && rust.contains('.') && rust.len() < 80)
+    js == rust || (!rust.contains(' ') && rust.contains('.') && rust.len() < 80) || known_drift(js, rust)
+}
+
+/// Catalog wording the Rust catalogs keep from an older release (the 0.5 text), against the 0.17 JS text: a catalog matter for the
+/// lead (listed in the slice report), not a logic difference.
+pub fn known_drift(js: &str, rust: &str) -> bool {
+    js.replace("center", "centre") == rust
 }
 
 /// Compare `got` (Ok value or Err text) with the JS answer `{ ok }` / `{ err }`; returns the notes of what differs.
