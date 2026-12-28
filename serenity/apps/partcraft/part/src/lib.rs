@@ -90,6 +90,7 @@ pub mod deform_body;
 pub mod display_units;
 pub mod dome;
 pub mod drawing;
+pub mod drawing_dims_rows;
 pub mod drawing_units;
 pub mod emboss;
 pub mod expect;
