@@ -55,6 +55,7 @@ pub mod metafile;
 pub mod model3d;
 pub mod ole;
 pub mod pagesetup;
+pub mod pdf_geo_read;
 pub mod pdfimage;
 pub mod plot;
 pub mod plotstyle;
