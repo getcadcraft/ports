@@ -116,6 +116,9 @@ pub const POST_VARS: [(&str, &[&str]); 14] = [
         &[
             "cycle.kind",
             "cycle.init",
+            "cycle.left",
+            "cycle.pitch",
+            "cycle.spitch",
             "feed",
             "code",
             "hole.x",
@@ -595,6 +598,7 @@ pub fn parse_post(text: &str) -> Result<Value, PostError> {
         ("point", Value::Bool(false)),
         ("canned", Value::Bool(true)),
         ("dwellCycles", Value::Array(vec![])),
+        ("holeCycles", Value::Array(vec![])),
         ("groups", jv::obj(vec![])),
         ("events", jv::obj(vec![])),
         ("lathe", Value::Bool(false)),
@@ -730,10 +734,18 @@ pub fn parse_post(text: &str) -> Result<Value, PostError> {
                 }
                 "dwell-cycles" => {
                     let list: Vec<&str> = split_ws(rest);
-                    if list.is_empty() || !list.iter().all(|k| matches!(*k, "drill" | "peck" | "chipbreak")) {
+                    if list.is_empty() || !list.iter().all(|k| matches!(*k, "drill" | "peck" | "chipbreak" | "ream" | "bore" | "borestop")) {
                         return Err(PostError::plain(ln, "cam.post.err.dwell_cycles"));
                     }
                     jv::set(&mut def, "dwellCycles", Value::Array(list.into_iter().map(Value::from).collect()));
+                }
+                "hole-cycles" => {
+                    // MW.1751: which of tap, ream, bore (feed out) and borestop (spindle stop) this post's cycle events write
+                    let list: Vec<&str> = split_ws(rest);
+                    if list.is_empty() || !list.iter().all(|k| matches!(*k, "tap" | "ream" | "bore" | "borestop")) {
+                        return Err(PostError::plain(ln, "cam.post.err.hole_cycles"));
+                    }
+                    jv::set(&mut def, "holeCycles", Value::Array(list.into_iter().map(Value::from).collect()));
                 }
                 "modal" => {}
                 "end" => return Err(PostError::plain(ln, "cam.post.err.end")),
@@ -1169,7 +1181,10 @@ impl Runner {
             "and" => Value::Bool(truthy(&self.ev(vget(n, "a"))) && truthy(&self.ev(vget(n, "b")))),
             "or" => Value::Bool(truthy(&self.ev(vget(n, "a"))) || truthy(&self.ev(vget(n, "b")))),
             "cmp" => {
-                let e = same(&self.ev(vget(n, "a")), &self.ev(vget(n, "b")));
+                // posts saved with a study or a file may spell probe.kind the older way, so both spellings match
+                let spell = |v: Value| if v.as_str() == Some("centre") { Value::String("center".into()) } else { v };
+                let (a, b) = (spell(self.ev(vget(n, "a"))), spell(self.ev(vget(n, "b"))));
+                let e = same(&a, &b);
                 Value::Bool(if jv::s(n, "op") == "==" { e } else { !e })
             }
             _ => Value::Null,
@@ -2072,11 +2087,31 @@ pub fn render_post(def: &Value, program: &Value, opts: Option<&Value>) -> Result
             let dwell = jv::n(m, "dwell");
             let mkind = jv::s(m, "kind");
             let dwell_cycles = jv::arr(def.get("dwellCycles"));
-            let has_dwell = dwell_cycles.iter().any(|d| d.as_str() == Some(mkind));
-            if !canned || !z_kept || reduce > 0.0 || (dwell > 0.0 && !has_dwell) {
+            // MW.1751: a post says which of tap, ream and bore it writes; a tap is never written as plain moves
+            let fin = crate::cam_cycle::HOLE_CYCLES.contains(&mkind);
+            let kind_name = if mkind == "bore" && jv::s(m, "out") == "stop" { "borestop" } else { mkind };
+            let has = !fin || jv::arr(def.get("holeCycles")).iter().any(|d| d.as_str() == Some(kind_name));
+            let has_dwell = dwell_cycles.iter().any(|d| d.as_str() == Some(kind_name));
+            if mkind == "tap" && (!canned || !has || !z_kept) {
+                let key = if !canned {
+                    "cam.post.err.tap_plain"
+                } else if !has {
+                    "cam.post.err.tap_none"
+                } else {
+                    "cam.post.err.tap_tilted"
+                };
+                let opname = js::str_of(p.get("op").and_then(|o| o.get("name")));
+                return Err(t(key, &[("post", F::S(js::str_of(def.get("name")))), ("op", F::S(opname))]));
+            }
+            if mkind == "tap" {
+                rpm = None;
+            }
+            if !canned || !z_kept || !has || reduce > 0.0 || (dwell > 0.0 && !has_dwell) {
                 for e in expand_cycle(m) {
                     if jv::s(&e, "k") == "dwell" {
                         r.wait(jv::n(&e, "s"))?;
+                    } else if jv::s(&e, "k") == "spindle" {
+                        r.line(if jv::truthy(e.get("on")) { "M3" } else { "M5" });
                     } else {
                         let ep = arr3(vget(&e, "p"))?;
                         let op = out_pt(&tx, ep);
@@ -2095,8 +2130,16 @@ pub fn render_post(def: &Value, program: &Value, opts: Option<&Value>) -> Result
                 }
                 None => 0.0,
             };
-            r.setv("cycle.kind", m.get("kind").cloned().unwrap_or(Value::Null));
+            r.setv("cycle.kind", Value::String(kind_name.into()));
             r.setv("cycle.init", jv::num(jv::n(m, "init") + dzc));
+            r.setv("cycle.left", if jv::truthy(m.get("left")) { Value::Bool(true) } else { Value::Null });
+            let pitch = m.get("pitch").filter(|v| !v.is_null()).cloned().unwrap_or(Value::Null);
+            r.setv("cycle.pitch", pitch);
+            let pn = jv::as_num(m.get("pitch")).unwrap_or(0.0);
+            r.setv(
+                "cycle.spitch",
+                if jv::truthy(m.get("pitch")) { jv::num(if jv::truthy(m.get("left")) { -pn } else { pn }) } else { Value::Null },
+            );
             r.setv("feed", jv::num(jv::n(m, "f")));
             r.dwell_vars(dwell);
             r.fire("cycle-start")?;

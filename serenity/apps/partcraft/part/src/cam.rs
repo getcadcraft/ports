@@ -145,16 +145,21 @@ fn post_ok(s: &str) -> bool {
 }
 
 /// `OP_TYPES`: every operation type, in table order.
-pub const OP_TYPE_KEYS: [&str; 22] = [
+pub const OP_TYPE_KEYS: [&str; 30] = [
     "face",
     "pocket",
     "adaptive",
     "contour",
     "drill",
     "chamfer",
+    "deburr",
     "parallel",
     "scallop",
     "blend",
+    "radial",
+    "spiral",
+    "flats",
+    "waterline",
     "rough3d",
     "rest3d",
     "five",
@@ -165,6 +170,9 @@ pub const OP_TYPE_KEYS: [&str; 22] = [
     "turngroove",
     "turnpart",
     "turnthread",
+    "turngroovefinish",
+    "bore",
+    "threadmill",
     "turndrill",
     "probe",
     "manual",
@@ -174,16 +182,18 @@ pub fn op_type_label(ty: &str) -> Option<String> {
     if !OP_TYPE_KEYS.contains(&ty) {
         return None;
     }
+    if ty == "turngroovefinish" {
+        return Some(crate::cam_turn_words::tw("mfg.op.turngroovefinish", &[]));
+    }
     Some(t(&format!("mfg.op.{ty}"), &[]))
 }
 /// `OP_GROUPS[type]`: the family of an operation type.
 pub fn op_group(ty: &str) -> Option<&'static str> {
     Some(match ty {
-        "face" | "pocket" | "adaptive" | "contour" | "drill" | "chamfer" | "parallel" | "scallop" | "blend" | "rough3d" | "rest3d" => {
-            "mill"
-        }
+        "face" | "pocket" | "adaptive" | "contour" | "drill" | "chamfer" | "deburr" | "parallel" | "scallop" | "blend" | "radial"
+        | "spiral" | "flats" | "waterline" | "bore" | "threadmill" | "rough3d" | "rest3d" => "mill",
         "five" | "rotary" => "multi",
-        "turnface" | "turnrough" | "turnfinish" | "turngroove" | "turnpart" | "turnthread" | "turndrill" => "turn",
+        "turnface" | "turnrough" | "turnfinish" | "turngroove" | "turngroovefinish" | "turnpart" | "turnthread" | "turndrill" => "turn",
         "probe" => "probe",
         "manual" => "manual",
         _ => return None,
@@ -252,6 +262,13 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
                     ("tside", Choice(&["long", "short"])),
                     ("pattern", Choice(&["offset", "raster"])),
                     ("angle", Num(-180.0, 180.0, 0.0)),
+                    ("middle", Choice(&["chips", "keep"])),
+                    ("tabs", Num(0.0, 32.0, 3.0)),
+                    ("tabWidth", Num(0.5, 100.0, 4.0)),
+                    ("tabHeight", Num(0.1, 100.0, 1.0)),
+                    ("grooveWidth", Num(1.0, 1.8, 1.0)),
+                    ("grooveStep", Num(0.0, 100.0, 0.0)),
+                    ("minMiddle", Num(0.0, 500.0, 0.0)),
                 ],
             )
             .into_boxed_slice(),
@@ -300,7 +317,7 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
             cat(
                 &H,
                 &[
-                    ("cycle", Choice(&["peck", "drill", "chipbreak"])),
+                    ("cycle", Choice(&["peck", "drill", "chipbreak", "tap", "ream", "bore"])),
                     ("peck", Num(0.05, 100.0, 3.0)),
                     ("rPlane", Num(0.1, 100.0, 2.0)),
                     ("breakthrough", Num(0.0, 20.0, 1.0)),
@@ -310,8 +327,51 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
             )
             .into_boxed_slice(),
         ),
+        "bore" => Box::leak(
+            cat(
+                &H,
+                &[
+                    ("diameter", Num(0.0, 2000.0, 0.0)),
+                    ("pitch", Num(0.05, 50.0, 1.0)),
+                    ("stepover", Num(0.05, 1.0, 0.5)),
+                    ("finishAllow", Num(0.0, 5.0, 0.1)),
+                    ("springPass", Flag(false)),
+                    ("climb", Flag(true)),
+                    ("breakthrough", Num(0.0, 20.0, 1.0)),
+                ],
+            )
+            .into_boxed_slice(),
+        ),
+        "threadmill" => Box::leak(
+            cat(
+                &H,
+                &[
+                    ("diameter", Num(0.0, 2000.0, 0.0)),
+                    ("pitch", Num(0.0, 50.0, 0.0)),
+                    ("length", Num(0.0, 2000.0, 0.0)),
+                    ("hand", Choice(&["right", "left"])),
+                    ("climb", Flag(true)),
+                    ("passes", Num(1.0, 4.0, 2.0)),
+                    ("springPass", Flag(false)),
+                ],
+            )
+            .into_boxed_slice(),
+        ),
         "chamfer" => Box::leak(
             cat(&H, &[("width", Num(0.05, 20.0, 0.5)), ("tipOffset", Num(0.0, 20.0, 0.5)), ("holes", Flag(true))]).into_boxed_slice(),
+        ),
+        "deburr" => Box::leak(
+            cat(
+                &H,
+                &[
+                    ("breakWidth", Num(0.02, 5.0, 0.2)),
+                    ("sharp", Num(1.0, 170.0, 30.0)),
+                    ("tipOffset", Num(0.0, 20.0, 0.5)),
+                    ("tolerance", Num(0.001, 1.0, 0.01)),
+                    ("holes", Flag(true)),
+                ],
+            )
+            .into_boxed_slice(),
         ),
         "parallel" => Box::leak(
             cat(
@@ -356,6 +416,75 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
             )
             .into_boxed_slice(),
         ),
+        "radial" => Box::leak(
+            cat(
+                &HF,
+                &[
+                    ("stepover", Num(0.005, 0.5, 0.1)),
+                    ("spokeAngle", One),
+                    ("tolerance", Num(0.001, 1.0, 0.01)),
+                    ("leave", Num(0.0, 20.0, 0.0)),
+                    ("centerX", One),
+                    ("centerY", One),
+                    ("radiusIn", One),
+                    ("radiusOut", One),
+                    ("startAngle", Num(-360.0, 360.0, 0.0)),
+                    ("sweepAngle", Num(1.0, 360.0, 360.0)),
+                    ("radialDir", Choice(&["out", "in", "zigzag"])),
+                    ("slopeFrom", Num(0.0, 90.0, 0.0)),
+                    ("slopeTo", Num(0.0, 90.0, 90.0)),
+                ],
+            )
+            .into_boxed_slice(),
+        ),
+        "spiral" => Box::leak(
+            cat(
+                &HF,
+                &[
+                    ("stepover", Num(0.005, 0.5, 0.1)),
+                    ("tolerance", Num(0.001, 1.0, 0.01)),
+                    ("leave", Num(0.0, 20.0, 0.0)),
+                    ("centerX", One),
+                    ("centerY", One),
+                    ("radiusIn", One),
+                    ("radiusOut", One),
+                    ("spiralDir", Choice(&["out", "in"])),
+                    ("climb", Flag(true)),
+                    ("slopeFrom", Num(0.0, 90.0, 0.0)),
+                    ("slopeTo", Num(0.0, 90.0, 90.0)),
+                ],
+            )
+            .into_boxed_slice(),
+        ),
+        "flats" => Box::leak(
+            cat(
+                &HF,
+                &[
+                    ("feedHeight", Num(0.1, 100.0, 1.0)),
+                    ("stepover", Num(0.05, 0.5, 0.4)),
+                    ("leave", Num(0.0, 20.0, 0.0)),
+                    ("leaveAxial", Num(0.0, 20.0, 0.0)),
+                    ("rampAngle", Num(0.5, 45.0, 3.0)),
+                ],
+            )
+            .into_boxed_slice(),
+        ),
+        "waterline" => Box::leak(
+            cat(
+                &HF,
+                &[
+                    ("top", One),
+                    ("stepdown", Num(0.05, 100.0, 1.0)),
+                    ("between", Choice(&["step", "ramp"])),
+                    ("slopeLimit", Num(0.0, 89.0, 30.0)),
+                    ("climb", Flag(true)),
+                    ("leave", Num(0.0, 20.0, 0.0)),
+                    ("lead", Num(0.0, 5.0, 0.25)),
+                    ("tolerance", Num(0.001, 1.0, 0.01)),
+                ],
+            )
+            .into_boxed_slice(),
+        ),
         "rough3d" => Box::leak(
             cat(
                 &HF,
@@ -367,6 +496,7 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
                     ("rampAngle", Num(0.5, 45.0, 3.0)),
                     ("minStock", Num(0.0, 20.0, 0.05)),
                     ("flats", Flag(true)),
+                    ("keepBeyond", Num(0.0, 500.0, 0.0)),
                 ],
             )
             .into_boxed_slice(),
@@ -382,6 +512,7 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
                     ("rampAngle", Num(0.5, 45.0, 3.0)),
                     ("minStock", Num(0.01, 20.0, 0.5)),
                     ("flats", Flag(true)),
+                    ("keepBeyond", Num(0.0, 500.0, 0.0)),
                 ],
             )
             .into_boxed_slice(),
@@ -445,6 +576,15 @@ pub fn op_params(ty: &str) -> Option<&'static [(&'static str, Spec)]> {
             ("leave", Num(0.0, 5.0, 0.0)),
             ("peck", Num(0.0, 50.0, 0.0)),
         ],
+        "turngroovefinish" => &[
+            ("clearance", Num(0.1, 100.0, 2.0)),
+            ("zFrom", One),
+            ("zTo", One),
+            ("minDepth", Num(0.01, 20.0, 0.5)),
+            ("leave", Num(0.0, 5.0, 0.0)),
+            ("feedFactor", Num(0.1, 1.0, 0.5)),
+            ("overlap", Num(0.0, 5.0, 0.1)),
+        ],
         "turnpart" => &[("clearance", Num(0.1, 100.0, 2.0)), ("z", One), ("past", Num(0.0, 5.0, 0.5)), ("peck", Num(0.0, 50.0, 2.0))],
         "turnthread" => &[
             ("clearance", Num(0.1, 100.0, 2.0)),
@@ -496,10 +636,22 @@ pub fn op_types_json() -> Value {
     }
     out
 }
+/// The keys of `OP_GROUPS`, in the JS table's order (it differs from `OP_TYPES`).
+pub const OP_GROUP_KEYS: [&str; 30] = [
+    "face", "pocket", "adaptive", "contour", "drill", "chamfer", "parallel", "scallop", "blend", "rough3d", "rest3d", "radial", "spiral",
+    "flats", "waterline", "bore", "threadmill", "deburr", "five", "rotary", "turnface", "turnrough", "turnfinish", "turngroove",
+    "turngroovefinish", "turnpart", "turnthread", "turndrill", "probe", "manual",
+];
+/// The keys of `OP_PARAMS`, in the JS table's order.
+pub const OP_PARAM_KEYS: [&str; 30] = [
+    "manual", "face", "pocket", "adaptive", "contour", "drill", "bore", "threadmill", "chamfer", "deburr", "parallel", "scallop", "blend",
+    "radial", "spiral", "flats", "waterline", "rough3d", "rest3d", "five", "rotary", "turnface", "turnrough", "turnfinish", "turngroove",
+    "turngroovefinish", "turnpart", "turnthread", "turndrill", "probe",
+];
 /// `OP_GROUPS` as the UI reads it.
 pub fn op_groups_json() -> Value {
     let mut out = jv::obj(vec![]);
-    for ty in OP_TYPE_KEYS {
+    for ty in OP_GROUP_KEYS {
         jv::set(&mut out, ty, op_group(ty).unwrap_or_default().into());
     }
     out
@@ -1137,6 +1289,12 @@ pub fn read_setup(j: Option<&Value>) -> Result<Value, String> {
         ("pivot", pivot),
         ("tiltMax", jv::num(tilt_max)),
     ];
+    if let Some(v) = m.and_then(|x| x.get("accel")).filter(|v| !v.is_null()) {
+        machine_pairs.push(("accel", jv::num(num_in(Some(v), 1.0, 100_000.0, &t("mfg.mach.accel", &[]))?)));
+    }
+    if let Some(v) = m.and_then(|x| x.get("cornerTol")).filter(|v| !v.is_null()) {
+        machine_pairs.push(("cornerTol", jv::num(num_in(Some(v), 0.001, 10.0, &t("mfg.mach.corner_tol", &[]))?)));
+    }
     if let Some(dv) = def_raw {
         let d = read_machine_def(Some(dv))?;
         machine_pairs.push(("def", d));
@@ -1203,8 +1361,22 @@ pub fn read_setup(j: Option<&Value>) -> Result<Value, String> {
             jv::set(&mut s, "fixtures", Value::Array(f));
         }
     }
+    if j.get("clampClear") == Some(&Value::Bool(true)) {
+        jv::set(&mut s, "clampClear", true.into());
+        let cm = nullish_or(j, "clampMargin", jv::num(crate::cam_ops::CLAMP_MARGIN));
+        jv::set(&mut s, "clampMargin", jv::num(num_in(Some(&cm), 0.0, 500.0, &t("mfg.fix.clamp_margin", &[]))?));
+    }
     Ok(s)
 }
+
+/// `TAB_SHAPES`: holding tab shapes; the first is the default and is not written.
+pub const TAB_SHAPES: [&str; 2] = ["box", "triangle"];
+/// `ADAPTIVE_ENTRIES`: how Adaptive goes down; the first is the default and is not written.
+pub const ADAPTIVE_ENTRIES: [&str; 2] = ["helix", "drilled"];
+/// `ROUGH_CLEARINGS`: how 3D roughing clears.
+pub const ROUGH_CLEARINGS: [&str; 2] = ["rows", "even"];
+/// `ROUGH_EVEN_NUMBERS`: the numbers of Even load: name, least, most.
+pub const ROUGH_EVEN_NUMBERS: [(&str, f64, f64); 3] = [("evenWidth", 0.02, 0.5), ("deepStep", 0.05, 200.0), ("fineStep", 0.05, 100.0)];
 
 /// A note keeps \t and \n; the other C0 controls and \x7f are taken out.
 fn strip_note_ctrl(s: &str) -> String {
@@ -1295,6 +1467,40 @@ pub fn read_params(ty: &str, p: Option<&Value>) -> Result<Value, String> {
             }
         }
     }
+    if ty == "bore" {
+        for k in ["diaMin", "diaMax"] {
+            if let Some(v) = pget(k) {
+                let x = num_in(Some(v), 0.0, 2000.0, k)?;
+                if x > 0.0 {
+                    jv::set(&mut out, k, jv::num(x));
+                }
+            }
+        }
+    }
+    if ty == "threadmill" && !out.get("passes").and_then(Value::as_f64).is_some_and(js::is_integer) {
+        return Err(t("mfg.thread.passes_whole", &[]));
+    }
+    for (k, on, list) in [("tabShape", ty == "contour" || ty == "pocket", &TAB_SHAPES), ("entry", ty == "adaptive", &ADAPTIVE_ENTRIES)] {
+        let Some(v) = pget(k) else { continue };
+        if !on || v.as_str() == Some(list[0]) {
+            continue;
+        }
+        let Some(sv) = v.as_str().filter(|x| list.contains(x)) else { return Err(choice_err(k, &list.join(", "))) };
+        jv::set(&mut out, k, sv.into());
+    }
+    if ty == "rough3d" {
+        if let Some(c) = pget("clearing").filter(|c| c.as_str() != Some("rows")) {
+            if c.as_str() != Some("even") {
+                return Err(choice_err("clearing", &ROUGH_CLEARINGS.join(", ")));
+            }
+            jv::set(&mut out, "clearing", "even".into());
+            for (k, lo, hi) in ROUGH_EVEN_NUMBERS {
+                if let Some(v) = pget(k).filter(|v| !v.is_null()) {
+                    jv::set(&mut out, k, jv::num(num_in(Some(v), lo, hi, k)?));
+                }
+            }
+        }
+    }
     if ty == "face" && pget("oneWay").is_some_and(|v| jv::truthy(Some(v))) {
         jv::set(&mut out, "oneWay", true.into());
     }
@@ -1324,6 +1530,20 @@ pub fn read_params(ty: &str, p: Option<&Value>) -> Result<Value, String> {
         if let Some(v) = pget("peckMin") {
             let x = num_in(Some(v), 0.05, 100.0, "peckMin")?;
             jv::set(&mut out, "peckMin", jv::num(x));
+        }
+        for (k, hi) in [("pitch", 10.0), ("tapDepth", 1000.0)] {
+            if let Some(v) = pget(k) {
+                let x = num_in(Some(v), 0.0, hi, k)?;
+                if x > 0.0 {
+                    jv::set(&mut out, k, jv::num(x));
+                }
+            }
+        }
+        if let Some(v) = pget("boreOut").filter(|v| v.as_str() != Some("feed")) {
+            if v.as_str() != Some("stop") {
+                return Err(choice_err("boreOut", "feed, stop"));
+            }
+            jv::set(&mut out, "boreOut", "stop".into());
         }
     }
     Ok(out)
