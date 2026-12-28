@@ -71,6 +71,7 @@ pub mod linfile;
 pub mod mleaderstyle;
 pub mod mtext;
 pub mod mtext_draw;
+pub mod mtext_edit;
 pub mod newtemplate;
 mod nfd;
 pub mod outlines;
