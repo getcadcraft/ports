@@ -39,8 +39,11 @@
 #![allow(clippy::cast_precision_loss)]
 
 pub mod acis_cdt;
+pub mod acis_dxf;
 pub mod acis_geom;
+pub mod acis_messages;
 pub mod acis_model;
+pub mod acis_read;
 pub mod acis_tess;
 pub mod acis_tokens;
 pub mod anim_constraints;

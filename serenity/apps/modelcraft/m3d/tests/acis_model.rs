@@ -8,9 +8,9 @@
 //! together with the record count, the number of records that decoded and the number of bodies.
 
 use cc_m3d::acis_geom::{AcisCurve, AcisSurface, Bs3};
-use cc_m3d::acis_model::{decode, read_bs, read_knots, Cur};
+use cc_m3d::acis_model::{Cur, decode, read_bs, read_knots};
 use cc_m3d::acis_tess::{Dec, Geo};
-use cc_m3d::acis_tokens::{tokenize, Field, Input};
+use cc_m3d::acis_tokens::{Field, Input, tokenize};
 use cc_m3d::js;
 use serde_json::Value;
 
@@ -125,9 +125,21 @@ fn canon_obj(o: Option<&Geo>) -> String {
         Geo::Point(p) => format!("point {}", v(*p)),
         Geo::Transform(x) => format!("transform {};{};{} {} {}", v(x.rows[0]), v(x.rows[1]), v(x.rows[2]), v(x.t), s(x.s)),
         Geo::Surface(sf) => match sf {
-            AcisSurface::Plane { root, normal, udir, reverse_v } => format!("plane {} {} {} {}", v(*root), v(*normal), vo(*udir), t(*reverse_v)),
+            AcisSurface::Plane { root, normal, udir, reverse_v } => {
+                format!("plane {} {} {} {}", v(*root), v(*normal), vo(*udir), t(*reverse_v))
+            }
             AcisSurface::Cone { centre, normal, major, ratio, sin, cos, u_scale, reverse_u } => {
-                format!("cone {} {} {} {} {} {} {} {}", v(*centre), v(*normal), v(*major), s(*ratio), s(*sin), s(*cos), so(*u_scale), t(*reverse_u))
+                format!(
+                    "cone {} {} {} {} {} {} {} {}",
+                    v(*centre),
+                    v(*normal),
+                    v(*major),
+                    s(*ratio),
+                    s(*sin),
+                    s(*cos),
+                    so(*u_scale),
+                    t(*reverse_u)
+                )
             }
             AcisSurface::Sphere { centre, radius, origin, pole, reverse_v } => {
                 format!("sphere {} {} {} {} {}", v(*centre), s(*radius), vo(*origin), vo(*pole), t(*reverse_v))
@@ -140,7 +152,9 @@ fn canon_obj(o: Option<&Geo>) -> String {
         },
         Geo::Curve(c) => match c {
             AcisCurve::Straight { root, dir } => format!("straight {} {}", v(*root), v(*dir)),
-            AcisCurve::Ellipse { centre, normal, major, ratio } => format!("ellipse {} {} {} {}", v(*centre), v(*normal), v(*major), s(*ratio)),
+            AcisCurve::Ellipse { centre, normal, major, ratio } => {
+                format!("ellipse {} {} {} {}", v(*centre), v(*normal), v(*major), s(*ratio))
+            }
             AcisCurve::Intcurve { reversed, bs, subtype } => format!("intcurve {} {} {}", t(*reversed), subtype, bsc(bs)),
             AcisCurve::Other { name } => format!("curve-other {name}"),
         },

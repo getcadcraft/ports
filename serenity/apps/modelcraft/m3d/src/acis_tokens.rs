@@ -430,7 +430,7 @@ fn sat(s: &[u16]) -> Tokens {
                 field = Field::Ptr(i as i64);
             } else if c == b'@' && all_digits(w.get(1..).unwrap_or("")) {
                 // "@<length> <text>" (AT_VERSION 7.0): the text may hold spaces
-                let len = js::str_num(&w[1..]);
+                let len = js::str_num(w.get(1..).unwrap_or(""));
                 if len > LIMIT_STRING as f64 {
                     out.ok = false;
                     out.why = Some("ccacis.why.unknown_data");
@@ -514,7 +514,10 @@ enum Val {
     Bool(bool),
     Ptr(i64),
     Vec3([f64; 3]),
-    Id { id: String, sub: bool },
+    Id {
+        id: String,
+        sub: bool,
+    },
     Open,
     Close,
     End,

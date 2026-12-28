@@ -10,9 +10,7 @@
 //! (`closedU`, `closedV`) nothing reads and `Bs3` has no field for them.
 
 use crate::acis_geom::{AcisCurve, AcisSurface, Bs3};
-use crate::acis_tess::{
-    BodyRec, CoedgeRec, Dec, EdgeRec, FaceRec, Geo, LoopRec, LumpRec, ShellRec, SubshellRec, TransformRec, VertexRec,
-};
+use crate::acis_tess::{BodyRec, CoedgeRec, Dec, EdgeRec, FaceRec, Geo, LoopRec, LumpRec, ShellRec, SubshellRec, TransformRec, VertexRec};
 use crate::acis_tokens::{Field, Tokens};
 use crate::js;
 
@@ -27,10 +25,7 @@ pub struct Cur<'a> {
 }
 
 fn is_true_word(s: &str) -> bool {
-    matches!(
-        s,
-        "reversed" | "double" | "in" | "reverse_v" | "reverse_u" | "T" | "TRUE" | "true" | "rotate" | "reflect" | "shear"
-    )
+    matches!(s, "reversed" | "double" | "in" | "reverse_v" | "reverse_u" | "T" | "TRUE" | "true" | "rotate" | "reflect" | "shear")
 }
 fn is_false_word(s: &str) -> bool {
     matches!(
@@ -171,7 +166,8 @@ pub fn decode(tok: &Tokens) -> Dec {
     let recs = &tok.records;
     let ver = tok.version;
     let d = Decoder { tok, ver };
-    let mut dec = Dec { records: Vec::with_capacity(recs.len()), objs: Vec::with_capacity(recs.len()), bodies: Vec::new(), resabs: Some(tok.resabs) };
+    let mut dec =
+        Dec { records: Vec::with_capacity(recs.len()), objs: Vec::with_capacity(recs.len()), bodies: Vec::new(), resabs: Some(tok.resabs) };
     for (i, r) in recs.iter().enumerate() {
         dec.records.push(Some(r.name.clone()));
         dec.objs.push(if r.name.is_empty() { None } else { d.make(i, r.name.as_str(), &r.f) });
@@ -325,13 +321,14 @@ impl Decoder<'_> {
         if nums.len() < 12 || !nums.iter().all(|x| x.is_finite() && x.abs() < 1e12) {
             return None;
         }
-        let s = if nums.len() >= 13 { nums[12] } else { 1.0 };
+        let n = |i: usize| nums.get(i).copied().unwrap_or(0.0);
+        let s = if nums.len() >= 13 { n(12) } else { 1.0 };
         if !(s.abs() > 1e-12) {
             return None;
         }
         Some(Geo::Transform(TransformRec {
-            rows: [[nums[0], nums[1], nums[2]], [nums[3], nums[4], nums[5]], [nums[6], nums[7], nums[8]]],
-            t: [nums[9], nums[10], nums[11]],
+            rows: [[n(0), n(1), n(2)], [n(3), n(4), n(5)], [n(6), n(7), n(8)]],
+            t: [n(9), n(10), n(11)],
             s,
         }))
     }

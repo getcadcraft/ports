@@ -84,15 +84,15 @@ fn fe(f: &Field) -> String {
     }
 }
 fn canon(t: &Tokens) -> String {
-    let recs: Vec<String> =
-        t.records
-            .iter()
-            .map(|r| {
-                // a record the re-indexing made up (no name) has no sequence number in the JS
-                let seq = if r.name.is_empty() { "u".to_string() } else { r.seq.to_string() };
-                format!("{}|{}|{}", r.name, seq, r.f.iter().map(fe).collect::<Vec<_>>().join(","))
-            })
-            .collect();
+    let recs: Vec<String> = t
+        .records
+        .iter()
+        .map(|r| {
+            // a record the re-indexing made up (no name) has no sequence number in the JS
+            let seq = if r.name.is_empty() { "u".to_string() } else { r.seq.to_string() };
+            format!("{}|{}|{}", r.name, seq, r.f.iter().map(fe).collect::<Vec<_>>().join(","))
+        })
+        .collect();
     let subs: Vec<String> = t.subtypes.iter().map(|s| format!("{}:{}", s.rec, s.at)).collect();
     format!("{}\n#{}", recs.join("\n"), subs.join(","))
 }
