@@ -14,6 +14,7 @@ pub mod handbars;
 pub mod laps;
 pub mod loose;
 pub mod mesh;
+pub mod placed;
 pub mod schedule;
 pub mod section;
 pub mod setout;
