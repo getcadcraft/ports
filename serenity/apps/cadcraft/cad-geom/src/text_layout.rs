@@ -24,6 +24,10 @@ pub trait StrokeFace {
     fn ends(&self, s: &str) -> [f64; 2];
     /// `rise(str)`: how far the tallest letter rises, in capitals (1 unless one is clearly taller)
     fn rise(&self, s: &str) -> f64;
+    /// The concrete face behind the trait object (the SHX hook needs its font): None for faces that are not downcastable.
+    fn as_any(&self) -> Option<&dyn core::any::Any> {
+        None
+    }
 }
 
 /// The right-to-left context of a piece of a line (see `bidiRuns`).
@@ -668,6 +672,10 @@ impl TextEngine {
     }
     fn hooks(&self) -> TextHooks<'_> {
         TextHooks { measure: self.measure.as_deref(), face: self.face.as_deref(), decode: self.decode.as_deref() }
+    }
+    /// `textWidth(s, e)` with the engine's measure hook.
+    pub fn text_width(&self, s: &str, e: &TextIn) -> f64 {
+        text_width(s, e, &self.hooks())
     }
     /// The layout of a text, computed with the engine's hooks.
     pub fn text_layout(&self, e: &TextIn) -> TextLayout {
