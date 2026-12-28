@@ -201,3 +201,195 @@ pub fn next_id(part: &Value) -> String {
     }
     format!("c{}", js::num_str(n + 1.0))
 }
+
+/// A placed instance `{ R: 3 rows, t }`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub r: [V3; 3],
+    pub t: V3,
+}
+
+/// `toWorld(f, T)`: transform a local frame by a placed instance.
+pub fn to_world(f: &CFrame, t: &Placed) -> CFrame {
+    let rot = |v: V3| [dot(t.r[0], v), dot(t.r[1], v), dot(t.r[2], v)];
+    CFrame { o: add(rot(f.o), t.t), x: rot(f.x), y: rot(f.y), z: rot(f.z) }
+}
+
+/// `align(fa, fb, opposed)`: where instance B must go so connector frame `fb` meets `fa` (world frames): the rotation R (rows) and the
+/// translation t taking fb onto fa, Z against Z when opposed (face-to-face kinds), else Z with Z.
+pub fn align(fa: &CFrame, fb: &CFrame, opposed: bool) -> Placed {
+    let tx = if opposed { mul(fa.x, 1.0) } else { fa.x };
+    let tz = if opposed { mul(fa.z, -1.0) } else { fa.z };
+    let ty = cross(tz, tx);
+    let row = |i: usize| -> V3 {
+        let mut r = [0.0; 3];
+        for (j, slot) in r.iter_mut().enumerate() {
+            *slot = tx[i] * fb.x[j] + ty[i] * fb.y[j] + tz[i] * fb.z[j];
+        }
+        r
+    };
+    let r = [row(0), row(1), row(2)];
+    let rb = [dot(r[0], fb.o), dot(r[1], fb.o), dot(r[2], fb.o)];
+    Placed { r, t: sub(fa.o, rb) }
+}
+
+const AT: [&str; 4] = ["face", "round", "edge", "vertex"];
+
+fn vec3(x: Option<&Value>) -> bool {
+    let a = jv::arr(x);
+    a.len() == 3 && a.iter().all(|n| n.as_f64().is_some_and(|f| f.is_finite() && f.abs() <= 1e7))
+}
+fn fin(x: Option<&Value>, lim: f64) -> f64 {
+    match x.and_then(Value::as_f64) {
+        Some(f) if f.is_finite() && f.abs() <= lim => f,
+        _ => 0.0,
+    }
+}
+fn non_zero(a: V3) -> bool {
+    js::hypot3(a[0], a[1], a[2]) > 1e-9
+}
+fn vecs(p: &Value, keys: &[&str]) -> bool {
+    keys.iter().all(|k| vec3(p.get(*k)))
+}
+fn copy3(p: &Value, k: &str) -> Value {
+    Value::Array(jv::arr(p.get(k)).to_vec())
+}
+
+/// `cleanPlace(p)`.
+fn clean_place(p: Option<&Value>) -> Option<Value> {
+    let p = p.filter(|p| p.is_object())?;
+    match jv::s(p, "kind") {
+        "face" if vecs(p, &["o", "n"]) && non_zero(p3(p.get("n"))) => {
+            Some(jv::obj(vec![("kind", "face".into()), ("o", copy3(p, "o")), ("n", copy3(p, "n"))]))
+        }
+        "axis" if vecs(p, &["o", "d"]) && non_zero(p3(p.get("d"))) => {
+            Some(jv::obj(vec![("kind", "axis".into()), ("o", copy3(p, "o")), ("d", copy3(p, "d"))]))
+        }
+        "vertex" if vec3(p.get("p")) => {
+            let mut o = jv::obj(vec![("kind", "vertex".into()), ("p", copy3(p, "p"))]);
+            if vec3(p.get("z")) && non_zero(p3(p.get("z"))) {
+                jv::set(&mut o, "z", copy3(p, "z"));
+            }
+            Some(o)
+        }
+        "edge" if vecs(p, &["a", "b"]) => {
+            let n = vec3(p.get("n")) && non_zero(p3(p.get("n")));
+            if n || non_zero(sub(p3(p.get("b")), p3(p.get("a")))) {
+                let mut o = jv::obj(vec![("kind", "edge".into()), ("a", copy3(p, "a")), ("b", copy3(p, "b"))]);
+                if n {
+                    jv::set(&mut o, "n", copy3(p, "n"));
+                }
+                Some(o)
+            } else {
+                None
+            }
+        }
+        "typed" if vec3(p.get("origin")) => {
+            let ang = p.get("angles").filter(|a| a.is_array());
+            let a = |k: usize| jv::num(fin(ang.and_then(|a| a.get(k)), 36000.0));
+            Some(jv::obj(vec![("kind", "typed".into()), ("origin", copy3(p, "origin")), ("angles", Value::Array(vec![a(0), a(1)]))]))
+        }
+        _ => None,
+    }
+}
+
+/// `cleanConnectors(raw)`: a file's `connectors` to the clean list (a broken one is dropped, a repeated id too).
+pub fn clean_connectors(raw: Option<&Value>) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let mut ids: Vec<String> = Vec::new();
+    for c in raw.and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+        if out.len() >= MAX_CONNECTORS {
+            break;
+        }
+        let Some(id) = c.get("id").and_then(Value::as_str).filter(|_| c.is_object()) else { continue };
+        if !crate::re::prefixed_id(id, 'c') || ids.iter().any(|x| x == id) {
+            continue;
+        }
+        let Some(place) = clean_place(c.get("place")) else { continue };
+        let rf = c.get("ref").filter(|r| jv::truthy(Some(r)));
+        let cref = rf.and_then(|r| {
+            let at = r.get("at").and_then(Value::as_str).filter(|a| AT.contains(a))?;
+            let on = tr::clean_ref(if at == "round" { "face" } else { at }, r.get("on"));
+            jv::truthy(Some(&on)).then(|| (at.to_string(), on, r))
+        });
+        ids.push(id.to_string());
+        let name_raw = match c.get("name") {
+            None | Some(Value::Null) => String::new(),
+            other => js::string_of(other),
+        };
+        let name: String = js::slice16(&name_raw.chars().map(|ch| if (ch as u32) < 0x20 { ' ' } else { ch }).collect::<String>(), 80);
+        let mut o = jv::obj(vec![("id", id.into()), ("name", (if name.is_empty() { id.to_string() } else { name }).into())]);
+        if let Some((at, on, r)) = cref {
+            let mut rr = jv::obj(vec![("at", at.into()), ("on", on)]);
+            if let Some(f) = r.get("face").and_then(Value::as_str).filter(|f| js::len16(f) <= 400) {
+                jv::set(&mut rr, "face", f.into());
+            }
+            jv::set(&mut o, "ref", rr);
+        }
+        jv::set(&mut o, "place", place);
+        if c.get("flip").and_then(Value::as_bool) == Some(true) {
+            jv::set(&mut o, "flip", true.into());
+        }
+        if fin(c.get("turn"), 36000.0) != 0.0 {
+            jv::set(&mut o, "turn", c.get("turn").cloned().unwrap_or(Value::Null));
+        }
+        if fin(c.get("offset"), 1e7) != 0.0 {
+            jv::set(&mut o, "offset", c.get("offset").cloned().unwrap_or(Value::Null));
+        }
+        if let Some(k) = c.get("kind").and_then(Value::as_str).filter(|k| JOINT_KINDS.contains(k)) {
+            jv::set(&mut o, "kind", k.into());
+        }
+        if c.get("hidden").and_then(Value::as_bool) == Some(true) {
+            jv::set(&mut o, "hidden", true.into());
+        }
+        if c.get("lost").and_then(Value::as_bool) == Some(true) {
+            jv::set(&mut o, "lost", true.into());
+        }
+        out.push(o);
+    }
+    out
+}
+
+/// `resolveConnectors(part, regen)`: after a whole rebuild every connector follows what it is on; gone, it stays where it was and is
+/// marked. → how many changed.
+pub fn resolve_connectors(part: &mut Value, regen: Option<&Value>) -> Result<usize, String> {
+    if jv::arr(part.get("connectors")).is_empty() {
+        return Ok(0);
+    }
+    let tbl = tr::tables(regen);
+    if jv::arr(tbl.get("faces")).is_empty() {
+        return Ok(0);
+    }
+    let sig = |c: &Value| -> String {
+        let a = Value::Array(vec![
+            c.get("place").cloned().unwrap_or(Value::Null),
+            (c.get("lost").and_then(Value::as_bool) == Some(true)).into(),
+            c.get("ref").and_then(|r| r.get("on")).cloned().unwrap_or(Value::Null),
+        ]);
+        jv::stringify(&a)
+    };
+    let mut changed = 0;
+    let n = jv::arr(part.get("connectors")).len();
+    for k in 0..n {
+        let Some(c) = part.get("connectors").and_then(|l| l.get(k)).cloned() else { continue };
+        let Some(rf) = c.get("ref").filter(|r| jv::truthy(Some(r))) else { continue };
+        let was = sig(&c);
+        let now = place_from_ref(&tbl, rf)?;
+        if let Some(cm) = part.get_mut("connectors").and_then(|l| l.get_mut(k)) {
+            match now {
+                Some((place, on)) => {
+                    jv::set(cm, "place", place);
+                    if let Some(r) = cm.get_mut("ref") {
+                        jv::set(r, "on", on);
+                    }
+                    jv::del(cm, "lost");
+                }
+                None => jv::set(cm, "lost", true.into()),
+            }
+            if sig(cm) != was {
+                changed += 1;
+            }
+        }
+    }
+    Ok(changed)
+}
