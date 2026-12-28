@@ -6,13 +6,13 @@
 //! ([`Band`], [`bend_band`], [`roll_bands`], [`roll_band`], [`band_point`], [`silhouettes`], [`edge_on_at`], [`hit_band`],
 //! [`roll_radius`]).
 //!
-//! Not ported: `patchesOf`, `curvedShadow` and `installSheetProjcut`, which build the cutting tool through
-//! `refineToLength`/`warp` of the manifold and the sheet-mesh helper set (`clipKeep`, `panelPoint`, `secDirs` through a
-//! kernel `lib`), none of which is complete in this crate.
+//! Also here: [`patches_of`] (a wall's patches and the lines seen edge-on) and [`curved_shadow`] (the shadow of a bend along
+//! a curved edge). Not ported: `installSheetProjcut`, which builds the cutting tool through `refineToLength` of the manifold.
 
 use crate::js;
 use crate::jv;
 use crate::sheet_flatcut::wall_point;
+use crate::sheet_mesh::{clip_keep, panel_point, sec_dirs};
 use crate::spline::P2;
 use crate::vec::{self as v, V3};
 use serde_json::Value;
@@ -445,4 +445,234 @@ pub fn param_sense(back: &dyn Fn(P2) -> Option<P2>, lp: &[P2]) -> f64 {
     let l = ccw_probe(lp);
     let (Some(a), Some(b), Some(c)) = (back(l), back([l[0] + 1e-3, l[1]]), back([l[0], l[1] + 1e-3])) else { return 1.0 };
     if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0.0 { -1.0 } else { 1.0 }
+}
+
+// ---------------------------------------------------------------- the pieces of the sheet as patches
+
+const EDGE_ON: f64 = 1e-6;
+
+/// The sketch's frame the cut is projected from: origin and the two axes.
+#[derive(Clone, Copy, Debug)]
+pub struct Frame3 {
+    pub o: V3,
+    pub x: V3,
+    pub y: V3,
+}
+
+/// `nameOf(pc)`: `pc.bendName || pc.name || pc.id`.
+pub fn name_of(pc: &Value) -> String {
+    for k in ["bendName", "name", "id"] {
+        if jv::truthy(pc.get(k)) {
+            return js::str_of(pc.get(k));
+        }
+    }
+    String::new()
+}
+
+/// Where a patch's map from the sketch plane lands: its parameters and the distance along the projection.
+#[derive(Clone, Copy, Debug)]
+pub struct Back {
+    pub p: P2,
+    pub lam: f64,
+}
+
+/// One patch of a wall: its shadow in sketch coordinates, the fill rule, and the map back onto the patch.
+pub struct Patch<'a> {
+    pub step: f64,
+    pub shadow: Vec<Vec<P2>>,
+    /// `'EvenOdd'` or `'NonZero'`.
+    pub rule: &'static str,
+    pub back: Box<dyn Fn(P2) -> Option<Back> + 'a>,
+}
+
+/// A line of a wall seen edge-on, in sketch coordinates.
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeOn {
+    pub a: P2,
+    pub b: P2,
+}
+
+/// `patchesOf(st, pc, F, d, th)`: the patches of a panel, a straight bend or a roll, and the edges seen edge-on.
+pub fn patches_of<'a>(pc: &'a Value, f: Frame3, d: V3, th: f64) -> (Vec<Patch<'a>>, Vec<EdgeOn>) {
+    let mut patches: Vec<Patch<'a>> = Vec::new();
+    let mut edges: Vec<EdgeOn> = Vec::new();
+    let uv = move |p: V3| {
+        let r = v::sub(p, f.o);
+        [v::dot(r, f.x), v::dot(r, f.y)]
+    };
+    let origin = move |q: P2| v::add(f.o, v::add(v::mul(f.x, q[0]), v::mul(f.y, q[1])));
+    // A line seen edge-on, kept only when some of it lies ahead of the sketch plane.
+    let edge = |edges: &mut Vec<EdgeOn>, p: V3, q: V3| {
+        if js::max(v::dot(v::sub(p, f.o), d), v::dot(v::sub(q, f.o), d)) > -1e-6 {
+            edges.push(EdgeOn { a: uv(p), b: uv(q) });
+        }
+    };
+    let kind = jv::s(pc, "k");
+    if kind == "panel" {
+        let mut loops: Vec<Vec<P2>> = jv::arr(pc.get("region"))
+            .iter()
+            .map(|l| {
+                jv::arr(Some(l))
+                    .iter()
+                    .map(|q| {
+                        let a = jv::arr(Some(q));
+                        [jv::as_num(a.first()).unwrap_or(f64::NAN), jv::as_num(a.get(1)).unwrap_or(f64::NAN)]
+                    })
+                    .collect()
+            })
+            .collect();
+        for c in jv::arr(pc.get("clips")) {
+            loops = clip_keep(&loops, c);
+        }
+        if loops.is_empty() {
+            return (patches, edges);
+        }
+        let nb = p3(pc.get("nB"));
+        let nd = v::dot(nb, d);
+        if nd.abs() < EDGE_ON {
+            for h in [0.0, th] {
+                for l in &loops {
+                    for (i, p) in l.iter().enumerate() {
+                        let q = l[(i + 1) % l.len()];
+                        edge(&mut edges, panel_point(pc, p[0], p[1], h), panel_point(pc, q[0], q[1], h));
+                    }
+                }
+            }
+            return (patches, edges);
+        }
+        let h = if nd > 0.0 { 0.0 } else { th };
+        let shadow: Vec<Vec<P2>> = loops.iter().map(|l| l.iter().map(|[a, b]| uv(panel_point(pc, *a, *b, h))).collect()).collect();
+        let (po, px, py) = (p3(pc.get("o")), p3(pc.get("x")), p3(pc.get("y")));
+        patches.push(Patch {
+            step: 1e9,
+            shadow,
+            rule: "EvenOdd",
+            back: Box::new(move |q| {
+                let o = origin(q);
+                let lam = (h - v::dot(v::sub(o, po), nb)) / nd;
+                let r = v::sub(v::add(o, v::mul(d, lam)), po);
+                Some(Back { p: [v::dot(r, px), v::dot(r, py)], lam })
+            }),
+        });
+        return (patches, edges);
+    }
+    // the bands: a straight bend is one, a roll one for each of its cut pieces
+    struct B<'b> {
+        a: f64,
+        b: f64,
+        at: Box<dyn Fn(f64) -> Band + 'b>,
+        param: Box<dyn Fn(f64, f64) -> P2 + 'b>,
+    }
+    let mut bands: Vec<B<'a>> = Vec::new();
+    if kind == "bend" {
+        let (theta, s0, s1, ba) = (jv::n(pc, "theta"), jv::n(pc, "s0"), jv::n(pc, "s1"), jv::n(pc, "ba"));
+        bands.push(B {
+            a: 0.0,
+            b: theta,
+            at: Box::new(move |h| bend_band(pc, th, h)),
+            param: Box::new(move |psi, tau| [s0 + (s1 - s0) * tau, ba * psi / theta]),
+        });
+    } else {
+        let phi = jv::n(pc, "phi");
+        let rr = roll_radius(pc);
+        for bnd in roll_bands(pc) {
+            bands.push(B {
+                a: 0.0,
+                b: phi,
+                at: Box::new(move |h| roll_band(pc, th, h, bnd)),
+                param: Box::new(move |ph, tau| [ph * rr, bnd[0] + (bnd[1] - bnd[0]) * tau]),
+            });
+        }
+    }
+    let bands: Vec<std::rc::Rc<B<'a>>> = bands.into_iter().map(std::rc::Rc::new).collect();
+    for band in &bands {
+        let s0b = (band.at)(0.0);
+        let mut cuts = vec![band.a];
+        cuts.extend(silhouettes(&s0b, d, band.a, band.b));
+        cuts.push(band.b);
+        for i in 0..cuts.len() - 1 {
+            let (a, b) = (cuts[i], cuts[i + 1]);
+            let mid = (a + b) / 2.0;
+            // the face the projection meets first: A when the way into the metal from A goes along the projection
+            let into = v::sub(band_point(&(band.at)(th), mid, 0.5), band_point(&s0b, mid, 0.5));
+            let nd = v::dot(into, d) / th;
+            if nd.abs() < EDGE_ON {
+                for x in [a, mid, b] {
+                    edge(&mut edges, band_point(&s0b, x, 0.0), band_point(&s0b, x, 1.0));
+                }
+                continue;
+            }
+            let sb = (band.at)(if nd > 0.0 { 0.0 } else { th });
+            let n = js::max(24.0, ((b - a) / TAU * 720.0).ceil());
+            let nn = js::usize_of(js::i64_of(n));
+            // closer steps toward the ends, where a band may turn edge-on
+            let angles: Vec<f64> = (0..=nn).map(|k| a + (b - a) * (1.0 - js::cos(core::f64::consts::PI * js::f(k) / n)) / 2.0).collect();
+            let mut lp: Vec<P2> = angles.iter().map(|x| uv(band_point(&sb, *x, 0.0))).collect();
+            lp.extend(angles.iter().rev().map(|x| uv(band_point(&sb, *x, 1.0))));
+            if area2(&lp).abs() < 1e-9 {
+                continue;
+            }
+            let band2 = std::rc::Rc::clone(band);
+            patches.push(Patch {
+                step: 0.15,
+                shadow: vec![lp],
+                rule: "NonZero",
+                back: Box::new(move |q| {
+                    let h = hit_band(&sb, origin(q), d, a, b)?;
+                    Some(Back { p: (band2.param)(h.th, h.tau), lam: h.lam })
+                }),
+            });
+        }
+        for x in &cuts {
+            for h in [0.0, th] {
+                let sb = (band.at)(h);
+                if edge_on_at(&sb, d, *x) {
+                    edge(&mut edges, band_point(&sb, *x, 0.0), band_point(&sb, *x, 1.0));
+                }
+            }
+        }
+    }
+    (patches, edges)
+}
+
+/// `curvedShadow(pc, F, th)`: walls a Projected cut does not take: bends along a curved edge → their shadow loops (quads).
+pub fn curved_shadow(pc: &Value, f: Frame3, th: f64) -> Vec<Vec<P2>> {
+    let uv = |p: V3| {
+        let r = v::sub(p, f.o);
+        [v::dot(r, f.x), v::dot(r, f.y)]
+    };
+    let sec = pc.get("sec").unwrap_or(&Value::Null);
+    let (r3, theta, s0, s1, length) = (jv::n(pc, "r3"), jv::n(pc, "theta"), jv::n(pc, "s0"), jv::n(pc, "s1"), jv::n(pc, "length"));
+    let (so, sv, sa0, sr) = (p3(sec.get("o")), p3(sec.get("v")), p3(sec.get("a0")), jv::n(sec, "R"));
+    let at = |s: f64, psi: f64, m: f64, run: f64| -> V3 {
+        let rho = r3 + m;
+        let u = rho * js::sin(psi) + js::cos(psi) * run;
+        let vv = r3 - rho * js::cos(psi) + js::sin(psi) * run;
+        let (uu, ww) = sec_dirs(sec, s);
+        let radial = v::add(v::mul(sa0, js::cos(s)), v::mul(v::cross(sv, sa0), js::sin(s)));
+        let centre = v::add(so, v::mul(radial, sr));
+        v::add(centre, v::add(v::mul(uu, u), v::mul(ww, vv)))
+    };
+    let mut out: Vec<Vec<P2>> = Vec::new();
+    let (ns, np) = (48usize, 6usize);
+    let cleg = jv::s(pc, "k") == "cleg";
+    for m in [0.0, th] {
+        for i in 0..ns {
+            for j in 0..np {
+                let s = |k: usize| s0 + (s1 - s0) * js::f(k) / js::f(ns);
+                let q = |k: usize, l: usize| {
+                    if cleg {
+                        uv(at(s(k), theta, m, length * js::f(l) / js::f(np)))
+                    } else {
+                        uv(at(s(k), theta * js::f(l) / js::f(np), m, 0.0))
+                    }
+                };
+                let lp = vec![q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)];
+                if area2(&lp).abs() > 1e-9 {
+                    out.push(ccw(&lp));
+                }
+            }
+        }
+    }
+    out
 }
