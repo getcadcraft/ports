@@ -421,6 +421,20 @@ impl Manifold {
         Manifold::from_impl(imp)
     }
 
+    /// `RefineToLength(length)`: every edge cut into pieces no longer than `length` (`int(|edge| / length)` vertices added to
+    /// each edge, interior vertices by barycentric interpolation), the faces kept flat.
+    pub fn refine_to_length(&self, length: f64) -> Manifold {
+        let old = self.leaf_impl();
+        if old.status != Status::NoError {
+            return Manifold::with_status(old.status);
+        }
+        let mut imp = (*old).clone();
+        match imp.refine_to_length(length) {
+            Ok(()) => Manifold::from_impl(imp),
+            Err(f) => Manifold::with_status(f.status()),
+        }
+    }
+
     /// The number of `Decompose()` pieces: the vertex-connected components that have at least one triangle (the
     /// C++ builds a Manifold per piece; no mesh IDs are used, so counting gives the same answer).
     pub fn decompose_count(&self) -> usize {

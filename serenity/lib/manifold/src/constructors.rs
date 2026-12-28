@@ -483,10 +483,29 @@ impl Impl {
     /// `Subdivide` with the same number of added vertices on every edge, for a mesh without quads, tangents or
     /// properties (what `Sphere` hands it).
     fn subdivide_uniform(&mut self, added: i32) -> R<()> {
+        let added = added.max(0);
+        self.subdivide(&|_| added)
+    }
+
+    /// `Manifold::RefineToLength`'s part of `Impl::Refine`: every edge gets `int(|edge| / length)` added vertices, then the
+    /// usual `Finish` (no tangents, so the positions stay the barycentric ones `Subdivide` gave them; the triangles keep their
+    /// parent's face ID and normal).
+    pub(crate) fn refine_to_length(&mut self, length: f64) -> R<()> {
+        if self.is_empty() {
+            return Ok(());
+        }
+        let length = length.abs();
+        self.subdivide(&|e| (length3(e) / length) as i32)?;
+        self.halfedge_tangent.clear();
+        self.sort_geometry()
+    }
+
+    /// `Impl::Subdivide(edgeDivisions)` for a mesh without tangents or properties: `edge_divisions(edge vector)` is the
+    /// number of vertices added to each edge. New triangles keep their parent's reference and face normal.
+    fn subdivide(&mut self, edge_divisions: &dyn Fn(V3) -> i32) -> R<()> {
         if !self.halfedge_tangent.is_empty() || self.num_prop != 0 {
             return Err(Fault::Index);
         }
-        let added = added.max(0);
         let num_vert = self.num_vert();
         let num_tri = self.num_tri();
         // CreateTmpEdges: the forward halfedges in order
@@ -502,11 +521,26 @@ impl Impl {
             half2edge.set(h, ix(e)?)?;
             half2edge.set(self.halfedge.pair(h)?, ix(e)?)?;
         }
-        let total = (num_vert as u64) + (num_edge as u64) * (added as u64) + (num_tri as u64) * (added as u64) * (added as u64);
+        let mut edge_added = Vec::with_capacity(num_edge);
+        for &h in &edges {
+            let vec = self.vert_pos.at(self.halfedge.start(h)?)? - self.vert_pos.at(self.halfedge.end(h)?)?;
+            edge_added.push(edge_divisions(vec).max(0));
+        }
+        let mut total = num_vert as u64;
+        for &a in &edge_added {
+            total += u64::try_from(a).map_err(|_| Fault::TooLarge)?;
+        }
+        // a triangle divided n ways on its longest side has about n² pieces
+        for tri in 0..ix(num_tri)? {
+            let mut n = 0i64;
+            for i in 0..3 {
+                n = n.max(i64::from(edge_added.at(half2edge.at(3 * tri + i)?)?) + 1);
+            }
+            total = total.saturating_add((n * n) as u64);
+        }
         if total > crate::MAX_RESULT_VERTS as u64 {
             return Err(Fault::TooLarge);
         }
-        let edge_added = vec![added; num_edge];
         let mut edge_offset = vec![0i32; num_edge];
         let mut acc = ix(num_vert)?;
         for (o, &a) in edge_offset.iter_mut().zip(&edge_added) {
