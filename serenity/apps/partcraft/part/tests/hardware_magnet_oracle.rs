@@ -18,8 +18,8 @@ fn the_magnet_pocket_matches_the_js() {
         let op = jv::s(c, "op");
         let f = &c["args"]["f"];
         let got: Result<Value, String> = match op {
-            "magnetGeometry" => Ok(h::magnet_geometry(f)),
-            "magnetFacts" => Ok(h::magnet_facts(f)),
+            "magnetGeometry" => Ok(h::magnet_geometry_17(f)),
+            "magnetFacts" => Ok(h::magnet_facts_17(f)),
             "problem" => match h::hardware_problem(f) {
                 Ok(p) => Ok(p.map_or(Value::Null, |p| p.to_json())),
                 Err(e) => Err(format!("unported {e:?}")),
