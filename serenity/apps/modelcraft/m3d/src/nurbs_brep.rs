@@ -1766,7 +1766,7 @@ pub fn exact_edge(rec_a: &ASurf, rec_b: &ASurf, pts: &[V3], eps: f64, tol: f64) 
     let ss = a::intersect_ss(rec_a, rec_b, eps).ok()?;
     let curves = match ss {
         SsOut::Curves(c) => c,
-        SsOut::Same(_) => Vec::new(),
+        SsOut::Same(_) | SsOut::Touch => Vec::new(),
     };
     let mut best: Option<ExactEdge> = None;
     for c in curves {

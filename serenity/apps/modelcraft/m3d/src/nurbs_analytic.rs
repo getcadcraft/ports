@@ -1637,6 +1637,9 @@ fn parallel(a: V3, b: V3) -> bool {
 pub enum SsOut {
     Same(i32),
     Curves(Vec<ACurve>),
+    /// Two surfaces that meet along a curve WITHOUT crossing there (0.17, s-3329): no intersection curve, neither cuts the
+    /// other (the JS `{ curves: [], touch: 1 }`). A Boolean leaves both faces whole.
+    Touch,
 }
 
 fn curves(v: Vec<ACurve>) -> Result<SsOut, Refuse> {
@@ -1685,7 +1688,7 @@ pub fn intersect_ss(a1: &ASurf, a2: &ASurf, eps: f64) -> Result<SsOut, Refuse> {
                     return curves(Vec::new());
                 }
                 if (h0.abs() - s2.r).abs() <= eps {
-                    return refuse("tangent", &[("pair", kk)]);
+                    return Ok(SsOut::Touch); // the plane lies on the tube's top or bottom circle: a touch, no crossing
                 }
                 let w = (s2.r * s2.r - h0 * h0).sqrt();
                 let cc = add(s2.o, mul(s2.z, h0));
@@ -1702,6 +1705,10 @@ pub fn intersect_ss(a1: &ASurf, a2: &ASurf, eps: f64) -> Result<SsOut, Refuse> {
                     circle(sub(s2.o, mul(u, s2.big_r)), mul(u, -1.0), s2.z, s2.r),
                 ]);
             }
+            // clear of the torus altogether (its centre circle reaches R*sz towards the plane, the tube r more), or touching it in one point
+            if dot(sub(s2.o, s1.o), n).abs() - s2.big_r * sz >= s2.r - eps {
+                return curves(Vec::new());
+            }
             return refuse(&format!("pair_{kn}"), &[]); // a quartic (spiric) section, or Villarceau's circles: not built
         }
         if s2.kind == SurfKind::Cylinder {
@@ -1715,7 +1722,7 @@ pub fn intersect_ss(a1: &ASurf, a2: &ASurf, eps: f64) -> Result<SsOut, Refuse> {
                     return curves(Vec::new());
                 }
                 if (dd.abs() - s2.r).abs() <= eps {
-                    return refuse("tangent", &[("pair", kk)]);
+                    return Ok(SsOut::Touch); // the plane touches the cylinder along one ruling and stays on one side of it
                 }
                 let foot = sub(s2.o, mul(n, dd));
                 let w = norm(cross(s2.z, n));
@@ -1815,7 +1822,7 @@ pub fn intersect_ss(a1: &ASurf, a2: &ASurf, eps: f64) -> Result<SsOut, Refuse> {
             return curves(Vec::new());
         }
         if (dd - s1.r - s2.r).abs() <= eps || (dd - (s1.r - s2.r).abs()).abs() <= eps {
-            return refuse("tangent", &[("pair", kk)]);
+            return Ok(SsOut::Touch); // parallel cylinders that touch along one ruling
         }
         let x = (dd * dd + s1.r * s1.r - s2.r * s2.r) / (2.0 * dd);
         let h = jmax(0.0, s1.r * s1.r - x * x).sqrt();
