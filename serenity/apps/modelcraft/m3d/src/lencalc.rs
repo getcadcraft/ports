@@ -525,3 +525,9 @@ pub fn name_key(s: &str) -> String {
 pub fn nfc(s: &str) -> String {
     s.nfc().collect()
 }
+
+/// `s.normalize('NFD')`: the canonical decomposition `plants.js`'s `slug` takes before it strips the combining marks
+/// U+0300 to U+036F.
+pub fn nfd(s: &str) -> String {
+    s.nfd().collect()
+}

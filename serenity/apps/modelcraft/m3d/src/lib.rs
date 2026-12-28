@@ -161,6 +161,7 @@ pub mod picture_solid;
 pub mod pictureframe;
 pub mod pinned_sizes;
 pub mod pivot;
+pub mod plants;
 pub mod ps_arrange;
 pub mod ps_plates;
 pub mod ps_profiles;
