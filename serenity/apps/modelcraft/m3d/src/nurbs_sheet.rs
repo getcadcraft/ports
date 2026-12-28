@@ -288,7 +288,18 @@ pub fn sheet_of(items: &[SheetItem], o: &SheetOpts) -> Result<SheetOut, Fail> {
             let ts: Vec<f64> = (0..=n).map(|k| pc.a + (pc.b - pc.a) * k as f64 / n as f64).collect();
             let got: Vec<Vec<usize>> = ts.iter().map(|t| partner(*t)).collect();
             // -1: no partner, -2: more than one
-            let mut key: Vec<i64> = got.iter().map(|l| if l.len() == 1 { l[0] as i64 } else if !l.is_empty() { -2 } else { -1 }).collect();
+            let mut key: Vec<i64> = got
+                .iter()
+                .map(|l| {
+                    if l.len() == 1 {
+                        l[0] as i64
+                    } else if !l.is_empty() {
+                        -2
+                    } else {
+                        -1
+                    }
+                })
+                .collect();
             for k in 0..=n {
                 if key[k] != -2 {
                     continue;
@@ -404,7 +415,16 @@ pub fn sheet_of(items: &[SheetItem], o: &SheetOpts) -> Result<SheetOut, Fail> {
                 if length(t0, t1) <= tol * 4.0 {
                     continue;
                 }
-                shared.push(Shared { a: i, b: j, piece: pc.piece.clone(), t0, t1, whole, angle, sense: if along > 0 && sum < 0 { -1 } else { 1 } });
+                shared.push(Shared {
+                    a: i,
+                    b: j,
+                    piece: pc.piece.clone(),
+                    t0,
+                    t1,
+                    whole,
+                    angle,
+                    sense: if along > 0 && sum < 0 { -1 } else { 1 },
+                });
             }
             for (t0, t1) in free {
                 runs.push(Run { face: i, piece: pc.piece.clone(), t0, t1, whole: whole && kept[0].j < 0 });
@@ -572,7 +592,9 @@ fn poly_len(pts: &[P3]) -> f64 {
 
 /// `isOpenAt(item, otherId, p, tol)`: does `p` lie on an edge of `item` held open against the face `other_id`?
 pub fn is_open_at(item: &SheetItem, other_id: &str, p: P3, tol: f64) -> bool {
-    item.open_at.as_ref().is_some_and(|l| l.iter().any(|(id, pts)| id == other_id && poly_dist(p, pts) <= f64::max(tol * 4.0, poly_len(pts) / 200.0)))
+    item.open_at
+        .as_ref()
+        .is_some_and(|l| l.iter().any(|(id, pts)| id == other_id && poly_dist(p, pts) <= f64::max(tol * 4.0, poly_len(pts) / 200.0)))
 }
 
 /// `openStretches(a, b, { tol })`: the edges two faces share, each as a polyline along it.
@@ -602,7 +624,11 @@ pub fn open_stretches(a: &SheetItem, b: &SheetItem, tol: f64) -> Result<Vec<Vec<
             if !skip {
                 let n = match (&a.trim, loop_of(&x.0.piece)) {
                     (Some(t), Some(k)) => {
-                        if k > 0 { t.holes.get(k - 1).map(|h| h.len()).unwrap_or(0) } else { t.outer.as_ref().map(|o| o.len()).unwrap_or(0) }
+                        if k > 0 {
+                            t.holes.get(k - 1).map(|h| h.len()).unwrap_or(0)
+                        } else {
+                            t.outer.as_ref().map(|o| o.len()).unwrap_or(0)
+                        }
                     }
                     _ => 0,
                 };
@@ -667,8 +693,11 @@ pub fn mark_open(items: &[SheetItem], shells: &[ShellRec], tol: f64, all: Option
     items
         .iter()
         .map(|it| {
-            let mine: Vec<(String, Vec<P3>)> =
-                open.iter().filter(|o| o.a == it.id || o.b == it.id).map(|o| (if o.a == it.id { o.b.clone() } else { o.a.clone() }, o.pts.clone())).collect();
+            let mine: Vec<(String, Vec<P3>)> = open
+                .iter()
+                .filter(|o| o.a == it.id || o.b == it.id)
+                .map(|o| (if o.a == it.id { o.b.clone() } else { o.a.clone() }, o.pts.clone()))
+                .collect();
             if mine.is_empty() { it.clone() } else { SheetItem { open_at: Some(mine), ..it.clone() } }
         })
         .collect()

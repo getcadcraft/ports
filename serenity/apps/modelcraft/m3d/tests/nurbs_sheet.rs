@@ -26,7 +26,10 @@ fn items(v: &Value) -> Vec<SheetItem> {
             trim: if i["trim"].is_null() {
                 None
             } else {
-                Some(Trim { outer: if i["trim"]["outer"].is_null() { None } else { Some(lp(&i["trim"]["outer"])) }, holes: list(&i["trim"]["holes"]).iter().map(lp).collect() })
+                Some(Trim {
+                    outer: if i["trim"]["outer"].is_null() { None } else { Some(lp(&i["trim"]["outer"])) },
+                    holes: list(&i["trim"]["holes"]).iter().map(lp).collect(),
+                })
             },
             name: i["name"].as_str().unwrap_or("").to_string(),
             id: i["id"].as_str().unwrap_or("").to_string(),
@@ -42,7 +45,9 @@ fn piece(p: &Piece) -> Value {
 }
 fn out_json(r: &Result<SheetOut, cc_m3d::nurbs_trim::Fail>) -> Value {
     match r {
-        Err(e) => json!({ "err": e.code, "vars": e.vars.iter().map(|(k, v)| (k.to_string(), match v { cc_m3d::nurbs_trim::FailVar::Text(t) => json!(t), _ => Value::Null })).collect::<serde_json::Map<String, Value>>() }),
+        Err(e) => {
+            json!({ "err": e.code, "vars": e.vars.iter().map(|(k, v)| (k.to_string(), match v { cc_m3d::nurbs_trim::FailVar::Text(t) => json!(t), _ => Value::Null })).collect::<serde_json::Map<String, Value>>() })
+        }
         Ok(s) => json!({ "ok": {
             "flip": s.flip,
             "neighbours": s.neighbours.iter().map(|l| l.iter().map(|n| json!({ "face": n.face, "angle": n.angle, "sense": n.sense })).collect::<Vec<_>>()).collect::<Vec<_>>(),
@@ -110,7 +115,12 @@ fn joined_gap_groups_match_js() {
             continue;
         }
         let its = items(&sets[k.as_str()]);
-        let got: Vec<Value> = (0..its.len()).map(|i| { let g = boundary_gap(&its, i, None); if g.is_finite() { json!(g) } else { json!("Infinity") } }).collect();
+        let got: Vec<Value> = (0..its.len())
+            .map(|i| {
+                let g = boundary_gap(&its, i, None);
+                if g.is_finite() { json!(g) } else { json!("Infinity") }
+            })
+            .collect();
         same(&format!("gap {k}"), &Value::Array(got), &want);
     }
     for (k, want) in w["groups"].as_object().cloned().unwrap_or_default() {
@@ -150,7 +160,9 @@ fn open_edges_match_js() {
         };
         let (a, b) = if k == "box" { (0, 2) } else { (0, 1) };
         let got = match open_stretches(&src[a], &src[b], 0.05) {
-            Ok(l) => json!({ "ok": l.iter().map(|p| json!({ "n": p.len(), "first": p[0], "last": p[p.len() - 1], "sum": p.iter().map(|q| q[0] + 2.0 * q[1] + 3.0 * q[2]).sum::<f64>() })).collect::<Vec<_>>() }),
+            Ok(l) => {
+                json!({ "ok": l.iter().map(|p| json!({ "n": p.len(), "first": p[0], "last": p[p.len() - 1], "sum": p.iter().map(|q| q[0] + 2.0 * q[1] + 3.0 * q[2]).sum::<f64>() })).collect::<Vec<_>>() })
+            }
             Err(e) => json!({ "err": e.code }),
         };
         same(&format!("openStretches {k}"), &got, &want);
@@ -161,23 +173,47 @@ fn open_edges_match_js() {
         faces: list(&v["faces"]).iter().map(|x| x.as_str().unwrap_or("").to_string()).collect(),
         closed: false,
         tol: None,
-        open: list(&v["open"]).iter().map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string(), p[2].as_i64())).collect(),
+        open: list(&v["open"])
+            .iter()
+            .map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string(), p[2].as_i64()))
+            .collect(),
     };
     let two = items(&sets["two"]);
     let shells: Vec<ShellRec> = list(&o["shells"]).iter().map(shell).collect();
     let got: Vec<Value> = shells
         .iter()
-        .map(|h| Value::Array(open_edges(&two, std::slice::from_ref(h), 0.05).iter().map(|e| json!({ "sheet": e.sheet, "a": e.a, "b": e.b, "k": e.k, "pts": summary(&e.pts) })).collect()))
+        .map(|h| {
+            Value::Array(
+                open_edges(&two, std::slice::from_ref(h), 0.05)
+                    .iter()
+                    .map(|e| json!({ "sheet": e.sheet, "a": e.a, "b": e.b, "k": e.k, "pts": summary(&e.pts) }))
+                    .collect(),
+            )
+        })
         .collect();
     same("openEdges", &Value::Array(got), &o["edges"]);
     let marked = mark_open(&two, &shells[..1], 0.05, None);
-    let got: Vec<Value> = marked.iter().map(|it| it.open_at.as_ref().map_or(Value::Null, |l| Value::Array(l.iter().map(|(id, p)| json!({ "id": id, "n": p.len(), "first": p[0], "last": p[p.len() - 1] })).collect()))).collect();
+    let got: Vec<Value> = marked
+        .iter()
+        .map(|it| {
+            it.open_at.as_ref().map_or(Value::Null, |l| {
+                Value::Array(l.iter().map(|(id, p)| json!({ "id": id, "n": p.len(), "first": p[0], "last": p[p.len() - 1] })).collect())
+            })
+        })
+        .collect();
     same("markOpen", &Value::Array(got), &o["mark"]);
     let same_list = mark_open(&two, &shells[1..2], 0.05, None);
     assert_eq!(o["markSame"].as_bool(), Some(same_list.iter().all(|i| i.open_at.is_none())));
     // a sheet with an edge held open
     let three = items(&sets["three"]);
-    let sh = ShellRec { id: "h".into(), name: String::new(), faces: vec!["a".into(), "b".into(), "c".into()], closed: false, tol: None, open: vec![("a".into(), "b".into(), None)] };
+    let sh = ShellRec {
+        id: "h".into(),
+        name: String::new(),
+        faces: vec!["a".into(), "b".into(), "c".into()],
+        closed: false,
+        tol: None,
+        open: vec![("a".into(), "b".into(), None)],
+    };
     let opened = mark_open(&three, std::slice::from_ref(&sh), 0.05, None);
     same("opened sheet", &out_json(&sheet_of(&opened, &SheetOpts { tol: 0.05, orient: false })), &o["openedSheet"]);
     let g = match edge_groups(&opened, 0.05) {
@@ -185,6 +221,11 @@ fn open_edges_match_js() {
         Err(e) => json!({ "err": e.code }),
     };
     same("opened groups", &g, &o["openedGroups"]);
-    let oi: Vec<Value> = opened.iter().map(|it| it.open_at.as_ref().map_or(Value::Null, |l| Value::Array(l.iter().map(|(id, p)| json!({ "id": id, "pts": p })).collect()))).collect();
+    let oi: Vec<Value> = opened
+        .iter()
+        .map(|it| {
+            it.open_at.as_ref().map_or(Value::Null, |l| Value::Array(l.iter().map(|(id, p)| json!({ "id": id, "pts": p })).collect()))
+        })
+        .collect();
     same("opened items", &Value::Array(oi), &o["openedItems"]);
 }

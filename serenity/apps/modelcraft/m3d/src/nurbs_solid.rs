@@ -1687,6 +1687,177 @@ pub fn derive_topology(doc: &Doc, id: &str, tol: f64) -> Result<(Doc, TopologyRe
     Ok((with_solids(doc, list), TopologyReport { ok: true, why: None, edges: Some(n_edges), exact: Some(r.exact), fitted: Some(r.fitted) }))
 }
 
+/// The options of a Boolean's exact or surface path.
+#[derive(Clone, Debug)]
+pub struct BoolOpts {
+    pub tol: f64,
+    pub keep: bool,
+    pub name: String,
+    pub verify: bool,
+    pub edge_tol: Option<f64>,
+    /// Why the exact path refused (the report says so).
+    pub exact_why: Option<String>,
+}
+impl Default for BoolOpts {
+    fn default() -> Self {
+        BoolOpts { tol: TOL, keep: false, name: String::new(), verify: true, edge_tol: None, exact_why: None }
+    }
+}
+
+/// What a Boolean's report says (`surfaceBoolean`'s `report`).
+#[derive(Clone, Debug)]
+pub struct SurfaceBoolReport {
+    pub op: String,
+    pub tol: f64,
+    pub method: &'static str,
+    pub exact_why: Option<String>,
+    pub faces: usize,
+    pub triangles: usize,
+    pub volume: f64,
+    pub area: f64,
+    pub centroid: [f64; 3],
+    pub edge_tol: f64,
+    pub edge_dev: f64,
+    pub fitted_edges: usize,
+    pub point_tol: f64,
+    pub stats: crate::nurbs_sbool::SbStats,
+    pub closed_again: Option<bool>,
+    pub open_again: Option<usize>,
+    pub volume_again: Option<f64>,
+    pub size: f64,
+    pub edges: usize,
+    pub vertices: usize,
+    pub loops: usize,
+    pub shells: usize,
+    pub genus: f64,
+}
+
+/// The outcome of the surface path: the new document, or why this Boolean is not the surface path's.
+#[derive(Clone, Debug)]
+pub enum SurfaceBool {
+    Done { doc: Doc, id: String, report: Box<SurfaceBoolReport> },
+    Why { why: String, vars: Vec<(String, String)> },
+}
+
+fn why_of(r: crate::nurbs_analytic::Refuse) -> SurfaceBool {
+    SurfaceBool::Why { why: r.why, vars: r.vars }
+}
+
+/// `surfaceBoolean(doc, A, B, op, o)` (0.12 KRN.1 phase 3): the surface path of `boolean()` (nurbs_sbool) -- both solids carry
+/// topology and at least one face is free-form (or the caller asks for it by name). Faces exact, new edges marched.
+pub fn surface_boolean(doc: &Doc, a: &str, b: &str, op: &str, o: &BoolOpts) -> Result<SurfaceBool, Fail> {
+    let (Some(ta), Some(tb)) = (topology_of(doc, a), topology_of(doc, b)) else {
+        return Ok(SurfaceBool::Why { why: "no_topology".into(), vars: vec![] });
+    };
+    let nos = |id: &str| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]);
+    let (ra, _rb) = (solid(doc, a).ok_or_else(|| nos(a))?, solid(doc, b).ok_or_else(|| nos(b))?);
+    let src = [faces_of(doc, a)?, faces_of(doc, b)?];
+    let sa = crate::nurbs_sbool::Solid { brep: ta.clone(), items: br_items(&src[0]) };
+    let sb = crate::nurbs_sbool::Solid { brep: tb.clone(), items: br_items(&src[1]) };
+    let edge_tol = o.edge_tol.filter(|x| *x != 0.0).unwrap_or(crate::nurbs_ssi::EDGE_TOL);
+    let res = match crate::nurbs_sbool::boolean(&sa, &sb, op, o.tol, edge_tol) {
+        Ok(crate::nurbs_sbool::SbOut::Empty) => {
+            return Err(Fail::with("nurbs.err.bool_empty", vec![("op", FailVar::Text(op.to_string()))]));
+        }
+        Ok(crate::nurbs_sbool::SbOut::Done(r)) => *r,
+        Err(r) => return Ok(why_of(r)),
+    };
+    let mut used = used_ids(doc);
+    let mut new_items: Vec<DocItem> = Vec::new();
+    for (k, f) in res.items.iter().enumerate() {
+        let from = res.from.get(k).copied();
+        let srcf = from.and_then(|(sd, fc)| src.get(sd).and_then(|l| l.get(fc)).copied());
+        let id = next_item_id(doc, &mut used);
+        let mut it = DocItem::new(&id, srcf.map(|x| x.name.as_str()).unwrap_or(""), crate::nurbs_doc::Geom::Surface(f.surface.clone()));
+        let (layer, color) = look_from(doc, srcf);
+        it.layer = layer;
+        it.color = color;
+        it.trim = f.trim.clone();
+        new_items.push(it);
+    }
+    let its: Vec<Item> =
+        new_items.iter().filter_map(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
+    let brep = Brep { tol: Some(o.tol), ..br::with_sig(&res.brep, &its) };
+    let chk = br::check(&brep);
+    let m = match crate::nurbs_freeform::measure(&brep, &its) {
+        Ok(m) => m,
+        Err(r) => return Ok(why_of(r)),
+    };
+    // an input edge that was fitted through sewn points (not marched) is still in the result, further from its faces than a
+    // 'surface' result may be (measured): this Boolean is the mesh path's
+    if m.method == "approximate" {
+        return Ok(SurfaceBool::Why { why: "edge_sewn".into(), vars: vec![("dev".into(), js::num_str(m.dev))] });
+    }
+    if let (Ok(x), Ok(y)) = (crate::nurbs_freeform::measure(ta, &br_items(&src[0])), crate::nurbs_freeform::measure(tb, &br_items(&src[1])))
+    {
+        // fitted edges may lie edgeTol off their faces, so each volume may be off by that much over its area
+        if !volume_in_bounds(op, x.volume, y.volume, m.volume, edge_tol * (x.area + y.area + m.area)) {
+            return Ok(SurfaceBool::Why { why: "volume_bounds".into(), vars: vec![] });
+        }
+    }
+    let mut again: Option<Sew> = None;
+    if o.verify {
+        let faces: Vec<SewFace> =
+            new_items.iter().zip(&its).map(|(i, x)| SewFace { item: x.clone(), id: i.id.clone(), open_at: None }).collect();
+        again = sew(&faces, &SewOpts { tol: o.tol, weld: None, gap: None, brep: Some(&brep) }).ok();
+        match &again {
+            Some(g) if g.closed && (g.volume - m.volume).abs() <= DISPLAY_VOL * m.area * o.tol => {}
+            _ => return Ok(SurfaceBool::Why { why: "display_open".into(), vars: vec![] }),
+        }
+    }
+    let mut d = doc.clone();
+    if !o.keep {
+        d = remove_solid(&remove_solid(&d, a, true)?, b, true)?;
+    }
+    let sid = {
+        let mut n = solids(&d).len() + 1;
+        while used.contains(&format!("b{n}")) {
+            n += 1;
+        }
+        format!("b{n}")
+    };
+    let faces: Vec<String> = new_items.iter().map(|i| i.id.clone()).collect();
+    let mut items = d.items.clone();
+    items.extend(new_items);
+    let name = crate::nurbs_doc::clean_name(
+        &serde_json::json!(if o.name.is_empty() { ra.name.clone() } else { o.name.clone() }),
+        crate::nurbs_doc::CAPS.name,
+    );
+    let mut list: Vec<SolidRec> = solids(&d).to_vec();
+    list.push(SolidRec { id: sid.clone(), name, faces, brep: Some(brep.clone()), brep_json: Some(br::brep_to_json(&brep)) });
+    let d = with_solids(&Doc { items, ..d }, list);
+    let (_, _, size) = br::bbox_of(&brep);
+    Ok(SurfaceBool::Done {
+        doc: d,
+        id: sid,
+        report: Box::new(SurfaceBoolReport {
+            op: op.to_string(),
+            tol: o.tol,
+            method: m.method,
+            exact_why: o.exact_why.clone(),
+            faces: res.items.len(),
+            triangles: again.as_ref().map(|g| g.triangles).unwrap_or(0),
+            volume: m.volume,
+            area: m.area,
+            centroid: m.centroid,
+            edge_tol,
+            edge_dev: js::max(m.dev, res.stats.dev),
+            fitted_edges: m.fitted,
+            point_tol: crate::nurbs_ssi::POINT_TOL,
+            stats: res.stats,
+            closed_again: if o.verify { Some(again.as_ref().is_some_and(|g| g.closed)) } else { None },
+            open_again: again.as_ref().map(|g| g.open_edges + g.non_manifold),
+            volume_again: again.as_ref().map(|g| g.volume),
+            size,
+            edges: chk.e,
+            vertices: chk.v,
+            loops: chk.l,
+            shells: chk.shells,
+            genus: chk.genus,
+        }),
+    })
+}
+
 /// The options of `addSolid`.
 #[derive(Clone, Debug)]
 pub struct AddSolidOpts<'a> {

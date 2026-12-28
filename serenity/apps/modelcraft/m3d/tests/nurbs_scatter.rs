@@ -45,8 +45,19 @@ fn fit_surface_scattered_matches_js() {
         let got = match fit_surface_scattered(&pts, &o) {
             Ok((s, d)) => json!({ "ok": { "surface": surface_json(&s), "deviation": { "max": d.max, "mean": d.mean, "at": d.at } } }),
             Err(e) => {
-                let vars: serde_json::Map<String, Value> =
-                    e.vars.iter().map(|(k, v)| (k.to_string(), match v { FailVar::Num(x) => json!(x), FailVar::Text(t) => json!(t) })).collect();
+                let vars: serde_json::Map<String, Value> = e
+                    .vars
+                    .iter()
+                    .map(|(k, v)| {
+                        (
+                            k.to_string(),
+                            match v {
+                                FailVar::Num(x) => json!(x),
+                                FailVar::Text(t) => json!(t),
+                            },
+                        )
+                    })
+                    .collect();
                 json!({ "err": e.code, "vars": vars })
             }
         };

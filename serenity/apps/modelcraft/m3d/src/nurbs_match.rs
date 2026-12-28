@@ -488,7 +488,8 @@ pub fn match_surface(sf: &Surface, edge: &str, target: &Surface, target_edge: &s
             let span = ba::find_span(w.cvs.len() - 1, p, 0.0, &u);
             let nn = ba::ders_basis_funs(span, 0.0, p, 3, &u)[3].clone();
             let cur = Surface { cvs: cvs.clone(), w: None, ..w.clone() };
-            let rows: Vec<Curve> = cvs.iter().take(4).map(|r| Curve { deg: w.deg_v, knots: w.knots_v.clone(), cvs: r.clone(), w: None }).collect();
+            let rows: Vec<Curve> =
+                cvs.iter().take(4).map(|r| Curve { deg: w.deg_v, knots: w.knots_v.clone(), cvs: r.clone(), w: None }).collect();
             let mut r3: Vec<P3> = Vec::new();
             for (i, vv) in tv.iter().enumerate() {
                 let fr = frames[i];
@@ -615,7 +616,13 @@ pub fn blend_surface(sa: &Surface, edge_a: &str, sb: &Surface, edge_b: &str, o: 
         let p3 = add(sub(mul(p4, 2.0), fb.p), mul(fb.n, fb.k * be * be / 20.0));
         Ok(vec![fa.p, p1, p2, p3, p4, fb.p])
     };
-    let deg = if k == 0 { 1 } else if k == 1 { 3 } else { 5 };
+    let deg = if k == 0 {
+        1
+    } else if k == 1 {
+        3
+    } else {
+        5
+    };
     let mut n = 8usize;
     loop {
         let ts: Vec<f64> = (0..=n).map(|i| i as f64 / n as f64).collect();
@@ -634,7 +641,9 @@ pub fn blend_surface(sa: &Surface, edge_a: &str, sb: &Surface, edge_b: &str, o: 
         };
         let ma = g::surface_edge(&surface, "u0", sa, edge_a, 33, &tol).map_err(e)?;
         let mb = g::surface_edge(&surface, "u1", sb, edge_b, 33, &tol).map_err(e)?;
-        let okk = |m: &g::SurfaceEdge| [m.gap <= tol.g0, m.angle <= tol.g1, m.dk.max <= tol.g2 || m.rel <= tol.g2rel].iter().take(k + 1).all(|x| *x);
+        let okk = |m: &g::SurfaceEdge| {
+            [m.gap <= tol.g0, m.angle <= tol.g1, m.dk.max <= tol.g2 || m.rel <= tol.g2rel].iter().take(k + 1).all(|x| *x)
+        };
         let done = (okk(&ma) && okk(&mb)) || n + 1 >= o.max_sections;
         let out = SurfaceBlend {
             surface,

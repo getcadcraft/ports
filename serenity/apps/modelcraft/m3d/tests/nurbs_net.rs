@@ -23,7 +23,19 @@ fn doc_of(v: &Value) -> Doc {
     dc::from_json(&v.to_string(), &CAPS).unwrap_or_else(|e| panic!("doc: {}", e.code))
 }
 fn err_json(e: &Fail) -> Value {
-    let vars: serde_json::Map<String, Value> = e.vars.iter().map(|(k, v)| (k.to_string(), match v { FailVar::Num(x) => json!(x), FailVar::Text(t) => json!(t) })).collect();
+    let vars: serde_json::Map<String, Value> = e
+        .vars
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.to_string(),
+                match v {
+                    FailVar::Num(x) => json!(x),
+                    FailVar::Text(t) => json!(t),
+                },
+            )
+        })
+        .collect();
     json!({ "err": e.code, "vars": vars })
 }
 fn s_out(sf: &Surface) -> Value {
@@ -69,16 +81,29 @@ fn from_net_matches_js() {
     let w = parse(ORACLE);
     let wave = grid_of(&w["wave"]);
     let weights: Vec<Vec<f64>> = (0..4).map(|i| (0..5).map(|j| 1.0 + 0.2 * ((i + j) % 3) as f64).collect()).collect();
-    let g3 = |nu: usize, nv: usize| -> Vec<Vec<[f64; 3]>> { (0..nu).map(|i| (0..nv).map(|j| [i as f64, j as f64, (i * j) as f64]).collect()).collect() };
+    let g3 = |nu: usize, nv: usize| -> Vec<Vec<[f64; 3]>> {
+        (0..nu).map(|i| (0..nv).map(|j| [i as f64, j as f64, (i * j) as f64]).collect()).collect()
+    };
     let o = kc::NetOpts::default;
     let run = |grid: &[Vec<[f64; 3]>], o: kc::NetOpts| -> Value {
-        res(kc::from_net(grid, &o).map(|(sf, r)| json!({ "surface": s_out(&sf), "report": { "through": r.through, "deviation": r.deviation } })))
+        res(kc::from_net(grid, &o)
+            .map(|(sf, r)| json!({ "surface": s_out(&sf), "report": { "through": r.through, "deviation": r.deviation } })))
     };
     let cases: Vec<(&str, Vec<Vec<[f64; 3]>>, kc::NetOpts)> = vec![
         ("plain", wave.clone(), o()),
         ("deg", wave.clone(), kc::NetOpts { deg_u: 2, deg_v: 4, ..o() }),
         ("w", wave.clone(), kc::NetOpts { weights: Some(weights), ..o() }),
-        ("knots", g3(3, 3), kc::NetOpts { deg_u: 2, deg_v: 2, knots_u: Some(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]), knots_v: Some(vec![0.0, 0.0, 0.0, 2.0, 2.0, 2.0]), ..o() }),
+        (
+            "knots",
+            g3(3, 3),
+            kc::NetOpts {
+                deg_u: 2,
+                deg_v: 2,
+                knots_u: Some(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                knots_v: Some(vec![0.0, 0.0, 0.0, 2.0, 2.0, 2.0]),
+                ..o()
+            },
+        ),
         ("through", wave.clone(), kc::NetOpts { through: true, ..o() }),
         ("through2", wave.clone(), kc::NetOpts { through: true, deg_u: 2, deg_v: 2, ..o() }),
         ("few", vec![vec![[0.0; 3], [1.0, 0.0, 0.0]]], o()),
@@ -88,7 +113,11 @@ fn from_net_matches_js() {
         ("nan", vec![vec![[0.0; 3], [1.0, f64::NAN, 0.0]], vec![[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]], o()),
         ("badDeg", wave.clone(), kc::NetOpts { deg_u: 0, ..o() }),
         ("badDeg2", wave.clone(), kc::NetOpts { deg_v: 99, ..o() }),
-        ("doubledCol", vec![vec![[0.0; 3], [0.0; 3], [1.0, 0.0, 0.0]], vec![[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]], kc::NetOpts { through: true, ..o() }),
+        (
+            "doubledCol",
+            vec![vec![[0.0; 3], [0.0; 3], [1.0, 0.0, 0.0]], vec![[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]],
+            kc::NetOpts { through: true, ..o() },
+        ),
     ];
     for (name, grid, opts) in cases {
         let got = run(&grid, opts);
@@ -123,9 +152,11 @@ fn coons3_crown_distance_match_js() {
     same("coons3 gap", &c3(&a, &b, &l([10.0, 0.0, 0.0], [5.0, 9.0, 1.0])), &w["coons3"]["gap"]);
     same("coons3 flat", &c3(&a, &l([0.0; 3], [0.0, 0.0, 0.1]), &l([10.0, 0.0, 0.0], [0.0, 0.0, 0.1])), &w["coons3"]["flat"]);
     let din = &w["distanceIn"];
-    let (bowl, shifted, flat, wave, wave2) = (surf(&din["bowl"]), surf(&din["shifted"]), surf(&din["flat"]), surf(&din["wave"]), surf(&din["wave2"]));
+    let (bowl, shifted, flat, wave, wave2) =
+        (surf(&din["bowl"]), surf(&din["shifted"]), surf(&din["flat"]), surf(&din["wave"]), surf(&din["wave2"]));
     let cr = |sf: &Surface, h: f64, order: [i64; 4]| -> Value {
-        res(kc::crown(sf, h, order).map(|(x, r)| json!({ "surface": s_out(&x), "report": { "crown": r.crown, "height": r.height, "normal": r.normal } })))
+        res(kc::crown(sf, h, order)
+            .map(|(x, r)| json!({ "surface": s_out(&x), "report": { "crown": r.crown, "height": r.height, "normal": r.normal } })))
     };
     let cases: Vec<(&str, Value)> = vec![
         ("flat", cr(&flat, 2.0, [0; 4])),
@@ -160,7 +191,8 @@ fn net_tables_match_js() {
     let wave = grid_of(&w["wave"]);
     let weights: Vec<Vec<f64>> = (0..4).map(|i| (0..5).map(|j| 1.0 + 0.2 * ((i + j) % 3) as f64).collect()).collect();
     let plain = kc::from_net(&wave, &kc::NetOpts::default()).unwrap_or_else(|e| panic!("{}", e.code)).0;
-    let rated = kc::from_net(&wave, &kc::NetOpts { weights: Some(weights), ..kc::NetOpts::default() }).unwrap_or_else(|e| panic!("{}", e.code)).0;
+    let rated =
+        kc::from_net(&wave, &kc::NetOpts { weights: Some(weights), ..kc::NetOpts::default() }).unwrap_or_else(|e| panic!("{}", e.code)).0;
     assert_eq!(an::net_table(&plain), w["table"]["text"].as_str().unwrap_or(""));
     assert_eq!(an::net_table(&rated), w["table"]["textW"].as_str().unwrap_or(""));
     let t = |x: &str| res(an::read_net_table(x).map(|r| json!({ "grid": r.grid, "weights": r.weights })));
@@ -246,7 +278,8 @@ fn patch_build_matches_js() {
         same(&format!("build {name}"), &got, &want);
     }
     // rebuilt in place from what the item was made from
-    let first = tl::patch_build(&doc, &tl::PatchBuildOpts { continuity: cont(&["G1", "G0", "G0", "G1"]), ..o(&four) }).unwrap_or_else(|e| panic!("{}", e.code));
+    let first = tl::patch_build(&doc, &tl::PatchBuildOpts { continuity: cont(&["G1", "G0", "G0", "G1"]), ..o(&four) })
+        .unwrap_or_else(|e| panic!("{}", e.code));
     assert_eq!(first.1, w["buildAgain"]["id"].as_str().unwrap_or(""));
     for (name, crown) in [("crown", 1.0), ("same", 0.0)] {
         let opts = tl::PatchBuildOpts { surface: Some(first.1.clone()), crown, ..Default::default() };
@@ -262,9 +295,14 @@ fn patch_build_matches_js() {
 fn net_input_and_match_match_js() {
     let w = parse(ORACLE);
     let doc = doc_of(&w["netDoc"]);
-    let ni = |o: tl::NetInputOpts| res(tl::net_input(&doc, &o).map(|r| json!({ "source": r.source, "grid": r.grid, "weights": r.weights, "turned": r.turned })));
+    let ni = |o: tl::NetInputOpts| {
+        res(tl::net_input(&doc, &o).map(|r| json!({ "source": r.source, "grid": r.grid, "weights": r.weights, "turned": r.turned })))
+    };
     let ids = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let flat = |nu: f64, nv: f64, su: f64, sv: f64| tl::NetInputOpts { flat: Some(tl::NetFlat { nu, nv, size_u: su, size_v: sv }), ..Default::default() };
+    let flat = |nu: f64, nv: f64, su: f64, sv: f64| tl::NetInputOpts {
+        flat: Some(tl::NetFlat { nu, nv, size_u: su, size_v: sv }),
+        ..Default::default()
+    };
     let curves = |a: &[&str]| tl::NetInputOpts { curves: ids(a), ..Default::default() };
     let table = |t: tl::NetTableIn| tl::NetInputOpts { table: Some(t), ..Default::default() };
     let text = w["table"]["text"].as_str().unwrap_or("").to_string();
@@ -281,7 +319,13 @@ fn net_input_and_match_match_js() {
         ("flatSize", flat(3.0, 4.0, 0.0, 6.0)),
         ("flatBig", flat(1000.0, 1000.0, 1.0, 1.0)),
         ("table", table(tl::NetTableIn::Text(text))),
-        ("tableObj", table(tl::NetTableIn::Grid(an::NetTable { grid: vec![vec![[0.0; 3], [1.0, 0.0, 0.0]], vec![[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]], weights: None }))),
+        (
+            "tableObj",
+            table(tl::NetTableIn::Grid(an::NetTable {
+                grid: vec![vec![[0.0; 3], [1.0, 0.0, 0.0]], vec![[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]],
+                weights: None,
+            })),
+        ),
         ("tableBad", table(tl::NetTableIn::Text("junk".into()))),
     ];
     for (name, o) in cases {

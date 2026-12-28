@@ -73,8 +73,10 @@ fn derive_topology_matches_js() {
     let cases = list(&want["derive"]);
     assert!(!cases.is_empty());
     for c in cases {
-        let (d, id, _, _) = sol::box_(&cc_m3d::nurbs_doc::new_doc(), [1.0, 2.0, 3.0], [10.0, 20.0, 30.0], "").unwrap_or_else(|e| panic!("{}", e.code));
-        let bare: Vec<_> = sol::solids(&d).iter().map(|x| cc_m3d::nurbs_doc::SolidRec { brep: None, brep_json: None, ..x.clone() }).collect();
+        let (d, id, _, _) =
+            sol::box_(&cc_m3d::nurbs_doc::new_doc(), [1.0, 2.0, 3.0], [10.0, 20.0, 30.0], "").unwrap_or_else(|e| panic!("{}", e.code));
+        let bare: Vec<_> =
+            sol::solids(&d).iter().map(|x| cc_m3d::nurbs_doc::SolidRec { brep: None, brep_json: None, ..x.clone() }).collect();
         let d2 = sol::with_solids(&d, bare);
         let (d3, rep) = sol::derive_topology(&d2, &id, 0.05).unwrap_or_else(|e| panic!("{}", e.code));
         let w = &c["report"];
@@ -166,7 +168,8 @@ fn write_step_matches_js() {
     let mut n = 0;
     for c in list(&want["cases"]) {
         let name = c["name"].as_str().unwrap_or("?").to_string();
-        let doc = cc_m3d::nurbs_doc::from_json(&c["doc"].to_string(), &cc_m3d::nurbs_doc::CAPS).unwrap_or_else(|e| panic!("{name}: {}", e.code));
+        let doc =
+            cc_m3d::nurbs_doc::from_json(&c["doc"].to_string(), &cc_m3d::nurbs_doc::CAPS).unwrap_or_else(|e| panic!("{name}: {}", e.code));
         let o = &c["o"];
         let opts = st::WriteOpts {
             name: o["name"].as_str().unwrap_or("nurbs").to_string(),
@@ -197,7 +200,10 @@ fn write_step_matches_js() {
         let wsh = list(&c["sheets"]);
         assert_eq!(r.sheets.len(), wsh.len(), "{name}: sheets");
         for (g, w) in r.sheets.iter().zip(&wsh) {
-            assert_eq!((g.id.as_str(), g.closed, g.faces as u64), (w["id"].as_str().unwrap_or(""), w["closed"].as_bool().unwrap_or(false), w["faces"].as_u64().unwrap_or(0)));
+            assert_eq!(
+                (g.id.as_str(), g.closed, g.faces as u64),
+                (w["id"].as_str().unwrap_or(""), w["closed"].as_bool().unwrap_or(false), w["faces"].as_u64().unwrap_or(0))
+            );
         }
         n += 1;
     }

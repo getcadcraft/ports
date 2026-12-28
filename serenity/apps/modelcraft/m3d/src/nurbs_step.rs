@@ -88,7 +88,8 @@ fn floor_key(q: P3, h: f64) -> (i64, i64, i64) {
 
 /// `shellOf(items, { tol })`: `Err(why)` where the JS returns `{ fail: why }` (or throws a coded error: the code).
 pub fn shell_of(items: &[Item], tol: f64) -> Result<ShellOut, String> {
-    let faces_in: Vec<SewFace> = items.iter().enumerate().map(|(k, it)| SewFace { item: it.clone(), id: format!("f{k}"), open_at: None }).collect();
+    let faces_in: Vec<SewFace> =
+        items.iter().enumerate().map(|(k, it)| SewFace { item: it.clone(), id: format!("f{k}"), open_at: None }).collect();
     let sw = so::sew(&faces_in, &SewOpts { tol, ..Default::default() }).map_err(|e| e.code.to_string())?;
     if !sw.closed {
         return Err("open".to_string());
@@ -149,7 +150,10 @@ pub fn shell_of(items: &[Item], tol: f64) -> Result<ShellOut, String> {
         }
         for c in &corners {
             let tt = dot(sub(*c, pa), d) / l2;
-            if tt > 1e-6 && tt < 1.0 - 1e-6 && dist(*c, s::point(sf, a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt)) <= f64::max(1e-6 * size, 1e-4) {
+            if tt > 1e-6
+                && tt < 1.0 - 1e-6
+                && dist(*c, s::point(sf, a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt)) <= f64::max(1e-6 * size, 1e-4)
+            {
                 at.push(tt);
             }
         }
@@ -269,7 +273,8 @@ pub fn shell_of(items: &[Item], tol: f64) -> Result<ShellOut, String> {
         let q = &loops[a.lj].p;
         let n = q.len();
         let (a0, a1, b0, b1) = (q[a.j], q[(a.j + 1) % n], q[b.j], q[(b.j + 1) % n]);
-        f64::min(f64::min(seg_dist(a0, b0, b1), seg_dist(a1, b0, b1)), f64::min(seg_dist(b0, a0, a1), seg_dist(b1, a0, a1))) <= reach + g_tol
+        f64::min(f64::min(seg_dist(a0, b0, b1), seg_dist(a1, b0, b1)), f64::min(seg_dist(b0, a0, a1), seg_dist(b1, a0, a1)))
+            <= reach + g_tol
     };
     let mut runs: Vec<Run> = Vec::new();
     let mut run_of: Vec<Vec<i64>> = loops.iter().map(|lp| vec![-1; lp.p.len()]).collect();
@@ -426,7 +431,11 @@ pub fn shell_of(items: &[Item], tol: f64) -> Result<ShellOut, String> {
         }
         let one = list[0];
         let Some(&e2) = split.get(&one.e) else { continue };
-        *list = if one.fwd { vec![OrientedEdge { e: one.e, fwd: true }, OrientedEdge { e: e2, fwd: true }] } else { vec![OrientedEdge { e: e2, fwd: false }, OrientedEdge { e: one.e, fwd: false }] };
+        *list = if one.fwd {
+            vec![OrientedEdge { e: one.e, fwd: true }, OrientedEdge { e: e2, fwd: true }]
+        } else {
+            vec![OrientedEdge { e: e2, fwd: false }, OrientedEdge { e: one.e, fwd: false }]
+        };
     }
     // only the vertices an edge uses
     let mut keep: Vec<usize> = edges.iter().flat_map(|e| [e.v0, e.v1]).collect::<HashSet<_>>().into_iter().collect();
@@ -597,15 +606,20 @@ pub fn brep_plan(brep: &Brep) -> Result<BrepPlan, Refuse> {
             let part = Brep { faces: sh.faces.iter().map(|k| brep.faces[*k].clone()).collect(), ..brep.clone() };
             sh.volume = br::measure(&part)?.volume;
             sh.void = sh.volume < 0.0;
-            let edges: Vec<br::Edge> =
-                sh.faces.iter().flat_map(|k| brep.faces[*k].loops.iter().flatten().map(|ce| brep.edges[br::ce_edge(*ce)].clone())).collect();
+            let edges: Vec<br::Edge> = sh
+                .faces
+                .iter()
+                .flat_map(|k| brep.faces[*k].loops.iter().flatten().map(|ce| brep.edges[br::ce_edge(*ce)].clone()))
+                .collect();
             boxes.push(br::bbox_of(&Brep { vertices: Vec::new(), edges, ..part }));
         }
         let outer: Vec<usize> = shells.iter().enumerate().filter(|(_, s)| !s.void).map(|(i, _)| i).collect();
         if outer.is_empty() {
             return Err(Refuse { why: "topology".into(), vars: vec![("at".into(), "shells".into())] });
         }
-        let inside = |a: &([f64; 3], [f64; 3], f64), b: &([f64; 3], [f64; 3], f64)| (0..3).all(|k| a.0[k] >= b.0[k] - 1e-9 * b.2 && a.1[k] <= b.1[k] + 1e-9 * b.2);
+        let inside = |a: &([f64; 3], [f64; 3], f64), b: &([f64; 3], [f64; 3], f64)| {
+            (0..3).all(|k| a.0[k] >= b.0[k] - 1e-9 * b.2 && a.1[k] <= b.1[k] + 1e-9 * b.2)
+        };
         for si in 0..shells.len() {
             if !shells[si].void {
                 continue;
@@ -731,7 +745,14 @@ impl W {
         let mult_s = format!("({})", mults.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(","));
         let knot_s = format!("({})", self.reals(&knots).join(","));
         match &c.w {
-            None => self.add(format!("B_SPLINE_CURVE_WITH_KNOTS({},{},{},.UNSPECIFIED.,.F.,.F.,{},{},.UNSPECIFIED.)", str_lit(nm), c.deg, refs, mult_s, knot_s)),
+            None => self.add(format!(
+                "B_SPLINE_CURVE_WITH_KNOTS({},{},{},.UNSPECIFIED.,.F.,.F.,{},{},.UNSPECIFIED.)",
+                str_lit(nm),
+                c.deg,
+                refs,
+                mult_s,
+                knot_s
+            )),
             Some(w) => {
                 let ws = format!("({})", self.reals(w).join(","));
                 self.add(format!(
@@ -750,12 +771,25 @@ impl W {
         let ids: Vec<Vec<usize>> = sf.cvs.iter().map(|row| row.iter().map(|p| self.pt(*p)).collect()).collect();
         let (mu, ku) = knot_lists(&sf.knots_u);
         let (mv, kv) = knot_lists(&sf.knots_v);
-        let net = format!("({})", ids.iter().map(|row| format!("({})", row.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(","))).collect::<Vec<_>>().join(","));
+        let net = format!(
+            "({})",
+            ids.iter()
+                .map(|row| format!("({})", row.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         let ml = |m: &[usize]| format!("({})", m.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","));
         let kl = |this: &mut W, k: &[f64]| format!("({})", this.reals(k).join(","));
         let kn = format!("{},{},{},{},.UNSPECIFIED.", ml(&mu), ml(&mv), kl(self, &ku), kl(self, &kv));
         match &sf.w {
-            None => self.add(format!("B_SPLINE_SURFACE_WITH_KNOTS({},{},{},{},.UNSPECIFIED.,.F.,.F.,.F.,{})", str_lit(nm), sf.deg_u, sf.deg_v, net, kn)),
+            None => self.add(format!(
+                "B_SPLINE_SURFACE_WITH_KNOTS({},{},{},{},.UNSPECIFIED.,.F.,.F.,.F.,{})",
+                str_lit(nm),
+                sf.deg_u,
+                sf.deg_v,
+                net,
+                kn
+            )),
             Some(w) => {
                 let wl = format!("({})", w.iter().map(|r| format!("({})", self.reals(r).join(","))).collect::<Vec<_>>().join(","));
                 self.add(format!(
@@ -772,10 +806,14 @@ impl W {
     }
     /// The faces of a closed set with every edge and vertex shared between them (`sharedFaces`).
     fn shared_faces(&mut self, sh: &Shell, names: &[(String, String)]) -> Vec<usize> {
-        let vids: Vec<usize> = sh.verts.iter().map(|p| {
-            let pi = self.pt(*p);
-            self.add(format!("VERTEX_POINT('',#{pi})"))
-        }).collect();
+        let vids: Vec<usize> = sh
+            .verts
+            .iter()
+            .map(|p| {
+                let pi = self.pt(*p);
+                self.add(format!("VERTEX_POINT('',#{pi})"))
+            })
+            .collect();
         let eids: Vec<usize> = sh
             .edges
             .iter()
@@ -789,7 +827,12 @@ impl W {
         for (fi, f) in sh.faces.iter().enumerate() {
             let mut bounds: Vec<usize> = Vec::new();
             for (k, l) in f.loops.iter().enumerate() {
-                let oes: Vec<String> = l.iter().map(|oe| format!("#{}", self.add(format!("ORIENTED_EDGE('',*,*,#{},{})", eids[oe.e], if oe.fwd { ".T." } else { ".F." })))).collect();
+                let oes: Vec<String> = l
+                    .iter()
+                    .map(|oe| {
+                        format!("#{}", self.add(format!("ORIENTED_EDGE('',*,*,#{},{})", eids[oe.e], if oe.fwd { ".T." } else { ".F." })))
+                    })
+                    .collect();
                 let lp = self.add(format!("EDGE_LOOP('',({}))", oes.join(",")));
                 bounds.push(self.add(format!("{}('',#{},.T.)", if k == 0 { "FACE_OUTER_BOUND" } else { "FACE_BOUND" }, lp)));
             }
@@ -857,7 +900,8 @@ pub fn write_step(doc: &Doc, o: &WriteOpts) -> Result<StepReport, Fail> {
     let doc_item = |id: &str| dc::item(doc, id);
     for b in so::solids(doc) {
         let its: Vec<&dc::Item> = b.faces.iter().filter_map(|f| doc_item(f)).collect();
-        let br_its: Vec<br::Item> = its.iter().filter_map(|i| i.surface().map(|sf| br::Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
+        let br_its: Vec<br::Item> =
+            its.iter().filter_map(|i| i.surface().map(|sf| br::Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
         let topo: Option<&Brep> = b.brep.as_ref().filter(|t| {
             its.len() == t.faces.len()
                 && br_its.len() == its.len()
@@ -895,7 +939,13 @@ pub fn write_step(doc: &Doc, o: &WriteOpts) -> Result<StepReport, Fail> {
         let sh = shell_of(&br_its, o.tol);
         match sh {
             Err(why) => {
-                report.solids.push(SolidWritten { id: b.id.clone(), name: b.name.clone(), closed: false, why: Some(why), ..Default::default() });
+                report.solids.push(SolidWritten {
+                    id: b.id.clone(),
+                    name: b.name.clone(),
+                    closed: false,
+                    why: Some(why),
+                    ..Default::default()
+                });
             }
             Ok(out) => {
                 let names: Vec<(String, String)> = its.iter().map(|i| (name_or(&i.name, &i.id).to_string(), i.id.clone())).collect();
@@ -924,7 +974,8 @@ pub fn write_step(doc: &Doc, o: &WriteOpts) -> Result<StepReport, Fail> {
     let mut in_sheet: HashSet<String> = HashSet::new();
     for h in so::shells(doc) {
         let its: Vec<&dc::Item> = h.faces.iter().filter_map(|f| doc_item(f)).collect();
-        let br_its: Vec<br::Item> = its.iter().filter_map(|i| i.surface().map(|sf| br::Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
+        let br_its: Vec<br::Item> =
+            its.iter().filter_map(|i| i.surface().map(|sf| br::Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
         let sh = if h.closed { shell_of(&br_its, h.tol.filter(|t| *t != 0.0).unwrap_or(o.tol)).ok() } else { None };
         let fids: Vec<usize> = match &sh {
             Some(out) => {
@@ -953,10 +1004,15 @@ pub fn write_step(doc: &Doc, o: &WriteOpts) -> Result<StepReport, Fail> {
     }
     let mut reps: Vec<usize> = Vec::new();
     if !breps.is_empty() {
-        reps.push(w.add(format!("ADVANCED_BREP_SHAPE_REPRESENTATION({},(#{ax},{}),#{ctx})", str_lit(name), breps.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(","))));
+        reps.push(w.add(format!(
+            "ADVANCED_BREP_SHAPE_REPRESENTATION({},(#{ax},{}),#{ctx})",
+            str_lit(name),
+            breps.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")
+        )));
     }
     if !shells.is_empty() {
-        let sbsm = w.add(format!("SHELL_BASED_SURFACE_MODEL('',({}))", shells.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")));
+        let sbsm =
+            w.add(format!("SHELL_BASED_SURFACE_MODEL('',({}))", shells.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")));
         reps.push(w.add(format!("MANIFOLD_SURFACE_SHAPE_REPRESENTATION({},(#{ax},#{sbsm}),#{ctx})", str_lit(name))));
     }
     let cs = dc::curves(doc);
@@ -980,7 +1036,13 @@ pub fn write_step(doc: &Doc, o: &WriteOpts) -> Result<StepReport, Fail> {
         "ISO-10303-21;".into(),
         "HEADER;".into(),
         "FILE_DESCRIPTION(('CadCraft NURBS patch set (cc-nurbs)'),'2;1');".into(),
-        format!("FILE_NAME({},{},({}),({}),'CadCraft cc-nurbs','CadCraft','');", str_lit(name), str_lit(&stamp), str_lit(&o.author), str_lit(&o.org)),
+        format!(
+            "FILE_NAME({},{},({}),({}),'CadCraft cc-nurbs','CadCraft','');",
+            str_lit(name),
+            str_lit(&stamp),
+            str_lit(&o.author),
+            str_lit(&o.org)
+        ),
         "FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 1 1 4 }'));".into(),
         "ENDSEC;".into(),
         "DATA;".into(),
@@ -1016,7 +1078,8 @@ fn own_face(w: &mut W, it: &dc::Item) -> usize {
         vtx.insert(k, v);
         v
     };
-    let loop_def: [(&str, &'static str, &'static str, bool); 4] = [("v0", "00", "10", true), ("u1", "10", "11", true), ("v1", "01", "11", false), ("u0", "00", "01", false)];
+    let loop_def: [(&str, &'static str, &'static str, bool); 4] =
+        [("v0", "00", "10", true), ("u1", "10", "11", true), ("v1", "01", "11", false), ("u0", "00", "01", false)];
     let mut oes: Vec<usize> = Vec::new();
     for (edge, a, b, same) in loop_def {
         let Ok(ec) = s::edge_curve(sf, edge) else { continue };
@@ -1042,7 +1105,8 @@ fn own_face(w: &mut W, it: &dc::Item) -> usize {
         if let Some(f) = p3.first() {
             closed.push(*f);
         }
-        let line = cu::polyline(&closed).unwrap_or(Curve { deg: 1, knots: vec![0.0, 0.0, 1.0, 1.0], cvs: vec![[0.0; 3], [0.0; 3]], w: None });
+        let line =
+            cu::polyline(&closed).unwrap_or(Curve { deg: 1, knots: vec![0.0, 0.0, 1.0, 1.0], cvs: vec![[0.0; 3], [0.0; 3]], w: None });
         let pi = w.pt(p3.first().copied().unwrap_or([0.0; 3]));
         let v = w.add(format!("VERTEX_POINT('',#{pi})"));
         let cid = w.bs_curve(&line, "");
@@ -1064,14 +1128,22 @@ fn own_face(w: &mut W, it: &dc::Item) -> usize {
         }
     }
     let sid = w.bs_surface(sf, &it.id);
-    w.add(format!("ADVANCED_FACE({},({}),#{sid},.T.)", str_lit(name_or(&it.name, &it.id)), bounds.iter().map(|b| format!("#{b}")).collect::<Vec<_>>().join(",")))
+    w.add(format!(
+        "ADVANCED_FACE({},({}),#{sid},.T.)",
+        str_lit(name_or(&it.name, &it.id)),
+        bounds.iter().map(|b| format!("#{b}")).collect::<Vec<_>>().join(",")
+    ))
 }
 
 fn write_brep(w: &mut W, topo: &Brep, plan: &BrepPlan, its: &[&dc::Item], b: &crate::nurbs_doc::SolidRec, breps: &mut Vec<usize>) {
-    let vids: Vec<usize> = topo.vertices.iter().map(|p| {
-        let pi = w.pt(*p);
-        w.add(format!("VERTEX_POINT('',#{pi})"))
-    }).collect();
+    let vids: Vec<usize> = topo
+        .vertices
+        .iter()
+        .map(|p| {
+            let pi = w.pt(*p);
+            w.add(format!("VERTEX_POINT('',#{pi})"))
+        })
+        .collect();
     let eids: Vec<usize> = topo
         .edges
         .iter()
@@ -1225,14 +1297,21 @@ fn write_brep(w: &mut W, topo: &Brep, plan: &BrepPlan, its: &[&dc::Item], b: &cr
             if f.out > 0 { ".T." } else { ".F." }
         )));
     }
-    let shell_ids: Vec<usize> = plan.shells.iter().map(|sh| w.add(format!("CLOSED_SHELL('',({}))", sh.faces.iter().map(|k| format!("#{}", fids[*k])).collect::<Vec<_>>().join(",")))).collect();
+    let shell_ids: Vec<usize> = plan
+        .shells
+        .iter()
+        .map(|sh| w.add(format!("CLOSED_SHELL('',({}))", sh.faces.iter().map(|k| format!("#{}", fids[*k])).collect::<Vec<_>>().join(","))))
+        .collect();
     for (si, sh) in plan.shells.iter().enumerate() {
         if sh.void {
             continue;
         }
         let voids: Vec<usize> = plan.shells.iter().enumerate().filter(|(_, x)| x.void && x.host == si as i64).map(|(j, _)| j).collect();
         let id = if !voids.is_empty() {
-            let list: Vec<String> = voids.iter().map(|j| format!("#{}", w.add(format!("ORIENTED_CLOSED_SHELL('',*,#{},{})", shell_ids[*j], VOID_SENSE)))).collect();
+            let list: Vec<String> = voids
+                .iter()
+                .map(|j| format!("#{}", w.add(format!("ORIENTED_CLOSED_SHELL('',*,#{},{})", shell_ids[*j], VOID_SENSE))))
+                .collect();
             w.add(format!("BREP_WITH_VOIDS({},#{},({}))", str_lit(name_or(&b.name, &b.id)), shell_ids[si], list.join(",")))
         } else {
             w.add(format!("MANIFOLD_SOLID_BREP({},#{})", str_lit(name_or(&b.name, &b.id)), shell_ids[si]))

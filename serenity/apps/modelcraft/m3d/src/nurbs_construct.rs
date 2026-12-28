@@ -1040,7 +1040,8 @@ pub fn from_net(grid: &[Vec<[f64; 3]>], o: &NetOpts) -> Result<(Surface, NetRepo
             return Err(Fail::with("nurbs.err.net_doubled_col", vec![("a", FailVar::Num(j as f64)), ("b", FailVar::Num((j + 1) as f64))]));
         }
     }
-    let curves: Vec<Curve> = grid.iter().map(|row| f::interpolate(row, dv, "chord", Some(&tv), None, None).map_err(Fail::new)).collect::<Result<_, _>>()?;
+    let curves: Vec<Curve> =
+        grid.iter().map(|row| f::interpolate(row, dv, "chord", Some(&tv), None, None).map_err(Fail::new)).collect::<Result<_, _>>()?;
     let r = loft(&curves, du, None, "chord", None, None).map_err(Fail::new)?;
     let surface = clean(crate::nurbs_surface::swap(&r.surface))?;
     let mut deviation = 0.0f64;
@@ -1139,7 +1140,13 @@ pub fn crown(s: &Surface, h: f64, order: [i64; 4]) -> Result<(Surface, CrownRepo
     if !(v::len(&nn) > 0.5) {
         return Err(Fail::new("nurbs.err.crown"));
     }
-    let up = if nn[2].abs() > 1e-6 { nn[2] } else if nn[1].abs() > 1e-6 { nn[1] } else { nn[0] };
+    let up = if nn[2].abs() > 1e-6 {
+        nn[2]
+    } else if nn[1].abs() > 1e-6 {
+        nn[1]
+    } else {
+        nn[0]
+    };
     if up < 0.0 {
         nn = [-nn[0], -nn[1], -nn[2]];
     }

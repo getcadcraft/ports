@@ -28,7 +28,19 @@ fn dump(d: &Doc) -> Value {
     })
 }
 fn err_json(e: &Fail) -> Value {
-    let vars: serde_json::Map<String, Value> = e.vars.iter().map(|(k, v)| (k.to_string(), match v { FailVar::Num(x) => json!(x), FailVar::Text(t) => json!(t) })).collect();
+    let vars: serde_json::Map<String, Value> = e
+        .vars
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.to_string(),
+                match v {
+                    FailVar::Num(x) => json!(x),
+                    FailVar::Text(t) => json!(t),
+                },
+            )
+        })
+        .collect();
     json!({ "err": e.code, "vars": vars })
 }
 fn strs(v: &Value) -> Vec<String> {
@@ -50,7 +62,8 @@ fn grow(g: Option<&Value>) -> HashMap<String, Vec<String>> {
 #[test]
 fn unstitch_matches_js() {
     let w = parse(ORACLE);
-    let docs = [("solid", doc_of(&w["solid"])), ("sheet", doc_of(&w["sheet"])), ("loose", doc_of(&w["loose"])), ("opened", doc_of(&w["opened"]))];
+    let docs =
+        [("solid", doc_of(&w["solid"])), ("sheet", doc_of(&w["sheet"])), ("loose", doc_of(&w["loose"])), ("opened", doc_of(&w["opened"]))];
     let get = |k: &str| docs.iter().find(|d| d.0 == k).map(|d| d.1.clone()).unwrap_or_else(|| panic!("doc {k}"));
     // (case, document, faces)
     let cases: Vec<(&str, Doc, Vec<&str>)> = vec![
@@ -113,7 +126,8 @@ fn groups_joins_keep_match_js() {
     let half = || unit([[0.0, 0.0, 0.0], [0.0, 10.0, 0.0], [10.0, 10.0, 0.0], [10.0, 0.0, 0.0]]);
     let keep = |before: &Doc, after: &Doc, grew: Option<&Value>| dump(&tl::keep_sheets(before, after, &grow(grew)));
     let ok = |v: Value| json!({ "ok": v });
-    let moved = dc::replace(&sd, "s1", unit([[0.0, 0.0, 0.0], [0.0, 10.0, 0.0], [10.0, 10.0, 5.0], [10.0, 0.0, 5.0]])).unwrap_or_else(|e| panic!("{}", e.code));
+    let moved = dc::replace(&sd, "s1", unit([[0.0, 0.0, 0.0], [0.0, 10.0, 0.0], [10.0, 10.0, 5.0], [10.0, 0.0, 5.0]]))
+        .unwrap_or_else(|e| panic!("{}", e.code));
     let remove = |d: &Doc, id: &str| dc::remove(d, id);
     let grown = |d: &Doc| dc::add(d, half(), "half", Some("s9")).0;
     same("keep same", &ok(keep(&sd, &sd, None)), &w["keep"]["same"]);

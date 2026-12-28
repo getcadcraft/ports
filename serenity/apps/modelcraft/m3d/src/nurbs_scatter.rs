@@ -68,7 +68,11 @@ pub fn axes3(m: &[[f64; 3]; 3]) -> [P3; 3] {
     }
     let mut idx = [0usize, 1, 2];
     idx.sort_by(|i, j| (a[*j][*j] - a[*i][*i]).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
-    [[vv[0][idx[0]], vv[1][idx[0]], vv[2][idx[0]]], [vv[0][idx[1]], vv[1][idx[1]], vv[2][idx[1]]], [vv[0][idx[2]], vv[1][idx[2]], vv[2][idx[2]]]]
+    [
+        [vv[0][idx[0]], vv[1][idx[0]], vv[2][idx[0]]],
+        [vv[0][idx[1]], vv[1][idx[1]], vv[2][idx[1]]],
+        [vv[0][idx[2]], vv[1][idx[2]], vv[2][idx[2]]],
+    ]
 }
 
 /// `upward(n)`: turned so that its largest component is positive: the same points always give the same side.
@@ -153,7 +157,7 @@ pub fn scatter_frame(pts: &[P3]) -> Result<Frame, Fail> {
     }
     let [a, b0, _] = axes3(&m);
     let size = q.iter().fold(f64::NEG_INFINITY, |mx, qq| mx.max(len(*qq)));
-    let far = q.iter().fold(f64::NEG_INFINITY, |mx, qq| mx.max(len(v::cross(*qq, a).into())));
+    let far = q.iter().fold(f64::NEG_INFINITY, |mx, qq| mx.max(len(v::cross(*qq, a))));
     if !(size > 1e-9) || far <= 1e-6 * size {
         return Err(Fail::new("nurbs.err.fit_points_line"));
     }
@@ -242,7 +246,9 @@ pub fn scatter_solve(f: &Frame, du: usize, dv: usize, nu: usize, nv: usize, lamb
         }
     }
     let x = v::solve(&a, &r).ok_or_else(|| Fail::new("nurbs.err.fit_singular"))?;
-    let cvs: Vec<Vec<P3>> = (0..nu).map(|i| (0..nv).map(|j| [x[i * nv + j][0] + f.o[0], x[i * nv + j][1] + f.o[1], x[i * nv + j][2] + f.o[2]]).collect()).collect();
+    let cvs: Vec<Vec<P3>> = (0..nu)
+        .map(|i| (0..nv).map(|j| [x[i * nv + j][0] + f.o[0], x[i * nv + j][1] + f.o[1], x[i * nv + j][2] + f.o[2]]).collect())
+        .collect();
     Ok(Surface { deg_u: du, deg_v: dv, knots_u: uk, knots_v: wk, cvs, w: None })
 }
 
@@ -276,7 +282,10 @@ pub fn fit_surface_scattered(pts: &[P3], o: &ScatterOpts) -> Result<(Surface, De
         return Err(Fail::with("nurbs.err.fit_points_few", vec![("min", FailVar::Num(6.0)), ("have", FailVar::Num(pts.len() as f64))]));
     }
     if pts.len() > o.max_points {
-        return Err(Fail::with("nurbs.err.fit_points_many", vec![("max", FailVar::Num(o.max_points as f64)), ("have", FailVar::Num(pts.len() as f64))]));
+        return Err(Fail::with(
+            "nurbs.err.fit_points_many",
+            vec![("max", FailVar::Num(o.max_points as f64)), ("have", FailVar::Num(pts.len() as f64))],
+        ));
     }
     if !pts.iter().all(|p| p.iter().all(|x| x.is_finite() && x.abs() <= 1e9)) {
         return Err(Fail::new("nurbs.err.cv_value"));
@@ -297,7 +306,9 @@ pub fn fit_surface_scattered(pts: &[P3], o: &ScatterOpts) -> Result<(Surface, De
             let du0 = (f.uv[i][0] - f.uv[j][0]).abs();
             let dv0 = (f.uv[i][1] - f.uv[j][1]).abs();
             let dh = (f.height[i] - f.height[j]).abs();
-            if (du0 <= near && dv0 <= near && dh > apart) || (dv0 <= 0.01 && dh > tall && dh > 10.0 * js::hypot2(du0 * f.span[0], dv0 * f.span[1])) {
+            if (du0 <= near && dv0 <= near && dh > apart)
+                || (dv0 <= 0.01 && dh > tall && dh > 10.0 * js::hypot2(du0 * f.span[0], dv0 * f.span[1]))
+            {
                 return Err(Fail::with(
                     "nurbs.err.fit_points_fold",
                     vec![("a", FailVar::Num((i.min(j) + 1) as f64)), ("b", FailVar::Num((i.max(j) + 1) as f64))],

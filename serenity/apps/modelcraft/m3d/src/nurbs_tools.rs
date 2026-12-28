@@ -1044,7 +1044,10 @@ pub fn sheet_groups(doc: &Doc, items: &[sh::SheetItem]) -> Result<Vec<Vec<usize>
             vec![idx]
         } else {
             let sub: Vec<sh::SheetItem> = idx.iter().map(|i| items[*i].clone()).collect();
-            sh::edge_groups(&sub, h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL))?.into_iter().map(|g| g.into_iter().map(|k| idx[k]).collect()).collect()
+            sh::edge_groups(&sub, h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL))?
+                .into_iter()
+                .map(|g| g.into_iter().map(|k| idx[k]).collect())
+                .collect()
         };
         out.extend(groups);
     }
@@ -1106,7 +1109,8 @@ pub fn keep_sheets(before: &Doc, after: &Doc, grew: &std::collections::HashMap<S
     if so::shells(before).is_empty() {
         return after.clone();
     }
-    let same_doc = format!("{:?}", before.items) == format!("{:?}", after.items) && before.solids.as_ref().map(|s| s.len()) == after.solids.as_ref().map(|s| s.len());
+    let same_doc = format!("{:?}", before.items) == format!("{:?}", after.items)
+        && before.solids.as_ref().map(|s| s.len()) == after.solids.as_ref().map(|s| s.len());
     if same_doc {
         return after.clone();
     }
@@ -1220,17 +1224,25 @@ pub fn unstitch(doc: &Doc, o: &UnstitchOpts) -> Result<(Doc, UnstitchReport), Fa
         }
         let (Some(b0), Some(b1)) = (bodies[0].clone(), bodies[1].clone()) else { return Err(Fail::new("nurbs.err.unstitch_loose")) };
         if b0.0 != b1.0 {
-            return Err(Fail::with("nurbs.err.unstitch_two", vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone()))]));
+            return Err(Fail::with(
+                "nurbs.err.unstitch_two",
+                vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone()))],
+            ));
         }
         let (body_id, body_name, body_faces, body_tol, body_open, is_solid) = b0;
         let mut xy = pair.clone();
         xy.sort();
         let (x, y) = (xy[0].clone(), xy[1].clone());
-        let (Some(ix), Some(iy)) = (dc::item(&out, &x).and_then(sheet_item_of), dc::item(&out, &y).and_then(sheet_item_of)) else { return Err(no_item(&x)) };
+        let (Some(ix), Some(iy)) = (dc::item(&out, &x).and_then(sheet_item_of), dc::item(&out, &y).and_then(sheet_item_of)) else {
+            return Err(no_item(&x));
+        };
         let tol = if is_solid { so::TOL } else { body_tol.filter(|t| *t != 0.0).unwrap_or(so::TOL) };
         let st = sh::open_stretches(&ix, &iy, tol).unwrap_or_default();
         if st.is_empty() {
-            return Err(Fail::with("nurbs.err.unstitch_no_edge", vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone()))]));
+            return Err(Fail::with(
+                "nurbs.err.unstitch_no_edge",
+                vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone()))],
+            ));
         }
         let mut k: Option<i64> = None;
         if st.len() > 1 {
@@ -1278,8 +1290,10 @@ pub fn unstitch(doc: &Doc, o: &UnstitchOpts) -> Result<(Doc, UnstitchReport), Fa
             sheet_id = body_id.clone();
             let mut open = had;
             open.push(rec);
-            let list: Vec<dc::ShellRec> =
-                so::shells(&out).iter().map(|h| if h.id == body_id { dc::ShellRec { closed: false, open: open.clone(), ..h.clone() } } else { h.clone() }).collect();
+            let list: Vec<dc::ShellRec> = so::shells(&out)
+                .iter()
+                .map(|h| if h.id == body_id { dc::ShellRec { closed: false, open: open.clone(), ..h.clone() } } else { h.clone() })
+                .collect();
             out = so::with_shells(&out, list);
         }
         if !touched.contains(&sheet_id) {
@@ -1293,7 +1307,14 @@ pub fn unstitch(doc: &Doc, o: &UnstitchOpts) -> Result<(Doc, UnstitchReport), Fa
         let items: Vec<sh::SheetItem> = h.faces.iter().filter_map(|x| dc::item(&out, x).and_then(sheet_item_of)).collect();
         let marked = sh::mark_open(&items, std::slice::from_ref(h), h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL), None);
         let j = joins_of(&marked, h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL))?;
-        bodies.push(UnstitchBody { id: id.clone(), name: h.name.clone(), faces: h.faces.len(), edges: h.open.len(), runs: j.open, parts: j.groups });
+        bodies.push(UnstitchBody {
+            id: id.clone(),
+            name: h.name.clone(),
+            faces: h.faces.len(),
+            edges: h.open.len(),
+            runs: j.open,
+            parts: j.groups,
+        });
     }
     let face_ids = bodies.iter().flat_map(|b| so::shell(&out, &b.id).map(|h| h.faces.clone()).unwrap_or_default()).collect();
     Ok((out, UnstitchReport { opened, bodies, face_ids }))
@@ -1327,7 +1348,19 @@ pub struct MatchRow {
 
 impl MatchRow {
     fn new(index: usize, edge: &str, want: &str) -> MatchRow {
-        MatchRow { index, edge: edge.to_string(), want: want.to_string(), neighbour: None, got: None, gap_before: None, gap: None, angle: None, dk: None, rel: None, note: None }
+        MatchRow {
+            index,
+            edge: edge.to_string(),
+            want: want.to_string(),
+            neighbour: None,
+            got: None,
+            gap_before: None,
+            gap: None,
+            angle: None,
+            dk: None,
+            rel: None,
+            note: None,
+        }
     }
 }
 
@@ -1457,8 +1490,9 @@ pub fn sweep_match(
     if !rows.iter().any(|r| r.neighbour.is_some() || r.want != "G0") {
         return Ok(None);
     }
-    let asked: Vec<usize> =
-        (0..rows.len()).filter(|k| rows[*k].neighbour.is_some() && (rows[*k].want != "G0" || rows[*k].gap_before.unwrap_or(0.0) > 1e-9)).collect();
+    let asked: Vec<usize> = (0..rows.len())
+        .filter(|k| rows[*k].neighbour.is_some() && (rows[*k].want != "G0" || rows[*k].gap_before.unwrap_or(0.0) > 1e-9))
+        .collect();
     let level = asked.iter().map(|k| rank_s(&rows[*k].want)).fold(0.0, f64::max);
     let mut surf = if level > 0.0 { room_to_match(&before, level)? } else { before.clone() };
     let askedrows: Vec<&MatchRow> = asked.iter().map(|k| &rows[*k]).collect();
@@ -1477,7 +1511,10 @@ pub fn sweep_match(
         for i in 0..=16 {
             for j in 0..=16 {
                 let (x, y) = (i as f64 / 16.0, j as f64 / 16.0);
-                moved = moved.max(dist(s::point(&before, a0 + (a1 - a0) * x, b0 + (b1 - b0) * y), s::point(&surf, c0 + (c1 - c0) * x, d0 + (d1 - d0) * y)));
+                moved = moved.max(dist(
+                    s::point(&before, a0 + (a1 - a0) * x, b0 + (b1 - b0) * y),
+                    s::point(&surf, c0 + (c1 - c0) * x, d0 + (d1 - d0) * y),
+                ));
             }
         }
     }
@@ -1494,7 +1531,8 @@ pub fn patch_match(
     edges: &[&str],
 ) -> Result<(Doc, Vec<MatchRow>), Fail> {
     let surf = surface_of(out, id)?.clone();
-    let mut rows: Vec<MatchRow> = edges.iter().enumerate().map(|(i, e)| MatchRow::new(i + 1, e, want.get(i).map(|x| x.as_str()).unwrap_or("G0"))).collect();
+    let mut rows: Vec<MatchRow> =
+        edges.iter().enumerate().map(|(i, e)| MatchRow::new(i + 1, e, want.get(i).map(|x| x.as_str()).unwrap_or("G0"))).collect();
     let near = |a: &Curve, b: &Curve| -> f64 {
         let mut m = 0.0f64;
         let (lo, hi) = c::domain(a);
@@ -1531,7 +1569,8 @@ pub fn patch_match(
     }
     // Matching one edge moves the control points next to the corners, which the perpendicular pair shares: the second pair
     // keeps the corner control points the first pair left (matchSurface keepEnds), so the first pair stays on its neighbours.
-    let usable: Vec<&MatchRow> = rows.iter().filter(|r| r.neighbour.as_ref().is_some_and(|n| dc::item(out, &n.surface).is_some())).collect();
+    let usable: Vec<&MatchRow> =
+        rows.iter().filter(|r| r.neighbour.as_ref().is_some_and(|n| dc::item(out, &n.surface).is_some())).collect();
     let (out2, surf2) = match_rows(out, id, &surf, &usable, true)?;
     measure_rows(&out2, &surf2, &mut rows)?;
     Ok((out2, rows))
@@ -1606,10 +1645,17 @@ pub fn fill_build(doc: &Doc, o: &FillBuildOpts, fill_name: Option<&str>) -> Resu
                 }
                 let sf = it.surface().ok_or_else(|| no_item(surface))?;
                 if edge_trimmed(sf, it.trim.as_ref(), edge)? {
-                    return Err(Fail::with("nurbs.err.fill_trimmed", vec![("name", FailVar::Text(if it.name.is_empty() { it.id.clone() } else { it.name.clone() }))]));
+                    return Err(Fail::with(
+                        "nurbs.err.fill_trimmed",
+                        vec![("name", FailVar::Text(if it.name.is_empty() { it.id.clone() } else { it.name.clone() }))],
+                    ));
                 }
                 edges.push((
-                    nf::FillEdge { curve: s::edge_curve(sf, edge).map_err(code_g)?, neighbor: Some(sf.clone()), matching: Some(matching.into()) },
+                    nf::FillEdge {
+                        curve: s::edge_curve(sf, edge).map_err(code_g)?,
+                        neighbor: Some(sf.clone()),
+                        matching: Some(matching.into()),
+                    },
                     Some((it.id.clone(), edge.clone())),
                     want,
                 ));
@@ -1651,7 +1697,16 @@ pub fn fill_build(doc: &Doc, o: &FillBuildOpts, fill_name: Option<&str>) -> Resu
             surface: edges[m.index].1.as_ref().map(|x| x.0.clone()),
         })
         .collect();
-    let mut report = FillBuilt { n, edges: rows, seam: r.seams, folded: r.folded, met: r.met && !r.folded, height: r.height, join: closing_set(&out), joined: false };
+    let mut report = FillBuilt {
+        n,
+        edges: rows,
+        seam: r.seams,
+        folded: r.folded,
+        met: r.met && !r.folded,
+        height: r.height,
+        join: closing_set(&out),
+        joined: false,
+    };
     if o.join {
         let Some(j) = report.join.clone() else { return Err(Fail::new("nurbs.err.fill_no_solid")) };
         out = join_set(&out, &j)?;
@@ -1706,12 +1761,15 @@ pub fn join_curves(doc: &Doc, o: &JoinOpts, host: Option<&JoinHost>) -> Result<(
         list.push((cv, if it.name.is_empty() { id.clone() } else { it.name.clone() }));
     }
     let word = |k: &str| -> String {
-        host.and_then(|h| h.names.get(k).cloned()).unwrap_or_else(|| match k {
-            "line" => "Line",
-            "arc" => "Arc",
-            "circle" => "Circle",
-            _ => "Edge curve",
-        }.to_string())
+        host.and_then(|h| h.names.get(k).cloned()).unwrap_or_else(|| {
+            match k {
+                "line" => "Line",
+                "arc" => "Arc",
+                "circle" => "Circle",
+                _ => "Edge curve",
+            }
+            .to_string()
+        })
     };
     let mut fitted = 0.0f64;
     if let Some(h) = host {
@@ -1735,10 +1793,14 @@ pub fn join_curves(doc: &Doc, o: &JoinOpts, host: Option<&JoinHost>) -> Result<(
         Err("nurbs.err.join_gap") => {
             let runs = chain(&curves, o.tol)?;
             if runs.len() > 1 {
-                let ends: Vec<(usize, P3)> = curves.iter().enumerate().flat_map(|(i, cv)| {
-                    let x = c::ends_of(cv);
-                    [(i, x.0), (i, x.1)]
-                }).collect();
+                let ends: Vec<(usize, P3)> = curves
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, cv)| {
+                        let x = c::ends_of(cv);
+                        [(i, x.0), (i, x.1)]
+                    })
+                    .collect();
                 for q in &ends {
                     let meet: Vec<&(usize, P3)> = ends.iter().filter(|r| dist(q.1, r.1) <= o.tol).collect();
                     if meet.len() > 2 {
@@ -1776,7 +1838,12 @@ pub fn join_curves(doc: &Doc, o: &JoinOpts, host: Option<&JoinHost>) -> Result<(
                 let nm = |x: Option<usize>| x.map(|i| list[i].1.clone()).unwrap_or_default();
                 return Err(Fail::with(
                     "nurbs.err.join_apart",
-                    vec![("a", FailVar::Text(nm(a))), ("b", FailVar::Text(nm(b))), ("gap", FailVar::Num(js::round(gap))), ("tol", FailVar::Num(o.tol))],
+                    vec![
+                        ("a", FailVar::Text(nm(a))),
+                        ("b", FailVar::Text(nm(b))),
+                        ("gap", FailVar::Num(js::round(gap))),
+                        ("tol", FailVar::Num(o.tol)),
+                    ],
                 ));
             }
             runs[0].curve.clone()
@@ -1784,11 +1851,27 @@ pub fn join_curves(doc: &Doc, o: &JoinOpts, host: Option<&JoinHost>) -> Result<(
         Err(e) => return Err(Fail::new(e)),
     };
     let ends = c::ends_of(&curve);
-    let mut report = JoinReport { count: list.len(), closed: dist(ends.0, ends.1) <= o.tol, fitted, smooth: false, rounded: None, kept: None, moved: None, tol: None };
+    let mut report = JoinReport {
+        count: list.len(),
+        closed: dist(ends.0, ends.1) <= o.tol,
+        fitted,
+        smooth: false,
+        rounded: None,
+        kept: None,
+        moved: None,
+        tol: None,
+    };
     if o.smooth {
         let r = f::round_corners(&curve, o.smooth_tol)?;
         curve = r.curve;
-        report = JoinReport { smooth: true, rounded: Some(r.rounded), kept: Some(r.kept), moved: Some(r.max_deviation), tol: Some(o.smooth_tol), ..report };
+        report = JoinReport {
+            smooth: true,
+            rounded: Some(r.rounded),
+            kept: Some(r.kept),
+            moved: Some(r.max_deviation),
+            tol: Some(o.smooth_tol),
+            ..report
+        };
     }
     Ok((curve, report))
 }
@@ -1841,7 +1924,8 @@ pub fn patch_build(doc: &Doc, o: &PatchBuildOpts) -> Result<(Doc, String, PatchB
     } else {
         let n = if o.curves.len() >= 4 { 4 } else { 3 };
         let ids: Vec<String> = o.curves.iter().take(n).cloned().collect();
-        let w: Vec<String> = (0..n).map(|i| o.continuity.get(i).cloned().flatten().filter(|x| !x.is_empty()).unwrap_or_else(|| "G0".into())).collect();
+        let w: Vec<String> =
+            (0..n).map(|i| o.continuity.get(i).cloned().flatten().filter(|x| !x.is_empty()).unwrap_or_else(|| "G0".into())).collect();
         (curve_ids, want, neighbours_in, crown) = (ids, w, o.neighbours.clone(), o.crown);
     }
     if !(crown.abs() <= 1e6) {
@@ -1873,7 +1957,16 @@ pub fn patch_build(doc: &Doc, o: &PatchBuildOpts) -> Result<(Doc, String, PatchB
         surface = r.coons.surface;
     } else {
         let r = kc::coons_f(&cs[0], &cs[1], &cs[2], &cs[3], 1e-6)?;
-        report = PatchBuilt { exact: r.exact, deviation: r.deviation, corner_gap: r.corner_gap, corner: None, sides: None, patch: None, crown: None, height: None };
+        report = PatchBuilt {
+            exact: r.exact,
+            deviation: r.deviation,
+            corner_gap: r.corner_gap,
+            corner: None,
+            sides: None,
+            patch: None,
+            crown: None,
+            height: None,
+        };
         edges = COONS_EDGES.iter().map(|s| s.to_string()).collect();
         surface = r.surface;
     }
@@ -1977,14 +2070,24 @@ pub fn net_input(doc: &Doc, o: &NetInputOpts) -> Result<NetInput, Fail> {
     }
     if let Some(f) = &o.flat {
         let int = |x: f64| x.is_finite() && x.fract() == 0.0;
-        if !int(f.nu) || !int(f.nv) || f.nu < 2.0 || f.nv < 2.0 || !(f.size_u > 0.0) || !(f.size_v > 0.0) || !f.size_u.is_finite() || !f.size_v.is_finite() {
+        if !int(f.nu)
+            || !int(f.nv)
+            || f.nu < 2.0
+            || f.nv < 2.0
+            || !(f.size_u > 0.0)
+            || !(f.size_v > 0.0)
+            || !f.size_u.is_finite()
+            || !f.size_v.is_finite()
+        {
             return Err(Fail::new("nurbs.err.net_flat"));
         }
         if f.nu * f.nv > c::MAX_CVS as f64 {
             return Err(Fail::with("nurbs.err.too_many", vec![("max", FailVar::Num(c::MAX_CVS as f64))]));
         }
         let (nu, nv) = (f.nu as usize, f.nv as usize);
-        let grid = (0..nu).map(|i| (0..nv).map(|j| [f.size_u * i as f64 / (nu - 1) as f64, f.size_v * j as f64 / (nv - 1) as f64, 0.0]).collect()).collect();
+        let grid = (0..nu)
+            .map(|i| (0..nv).map(|j| [f.size_u * i as f64 / (nu - 1) as f64, f.size_v * j as f64 / (nv - 1) as f64, 0.0]).collect())
+            .collect();
         return Ok(NetInput { source: "flat", grid, weights: None, turned: 0 });
     }
     let mut list: Vec<Curve> = Vec::new();

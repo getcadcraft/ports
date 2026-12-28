@@ -413,7 +413,8 @@ fn measure(ring: &mut [RingEdge], surfaces: &[Surface], tol: &Tol) -> (Vec<(Edge
                 let nb_n = if flip { mul(nbf.n, -1.0) } else { nbf.n };
                 let ka = s::normal_curvature(sf, u, vv, d);
                 let nbs = ring[i].neighbor.as_ref().unwrap_or(sf);
-                let kb = s::normal_curvature(nbs, nbf.uv.0, nbf.uv.1, norm(sub(d, mul(nb_n, dot(d, nb_n))))) * (if flip { -1.0 } else { 1.0 });
+                let kb =
+                    s::normal_curvature(nbs, nbf.uv.0, nbf.uv.1, norm(sub(d, mul(nb_n, dot(d, nb_n))))) * (if flip { -1.0 } else { 1.0 });
                 let diff = (ka - kb).abs();
                 let big = f64::max(ka.abs(), kb.abs());
                 if diff > dk {
@@ -440,7 +441,11 @@ fn measure(ring: &mut [RingEdge], surfaces: &[Surface], tol: &Tol) -> (Vec<(Edge
         }
         for u in 1..8 {
             for vv in 1..8 {
-                if dot(s::normal(&surfaces[i], u as f64 / 8.0, vv as f64 / 8.0), s::normal(&surfaces[i], (u as f64 - 0.5) / 8.0, (vv as f64 - 0.5) / 8.0)) < 0.3 {
+                if dot(
+                    s::normal(&surfaces[i], u as f64 / 8.0, vv as f64 / 8.0),
+                    s::normal(&surfaces[i], (u as f64 - 0.5) / 8.0, (vv as f64 - 0.5) / 8.0),
+                ) < 0.3
+                {
                     folded = true;
                 }
             }
@@ -489,7 +494,19 @@ fn solve_level(ring: &mut [RingEdge], mid_pt: P3, navg: P3, spans: usize, tol: &
     let edge_mid: Vec<i64> = (0..nr).map(|i| fix(halves[i][0][n - 1], &mut fixed)).collect();
     let own = (nr * (n - 2) * (n - 2)) as i64;
     let seams: Vec<Vec<i64>> = (0..nr)
-        .map(|i| (0..n).map(|b| if b == 0 { edge_mid[i] } else if b == n - 1 { mid } else { own + (i * (n - 2) + b - 1) as i64 }).collect())
+        .map(|i| {
+            (0..n)
+                .map(|b| {
+                    if b == 0 {
+                        edge_mid[i]
+                    } else if b == n - 1 {
+                        mid
+                    } else {
+                        own + (i * (n - 2) + b - 1) as i64
+                    }
+                })
+                .collect()
+        })
         .collect();
     let mut grids: Vec<Vec<Vec<i64>>> = Vec::new();
     for i in 0..nr {
@@ -593,7 +610,9 @@ fn solve_level(ring: &mut [RingEdge], mid_pt: P3, navg: P3, spans: usize, tol: &
             }
         }
         let x = sys.solve().ok_or_else(|| e("nurbs.err.fill_solve"))?;
-        let pt = |id: i64| -> P3 { if id < 0 { fixed[(-1 - id) as usize] } else { [x[id as usize * 3], x[id as usize * 3 + 1], x[id as usize * 3 + 2]] } };
+        let pt = |id: i64| -> P3 {
+            if id < 0 { fixed[(-1 - id) as usize] } else { [x[id as usize * 3], x[id as usize * 3 + 1], x[id as usize * 3 + 2]] }
+        };
         surfaces = grids.iter().map(|ids| patch_of(&knots, ids.iter().map(|r| r.iter().map(|id| pt(*id)).collect()).collect())).collect();
         fields = (0..nr)
             .map(|i| {
@@ -633,7 +652,9 @@ fn solve_level(ring: &mut [RingEdge], mid_pt: P3, navg: P3, spans: usize, tol: &
                             let Some(nbs) = ring[o.nb].neighbor.as_ref() else { return 0.0 };
                             let nb_n = s::normal(nbs, o.uv.0, o.uv.1);
                             let tt = sub(d, mul(nb_n, dot(d, nb_n)));
-                            s::normal_curvature(nbs, o.uv.0, o.uv.1, norm(tt)) * dot(tt, tt) * (if dot(nb_n, o.n) < 0.0 { -1.0 } else { 1.0 })
+                            s::normal_curvature(nbs, o.uv.0, o.uv.1, norm(tt))
+                                * dot(tt, tt)
+                                * (if dot(nb_n, o.n) < 0.0 { -1.0 } else { 1.0 })
                         })
                         .collect()
                 })
@@ -675,7 +696,13 @@ pub struct Fill {
 }
 
 fn sign(x: f64) -> f64 {
-    if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x }
+    if x > 0.0 {
+        1.0
+    } else if x < 0.0 {
+        -1.0
+    } else {
+        x
+    }
 }
 
 /// `fillHole({ edges, height, tol })`: the patches that fill a hole of five to eight edges.
@@ -777,5 +804,16 @@ pub fn fill_hole(edges: &[FillEdge], height: f64, tol: &Tol) -> Result<Fill, Fai
     let mut res: Vec<EdgeResult> = b.edges.iter().map(|x| x.0.clone()).collect();
     res.sort_by_key(|x| x.index);
     let met = res.iter().all(|x| x.met) && b.seams.met;
-    Ok(Fill { surfaces: b.surfaces, edges: res, order: ring.iter().map(|x| x.index).collect(), seams: b.seams, folded: b.folded, centre, normal: navg, spans: b.spans, height, met })
+    Ok(Fill {
+        surfaces: b.surfaces,
+        edges: res,
+        order: ring.iter().map(|x| x.index).collect(),
+        seams: b.seams,
+        folded: b.folded,
+        centre,
+        normal: navg,
+        spans: b.spans,
+        height,
+        met,
+    })
 }

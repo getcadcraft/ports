@@ -60,31 +60,37 @@ fn curves_match_js() {
     let get = |k: &Value| curve(&cs[k.as_str().unwrap_or("")]);
     for c in list(&w["matchCurve"]) {
         let a = &c["args"];
-        let got = res(match_curve(&get(&a[0]), a[1].as_str().unwrap_or(""), &get(&a[2]), a[3].as_str().unwrap_or(""), a[4].as_str().unwrap_or("")), |m| {
-            let mut r = join_json(&m.join);
-            r["want"] = json!(m.want);
-            if let Some(x) = m.refit {
-                r["refit"] = json!(x);
-            }
-            json!({ "curve": curve_json(&m.curve), "report": r })
-        });
+        let got = res(
+            match_curve(&get(&a[0]), a[1].as_str().unwrap_or(""), &get(&a[2]), a[3].as_str().unwrap_or(""), a[4].as_str().unwrap_or("")),
+            |m| {
+                let mut r = join_json(&m.join);
+                r["want"] = json!(m.want);
+                if let Some(x) = m.refit {
+                    r["refit"] = json!(x);
+                }
+                json!({ "curve": curve_json(&m.curve), "report": r })
+            },
+        );
         same(&format!("matchCurve {a}"), &got, &c["r"]);
     }
     for c in list(&w["blendCurve"]) {
         let a = &c["args"];
         let ct = cont(&a[4]);
         let bulge = if a[5].is_null() { [1.0, 1.0] } else { [num(&a[5][0]), num(&a[5][1])] };
-        let got = res(blend_curve(&get(&a[0]), a[1].as_str().unwrap_or(""), &get(&a[2]), a[3].as_str().unwrap_or(""), [&ct[0], &ct[1]], bulge), |b| {
-            let mut r = json!({ "start": joined_json(&b.start), "end": joined_json(&b.end) });
-            if matches!(b.start, Joined::Low(_)) && ct[0] == ct[1] && b.bulge_clamped.is_none() && !matches!(b.end, Joined::High(_)) {
-                r["want"] = json!(ct[0]);
-            } else {
-                r["want"] = if ct[0] == ct[1] { json!(ct[0]) } else { json!(ct) };
-                r["wantEnds"] = json!(b.want_ends);
-                r["bulgeClamped"] = json!(b.bulge_clamped);
-            }
-            json!({ "curve": curve_json(&b.curve), "report": r })
-        });
+        let got = res(
+            blend_curve(&get(&a[0]), a[1].as_str().unwrap_or(""), &get(&a[2]), a[3].as_str().unwrap_or(""), [&ct[0], &ct[1]], bulge),
+            |b| {
+                let mut r = json!({ "start": joined_json(&b.start), "end": joined_json(&b.end) });
+                if matches!(b.start, Joined::Low(_)) && ct[0] == ct[1] && b.bulge_clamped.is_none() && !matches!(b.end, Joined::High(_)) {
+                    r["want"] = json!(ct[0]);
+                } else {
+                    r["want"] = if ct[0] == ct[1] { json!(ct[0]) } else { json!(ct) };
+                    r["wantEnds"] = json!(b.want_ends);
+                    r["bulgeClamped"] = json!(b.bulge_clamped);
+                }
+                json!({ "curve": curve_json(&b.curve), "report": r })
+            },
+        );
         same(&format!("blendCurve {a}"), &got, &c["r"]);
     }
 }
@@ -97,7 +103,8 @@ fn surfaces_match_js() {
     let mut frames = 0;
     for c in list(&w["frame"]) {
         let tc = cc_m3d::nurbs_surface::edge_curve(&get(&json!("S2")), "u0").unwrap_or_else(|e| panic!("{e}"));
-        let got = res(target_frame(&get(&json!("S2")), "u0", &tc, p3(&c["p"])), |f| json!({ "p": f.p, "d": f.d, "n": f.n, "k": f.k, "u": f.u }));
+        let got =
+            res(target_frame(&get(&json!("S2")), "u0", &tc, p3(&c["p"])), |f| json!({ "p": f.p, "d": f.d, "n": f.n, "k": f.k, "u": f.u }));
         same("targetFrame", &got, &c["r"]);
         frames += 1;
     }

@@ -31,7 +31,19 @@ fn dump(d: &Doc) -> Value {
     })
 }
 fn err_json(e: &Fail) -> Value {
-    let vars: serde_json::Map<String, Value> = e.vars.iter().map(|(k, v)| (k.to_string(), match v { FailVar::Num(x) => json!(x), FailVar::Text(t) => json!(t) })).collect();
+    let vars: serde_json::Map<String, Value> = e
+        .vars
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.to_string(),
+                match v {
+                    FailVar::Num(x) => json!(x),
+                    FailVar::Text(t) => json!(t),
+                },
+            )
+        })
+        .collect();
     json!({ "err": e.code, "vars": vars })
 }
 fn row_json(r: &tl::MatchRow) -> Value {
@@ -68,7 +80,9 @@ fn sweep_match_matches_js() {
     ];
     for (name, rails, want, given) in cases {
         let got = match tl::sweep_match(&doc, "s2", &rails, &words(&want), &given, 0.01) {
-            Ok(Some(r)) => json!({ "ok": { "doc": dump(&r.doc), "rails": r.rails.iter().map(row_json).collect::<Vec<_>>(), "moved": r.moved } }),
+            Ok(Some(r)) => {
+                json!({ "ok": { "doc": dump(&r.doc), "rails": r.rails.iter().map(row_json).collect::<Vec<_>>(), "moved": r.moved } })
+            }
             Ok(None) => json!({ "ok": null }),
             Err(e) => err_json(&e),
         };
@@ -126,7 +140,8 @@ fn fill_build_matches_js() {
         same(&format!("fillCurves {name}"), &fill_json(tl::fill_build(&fd, &opts, word)), &w["fillCurves"][name]);
     }
     let bowl = doc_of(&w["bowlDoc"]);
-    let face = |e: &str| -> Vec<tl::FillIn> { (1..=5).map(|i| tl::FillIn::Face { surface: format!("s{i}"), edge: e.to_string() }).collect() };
+    let face =
+        |e: &str| -> Vec<tl::FillIn> { (1..=5).map(|i| tl::FillIn::Face { surface: format!("s{i}"), edge: e.to_string() }).collect() };
     let g = |l: &str| vec![Some(l.to_string()); 5];
     let mut bad_edge = face("v0");
     bad_edge[0] = tl::FillIn::Face { surface: "s1".into(), edge: "zz".into() };
@@ -152,7 +167,12 @@ fn join_curves_matches_js() {
     let w = parse(ORACLE);
     let doc = doc_of(&w["joinDoc"]);
     let ids = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let j = |c: &[&str], smooth: Option<f64>| tl::JoinOpts { curves: ids(c), tol: 0.01, smooth: smooth.is_some(), smooth_tol: smooth.unwrap_or(0.0) };
+    let j = |c: &[&str], smooth: Option<f64>| tl::JoinOpts {
+        curves: ids(c),
+        tol: 0.01,
+        smooth: smooth.is_some(),
+        smooth_tol: smooth.unwrap_or(0.0),
+    };
     let line = |a: [f64; 3], b: [f64; 3]| tl::EdgeIn { kind: "line".into(), a, at: a, b, circ: None, closed: false, points: vec![] };
     let host = tl::JoinHost {
         names: HashMap::new(),

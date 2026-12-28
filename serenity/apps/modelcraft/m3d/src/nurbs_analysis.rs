@@ -175,7 +175,13 @@ pub fn read_net_table(text: &str) -> Result<NetTable, Fail> {
     if lines.len() > max + 1 {
         return Err(Fail::with("nurbs.err.too_many", vec![("max", FailVar::Num(max as f64))]));
     }
-    let sep = if lines[0].0.contains('\t') { '\t' } else if lines[0].0.contains(';') { ';' } else { ',' };
+    let sep = if lines[0].0.contains('\t') {
+        '\t'
+    } else if lines[0].0.contains(';') {
+        ';'
+    } else {
+        ','
+    };
     let cells = |l: &str| -> Vec<String> {
         l.split(sep)
             .map(|c| {
@@ -209,7 +215,13 @@ pub fn read_net_table(text: &str) -> Result<NetTable, Fail> {
             let v = if raw.is_empty() { f64::NAN } else { crate::js::str_num(&if sep == ',' { raw } else { raw.replacen(',', ".", 1) }) };
             if v.is_finite() { Ok(v) } else { Err(line_err(*at)) }
         };
-        let p = P { i: num("row")?, j: num("column")?, w: if col("weight").is_none() { 1.0 } else { num("weight")? }, p: [num("x")?, num("y")?, num("z")?], at: *at };
+        let p = P {
+            i: num("row")?,
+            j: num("column")?,
+            w: if col("weight").is_none() { 1.0 } else { num("weight")? },
+            p: [num("x")?, num("y")?, num("z")?],
+            at: *at,
+        };
         if !crate::js::is_integer(p.i) || !crate::js::is_integer(p.j) {
             return Err(line_err(*at));
         }
@@ -246,7 +258,9 @@ pub fn read_net_table(text: &str) -> Result<NetTable, Fail> {
             ));
         }
     }
-    let at = |f: &dyn Fn(&P) -> f64| -> Vec<Vec<f64>> { rows.iter().map(|row| row.iter().map(|k| f(&points[k.unwrap_or(0)])).collect()).collect() };
+    let at = |f: &dyn Fn(&P) -> f64| -> Vec<Vec<f64>> {
+        rows.iter().map(|row| row.iter().map(|k| f(&points[k.unwrap_or(0)])).collect()).collect()
+    };
     let grid: Vec<Vec<[f64; 3]>> = rows.iter().map(|row| row.iter().map(|k| points[k.unwrap_or(0)].p).collect()).collect();
     let weights = if points.iter().any(|p| p.w != 1.0) { Some(at(&|p| p.w)) } else { None };
     Ok(NetTable { grid, weights })

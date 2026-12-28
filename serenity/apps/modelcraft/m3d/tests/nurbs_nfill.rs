@@ -19,7 +19,19 @@ use serde_json::{Value, json};
 const ORACLE: &str = include_str!("data/nurbs_nfill_oracle.json");
 
 fn err_json(e: &Fail) -> Value {
-    let vars: serde_json::Map<String, Value> = e.vars.iter().map(|(k, v)| (k.to_string(), match v { FailVar::Num(x) => json!(x), FailVar::Text(t) => json!(t) })).collect();
+    let vars: serde_json::Map<String, Value> = e
+        .vars
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.to_string(),
+                match v {
+                    FailVar::Num(x) => json!(x),
+                    FailVar::Text(t) => json!(t),
+                },
+            )
+        })
+        .collect();
     json!({ "err": e.code, "vars": vars })
 }
 fn s_out(sf: &s::Surface) -> Value {
@@ -37,7 +49,9 @@ fn loose(path: &str, got: &Value, want: &Value, out: &mut Vec<String>) {
                 out.push(format!("{path}: {a} != {b}"));
             }
         }
-        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).enumerate().for_each(|(i, (x, y))| loose(&format!("{path}[{i}]"), x, y, out)),
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            a.iter().zip(b).enumerate().for_each(|(i, (x, y))| loose(&format!("{path}[{i}]"), x, y, out))
+        }
         (Value::Object(a), Value::Object(b)) => {
             for (k, y) in b {
                 match a.get(k) {
@@ -57,7 +71,8 @@ fn order_ring_matches_js() {
     let w = parse(ORACLE);
     let curves: Vec<_> = list(&w["ordCurves"]).iter().map(curve).collect();
     for (k, idx) in [[0usize, 1, 2, 3, 4, 5], [2, 0, 4, 1, 5, 3]].iter().enumerate() {
-        let cs: Vec<_> = idx.iter().map(|i| if i % 2 == 1 { cc_m3d::nurbs_curve::reverse(&curves[*i]) } else { curves[*i].clone() }).collect();
+        let cs: Vec<_> =
+            idx.iter().map(|i| if i % 2 == 1 { cc_m3d::nurbs_curve::reverse(&curves[*i]) } else { curves[*i].clone() }).collect();
         let got = match order_ring(&cs, 0.01) {
             Ok(o) => json!({ "ok": o.iter().map(|x| json!({ "i": x.i, "flip": x.flip })).collect::<Vec<_>>() }),
             Err(e) => err_json(&e),
@@ -72,7 +87,14 @@ fn order_ring_matches_js() {
         };
         same(&format!("orderRing n={n}"), &got, &w["ordErr"][k]);
     }
-    assert_eq!((MIN_EDGES, MAX_EDGES, CLOSE), (w["consts"]["MIN_EDGES"].as_u64().unwrap_or(0) as usize, w["consts"]["MAX_EDGES"].as_u64().unwrap_or(0) as usize, num(&w["consts"]["CLOSE"])));
+    assert_eq!(
+        (MIN_EDGES, MAX_EDGES, CLOSE),
+        (
+            w["consts"]["MIN_EDGES"].as_u64().unwrap_or(0) as usize,
+            w["consts"]["MAX_EDGES"].as_u64().unwrap_or(0) as usize,
+            num(&w["consts"]["CLOSE"])
+        )
+    );
 }
 
 #[test]
@@ -83,7 +105,11 @@ fn fill_hole_matches_js() {
         let name = c["name"].as_str().unwrap_or("?");
         let edges: Vec<FillEdge> = list(&c["edges"])
             .iter()
-            .map(|e| FillEdge { curve: curve(&e["curve"]), neighbor: if e["neighbor"].is_null() { None } else { Some(surf(&e["neighbor"])) }, matching: e["match"].as_str().map(|x| x.to_string()) })
+            .map(|e| FillEdge {
+                curve: curve(&e["curve"]),
+                neighbor: if e["neighbor"].is_null() { None } else { Some(surf(&e["neighbor"])) },
+                matching: e["match"].as_str().map(|x| x.to_string()),
+            })
             .collect();
         let height = c["o"]["height"].as_f64().unwrap_or(0.0);
         let got = match fill_hole(&edges, height, &TOL) {
