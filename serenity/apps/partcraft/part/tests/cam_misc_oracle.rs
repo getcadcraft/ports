@@ -1,5 +1,6 @@
-//! the triangular tabs of cam-tabs.js, cam-helix.js, cam-order.js and cam-hold.js (0.17.0) against the JS: `tests/cam_misc_oracle.mjs`
-//! ran them under node and saved what they answered (`tests/data/cam_misc_oracle.json`); every case is replayed here and compared, numbers at 1e-9 (relative).
+//! The triangular tabs of cam-tabs.js, cam-helix.js, cam-order.js and cam-hold.js (0.17.0) against the JS:
+//! `tests/cam_misc_oracle.mjs` ran them under node and saved what they answered (`tests/data/cam_misc_oracle.json`);
+//! every case is replayed here and compared, numbers at 1e-9 (relative).
 
 use cc_part::cam_helix as hx;
 use cc_part::cam_hold as hd;
