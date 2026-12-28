@@ -52,6 +52,7 @@ pub mod guides_file;
 pub mod htmlpage;
 pub mod i18n;
 pub mod jsv;
+pub mod laser_file;
 pub mod layerstates_file;
 pub mod m3dmodel;
 pub mod metafile;
