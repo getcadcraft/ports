@@ -70,6 +70,7 @@ pub mod raster;
 pub mod session_file;
 pub mod shapefile;
 pub mod small;
+pub mod solid_imprint;
 pub mod svgin;
 pub mod svgread;
 pub mod text;
