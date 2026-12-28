@@ -61,6 +61,7 @@ pub mod plotstyle;
 pub mod props;
 pub mod raster;
 pub mod shapefile;
+pub mod session_file;
 pub mod small;
 pub mod svgin;
 pub mod svgread;
