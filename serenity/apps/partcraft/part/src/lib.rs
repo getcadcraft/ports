@@ -99,6 +99,7 @@ pub mod cam_posts_builtin;
 pub mod cam_radial;
 pub mod cam_relief;
 pub mod cam_rough3d;
+pub mod cam_rotary_drop;
 pub mod cam_setup_sheet;
 pub mod cam_sim;
 pub mod cam_tabs;
