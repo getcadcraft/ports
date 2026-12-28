@@ -16,7 +16,7 @@ function build() {
   const Tr = (a, b, c, fi) => { idx.push(a, b, c); triFace.push(fi); };
   const face = (rec) => { faces.push(rec); return faces.length - 1; };
   const line = (a, b, f1, f2) => edges.push({ type: 'line', a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], key: [f1, f2].sort().join('|') });
-  const circle = (c, r, z, f1, f2) => edges.push({ type: 'circle', a: [c[0] + r, c[1], z], b: [c[0] + r, c[1], z], at: [c[0] - r, c[1], z], key: [f1, f2].sort().join('|') });
+  const circle = (c, r, z, f1, f2) => edges.push({ type: 'circle', a: [c[0] + r, c[1], z], b: [c[0] + r, c[1], z], at: [c[0] - r, c[1], z], circ: { c: [c[0], c[1], z], n: [0, 0, 1], r }, key: [f1, f2].sort().join('|') });
   const rectLines = (r, z, f1, tag) => { const [x0, y0, x1, y1] = r; const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; pts.forEach((p, i) => { const q = pts[(i + 1) % 4]; line([p[0], p[1], z], [q[0], q[1], z], f1, tag + 'abcd'[i]); }); };
   // a rectangle with a rectangular opening, facing up
   const frame = (fi, z, o, h) => {
@@ -69,6 +69,8 @@ function build() {
   ring(plane('f3.top', 12, [82, 15, 12]), 12, Cc, hC, 7);
   wall(cyl('f3.hole', hC, 7, [97, 15, 6]), hC, 7, 12, 0);
   rectLines(Cc, 12, 'f3.top', 'f3.w'); circle(hC, 7, 12, 'f3.top', 'f3.hole'); circle(hC, 7, 0, 'f3.hole', 'f3.bot');
+  line([110, 0, 4], [110, 30, 4], 'f4.top', 'f4.ea'); line([130, 0, 12], [130, 30, 12], 'f4.top', 'f4.eb');
+  line([110, 0, 4], [130, 0, 12], 'f4.top', 'f4.ec'); line([110, 30, 4], [130, 30, 12], 'f4.top', 'f4.ed'); line([110, 0, 4], [110, 0, 10], 'f4.top', 'f4.ee');
   // D: a wedge 20 x 30, its top sloping from z 4 (x 110) to z 12 (x 130)
   { const fi = plane('f4.top', 4, [120, 15, 8], [-0.3714, 0, 0.9285]); const q = [V(110, 0, 4), V(130, 0, 12), V(130, 30, 12), V(110, 30, 4)]; Tr(q[0], q[1], q[2], fi); Tr(q[0], q[2], q[3], fi); }
   { const fi = plane('f4.bottom', 0, [120, 15, 0], [0, 0, -1]); const q = [[110, 0], [130, 0], [130, 30], [110, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
@@ -97,7 +99,7 @@ const tools = {
   cham: T.newTool('chamfer', { id: 't4' }), face50: T.newTool('face', { id: 't5' }), drill4: T.newTool('drill', { id: 't6', d: 4 }), ball4: T.newTool('ball', { id: 't7', d: 4 }), bull6: T.newTool('bull', { id: 't8', d: 6, cornerR: 1 }),
 };
 const faceRef = (name) => { const f = regen.faces.find((x) => x.name === name); return { name, at: f.at.slice() }; };
-const edgeRef = (key) => { const e = regen.edges.find((x) => x.key === key); return { faces: key.split('|'), at: e.at.slice() }; };
+const edgeRef = (key0) => { const key = key0.split('|').sort().join('|'); const e = regen.edges.find((x) => x.key === key); if (!e) throw new Error('no edge ' + key); return { faces: key.split('|'), at: e.at.slice() }; };
 const cases = [];
 const fnv = (s) => { let h = 0xcbf29ce484222325n; for (const b of Buffer.from(s, 'utf8')) { h ^= BigInt(b); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; } return h.toString(16); };
 function study(ops, setupOver = {}, toolList = Object.values(tools)) {
@@ -118,7 +120,7 @@ function addCase(name, ops, setupOver, cell = 1) {
     const prog = P.generateProgram(st, regen, { sim, model, simFor: (m) => new S.Sim(m, { cell }) });
     const text = {};
     for (const post of ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
-    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 100 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
+    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 60 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
   } catch (e) { out = { error: e.message }; }
   cases.push({ name, study: L.enc(st), cell, out });
 }
@@ -173,6 +175,19 @@ addCase('parallel_bottom', [op('parallel', 't7', {}, { stepover: 0.3, bottom: 6 
 addCase('parallel_drill_error', [op('parallel', 't3', {}, {})]);
 addCase('parallel_after_rough', [op('face', 't5', {}, { stepdown: 6 }, { id: 'pr1' }), op('parallel', 't7', {}, { stepover: 0.4 }, { id: 'pr2' })]);
 addCase('parallel_two_sided', [op('parallel', 't7', {}, { stepover: 0.4 }, { id: 'pt1' })], { sides: { about: 'x', split: null, overlap: 2, pins: [], pinTool: null, pinDepth: 6, pinDia: null } });
+const ref = (k, rev) => ({ ...edgeRef(k), ...(rev ? { rev: true } : {}) });
+const wedge = (...ks) => ks.map((k) => 'f4.top|f4.' + k).map(edgeRef);
+addCase('blend_two_lines', [op('blend', 't7', { edges: wedge('ea', 'eb') }, { stepover: 0.3 })]);
+addCase('blend_across', [op('blend', 't7', { edges: wedge('ea', 'eb') }, { stepover: 0.25, along: false, zigzag: false })]);
+addCase('blend_rails', [op('blend', 't7', { edges: wedge('ec', 'ed') }, { stepover: 0.3, tolerance: 0.02 })]);
+addCase('blend_twisted', [op('blend', 't7', { edges: wedge('ea', 'ed', 'ec', 'eb') }, { stepover: 0.4 })]);
+addCase('blend_rev_ticks', [op('blend', 't8', { edges: wedge('ea', 'eb'), lines: [ref('f4.top|f4.eb', true), ref('f4.top|f4.ea', false)] }, { stepover: 0.3, leave: 0.1 })]);
+addCase('blend_closed', [op('blend', 't7', { edges: [edgeRef('f1.hole|f1.bot'), edgeRef('f1.pfloor|f1.hole')] }, { stepover: 0.3 })]);
+addCase('blend_few', [op('blend', 't7', { edges: wedge('ea') }, {})]);
+addCase('blend_none', [op('blend', 't7', {}, {})]);
+addCase('blend_branch', [op('blend', 't7', { edges: wedge('ea', 'ec', 'ee') }, {})]);
+addCase('blend_mixed', [op('blend', 't7', { edges: [edgeRef('f1.hole|f1.bot'), ...wedge('ea')] }, {})]);
+addCase('blend_flat_tool', [op('blend', 't1', { edges: wedge('ea', 'eb') }, {})]);
 addCase('scallop_ball', [op('scallop', 't7', {}, { height: 0.05 })]);
 addCase('scallop_top', [op('scallop', 't7', {}, { height: 0.08, from: 'top', climb: false })]);
 addCase('scallop_bull', [op('scallop', 't8', {}, { height: 0.05, leave: 0.2, slopeFrom: 5 })]);

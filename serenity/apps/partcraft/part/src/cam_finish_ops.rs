@@ -1,12 +1,13 @@
 //! cam-finish.js (0.17.0): the operations `opParallel` and `opScallop`, on the operation context and the mesh `Dropper`.
 
+use crate::cam_blend::{BlendIn, Piece, blend_passes, blend_problem, cut_pass, gather_lines};
 use crate::cam_ctx::{Ctx, OpFn};
 use crate::cam_dropper::{DropOpts, Dropper};
 use crate::cam_finish::{
     CutDropper, EmitCtx, FinishHeights, cut_line, emit_runs, finish_heights, iso_lines, simplify, spacing_for, surface_distance,
 };
 use crate::cam_paths::Path;
-use crate::i18n::t;
+use crate::i18n::{F, t};
 use crate::js;
 use crate::jv;
 use serde_json::Value;
@@ -234,7 +235,120 @@ pub fn op_scallop(op: &Value, ctx: &mut Ctx, pa: &mut Path) -> R {
     Ok(())
 }
 
-/// `FINISH_OPS`.
+fn flat2(p: &[f64], q: &[f64]) -> f64 {
+    js::hypot2(q[0] - p[0], q[1] - p[1])
+}
+
+/// `opBlend(op, ctx, P)`: passes blended between the lines of picked edges, dropped onto the model.
+pub fn op_blend(op: &Value, ctx: &mut Ctx, pa: &mut Path) -> R {
+    let model = ctx.model.clone();
+    let tool = ctx.tool.clone();
+    let p = op["params"].clone();
+    // picked(op, model)
+    let edges = jv::arr(op["geo"].get("edges")).to_vec();
+    if edges.is_empty() {
+        return Err(t("mfg.blend.few", &[]));
+    }
+    let mut idx: Vec<i64> = Vec::new();
+    for r in &edges {
+        let k = model.edge_index(r);
+        if k < 0 {
+            return Err(t("mfg.err.edge_gone", &[]));
+        }
+        if !idx.contains(&k) {
+            idx.push(k);
+        }
+    }
+    let mut pieces = Vec::new();
+    for &i in &idx {
+        let pts = model.edge_path(i as usize).ok_or_else(|| t("mfg.blend.no_shape", &[]))?;
+        pieces.push(Piece { i, pts });
+    }
+    let prefs: Vec<(i64, bool)> =
+        jv::arr(op["geo"].get("lines")).iter().map(|r| (model.edge_index(r), jv::truthy(r.get("rev")))).filter(|r| r.0 >= 0).collect();
+    let lines = gather_lines(&pieces, &prefs);
+    if let Some(bad) = lines.iter().position(|l| l.error.is_some()) {
+        return Err(blend_problem("branch", None, bad));
+    }
+    let h = finish_heights_of(op, ctx);
+    let dr = Dropper::new(&model, &tool, &DropOpts { leave: pn(&p, "leave"), floor: h.floor, ..DropOpts::default() })?;
+    let s = pn(&p, "stepover") * pn(&tool, "d");
+    let along = jv::truthy(p.get("along"));
+    let input: Vec<BlendIn> = lines.iter().map(|l| BlendIn { pts: l.pts.clone(), closed: l.closed, rev: l.rev }).collect();
+    let b = blend_passes(&input, s, along, 1.0);
+    if let Some(e) = b.error {
+        return Err(blend_problem(e, b.lines, 0));
+    }
+    for &i in &b.twisted {
+        let key = if lines.get(i).is_some_and(|l| l.rev) { "mfg.blend.twist_ticked" } else { "mfg.blend.twist" };
+        ctx.warn(t(key, &[("n", F::N((i + 1) as f64))]), None);
+    }
+    let mut passes: Vec<Vec<[f64; 2]>> = b.passes.clone();
+    if along && passes.len() > 1 {
+        let inward = |a: &[[f64; 2]], c: &[[f64; 2]]| -> Vec<[f64; 2]> {
+            a.iter()
+                .enumerate()
+                .map(|(j, q)| {
+                    let o = c.get(j).copied().unwrap_or([f64::NAN, f64::NAN]);
+                    let d = flat2(q, &o);
+                    if d > 1e-6 { [q[0] + ((o[0] - q[0]) * 1e-4) / d, q[1] + ((o[1] - q[1]) * 1e-4) / d] } else { *q }
+                })
+                .collect()
+        };
+        let n = passes.len();
+        passes[0] = inward(&b.passes[0], &b.passes[1]);
+        passes[n - 1] = inward(&b.passes[n - 1], &b.passes[n - 2]);
+    } else if !along {
+        for pass in passes.iter_mut() {
+            let m = pass.len().saturating_sub(1);
+            for (a, c) in [(0usize, 1usize), (m, m.wrapping_sub(1))] {
+                let (Some(qa), Some(qb)) = (pass.get(a).copied(), pass.get(c).copied()) else { continue };
+                let d = flat2(&qa, &qb);
+                if d > 1e-3 {
+                    pass[a] = [qa[0] + ((qb[0] - qa[0]) * 1e-4) / d, qa[1] + ((qb[1] - qa[1]) * 1e-4) / d];
+                }
+            }
+        }
+    }
+    let tol = pn(&p, "tolerance");
+    let mut runs: Vec<Vec<[f64; 3]>> = Vec::new();
+    let mut flip = false;
+    let mut cut_short = 0usize;
+    for pass in &passes {
+        let mut parts = cut_pass(&dr, pass, tol);
+        if parts.len() != 1 {
+            cut_short += 1;
+        } else if let (Some(a), Some(z), Some(f0), Some(fl)) = (parts[0].first(), parts[0].last(), pass.first(), pass.last()) {
+            if flat2(a, f0) > 0.05 || flat2(z, fl) > 0.05 {
+                cut_short += 1;
+            }
+        }
+        if flip {
+            parts.reverse();
+            for r in parts.iter_mut() {
+                r.reverse();
+            }
+        }
+        runs.extend(parts);
+        if jv::truthy(p.get("zigzag")) {
+            flip = !flip;
+        }
+    }
+    if cut_short > 0 {
+        ctx.warn(t("mfg.blend.cut_short", &[("n", F::N(cut_short as f64))]), None);
+    }
+    if runs.is_empty() {
+        ctx.warn(t("mfg.finish.nothing", &[]), None);
+        return Ok(());
+    }
+    emit_runs_ctx(&runs, ctx, &h, pa, &dr, tol, 2.5 * js::max(s, b.spacing));
+    ctx.info_set("lines", jv::unum(passes.len()));
+    ctx.info_set("pieces", jv::unum(runs.len()));
+    ctx.info_set("stepover", jv::num(b.spacing));
+    Ok(())
+}
+
+/// `FINISH_OPS` and the blend.
 pub fn finish_ops() -> Vec<(&'static str, OpFn)> {
-    vec![("parallel", op_parallel), ("scallop", op_scallop)]
+    vec![("parallel", op_parallel), ("scallop", op_scallop), ("blend", op_blend)]
 }
