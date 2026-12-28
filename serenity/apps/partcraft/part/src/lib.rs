@@ -70,6 +70,7 @@ pub mod cam_finished;
 pub mod cam_fixcheck;
 pub mod cam_fixes;
 pub mod cam_fixtures;
+pub mod cam_flats;
 pub mod cam_fmt;
 pub mod cam_geo;
 pub mod cam_helix;
