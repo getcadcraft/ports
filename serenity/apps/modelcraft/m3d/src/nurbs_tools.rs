@@ -1792,3 +1792,273 @@ pub fn join_curves(doc: &Doc, o: &JoinOpts, host: Option<&JoinHost>) -> Result<(
     }
     Ok((curve, report))
 }
+
+// ------------------------------------------------------------------------------------------------ MW.1258 patch from curves, MW.1367 net input
+
+use crate::nurbs_construct as kc;
+
+/// The options of [`patch_build`].
+#[derive(Clone, Debug, Default)]
+pub struct PatchBuildOpts {
+    /// Rebuild this patch item in place from what it was made from (its curves and continuities), with the new crown.
+    pub surface: Option<String>,
+    pub curves: Vec<String>,
+    pub continuity: Vec<Option<String>>,
+    pub neighbours: Vec<Option<(String, String)>>,
+    pub crown: f64,
+    pub name: String,
+}
+
+/// The report of [`patch_build`].
+#[derive(Clone, Debug)]
+pub struct PatchBuilt {
+    pub exact: bool,
+    pub deviation: f64,
+    pub corner_gap: f64,
+    /// Three curves: the point the degenerate edge sits at, and the surface edge of each curve.
+    pub corner: Option<P3>,
+    pub sides: Option<Vec<String>>,
+    /// The matched-edges table, when any edge was asked above G0.
+    pub patch: Option<Vec<MatchRow>>,
+    pub crown: Option<f64>,
+    pub height: Option<f64>,
+}
+
+/// `patchBuild(doc, o, curveList)` (MW.1258): the patch from its curves (three or four), then the edges matched to their
+/// neighbours, then the crown, which keeps each matched edge's tangent or curvature. The item keeps what it was made from.
+pub fn patch_build(doc: &Doc, o: &PatchBuildOpts) -> Result<(Doc, String, PatchBuilt), Fail> {
+    let again = match &o.surface {
+        Some(id) => dc::item(doc, id),
+        None => None,
+    };
+    let (curve_ids, want, neighbours_in, crown): (Vec<String>, Vec<String>, Vec<Option<(String, String)>>, f64);
+    if o.surface.is_some() {
+        let Some(p) = again.and_then(|a| a.patch.as_ref()) else { return Err(Fail::new("nurbs.err.patch_gone")) };
+        if p.curves.iter().any(|c| dc::item(doc, c).is_none_or(|i| !i.is_curve())) {
+            return Err(Fail::new("nurbs.err.patch_gone"));
+        }
+        (curve_ids, want, neighbours_in, crown) = (p.curves.clone(), p.continuity.clone(), p.neighbours.clone(), o.crown);
+    } else {
+        let n = if o.curves.len() >= 4 { 4 } else { 3 };
+        let ids: Vec<String> = o.curves.iter().take(n).cloned().collect();
+        let w: Vec<String> = (0..n).map(|i| o.continuity.get(i).cloned().flatten().filter(|x| !x.is_empty()).unwrap_or_else(|| "G0".into())).collect();
+        (curve_ids, want, neighbours_in, crown) = (ids, w, o.neighbours.clone(), o.crown);
+    }
+    if !(crown.abs() <= 1e6) {
+        return Err(Fail::new("nurbs.err.crown"));
+    }
+    let mut cs: Vec<Curve> = Vec::new();
+    for id in &curve_ids {
+        cs.push(geo_curve(doc, id)?.clone());
+    }
+    if cs.len() < 3 {
+        return Err(Fail::with("nurbs.err.need", vec![("kind", FailVar::Text("curve".into())), ("n", FailVar::Num(3.0))]));
+    }
+    let mut report;
+    let surface;
+    let edges: Vec<String>;
+    if cs.len() == 3 {
+        let r = kc::coons3(&cs[0], &cs[1], &cs[2], 1e-6)?;
+        report = PatchBuilt {
+            exact: r.coons.exact,
+            deviation: r.coons.deviation,
+            corner_gap: r.coons.corner_gap,
+            corner: Some(r.corner),
+            sides: Some(r.sides.iter().map(|s| s.to_string()).collect()),
+            patch: None,
+            crown: None,
+            height: None,
+        };
+        edges = r.sides.iter().map(|s| s.to_string()).collect();
+        surface = r.coons.surface;
+    } else {
+        let r = kc::coons_f(&cs[0], &cs[1], &cs[2], &cs[3], 1e-6)?;
+        report = PatchBuilt { exact: r.exact, deviation: r.deviation, corner_gap: r.corner_gap, corner: None, sides: None, patch: None, crown: None, height: None };
+        edges = COONS_EDGES.iter().map(|s| s.to_string()).collect();
+        surface = r.surface;
+    }
+    let (mut out, id) = match again {
+        Some(a) => (replaced(doc, &a.id, Geom::Surface(surface))?, a.id.clone()),
+        None => add_new(doc, Geom::Surface(surface), &o.name),
+    };
+    let mut table: Option<Vec<MatchRow>> = None;
+    if want.iter().any(|w| w != "G0") {
+        let er: Vec<&str> = edges.iter().map(|s| s.as_str()).collect();
+        let (d, rows) = patch_match(&out, &id, &want, &neighbours_in, &er)?;
+        out = d;
+        report.patch = Some(rows.clone());
+        table = Some(rows);
+    }
+    if crown != 0.0 {
+        let order: Vec<i64> = COONS_EDGES
+            .iter()
+            .map(|e| {
+                table
+                    .as_ref()
+                    .and_then(|t| t.iter().find(|x| x.edge == *e))
+                    .filter(|r| r.neighbour.is_some())
+                    .map(|r| rank_s(&r.want) as i64)
+                    .unwrap_or(0)
+            })
+            .collect();
+        let (ks, kr) = kc::crown(surface_of(&out, &id)?, crown, [order[0], order[1], order[2], order[3]])?;
+        out = replaced(&out, &id, Geom::Surface(ks.clone()))?;
+        report.crown = Some(kr.crown);
+        report.height = Some(kr.height);
+        if let Some(rows) = table.as_mut() {
+            for row in rows.iter_mut() {
+                let Some(nb) = row.neighbour.clone() else { continue };
+                let m = gc::surface_edge(&ks, &row.edge, surface_of(&out, &nb.surface)?, &nb.edge, 33, &gc::TOL).map_err(code_g)?;
+                row.got = Some(m.cls.to_string());
+                row.gap = Some(m.gap);
+                row.angle = Some(m.angle);
+                row.dk = Some(m.dk.max);
+                row.rel = Some(m.rel);
+                row.note = if rank_s(if m.cls == "none" { "G0" } else { m.cls }) < rank_s(&row.want) { Some("short".into()) } else { None };
+            }
+            report.patch = Some(rows.clone());
+        }
+    }
+    let neighbours: Vec<Value> = (0..curve_ids.len())
+        .map(|i| {
+            let nb = match &table {
+                Some(t) if i < t.len() => t[i].neighbour.as_ref().map(|n| (n.surface.clone(), n.edge.clone())),
+                _ => neighbours_in.get(i).cloned().flatten(),
+            };
+            nb.map(|(s, e)| json!({ "surface": s, "edge": e })).unwrap_or(Value::Null)
+        })
+        .collect();
+    out = dc::set_patch(&out, &id, &json!({ "curves": curve_ids, "continuity": want, "neighbours": neighbours, "crown": crown }));
+    Ok((out, id, report))
+}
+
+/// What the grid Surface from a net is built from.
+#[derive(Clone, Debug)]
+pub struct NetInput {
+    /// `table`, `flat` or `curves`.
+    pub source: &'static str,
+    pub grid: Vec<Vec<P3>>,
+    pub weights: Option<Vec<Vec<f64>>>,
+    pub turned: usize,
+}
+
+/// A flat grid on the XY plane at the origin.
+#[derive(Clone, Copy, Debug)]
+pub struct NetFlat {
+    pub nu: f64,
+    pub nv: f64,
+    pub size_u: f64,
+    pub size_v: f64,
+}
+
+/// A table of the net: the text (as Control net saves it) or the grid read already.
+#[derive(Clone, Debug)]
+pub enum NetTableIn {
+    Text(String),
+    Grid(crate::nurbs_analysis::NetTable),
+}
+
+/// The options of [`net_input`].
+#[derive(Clone, Debug, Default)]
+pub struct NetInputOpts {
+    pub table: Option<NetTableIn>,
+    pub flat: Option<NetFlat>,
+    pub curves: Vec<String>,
+}
+
+/// `netInput(doc, o)` (MW.1367): the grid Surface from a net is built from: a table, a flat grid, or the picked curves.
+pub fn net_input(doc: &Doc, o: &NetInputOpts) -> Result<NetInput, Fail> {
+    if let Some(t) = &o.table {
+        let t = match t {
+            NetTableIn::Text(x) => crate::nurbs_analysis::read_net_table(x)?,
+            NetTableIn::Grid(g) => g.clone(),
+        };
+        return Ok(NetInput { source: "table", grid: t.grid, weights: t.weights, turned: 0 });
+    }
+    if let Some(f) = &o.flat {
+        let int = |x: f64| x.is_finite() && x.fract() == 0.0;
+        if !int(f.nu) || !int(f.nv) || f.nu < 2.0 || f.nv < 2.0 || !(f.size_u > 0.0) || !(f.size_v > 0.0) || !f.size_u.is_finite() || !f.size_v.is_finite() {
+            return Err(Fail::new("nurbs.err.net_flat"));
+        }
+        if f.nu * f.nv > c::MAX_CVS as f64 {
+            return Err(Fail::with("nurbs.err.too_many", vec![("max", FailVar::Num(c::MAX_CVS as f64))]));
+        }
+        let (nu, nv) = (f.nu as usize, f.nv as usize);
+        let grid = (0..nu).map(|i| (0..nv).map(|j| [f.size_u * i as f64 / (nu - 1) as f64, f.size_v * j as f64 / (nv - 1) as f64, 0.0]).collect()).collect();
+        return Ok(NetInput { source: "flat", grid, weights: None, turned: 0 });
+    }
+    let mut list: Vec<Curve> = Vec::new();
+    for id in &o.curves {
+        list.push(geo_curve(doc, id)?.clone());
+    }
+    if list.len() < 2 {
+        return Err(Fail::with("nurbs.err.need", vec![("kind", FailVar::Text("curve".into())), ("n", FailVar::Num(2.0))]));
+    }
+    let want = list[0].cvs.len();
+    for (i, cv) in list.iter().enumerate() {
+        if cv.cvs.len() != want {
+            return Err(Fail::with(
+                "nurbs.err.net_curves",
+                vec![("n", FailVar::Num((i + 1) as f64)), ("have", FailVar::Num(cv.cvs.len() as f64)), ("want", FailVar::Num(want as f64))],
+            ));
+        }
+    }
+    let mut grid: Vec<Vec<P3>> = Vec::new();
+    let mut weights: Vec<Vec<f64>> = Vec::new();
+    let mut turned = 0usize;
+    for cv in &list {
+        let mut row: Vec<P3> = cv.cvs.clone();
+        let mut w: Vec<f64> = cv.w.clone().unwrap_or_else(|| vec![1.0; cv.cvs.len()]);
+        if let Some(last) = grid.last() {
+            let (rl, rf) = (row[row.len() - 1], row[0]);
+            let (ll, lf) = (last[last.len() - 1], last[0]);
+            if dist(rl, lf) + dist(rf, ll) < dist(rf, lf) + dist(rl, ll) - 1e-9 {
+                row.reverse();
+                w.reverse();
+                turned += 1;
+            }
+        }
+        grid.push(row);
+        weights.push(w);
+    }
+    Ok(NetInput { source: "curves", grid, weights: if list.iter().any(|x| x.w.is_some()) { Some(weights) } else { None }, turned })
+}
+
+/// A surface already in the document that has this very net.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetMatch {
+    pub id: String,
+    pub name: String,
+    pub distance: f64,
+    pub evened: bool,
+}
+
+/// `netMatch(doc, grid, weights, made)`: a table carries no knots: when a surface already there has this very net, say how far
+/// the new one is from it.
+pub fn net_match(doc: &Doc, grid: &[Vec<P3>], weights: Option<&[Vec<f64>]>, made: &Surface) -> Option<NetMatch> {
+    for it in dc::surfaces(doc) {
+        let Some(sf) = it.surface() else { continue };
+        if sf.cvs.len() != grid.len() || sf.cvs[0].len() != grid[0].len() {
+            continue;
+        }
+        let same = sf.cvs.iter().enumerate().all(|(i, row)| {
+            row.iter().enumerate().all(|(j, p)| {
+                dist(*p, grid[i][j]) <= 1e-9
+                    && (sf.w.as_ref().map(|w| w[i][j]).unwrap_or(1.0) - weights.map(|w| w[i][j]).unwrap_or(1.0)).abs() <= 1e-9
+            })
+        });
+        if !same {
+            continue;
+        }
+        let a = s::reparam(sf, (0.0, 1.0), (0.0, 1.0));
+        let b = s::reparam(made, (0.0, 1.0), (0.0, 1.0));
+        let knots = |x: &[f64], y: &[f64]| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| (p - q).abs() <= 1e-9);
+        return Some(NetMatch {
+            id: it.id.clone(),
+            name: if it.name.is_empty() { it.id.clone() } else { it.name.clone() },
+            distance: kc::surface_distance(&a, &b).0,
+            evened: a.deg_u != b.deg_u || a.deg_v != b.deg_v || !knots(&a.knots_u, &b.knots_u) || !knots(&a.knots_v, &b.knots_v),
+        });
+    }
+    None
+}

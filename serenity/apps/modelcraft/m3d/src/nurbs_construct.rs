@@ -6,6 +6,7 @@ use crate::nurbs_basis::{distinct_knots, multiplicity};
 use crate::nurbs_curve::{Curve, arc, elevate, hcvs, insert_knot, reparam};
 use crate::nurbs_fit as f;
 use crate::nurbs_surface::{Surface, from_h_grid};
+use crate::nurbs_trim::{Fail, FailVar};
 use crate::nurbs_vec as v;
 
 fn union_knots(lists: &[&[f64]]) -> Vec<(f64, usize)> {
@@ -492,6 +493,7 @@ fn sum_nets(a: &Surface, b: &Surface, c: &Surface) -> Surface {
     Surface { deg_u: a.deg_u, deg_v: a.deg_v, knots_u: a.knots_u.clone(), knots_v: a.knots_v.clone(), cvs, w: None }
 }
 
+#[derive(Clone, Debug)]
 pub struct Coons {
     pub surface: Surface,
     pub exact: bool,
@@ -501,7 +503,7 @@ pub struct Coons {
 
 /// `coons(c0, c1, d0, d1, {tol})`: the bilinearly blended Coons patch of four boundary curves (a, b bottom/top, l, r
 /// left/right), oriented to meet and converted to polynomial pieces.
-pub fn coons(c0: &Curve, c1: &Curve, d0: &Curve, d1: &Curve, tol: f64) -> Result<Coons, &'static str> {
+pub fn coons_f(c0: &Curve, c1: &Curve, d0: &Curve, d1: &Curve, tol: f64) -> Result<Coons, Fail> {
     let mut a = reparam(c0, 0.0, 1.0);
     let mut b = reparam(c1, 0.0, 1.0);
     let mut l = reparam(d0, 0.0, 1.0);
@@ -535,11 +537,11 @@ pub fn coons(c0: &Curve, c1: &Curve, d0: &Curve, d1: &Curve, tol: f64) -> Result
     let gap = near(p00, l0).max(near(p10, r0)).max(near(p01, l1)).max(near(p11, r1));
     let size = near(p00, p11).max(near(p10, p01)).max(1e-9);
     if gap > tol.max(1e-9 * size) * 1e3 {
-        return Err("nurbs.err.corners");
+        return Err(Fail::with("nurbs.err.corners", vec![("gap", FailVar::Num(gap))]));
     }
     let mut dev = 0.0_f64;
-    let mut poly = |c: &Curve| -> Result<Curve, &'static str> {
-        let (q, d) = polynomial(c, tol)?;
+    let mut poly = |c: &Curve| -> Result<Curve, Fail> {
+        let (q, d) = polynomial(c, tol).map_err(Fail::new)?;
         if d > dev {
             dev = d;
         }
@@ -549,12 +551,17 @@ pub fn coons(c0: &Curve, c1: &Curve, d0: &Curve, d1: &Curve, tol: f64) -> Result
     let b = poly(&b)?;
     let l = poly(&l)?;
     let r = poly(&r)?;
-    let ru = ruled(&a, &b)?;
-    let rv = crate::nurbs_surface::swap(&ruled(&l, &r)?);
+    let ru = ruled(&a, &b).map_err(Fail::new)?;
+    let rv = crate::nurbs_surface::swap(&ruled(&l, &r).map_err(Fail::new)?);
     let t = planar_patch(p00, p10, p11, p01);
-    let ss = make_same(&[ru, rv, t])?;
+    let ss = make_same(&[ru, rv, t]).map_err(Fail::new)?;
     let surface = sum_nets(&ss[0], &ss[1], &ss[2]);
     Ok(Coons { surface, exact: dev == 0.0, deviation: dev, corner_gap: gap })
+}
+
+/// `coons(c0, c1, d0, d1, {tol})` with the error as a code only (the variables of [`coons_f`] left out).
+pub fn coons(c0: &Curve, c1: &Curve, d0: &Curve, d1: &Curve, tol: f64) -> Result<Coons, &'static str> {
+    coons_f(c0, c1, d0, d1, tol).map_err(|e| e.code)
 }
 
 /// `offset(s, d, {tol, maxCvs})`: a new surface at distance d along the normal, fitted to tolerance.
@@ -930,4 +937,331 @@ pub fn extend(s: &Surface, edge: &str, length: f64) -> Result<(Surface, f64, f64
     }
     let joint = if flip { d1 / (1.0 + d1) } else { 1.0 / (1.0 + d1) };
     Ok((out, l1, joint))
+}
+
+// ------------------------------------------------------------------------------------------------ 0.17: a net of points, three curves, a crown
+
+/// The options of [`from_net`].
+#[derive(Clone, Debug)]
+pub struct NetOpts {
+    pub deg_u: i64,
+    pub deg_v: i64,
+    pub weights: Option<Vec<Vec<f64>>>,
+    pub knots_u: Option<Vec<f64>>,
+    pub knots_v: Option<Vec<f64>>,
+    pub through: bool,
+}
+impl Default for NetOpts {
+    fn default() -> Self {
+        NetOpts { deg_u: 3, deg_v: 3, weights: None, knots_u: None, knots_v: None, through: false }
+    }
+}
+
+/// What [`from_net`] reports.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NetReport {
+    pub through: bool,
+    /// How far the surface strays from the points (when it was fitted through them).
+    pub deviation: Option<f64>,
+}
+
+/// `fromNet(grid, opts)` (MW.1367): a surface from `grid[i][j]` = a point, rows along u (i), places in a row along v (j). By
+/// default the points are the control net (knots clamped and even unless given); `through`: the surface passes through them.
+pub fn from_net(grid: &[Vec<[f64; 3]>], o: &NetOpts) -> Result<(Surface, NetReport), Fail> {
+    let nu = grid.len();
+    if nu < 2 {
+        return Err(Fail::new("nurbs.err.net_few"));
+    }
+    let nv = grid[0].len();
+    if nv < 2 {
+        return Err(Fail::new("nurbs.err.net_few"));
+    }
+    for (i, row) in grid.iter().enumerate().skip(1) {
+        if row.len() != nv {
+            return Err(Fail::with(
+                "nurbs.err.net_rows",
+                vec![("row", FailVar::Num((i + 1) as f64)), ("have", FailVar::Num(row.len() as f64)), ("want", FailVar::Num(nv as f64))],
+            ));
+        }
+    }
+    if nu * nv > crate::nurbs_curve::MAX_CVS {
+        return Err(Fail::with("nurbs.err.too_many", vec![("max", FailVar::Num(crate::nurbs_curve::MAX_CVS as f64))]));
+    }
+    if grid.iter().flatten().any(|p| !p.iter().all(|x| x.is_finite())) {
+        return Err(Fail::new("nurbs.err.cv_value"));
+    }
+    for i in 1..nu {
+        if grid[i].iter().zip(&grid[i - 1]).all(|(p, q)| v::dist(p, q) <= 1e-9) {
+            return Err(Fail::with("nurbs.err.net_doubled", vec![("a", FailVar::Num(i as f64)), ("b", FailVar::Num((i + 1) as f64))]));
+        }
+    }
+    let maxd = crate::nurbs_curve::MAX_DEG as i64;
+    for d in [o.deg_u, o.deg_v] {
+        if d < 1 || d > maxd {
+            return Err(Fail::with("nurbs.err.degree", vec![("max", FailVar::Num(maxd as f64))]));
+        }
+    }
+    let du = (o.deg_u as usize).min(nu - 1);
+    let dv = (o.deg_v as usize).min(nv - 1);
+    let clean = |s: Surface| -> Result<Surface, Fail> {
+        crate::nurbs_surface::clean_surface(
+            s.deg_u as i64,
+            s.deg_v as i64,
+            &s.knots_u,
+            &s.knots_v,
+            &s.cvs,
+            s.w.as_deref(),
+            crate::nurbs_curve::MAX_CVS,
+            crate::nurbs_curve::MAX_DEG,
+        )
+        .map_err(Fail::new)
+    };
+    if !o.through {
+        let s = Surface {
+            deg_u: du,
+            deg_v: dv,
+            knots_u: o.knots_u.clone().unwrap_or_else(|| crate::nurbs_basis::clamped_uniform(nu, du, 0.0, 1.0)),
+            knots_v: o.knots_v.clone().unwrap_or_else(|| crate::nurbs_basis::clamped_uniform(nv, dv, 0.0, 1.0)),
+            cvs: grid.to_vec(),
+            w: o.weights.clone(),
+        };
+        return Ok((clean(s)?, NetReport { through: false, deviation: None }));
+    }
+    let mut tv = vec![0.0; nv];
+    for row in grid {
+        for (j, t) in f::params(row, "chord").iter().enumerate() {
+            tv[j] += t / nu as f64;
+        }
+    }
+    tv[0] = 0.0;
+    tv[nv - 1] = 1.0;
+    for j in 1..nv {
+        if !(tv[j] > tv[j - 1]) {
+            return Err(Fail::with("nurbs.err.net_doubled_col", vec![("a", FailVar::Num(j as f64)), ("b", FailVar::Num((j + 1) as f64))]));
+        }
+    }
+    let curves: Vec<Curve> = grid.iter().map(|row| f::interpolate(row, dv, "chord", Some(&tv), None, None).map_err(Fail::new)).collect::<Result<_, _>>()?;
+    let r = loft(&curves, du, None, "chord", None, None).map_err(Fail::new)?;
+    let surface = clean(crate::nurbs_surface::swap(&r.surface))?;
+    let mut deviation = 0.0f64;
+    for i in 0..nu {
+        for j in 0..nv {
+            deviation = deviation.max(v::dist(&crate::nurbs_surface::point(&surface, r.params[i], tv[j]), &grid[i][j]));
+        }
+    }
+    Ok((surface, NetReport { through: true, deviation: Some(deviation) }))
+}
+
+/// What [`coons3`] reports besides the Coons report.
+#[derive(Clone, Debug)]
+pub struct Coons3 {
+    pub coons: Coons,
+    /// The point the degenerate edge sits at.
+    pub corner: [f64; 3],
+    /// The surface edge of each curve, in the order given.
+    pub sides: [&'static str; 3],
+}
+
+/// `coons3(a, b, c, {tol})` (MW.1258): a triangle of curves as a four-sided patch with one side shrunk to the shared corner (a
+/// degenerate edge v1). The first curve is the edge v0, the other two are u0 and u1.
+pub fn coons3(a: &Curve, b: &Curve, c: &Curve, tol: f64) -> Result<Coons3, Fail> {
+    use crate::nurbs_curve::ends_of;
+    let ends = [ends_of(a), ends_of(b), ends_of(c)];
+    let d = |p: [f64; 3], q: [f64; 3]| v::dist(&p, &q);
+    let a_e = ends[0];
+    let nearest = |p: [f64; 3], e: ([f64; 3], [f64; 3])| d(p, e.0).min(d(p, e.1));
+    let swapped = nearest(a_e.0, ends[1]) + nearest(a_e.1, ends[2]) > nearest(a_e.0, ends[2]) + nearest(a_e.1, ends[1]);
+    let (left, right) = if swapped { (c, b) } else { (b, c) };
+    let far = |x: &Curve, from: [f64; 3]| {
+        let e = ends_of(x);
+        if d(e.0, from) < d(e.1, from) { e.1 } else { e.0 }
+    };
+    let pl = far(left, a_e.0);
+    let pr = far(right, a_e.1);
+    let size = d(a_e.0, a_e.1).max(d(pl, a_e.0)).max(1e-9);
+    if d(pl, pr) > tol.max(1e-9 * size) * 1e3 {
+        return Err(Fail::with("nurbs.err.corners3", vec![("gap", FailVar::Num(d(pl, pr)))]));
+    }
+    let apex = [(pl[0] + pr[0]) * 0.5, (pl[1] + pr[1]) * 0.5, (pl[2] + pr[2]) * 0.5];
+    if d(apex, a_e.0) < 1e-9 * size || d(apex, a_e.1) < 1e-9 * size || d(a_e.0, a_e.1) < 1e-9 * size {
+        return Err(Fail::with("nurbs.err.corners3", vec![("gap", FailVar::Num(0.0))]));
+    }
+    let point = Curve { deg: 1, knots: vec![0.0, 0.0, 1.0, 1.0], cvs: vec![apex, apex], w: None };
+    let r = coons_f(a, &point, left, right, tol)?;
+    Ok(Coons3 { coons: r, corner: apex, sides: if swapped { ["v0", "u1", "u0"] } else { ["v0", "u0", "u1"] } })
+}
+
+fn room_for(s: &Surface, dir: char, o0: usize, o1: usize) -> Result<Surface, Fail> {
+    use crate::nurbs_surface as ns;
+    let mut out = s.clone();
+    let deg = |x: &Surface| if dir == 'u' { x.deg_u } else { x.deg_v };
+    let n = |x: &Surface| if dir == 'u' { x.cvs.len() } else { x.cvs[0].len() };
+    if deg(&out) < 3 {
+        out = ns::elevate(&out, dir, 3 - deg(&out)).map_err(Fail::new)?;
+    }
+    while n(&out) < o0 + o1 + 5 {
+        let ks = distinct_knots(if dir == 'u' { &out.knots_u } else { &out.knots_v }, crate::nurbs_basis::KTOL);
+        let (mut at, mut w) = (0.5, 0.0);
+        for i in 0..ks.len().saturating_sub(1) {
+            if ks[i + 1].0 - ks[i].0 > w + 1e-9 {
+                w = ks[i + 1].0 - ks[i].0;
+                at = (ks[i].0 + ks[i + 1].0) / 2.0;
+            }
+        }
+        out = ns::insert_knot(&out, dir, at, 1).map_err(Fail::new)?;
+    }
+    Ok(out)
+}
+
+/// What [`crown`] reports.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CrownReport {
+    pub crown: f64,
+    pub height: f64,
+    pub normal: Option<[f64; 3]>,
+}
+
+/// `crown(s, h, {order})` (MW.1258): lift the middle of a surface by `h` (mm) along its normal at the middle, its edges kept;
+/// `order` = the continuity to keep on the edges [v0, v1, u0, u1] (0 the edge itself, 1 also its tangent plane, 2 also its curvature).
+pub fn crown(s: &Surface, h: f64, order: [i64; 4]) -> Result<(Surface, CrownReport), Fail> {
+    use crate::nurbs_surface as ns;
+    if !h.is_finite() {
+        return Err(Fail::new("nurbs.err.crown"));
+    }
+    if h == 0.0 {
+        return Ok((s.clone(), CrownReport { crown: 0.0, height: 0.0, normal: None }));
+    }
+    let o: Vec<usize> = order.iter().map(|x| (*x).clamp(0, 2) as usize).collect();
+    let mut w = ns::reparam(s, (0.0, 1.0), (0.0, 1.0));
+    w = room_for(&w, 'u', o[2], o[3])?;
+    w = room_for(&w, 'v', o[0], o[1])?;
+    let mut nn = ns::normal(&w, 0.5, 0.5);
+    if !(v::len(&nn) > 0.5) {
+        return Err(Fail::new("nurbs.err.crown"));
+    }
+    let up = if nn[2].abs() > 1e-6 { nn[2] } else if nn[1].abs() > 1e-6 { nn[1] } else { nn[0] };
+    if up < 0.0 {
+        nn = [-nn[0], -nn[1], -nn[2]];
+    }
+    let (nu, nv) = (w.cvs.len(), w.cvs[0].len());
+    let greville = |u: &[f64], p: usize, i: usize| (1..=p).map(|k| u[i + k]).sum::<f64>() / p as f64;
+    let bump = |u: &[f64], p: usize, n: usize, o0: usize, o1: usize| -> Vec<f64> {
+        (0..n)
+            .map(|i| {
+                if i <= o0 || i + 1 + o1 >= n {
+                    return 0.0;
+                }
+                let t = greville(u, p, i);
+                t.powi(o0 as i32 + 1) * (1.0 - t).powi(o1 as i32 + 1)
+            })
+            .collect()
+    };
+    let bu = bump(&w.knots_u, w.deg_u, nu, o[2], o[3]);
+    let bv = bump(&w.knots_v, w.deg_v, nv, o[0], o[1]);
+    let moved = |amount: f64| -> Surface {
+        let mut m = w.clone();
+        m.cvs = w
+            .cvs
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                row.iter()
+                    .enumerate()
+                    .map(|(j, p)| {
+                        if bu[i] * bv[j] == 0.0 {
+                            *p
+                        } else {
+                            let k = amount * bu[i] * bv[j];
+                            [p[0] + nn[0] * k, p[1] + nn[1] * k, p[2] + nn[2] * k]
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        m
+    };
+    let before = ns::point(&w, 0.5, 0.5);
+    let d1 = ns::point(&moved(1.0), 0.5, 0.5);
+    let unit = (0..3).map(|k| (d1[k] - before[k]) * nn[k]).sum::<f64>();
+    if !(unit > 1e-12) {
+        return Err(Fail::new("nurbs.err.crown"));
+    }
+    let surface = moved(h / unit);
+    let a = ns::point(&surface, 0.5, 0.5);
+    let height = (0..3).map(|k| (a[k] - before[k]) * nn[k]).sum::<f64>();
+    Ok((surface, CrownReport { crown: h, height, normal: Some(nn) }))
+}
+
+const MEASURE_PER_SPAN: usize = 12;
+
+/// `surfaceDistance(a, b)`: the greatest distance between two surfaces at equal parameters over [0, 1]^2: a grid with 12 points
+/// in each span of the union of both knot vectors, then the best few points are climbed locally. A sampled measure, not a proof.
+/// → (max, [nu, nv])
+pub fn surface_distance(a: &Surface, b: &Surface) -> (f64, [usize; 2]) {
+    use crate::nurbs_surface as ns;
+    let lines = |x: &[f64], y: &[f64]| -> Vec<f64> {
+        let mut set: Vec<f64> = x.iter().chain(y.iter()).map(|k| (k * 1e12).round() / 1e12).filter(|k| *k >= 0.0 && *k <= 1.0).collect();
+        set.sort_by(|p, q| p.partial_cmp(q).unwrap_or(core::cmp::Ordering::Equal));
+        set.dedup();
+        let mut out = Vec::new();
+        for i in 0..set.len().saturating_sub(1) {
+            for k in 0..MEASURE_PER_SPAN {
+                out.push(set[i] + (set[i + 1] - set[i]) * k as f64 / MEASURE_PER_SPAN as f64);
+            }
+        }
+        out.push(1.0);
+        out
+    };
+    let us = lines(&a.knots_u, &b.knots_u);
+    let vs = lines(&a.knots_v, &b.knots_v);
+    let d = |u: f64, vv: f64| v::dist(&ns::point(a, u, vv), &ns::point(b, u, vv));
+    let mut max = 0.0f64;
+    let mut best: Vec<(f64, usize, usize)> = Vec::new();
+    for i in 0..us.len() {
+        for j in 0..vs.len() {
+            let x = d(us[i], vs[j]);
+            if x > max {
+                max = x;
+            }
+            if best.len() < 6 || x > best[best.len() - 1].0 {
+                best.push((x, i, j));
+                best.sort_by(|p, q| q.0.partial_cmp(&p.0).unwrap_or(core::cmp::Ordering::Equal));
+                if best.len() > 6 {
+                    best.pop();
+                }
+            }
+        }
+    }
+    for (x0, i, j) in best {
+        let (mut u, mut vv, mut f) = (us[i], vs[j], x0);
+        let step = |xs: &[f64], k: usize| {
+            let h = (xs[(k + 1).min(xs.len() - 1)] - xs[k.saturating_sub(1)]) / 2.0;
+            if h == 0.0 { 0.01 } else { h }
+        };
+        let (mut hu, mut hv) = (step(&us, i), step(&vs, j));
+        let mut it = 0;
+        while it < 40 && hu.max(hv) > 1e-9 {
+            let mut moved = false;
+            for (du, dv) in [(hu, 0.0), (-hu, 0.0), (0.0, hv), (0.0, -hv), (hu, hv), (-hu, -hv), (hu, -hv), (-hu, hv)] {
+                let uu = (u + du).clamp(0.0, 1.0);
+                let v2 = (vv + dv).clamp(0.0, 1.0);
+                let g = d(uu, v2);
+                if g > f {
+                    f = g;
+                    u = uu;
+                    vv = v2;
+                    moved = true;
+                }
+            }
+            if !moved {
+                hu /= 2.0;
+                hv /= 2.0;
+            }
+            it += 1;
+        }
+        if f > max {
+            max = f;
+        }
+    }
+    (max, [us.len(), vs.len()])
 }
