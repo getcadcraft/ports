@@ -173,6 +173,16 @@ pub fn trim(s: &str) -> &str {
     cc_cad::js::trim(s)
 }
 
+/// `s.trimEnd()`.
+pub fn trim_end(s: &str) -> &str {
+    cc_cad::js::trim_end(s)
+}
+
+/// `s.trimStart()`.
+pub fn trim_start(s: &str) -> &str {
+    cc_cad::js::trim_start(s)
+}
+
 /// `s.slice(0, n)` in UTF-16 code units.
 pub fn slice16(s: &str, n: usize) -> String {
     cc_cad::js::slice16(s, n)
