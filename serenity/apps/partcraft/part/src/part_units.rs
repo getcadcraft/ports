@@ -137,109 +137,6 @@ pub fn start_in(part: &mut Value, saved: Option<&str>) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::drawing_units::read_units;
-
-    fn frac() -> Units {
-        read_units(Some(&serde_json::json!({"unit":"in","style":"fraction","step":16}))).unwrap_or_else(Units::mm)
-    }
-    fn dec() -> Units {
-        read_units(Some(&serde_json::json!({"unit":"in"}))).unwrap_or_else(Units::mm)
-    }
-    fn ftin() -> Units {
-        read_units(Some(&serde_json::json!({"unit":"ftin","style":"fraction","step":16}))).unwrap_or_else(Units::mm)
-    }
-    fn near(a: f64, b: f64) -> bool {
-        (a - b).abs() < 1e-9
-    }
-
-    #[test]
-    fn show_and_read_round_trip_in_every_unit() {
-        for (u, name) in [(frac(), "fraction"), (dec(), "decimal"), (ftin(), "ftin")] {
-            for mm in [0.0, 25.4, 38.1, 50.8, 12.7, 6.35, 304.8, 914.4] {
-                let text = show(mm, "length", Some(&u));
-                let back = read(&text, "length", Some(&u));
-                assert!(back.as_ref().is_ok_and(|b| near(b.value, mm)), "{name}: {mm} → {text} → {back:?}");
-            }
-            assert!(read("2", "length", Some(&u)).is_ok_and(|v| v.value == 50.8), "{name}: bare 2 is two inches");
-            assert!(read("1 1/2", "length", Some(&u)).is_ok_and(|v| v.value == 38.1), "{name}: 1 1/2");
-            assert!(read("0.5", "length", Some(&u)).is_ok_and(|v| v.value == 12.7), "{name}: 0.5");
-            assert!(read("10mm", "length", Some(&u)).is_ok_and(|v| v.value == 10.0), "{name}: 10mm is exact");
-            assert!(read("3/8in", "length", Some(&u)).is_ok_and(|v| v.value == 9.525), "{name}: 3/8in");
-            assert!(read("1in + 2", "length", Some(&u)).is_ok_and(|v| v.value == 76.2), "{name}: 1in + 2");
-            assert!(read("2*3", "length", Some(&u)).is_ok_and(|v| v.value == 152.4), "{name}: 2*3");
-            assert!(read("90", "angle", Some(&u)).is_ok_and(|v| v.value == 90.0), "{name}: angles are not scaled");
-            assert!(read("4", "count", Some(&u)).is_ok_and(|v| v.value == 4.0), "{name}: counts are not scaled");
-        }
-        assert!(read("2", "length", None).is_ok_and(|v| v.value == 2.0));
-        assert!(read("2in", "length", None).is_ok_and(|v| v.value == 50.8));
-        let step64 = Units { unit: "in".into(), style: Some("fraction".into()), step: Some(64), dual: false };
-        assert_eq!(show(10.0, "length", Some(&step64)), "25/64\"");
-        assert_eq!(show(10.0, "length", Some(&dec())), "0.3937");
-        assert_eq!(show(25.4, "angle", Some(&dec())), "25.4");
-        assert_eq!(label(50.8, Some(&frac())).as_deref(), Some("2\""));
-        assert_eq!(label(50.8, Some(&dec())).as_deref(), Some("2\""));
-        assert_eq!(label(5.0, None), None);
-        assert!(read("2\"", "length", Some(&frac())).is_ok_and(|v| v.value == 50.8));
-        assert_eq!(choice_of(Some(&frac())), "infrac");
-        assert!(units_for("mm", 16).is_none());
-        assert_eq!(units_for("in", 16), Some(dec()));
-        assert_eq!(units_for("infrac", 16), Some(frac()));
-        assert_eq!(units_for("ftin", 16), Some(ftin()));
-    }
-
-    #[test]
-    fn active_unit_and_the_last_unit() {
-        let mut pu = PartUnits::default();
-        let part = serde_json::json!({"sizeUnits":{"unit":"in","style":"fraction","step":16}});
-        assert_eq!(pu.use_part(&part), Some(frac()));
-        assert_eq!(pu.current(), Some(&frac()));
-        assert_eq!(pu.show(25.4, "length"), "1\"");
-        assert_eq!(pu.label(25.4).as_deref(), Some("1\""));
-        assert!(pu.read("1", "length").is_ok_and(|v| v.value == 25.4));
-        let mm_part = serde_json::json!({});
-        assert_eq!(pu.use_part(&mm_part), None);
-        assert_eq!(pu.show(25.4, "length"), "25.4");
-        // the last unit
-        assert_eq!(last_units(None), None);
-        assert_eq!(last_units(Some("{\"unit\":\"mm\"}")), None);
-        assert_eq!(last_units(Some("{bad")), None);
-        assert_eq!(last_units(Some("{\"unit\":\"in\",\"style\":\"fraction\",\"step\":16}")), Some(frac()));
-        let text = remember_text(Some(&frac()));
-        assert_eq!(text, "{\"unit\":\"in\",\"style\":\"fraction\",\"step\":16}");
-        assert_eq!(remember_text(None), "{\"unit\":\"mm\"}");
-        let mut part = serde_json::json!({"name":"P"});
-        start_in(&mut part, Some(&remember_text(Some(&frac()))));
-        assert_eq!(part.get("sizeUnits").and_then(|u| u.get("unit")).and_then(Value::as_str), Some("in"));
-        start_in(&mut part, None);
-        assert!(part.get("sizeUnits").is_none());
-        assert_eq!(LAST_UNITS_KEY, "partcraft.lastUnits");
-    }
-
-    #[test]
-    fn the_part_file_keeps_size_units_without_a_version_bump() {
-        let mut part = crate::part::new_part("P");
-        let plain = crate::part::to_json(&part);
-        assert!(!plain.contains("sizeUnits"));
-        let frac = frac();
-        jv::set(&mut part, "sizeUnits", frac.to_json());
-        let json = crate::part::to_json(&part);
-        assert!(json.contains("\"sizeUnits\""));
-        let back = crate::part::read_part(&Value::String(json.clone())).expect("read back");
-        assert_eq!(back.get("sizeUnits").cloned().unwrap_or(Value::Null), frac.to_json());
-        let j1 = serde_json::from_str::<Value>(&json).unwrap_or(Value::Null);
-        let j2 = serde_json::from_str::<Value>(&plain).unwrap_or(Value::Null);
-        assert_eq!(jv::int(j1.get("version")), jv::int(j2.get("version")));
-        // a millimetre unit is not stored; a file without the key is millimeters
-        let mut part = crate::part::new_part("P");
-        jv::set(&mut part, "sizeUnits", serde_json::json!({"unit":"mm"}));
-        let back = crate::part::read_part(&Value::String(crate::part::to_json(&part))).expect("read");
-        assert!(back.get("sizeUnits").is_none());
-    }
-}
-
 // ── 0.15 MW.745: lengths in the assembly's panels and in Manufacture (millimeters stored; these only convert words).
 // The unit set here is the one this port's [`Units`] holds: millimeters, inches and feet-inches (no cm, m, decimal feet
 // or own unit: `drawing_units` does not read them).
@@ -423,8 +320,7 @@ fn list_sep(s: &str) -> Option<usize> {
     let a = ws(s);
     let rest = &s[a..];
     for sep in ["×", ",", "–"] {
-        if rest.starts_with(sep) {
-            let r2 = &rest[sep.len()..];
+        if let Some(r2) = rest.strip_prefix(sep) {
             return Some(a + sep.len() + ws(r2));
         }
     }
@@ -507,4 +403,107 @@ pub fn sentence(text: &str, u: Option<&Units>) -> String {
         i += c.len_utf8();
     }
     words(&out, u)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drawing_units::read_units;
+
+    fn frac() -> Units {
+        read_units(Some(&serde_json::json!({"unit":"in","style":"fraction","step":16}))).unwrap_or_else(Units::mm)
+    }
+    fn dec() -> Units {
+        read_units(Some(&serde_json::json!({"unit":"in"}))).unwrap_or_else(Units::mm)
+    }
+    fn ftin() -> Units {
+        read_units(Some(&serde_json::json!({"unit":"ftin","style":"fraction","step":16}))).unwrap_or_else(Units::mm)
+    }
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn show_and_read_round_trip_in_every_unit() {
+        for (u, name) in [(frac(), "fraction"), (dec(), "decimal"), (ftin(), "ftin")] {
+            for mm in [0.0, 25.4, 38.1, 50.8, 12.7, 6.35, 304.8, 914.4] {
+                let text = show(mm, "length", Some(&u));
+                let back = read(&text, "length", Some(&u));
+                assert!(back.as_ref().is_ok_and(|b| near(b.value, mm)), "{name}: {mm} → {text} → {back:?}");
+            }
+            assert!(read("2", "length", Some(&u)).is_ok_and(|v| v.value == 50.8), "{name}: bare 2 is two inches");
+            assert!(read("1 1/2", "length", Some(&u)).is_ok_and(|v| v.value == 38.1), "{name}: 1 1/2");
+            assert!(read("0.5", "length", Some(&u)).is_ok_and(|v| v.value == 12.7), "{name}: 0.5");
+            assert!(read("10mm", "length", Some(&u)).is_ok_and(|v| v.value == 10.0), "{name}: 10mm is exact");
+            assert!(read("3/8in", "length", Some(&u)).is_ok_and(|v| v.value == 9.525), "{name}: 3/8in");
+            assert!(read("1in + 2", "length", Some(&u)).is_ok_and(|v| v.value == 76.2), "{name}: 1in + 2");
+            assert!(read("2*3", "length", Some(&u)).is_ok_and(|v| v.value == 152.4), "{name}: 2*3");
+            assert!(read("90", "angle", Some(&u)).is_ok_and(|v| v.value == 90.0), "{name}: angles are not scaled");
+            assert!(read("4", "count", Some(&u)).is_ok_and(|v| v.value == 4.0), "{name}: counts are not scaled");
+        }
+        assert!(read("2", "length", None).is_ok_and(|v| v.value == 2.0));
+        assert!(read("2in", "length", None).is_ok_and(|v| v.value == 50.8));
+        let step64 = Units { unit: "in".into(), style: Some("fraction".into()), step: Some(64), dual: false };
+        assert_eq!(show(10.0, "length", Some(&step64)), "25/64\"");
+        assert_eq!(show(10.0, "length", Some(&dec())), "0.3937");
+        assert_eq!(show(25.4, "angle", Some(&dec())), "25.4");
+        assert_eq!(label(50.8, Some(&frac())).as_deref(), Some("2\""));
+        assert_eq!(label(50.8, Some(&dec())).as_deref(), Some("2\""));
+        assert_eq!(label(5.0, None), None);
+        assert!(read("2\"", "length", Some(&frac())).is_ok_and(|v| v.value == 50.8));
+        assert_eq!(choice_of(Some(&frac())), "infrac");
+        assert!(units_for("mm", 16).is_none());
+        assert_eq!(units_for("in", 16), Some(dec()));
+        assert_eq!(units_for("infrac", 16), Some(frac()));
+        assert_eq!(units_for("ftin", 16), Some(ftin()));
+    }
+
+    #[test]
+    fn active_unit_and_the_last_unit() {
+        let mut pu = PartUnits::default();
+        let part = serde_json::json!({"sizeUnits":{"unit":"in","style":"fraction","step":16}});
+        assert_eq!(pu.use_part(&part), Some(frac()));
+        assert_eq!(pu.current(), Some(&frac()));
+        assert_eq!(pu.show(25.4, "length"), "1\"");
+        assert_eq!(pu.label(25.4).as_deref(), Some("1\""));
+        assert!(pu.read("1", "length").is_ok_and(|v| v.value == 25.4));
+        let mm_part = serde_json::json!({});
+        assert_eq!(pu.use_part(&mm_part), None);
+        assert_eq!(pu.show(25.4, "length"), "25.4");
+        // the last unit
+        assert_eq!(last_units(None), None);
+        assert_eq!(last_units(Some("{\"unit\":\"mm\"}")), None);
+        assert_eq!(last_units(Some("{bad")), None);
+        assert_eq!(last_units(Some("{\"unit\":\"in\",\"style\":\"fraction\",\"step\":16}")), Some(frac()));
+        let text = remember_text(Some(&frac()));
+        assert_eq!(text, "{\"unit\":\"in\",\"style\":\"fraction\",\"step\":16}");
+        assert_eq!(remember_text(None), "{\"unit\":\"mm\"}");
+        let mut part = serde_json::json!({"name":"P"});
+        start_in(&mut part, Some(&remember_text(Some(&frac()))));
+        assert_eq!(part.get("sizeUnits").and_then(|u| u.get("unit")).and_then(Value::as_str), Some("in"));
+        start_in(&mut part, None);
+        assert!(part.get("sizeUnits").is_none());
+        assert_eq!(LAST_UNITS_KEY, "partcraft.lastUnits");
+    }
+
+    #[test]
+    fn the_part_file_keeps_size_units_without_a_version_bump() {
+        let mut part = crate::part::new_part("P");
+        let plain = crate::part::to_json(&part);
+        assert!(!plain.contains("sizeUnits"));
+        let frac = frac();
+        jv::set(&mut part, "sizeUnits", frac.to_json());
+        let json = crate::part::to_json(&part);
+        assert!(json.contains("\"sizeUnits\""));
+        let back = crate::part::read_part(&Value::String(json.clone())).expect("read back");
+        assert_eq!(back.get("sizeUnits").cloned().unwrap_or(Value::Null), frac.to_json());
+        let j1 = serde_json::from_str::<Value>(&json).unwrap_or(Value::Null);
+        let j2 = serde_json::from_str::<Value>(&plain).unwrap_or(Value::Null);
+        assert_eq!(jv::int(j1.get("version")), jv::int(j2.get("version")));
+        // a millimetre unit is not stored; a file without the key is millimeters
+        let mut part = crate::part::new_part("P");
+        jv::set(&mut part, "sizeUnits", serde_json::json!({"unit":"mm"}));
+        let back = crate::part::read_part(&Value::String(crate::part::to_json(&part))).expect("read");
+        assert!(back.get("sizeUnits").is_none());
+    }
 }

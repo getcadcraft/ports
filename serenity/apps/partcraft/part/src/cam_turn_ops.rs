@@ -241,7 +241,7 @@ fn rough_body(op: &Value, ctx: &mut Ctx, pa: &mut Path, l: &mut LatheState) -> R
                 continue;
             }
             let mut e = k;
-            while e - 1 >= k_stop && rcz(&rc, e - 1) <= r + 1e-9 {
+            while e > k_stop && rcz(&rc, e - 1) <= r + 1e-9 {
                 e -= 1;
             }
             let (mut hi, mut lo) = (-1i64, -1i64);
@@ -379,7 +379,7 @@ fn groove_body(op: &Value, ctx: &mut Ctx, pa: &mut Path, l: &mut LatheState) -> 
             continue;
         }
         let mut e = k;
-        while e - 1 >= k_lo && want(&l.stock, e - 1) {
+        while e > k_lo && want(&l.stock, e - 1) {
             e -= 1;
         }
         let (za, zb) = (l.stock.z_of(k), l.stock.z_of(e));

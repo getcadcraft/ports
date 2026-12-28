@@ -364,7 +364,7 @@ pub fn find_deburr(model: &Model, o: &FindOpts) -> Result<Found, String> {
         if atv.iter().filter(|x| x.is_some()).count() * 2 < atv.len() {
             // Object.keys order = first seen; the sort is stable and puts the most frequent first
             let mut ks = whys.clone();
-            ks.sort_by(|x, y| y.1.cmp(&x.1));
+            ks.sort_by_key(|x| std::cmp::Reverse(x.1));
             if let Some((why, _)) = ks.first() {
                 let slot = match *why {
                     "vertical" => 0,
