@@ -157,6 +157,7 @@ pub mod sheet_convert_mesh;
 pub mod sheet_corner_mesh;
 pub mod sheet_corners_words;
 pub mod sheet_flatcut;
+pub mod sheet_flatcut_mesh;
 pub mod sheet_foldmap;
 pub mod sheet_form;
 pub mod sheet_form_mesh;

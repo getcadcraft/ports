@@ -82,7 +82,7 @@ struct BuildArgs {
 }
 
 /// The other face of a section piece as the JS keeps it: a line `{ type, a, b }`, an arc `{ type, c, r, a, b, a0, sw }`.
-fn other_json(p: &Piece) -> Value {
+pub(crate) fn other_json(p: &Piece) -> Value {
     if p.arc {
         jv::obj(vec![
             ("type", "arc".into()),
@@ -98,7 +98,7 @@ fn other_json(p: &Piece) -> Value {
     }
 }
 
-fn g_json(g: &RollG) -> Value {
+pub(crate) fn g_json(g: &RollG) -> Value {
     jv::obj(vec![("o", jv::pt3(g.o)), ("a", jv::pt3(g.a)), ("er", jv::pt3(g.er)), ("et", jv::pt3(g.et))])
 }
 

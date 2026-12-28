@@ -71,6 +71,8 @@ pub struct Surf {
     pub split: bool,
     /// `s.noSpread`: a tool surface that the fallback spread (1b) must not take (0.14 MW.144).
     pub no_spread: bool,
+    /// `s.hold` (MW.1508): an `other` surface that takes what no other surface claims (the wrapped cut of a flat pattern).
+    pub hold: bool,
 }
 
 impl Surf {
@@ -109,6 +111,7 @@ impl Surf {
             join: s.get("join").filter(|x| jv::truthy(Some(x))).map(|x| js::string_of(Some(x))),
             split: jv::truthy(s.get("split")),
             no_spread: jv::truthy(s.get("noSpread")),
+            hold: jv::truthy(s.get("hold")),
         }
     }
 }
@@ -239,6 +242,7 @@ fn on_surface(s: &Surf, pts: &[V3; 3], nt: Option<V3>, tol: f64, sag: f64) -> bo
             let d = js::hypot2(rho - s.big_r, h) - s.r;
             d <= tol && d >= -(tol + sag * (s.big_r + s.r))
         }),
+        "other" => s.hold,
         "thread" => {
             if nt.is_some_and(|n| v::dot(n, s.axis.d).abs() > 0.99) {
                 return false;
@@ -519,7 +523,7 @@ pub fn named_faces_hinted(
         let n = if ln > 1e-6 * longest * longest { Some(nn) } else { None };
         let tri = [a, b, c];
         let mut hit: Option<usize> = None;
-        for want in ["plane", "cylinder", "cone", "sphere", "torus", "thread"] {
+        for want in ["plane", "cylinder", "cone", "sphere", "torus", "thread", "other"] {
             hit = surfs.iter().position(|s| s.ty == want && on_surface(s, &tri, n, tol, sag));
             if hit.is_some() {
                 break;

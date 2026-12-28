@@ -21,13 +21,14 @@ const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;
 const out = [];
 const faceOf = (r, n) => { const f = r.faces.filter((x) => x.type === 'plane' && x.n.every((v, i) => Math.abs(v - n[i]) < 1e-6)).sort((a, b) => b.area - a.area)[0]; return { name: f.name, at: f.at }; };
 /** the part as JSON (what the Rust reads) with a sheetconvert added; `mk(r0)` gives its fields (picks need the faces of the solid). */
-const conv = (name, part, mk, keep = () => true) => {
+const conv = (name, part, mk, keep = () => true, after = null) => {
   const r0 = regen(part);
   const bad0 = [...r0.results].filter(([, v]) => v.status !== 'ok');
   if (bad0.length) { console.log(name, 'SOLID FAILS', bad0.map(([k, v]) => k + ':' + v.message).join('|')); return; }
   let f;
   try { f = mk(r0); } catch (e) { console.log(name, 'MK THROW', e.message); return; }
-  P.addFeature(part, 'sheetconvert', { r: 2, k: 0.44, ...f });
+  const cf = P.addFeature(part, 'sheetconvert', { r: 2, k: 0.44, ...f });
+  if (after) after(part, cf);
   let r;
   try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; }
   const last = [...r.results].pop();
@@ -189,6 +190,59 @@ void z;
   const sk = sketchOn(part, (s) => loop(s, [[0, 0], [32, 0], [32, 10], [62, 10], [62, 12], [30, 12], [30, 2], [0, 2]]));
   P.addFeature(part, 'extrude', { sketch: sk.id, depth: 40 });
   conv('conv_Z', part, (r) => ({ face: faceOf(r, [0, -1, 0]) }));
+}
+// ---- a round shell (a tube or a cone) taken as one rolled piece, with a slot where a closed tube is ripped; cuts drawn on its flat
+const shell = (pts, angle = 360) => {
+  const part = P.newPart('Shell');
+  const sk = sketchOn(part, (sk0) => { S.addLine(sk0, [0, -5], [0, 40], { construction: true }); loop(sk0, pts); });
+  P.addFeature(part, 'revolve', { sketch: sk.id, angle });
+  return part;
+};
+const TUBE = [[18, 0], [20, 0], [20, 30], [18, 30]];
+const CONE = [[10, 0], [12, 0], [22, 30], [20, 30]];
+const kindFace = (r, type, big = true) => { const l = r.faces.filter((x) => x.type === type).sort((a, b) => (big ? b.area - a.area : a.area - b.area)); const f = l[0]; return { name: f.name, at: f.at }; };
+const radial = (r, type, outer) => { const l = r.faces.filter((x) => x.type === type); const rr = (x) => x.r ?? x.surf?.r ?? Math.hypot(x.at[0], x.at[2]); l.sort((a, b) => (outer ? Math.hypot(b.at[0], b.at[2]) - Math.hypot(a.at[0], a.at[2]) : Math.hypot(a.at[0], a.at[2]) - Math.hypot(b.at[0], b.at[2]))); const f = l[0]; return { name: f.name, at: f.at }; };
+const flatSketch = (draw) => (part, cf) => { const sk = sketchOn(part, draw); P.addFeature(part, 'sheetflatcut', { sketch: sk.id, piece: cf.id + ':0' }); };
+conv('conv_round_tube', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true) }));
+conv('conv_round_tube_gap', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 3 }));
+conv('conv_round_tube_inner_gap', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', false), gap: 3 }));
+conv('conv_round_tube_rip', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 2, rip: [0, 10, 20] }));
+conv('conv_round_tube_rip0', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 2, rip: [0, 10, 0] }));
+conv('conv_round_tube_biggap', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 200 }));
+conv('conv_round_tube_bendR', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 3, bendR: 3 }));
+conv('conv_round_half', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }));
+conv('conv_round_half_inner', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', false) }));
+conv('conv_round_arc270', shell(TUBE, 270), (r) => ({ face: radial(r, 'cylinder', true), gap: 5 }));
+conv('conv_round_thick', shell([[10, 0], [20, 0], [20, 30], [10, 30]]), (r) => ({ face: radial(r, 'cylinder', true), gap: 3 }));
+conv('conv_round_solid', shell([[0, 0], [20, 0], [20, 30], [0, 30]]), (r) => ({ face: kindFace(r, 'cylinder') }));
+conv('conv_round_cone', shell(CONE), (r) => ({ face: kindFace(r, 'cone') }));
+conv('conv_round_cone_gap', shell(CONE), (r) => ({ face: kindFace(r, 'cone'), gap: 3 }));
+conv('conv_round_cone_open', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }));
+conv('conv_round_cone_inner', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone', false) }));
+conv('conv_round_cone_rip', shell(CONE), (r) => ({ face: kindFace(r, 'cone'), gap: 2, rip: [0, 10, 12] }));
+conv('conv_round_bend', bracket(1), (r) => ({ face: kindFace(r, 'cylinder') }));
+conv('conv_round_cone_tip', shell([[0, 0], [2, 0], [22, 30], [20, 30]]), (r) => ({ face: kindFace(r, 'cone') }));
+conv('flat_round_rect', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, flatSketch((s0) => loop(s0, [[10, 5], [25, 5], [25, 15], [10, 15]])));
+conv('flat_round_circle', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, flatSketch((s0) => S.addCircle(s0, [30, 15], 4)));
+conv('flat_round_off', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, flatSketch((s0) => S.addCircle(s0, [300, 15], 4)));
+conv('flat_round_tube', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, flatSketch((s0) => loop(s0, [[10, 5], [25, 5], [25, 15], [10, 15]])));
+conv('flat_round_tube_gap', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 3 }), () => true, flatSketch((s0) => loop(s0, [[10, 5], [25, 5], [25, 15], [10, 15]])));
+conv('flat_round_tube_seam', shell(TUBE), (r) => ({ face: radial(r, 'cylinder', true), gap: 3 }), () => true, flatSketch((s0) => loop(s0, [[-5, 5], [25, 5], [25, 15], [-5, 15]])));
+conv('flat_round_edge', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, flatSketch((s0) => loop(s0, [[-10, 5], [10, 5], [10, 15], [-10, 15]])));
+conv('flat_round_cone', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }), () => true, flatSketch((s0) => S.addCircle(s0, [40, 5], 3)));
+conv('flat_round_cone2', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }), () => true, flatSketch((s0) => S.addCircle(s0, [40, -5], 3)));
+conv('flat_round_two', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, (part, cf) => { flatSketch((s0) => loop(s0, [[10, 5], [20, 5], [20, 15], [10, 15]]))(part, cf); flatSketch((s0) => S.addCircle(s0, [40, 20], 4))(part, cf); });
+// ---- b2 parts that stand on the cut features (a flat cut, a projected cut), rebuilt as they are
+{
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/sheet_b2_parts.json', import.meta.url), 'utf8')).cases;
+  for (const c of cases) if (/^(flatcut|projcut)/.test(c.name)) {
+    const part = JSON.parse(JSON.stringify(c.part));
+    let r;
+    try { r = regen(part); } catch (e) { console.log(c.name, 'THROW', e.message); continue; }
+    const last = [...r.results].pop();
+    console.log('b2_' + c.name, last[1].status, last[1].message || '');
+    out.push({ name: 'b2_' + c.name, part: JSON.parse(P.toJSON(part)) });
+  }
 }
 // ---- solids made by the mesh sheet kernel (the parts of sheet_b2_parts.json that built), each converted on its largest flat face
 {

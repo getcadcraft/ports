@@ -1065,7 +1065,39 @@ pub fn sheet_convert(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     Ok(out)
 }
 
-/// The round-shell branch of `convertSolid` (a tube or a cone: one rolled piece).
-fn convert_round_feature(_f: &Value, _ctx: &mut Ctx, _b: &crate::kernel::BodyFaces, _i0: usize, _probe: bool) -> FR<Option<Out>> {
-    Err(t("model.kernel.build_failed", &[("error", F::S("convertRound needs refine_to_length".into()))]))
+/// The round-shell branch of `convertSolid` (a tube or a cone: one rolled piece): `convertRound` and the state it leaves.
+fn convert_round_feature(f: &Value, ctx: &mut Ctx, b: &crate::kernel::BodyFaces, i0: usize, probe: bool) -> FR<Option<Out>> {
+    let sheet = jv::obj(vec![
+        ("t", jv::num(1.0)),
+        ("r", f.get("r").cloned().unwrap_or(Value::Null)),
+        ("k", f.get("k").cloned().unwrap_or(Value::Null)),
+        ("table", f.get("table").filter(|x| jv::truthy(Some(x))).cloned().unwrap_or(Value::Null)),
+    ]);
+    let mut ed = edit(&new_state(f, "converted", &sheet), f);
+    let mut warnings: Vec<String> = Vec::new();
+    let sf = SolidFaces::new(b);
+    let (tools, rinfo) = crate::sheet_flatcut_mesh::convert_round(f, ctx, &mut ed, &mut warnings, b, &sf, i0)?;
+    if probe {
+        return Ok(None);
+    }
+    ctx.candidates.set(&jv::s(f, "id").to_string(), Vec::new());
+    ctx.sheetmetal.set(jv::s(f, "id"), ed.plain());
+    let warning = crate::sheet_mesh::join_warnings(&warnings);
+    let th = jv::n(&rinfo, "t");
+    let info = jv::obj(vec![
+        (
+            "sheet",
+            jv::obj(vec![
+                ("t", jv::num(th)),
+                ("bends", jv::unum(0)),
+                ("radii", Value::Array(vec![])),
+                ("sharp", jv::unum(0)),
+                ("tongues", jv::unum(0)),
+                ("collars", jv::unum(0)),
+                ("holes", Value::Array(vec![])),
+            ]),
+        ),
+        ("round", rinfo),
+    ]);
+    Ok(Some(Out { tools: Some(tools), warning, info: Some(info), ..Out::default() }))
 }
