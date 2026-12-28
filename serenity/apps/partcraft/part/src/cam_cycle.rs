@@ -8,6 +8,9 @@ use crate::jv;
 use serde_json::Value;
 
 /// mm: G83/G73 back-off as LinuxCNC documents it (Fanuc: a machine parameter).
+/// `HOLE_CYCLES` (cam-cycle.js): the cycles of a hole that is drilled already.
+pub const HOLE_CYCLES: [&str; 3] = ["tap", "ream", "bore"];
+
 pub const PECK_BACKOFF: f64 = 0.254;
 
 /// `peckSteps(q, reduce, qmin, total, limit)`: the depth of each peck from the R plane down to z (the last one is what is
