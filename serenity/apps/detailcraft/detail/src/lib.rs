@@ -98,6 +98,7 @@ pub mod lasso_core;
 pub mod live_state;
 pub mod loads_asce7;
 pub mod loads_sources;
+pub mod lock;
 pub mod marks;
 pub mod mitre_preview;
 pub mod model;
