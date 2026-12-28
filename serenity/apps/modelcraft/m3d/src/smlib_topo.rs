@@ -447,3 +447,27 @@ pub fn jvec(v: &Value) -> Vec<f64> {
 pub fn circle_at(c: V3, x: V3, y: V3, a: f64, b: f64, t: f64) -> V3 {
     add(c, add(mul(x, a * cos(t)), mul(y, b * sin(t))))
 }
+
+// ------------------------------------------------------------------------------------------------ calls into the engine
+
+/// A solid the engine holds (the JavaScript's `handle`).
+pub type Handle = usize;
+
+/// A curve of a tool's or a profile's outline as the engine takes it: a line `a`-`b`, an arc about `c` in the plane of `x` and
+/// `y` from angle `t0` to `t1`, or a B-spline (control points as points, optional weights).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProfCurve {
+    Line { a: V3, b: V3 },
+    Arc { c: V3, x: V3, y: V3, r: f64, t0: f64, t1: f64 },
+    Nurbs { degree: usize, knots: Vec<f64>, cps: Vec<V3>, w: Vec<f64> },
+}
+
+impl ProfCurve {
+    pub fn to_json(&self) -> Value {
+        match self {
+            ProfCurve::Line { a, b } => json!({ "kind": "line", "a": a, "b": b }),
+            ProfCurve::Arc { c, x, y, r, t0, t1 } => json!({ "kind": "arc", "c": c, "x": x, "y": y, "r": r, "t0": t0, "t1": t1 }),
+            ProfCurve::Nurbs { degree, knots, cps, w } => json!({ "kind": "nurbs", "degree": degree, "knots": knots, "cps": cps, "w": w }),
+        }
+    }
+}

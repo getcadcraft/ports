@@ -216,6 +216,7 @@ pub mod size_tree;
 pub mod smlib_index;
 pub mod smlib_offset_round;
 pub mod smlib_profile2d;
+pub mod smlib_profile_solid;
 pub mod smlib_sides;
 pub mod smlib_topo;
 pub mod soft;
