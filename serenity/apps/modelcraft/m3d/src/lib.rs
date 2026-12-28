@@ -152,6 +152,7 @@ pub mod nurbs_freeform;
 pub mod nurbs_json;
 pub mod nurbs_match;
 pub mod nurbs_moves;
+pub mod nurbs_nfill;
 pub mod nurbs_onsurface;
 pub mod nurbs_reverse;
 pub mod nurbs_sbool;
