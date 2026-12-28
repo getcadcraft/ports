@@ -114,7 +114,8 @@ pub fn good_cam(c: Option<&Value>) -> bool {
     l > 1e-9 && u > 1e-9 && js::hypot3(cr[0], cr[1], cr[2]) > 1e-6 * l * u
 }
 
-fn copy_cam(c: &Value) -> Value {
+/// `copyCam(c)`.
+pub fn copy_cam(c: &Value) -> Value {
     let arr = |k: &str| Value::Array(jv::arr(c.get(k)).to_vec());
     let lens = if c.get("lens").and_then(Value::as_str) == Some("perspective") { "perspective" } else { "parallel" };
     jv::obj(vec![

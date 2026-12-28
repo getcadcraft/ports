@@ -136,6 +136,12 @@ fn iso_of(ms: i64) -> Option<String> {
     };
     Some(format!("{year}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60, rest % 1000))
 }
+/// `utc(ms)` of part-talk.js: `new Date(ms).toISOString().slice(0, 19) + 'Z'`.
+pub fn utc_of(ms: f64) -> String {
+    let t = ms.trunc() as i64;
+    let iso = iso_of(t).unwrap_or_default();
+    format!("{}Z", js::slice16(&iso, 19))
+}
 /// `cleanCreated(v)`: a created time from a file → the same instant as ISO words, or '' when it is not one.
 pub fn clean_created(v: Option<&Value>) -> String {
     v.and_then(Value::as_str).and_then(parse_stamp).and_then(iso_of).unwrap_or_default()

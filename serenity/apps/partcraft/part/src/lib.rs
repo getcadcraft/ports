@@ -41,6 +41,7 @@ pub mod asm_couple;
 pub mod asm_drag;
 pub mod asm_drawing;
 pub mod asm_face_middle;
+pub mod asm_files17;
 pub mod asm_frames;
 pub mod asm_from;
 pub mod asm_glue;
