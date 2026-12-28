@@ -172,6 +172,7 @@ pub mod spline;
 pub mod stackup;
 pub mod start_offset;
 pub mod stdparts;
+pub mod swmacro_rows;
 pub mod taper_mesh;
 pub mod text_font;
 pub mod thin_region;
