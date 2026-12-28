@@ -10,7 +10,10 @@ fn r(v: &Value) -> Rect {
 }
 #[test]
 fn rooms_match() {
-    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/freeroom_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let rows: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/freeroom_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert_eq!(rows.len(), 200);
     let mut found = 0;
     for row in &rows {

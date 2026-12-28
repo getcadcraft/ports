@@ -50,10 +50,23 @@ pub fn clean_edge_weld(w: &Value) -> Option<EdgeWeld> {
     let from = or0(o.get("from"));
     let length = or0(o.get("length"));
     let size = o.get("size").map_or(f64::NAN, to_number);
-    if !(edge.is_finite() && edge.fract() == 0.0) || edge < 0.0 || edge > 2000.0 || !(from >= 0.0 && from <= 1e5) || !(length >= 0.0 && length <= 1e5) || !(size >= 1.0 && size <= 50.0) {
+    if !(edge.is_finite() && edge.fract() == 0.0)
+        || edge < 0.0
+        || edge > 2000.0
+        || !(from >= 0.0 && from <= 1e5)
+        || !(length >= 0.0 && length <= 1e5)
+        || !(size >= 1.0 && size <= 50.0)
+    {
         return None;
     }
-    Some(EdgeWeld { on, edge, from: r1(from), length: r1(length), size: r1(size), side: if o.get("side").and_then(Value::as_str) == Some("far") { "far" } else { "near" } })
+    Some(EdgeWeld {
+        on,
+        edge,
+        from: r1(from),
+        length: r1(length),
+        size: r1(size),
+        side: if o.get("side").and_then(Value::as_str) == Some("far") { "far" } else { "near" },
+    })
 }
 /// What edge-weld reads of a built plate: its outline (as the part's `outline` value, or None for the rectangle of `length` and
 /// `b`), the profile's `b` and thickness `t`, its frame and voff.
@@ -79,7 +92,14 @@ fn loop_of(p: &PlateRef) -> Vec<[f64; 3]> {
                 .map(|q| {
                     let q = q.as_array().cloned().unwrap_or_default();
                     let g = |i: usize| q.get(i).map_or(0.0, to_number);
-                    [g(0), g(1), q.get(2).map_or(0.0, |v| { let n = to_number(v); if n.is_nan() { 0.0 } else { n } })]
+                    [
+                        g(0),
+                        g(1),
+                        q.get(2).map_or(0.0, |v| {
+                            let n = to_number(v);
+                            if n.is_nan() { 0.0 } else { n }
+                        }),
+                    ]
                 })
                 .collect()
         })
@@ -173,6 +193,12 @@ pub fn mirror_edge_weld(w: &EdgeWeld, p: &PlateRef) -> Mirrored {
     Mirrored {
         edge: (((n - k - w.edge) % n) + n) % n,
         from: r1(max(0.0, total - w.from - len)),
-        length: if w.length > 0.0 { r1(len) } else if w.from > 0.0 { r1(len) } else { 0.0 },
+        length: if w.length > 0.0 {
+            r1(len)
+        } else if w.from > 0.0 {
+            r1(len)
+        } else {
+            0.0
+        },
     }
 }

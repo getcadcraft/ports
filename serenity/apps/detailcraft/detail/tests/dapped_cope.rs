@@ -104,7 +104,11 @@ fn defaults_clean_and_lists() {
         same_end(g, w, "list");
     }
     assert!(dapped::clean_dapped_list(&Value::String("x".into())).is_empty());
-    let ids: Vec<String> = dapped::clean_dapped_list(&Value::Array((0..60).map(|i| serde_json::json!({ "id": format!("e{i}") })).collect())).iter().map(|e| e.id.clone()).collect();
+    let ids: Vec<String> =
+        dapped::clean_dapped_list(&Value::Array((0..60).map(|i| serde_json::json!({ "id": format!("e{i}") })).collect()))
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
     let want: Vec<String> = arr(&o["list3"]["out"]).iter().map(|v| v.as_str().unwrap_or("").to_string()).collect();
     assert_eq!(ids, want);
     assert_eq!(ids.len(), 50);
@@ -184,7 +188,19 @@ fn checks_and_drawings() {
                 }
                 let f = &res.figures;
                 let wf = &w["figures"];
-                for (g, k) in [(f.d, "d"), (f.nu, "Nu"), (f.as_, "As"), (f.af, "Af"), (f.an, "An"), (f.avf, "Avf"), (f.ah, "Ah"), (f.ash, "Ash"), (f.ld_nib, "ldNib"), (f.ld_han, "ldHan"), (f.xh, "xh")] {
+                for (g, k) in [
+                    (f.d, "d"),
+                    (f.nu, "Nu"),
+                    (f.as_, "As"),
+                    (f.af, "Af"),
+                    (f.an, "An"),
+                    (f.avf, "Avf"),
+                    (f.ah, "Ah"),
+                    (f.ash, "Ash"),
+                    (f.ld_nib, "ldNib"),
+                    (f.ld_han, "ldHan"),
+                    (f.xh, "xh"),
+                ] {
                     same(g, &wf[k], k);
                 }
                 assert_eq!(f.raised_nu, wf["raisedNu"].as_bool().unwrap_or(false));
@@ -251,7 +267,14 @@ fn cope_inside_corner() {
     let (mut out, mut rr) = (Vec::new(), Vec::new());
     cope::push_notch(&mut out, &mut rr, &Cope { length: 0.0, depth: 0.0, depth_in: f64::NAN, r: 4.0 }, [0.0, 0.0], [5.0, 5.0], [10.0, 0.0]);
     cope::push_notch(&mut out, &mut rr, &Cope { length: 0.0, depth: 0.0, depth_in: f64::NAN, r: -1.0 }, [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]);
-    cope::push_notch(&mut out, &mut rr, &Cope { length: 0.0, depth: 0.0, depth_in: f64::NAN, r: f64::NAN }, [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]);
+    cope::push_notch(
+        &mut out,
+        &mut rr,
+        &Cope { length: 0.0, depth: 0.0, depth_in: f64::NAN, r: f64::NAN },
+        [1.0, 1.0],
+        [2.0, 2.0],
+        [3.0, 3.0],
+    );
     let wr = arr(&o["notch"]["rr"]);
     assert_eq!(rr.len(), wr.len());
     for (a, b) in rr.iter().zip(wr.iter()) {

@@ -1435,7 +1435,7 @@ fn panel_bars(
         info.insert("meshReplaces".into(), Value::Array(repl));
         let mut laids: Vec<Value> = Vec::new();
         for key in if wall { ["near", "far"].as_slice() } else { ["bottom", "top"].as_slice() } {
-            let l = crate::rc::mesh::lay_mesh(&f, el, key);
+            let l = crate::rc::mesh::lay_mesh_016(&f, el, key);
             if !l.is_null() {
                 laids.push(l);
             }

@@ -90,10 +90,11 @@ fn lines_zones_solves_pieces() {
         deq(&zj(&line), &r["z2"], &what);
         let rooms: Vec<Value> = [(900.0, 100.0), (1200.0, 250.0)].iter().map(|(l, c)| json!(bl::lap_room(&line, *l, *c))).collect();
         deq(&json!(rooms), &r["rooms"], &what);
-        let snaps: Vec<Value> = [(900.0, 100.0, 0.0), (900.0, 100.0, 7000.0), (900.0, 100.0, 30000.0), (1200.0, 250.0, 9000.0), (1200.0, 250.0, 14000.0)]
-            .iter()
-            .map(|(l, c, x)| json!(bl::snap_place(&line, *l, *c, *x)))
-            .collect();
+        let snaps: Vec<Value> =
+            [(900.0, 100.0, 0.0), (900.0, 100.0, 7000.0), (900.0, 100.0, 30000.0), (1200.0, 250.0, 9000.0), (1200.0, 250.0, 14000.0)]
+                .iter()
+                .map(|(l, c, x)| json!(bl::snap_place(&line, *l, *c, *x)))
+                .collect();
         deq(&json!(snaps), &r["snaps"], &what);
         for s in arr(&r["solves"]) {
             let a = arr(&s["a"]);
@@ -140,7 +141,14 @@ fn lines_zones_solves_pieces() {
         let want_rc = |v: &Value| if let Value::Array(_) = v { Some(rc_of(v)) } else { None };
         let _ = want_rc;
         for c in arr(&r["cuts"]) {
-            let def = if matches!(rc, Rc::One(_)) { match &rc { Rc::One(x) => Some(*x), _ => None } } else { None };
+            let def = if matches!(rc, Rc::One(_)) {
+                match &rc {
+                    Rc::One(x) => Some(*x),
+                    _ => None,
+                }
+            } else {
+                None
+            };
             if c["r"] == "throw" {
                 continue;
             }
@@ -203,7 +211,10 @@ fn lap_bar_cases() {
             hooks: [hook_of(&l["hooks"][0]), hook_of(&l["hooks"][1])],
             adds: [n(&l["adds"][0]), n(&l["adds"][1])],
             extra: n(&l["extra"]),
-            lap_cranks: arr(&l["lapCranks"]).iter().map(|c| LapCrank { s0: n(&c["s0"]), s1: n(&c["s1"]), after: c["after"] == true, by: v3(&c["by"]) }).collect(),
+            lap_cranks: arr(&l["lapCranks"])
+                .iter()
+                .map(|c| LapCrank { s0: n(&c["s0"]), s1: n(&c["s1"]), after: c["after"] == true, by: v3(&c["by"]) })
+                .collect(),
         };
         let plan = if r["plan"].is_null() { Value::Null } else { r["plan"].clone() };
         let s = &settings[r["si"].as_u64().unwrap_or(0) as usize];

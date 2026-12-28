@@ -47,7 +47,10 @@ pub fn end_cut_notes(part: &CutPart, end_word: &dyn Fn(&str) -> String) -> Vec<(
         let both = c.ku.abs() > 1e-3;
         let head = Note::new("shopdwg.endcut", vec![("end", F::S(ew)), ("web", F::S(deg(c.kv))), ("flange", F::S(deg(c.ku)))]);
         let tail = if both {
-            Note::new("shopdwg.endcut.four", vec![("tf", F::S(at(-w, h))), ("tb", F::S(at(w, h))), ("bf", F::S(at(-w, -h))), ("bb", F::S(at(w, -h)))])
+            Note::new(
+                "shopdwg.endcut.four",
+                vec![("tf", F::S(at(-w, h))), ("tb", F::S(at(w, h))), ("bf", F::S(at(-w, -h))), ("bb", F::S(at(w, -h)))],
+            )
         } else {
             Note::new("shopdwg.endcut.two", vec![("t", F::S(at(0.0, h))), ("b", F::S(at(0.0, -h)))])
         };

@@ -416,7 +416,13 @@ pub fn bolt_limits_notes(
                         }
                     });
                     if !nearer {
-                        say(q, "edge-max", near - mx, "conn.warn.aisc-edge-max", vec![("e", F::S(r1(near))), ("max", F::S(r1(mx))), ("t", F::S(r1(th)))]);
+                        say(
+                            q,
+                            "edge-max",
+                            near - mx,
+                            "conn.warn.aisc-edge-max",
+                            vec![("e", F::S(r1(near))), ("max", F::S(r1(mx))), ("t", F::S(r1(th)))],
+                        );
                     }
                 }
             }
@@ -474,7 +480,13 @@ pub fn bolt_limits_notes(
                     let th = min(thinnest(qb.bolt), thinnest(qa.bolt));
                     let mx = min(24.0 * th, 300.0);
                     if s > mx + TOL {
-                        say(qb, "space-max", s - mx, "conn.warn.aisc-space-max", vec![("s", F::S(r1(s))), ("max", F::S(r1(mx))), ("t", F::S(r1(th)))]);
+                        say(
+                            qb,
+                            "space-max",
+                            s - mx,
+                            "conn.warn.aisc-space-max",
+                            vec![("s", F::S(r1(s))), ("max", F::S(r1(mx))), ("t", F::S(r1(th)))],
+                        );
                     }
                 }
             }

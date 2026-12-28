@@ -239,7 +239,9 @@ fn fin(v: Option<&Value>, lo: f64, hi: f64, d: f64) -> f64 {
 }
 fn id_of(v: Option<&Value>, d: &str) -> String {
     match v.and_then(Value::as_str) {
-        Some(s) if (1..=40).contains(&s.chars().count()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => s.to_string(),
+        Some(s) if (1..=40).contains(&s.chars().count()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => {
+            s.to_string()
+        }
         _ => d.to_string(),
     }
 }
@@ -455,7 +457,12 @@ pub fn check_dapped(c: &Dapped) -> Result<Checked, String> {
     let qa = |v: f64| -> Q { (v * MM2_IN2, "area") };
     let qf = |v: f64| -> Q { (v / 1000.0 * KN_KIP, "force") };
     let ql = |v: f64| -> Q { (v * MM_IN, "length") };
-    let mk = |id: &'static str, clause: &'static str, parts: &[[f64; 2]], unit: &'static str, formula: &'static str, q: Vec<(&'static str, Q)>| {
+    let mk = |id: &'static str,
+              clause: &'static str,
+              parts: &[[f64; 2]],
+              unit: &'static str,
+              formula: &'static str,
+              q: Vec<(&'static str, Q)>| {
         // the part with the greatest ratio is the line's demand and capacity
         let mut best = parts[0];
         for p in parts {
@@ -471,22 +478,69 @@ pub fn check_dapped(c: &Dapped) -> Result<Checked, String> {
         } else {
             MM_IN
         };
-        Check { id, clause, demand: best[0] * k, capacity: best[1] * k, unit, ratio, status: status_of(ratio), formula: Some(formula), ad: None, q }
+        Check {
+            id,
+            clause,
+            demand: best[0] * k,
+            capacity: best[1] * k,
+            unit,
+            ratio,
+            status: status_of(ratio),
+            formula: Some(formula),
+            ad: None,
+            q,
+        }
     };
     let mut checks = vec![
-        mk("nib-steel", "ACI 318-19 16.5.4 (nib taken as a bracket)", &[[as_flex, as_]], "area", "As = Vu·a / (φ·fy·d) + Nu / (φ·fy)",
-            vec![("req", qa(as_flex)), ("prov", qa(as_)), ("Af", qa(af)), ("An", qa(an)), ("Nu", qf(nu)), ("d", ql(d)), ("Vu", qf(vu))]),
-        mk("direct-shear", "ACI 318-19 22.9", &[[as_shear, as_]], "area", "Avf = Vu / (φ·fy·μ); As ≥ 2/3·Avf + An; Ah ≥ 0.5·(As − An)",
-            vec![("Avf", qa(avf)), ("As", qa(as_shear)), ("prov", qa(as_)), ("Ah", qa(ah_req)), ("AhProv", qa(ah)), ("Vu", qf(vu)), ("lim", qf(PHI * vn_max))]),
-        mk("hanger", "Precast practice: hanger steel carries Vu; φ Table 21.2.1", &[[ash_req, ash]], "area", "Ash = Vu / (φ·fy)",
-            vec![("req", qa(ash_req)), ("prov", qa(ash)), ("Vu", qf(vu))]),
-        mk("nib-diagonal", "Precast practice; φ ACI 318-19 Table 21.2.1", &[[vu, phi_vn], [half, av * fyv], [half, ah * fyv]], "force",
+        mk(
+            "nib-steel",
+            "ACI 318-19 16.5.4 (nib taken as a bracket)",
+            &[[as_flex, as_]],
+            "area",
+            "As = Vu·a / (φ·fy·d) + Nu / (φ·fy)",
+            vec![("req", qa(as_flex)), ("prov", qa(as_)), ("Af", qa(af)), ("An", qa(an)), ("Nu", qf(nu)), ("d", ql(d)), ("Vu", qf(vu))],
+        ),
+        mk(
+            "direct-shear",
+            "ACI 318-19 22.9",
+            &[[as_shear, as_]],
+            "area",
+            "Avf = Vu / (φ·fy·μ); As ≥ 2/3·Avf + An; Ah ≥ 0.5·(As − An)",
+            vec![
+                ("Avf", qa(avf)),
+                ("As", qa(as_shear)),
+                ("prov", qa(as_)),
+                ("Ah", qa(ah_req)),
+                ("AhProv", qa(ah)),
+                ("Vu", qf(vu)),
+                ("lim", qf(PHI * vn_max)),
+            ],
+        ),
+        mk(
+            "hanger",
+            "Precast practice: hanger steel carries Vu; φ Table 21.2.1",
+            &[[ash_req, ash]],
+            "area",
+            "Ash = Vu / (φ·fy)",
+            vec![("req", qa(ash_req)), ("prov", qa(ash)), ("Vu", qf(vu))],
+        ),
+        mk(
+            "nib-diagonal",
+            "Precast practice; φ ACI 318-19 Table 21.2.1",
+            &[[vu, phi_vn], [half, av * fyv], [half, ah * fyv]],
+            "force",
             "φVn = φ·(Av·fy + Ah·fy + 2λ·√fc′·b·d) in psi units; Av·fy and Ah·fy each ≥ (Vu/φ − 2λ·√fc′·b·d) / 2",
-            vec![("Vu", qf(vu)), ("cap", qf(phi_vn)), ("half", qf(half)), ("Av", qf(av * fyv)), ("Ah", qf(ah * fyv)), ("Vc", qf(vc))]),
+            vec![("Vu", qf(vu)), ("cap", qf(phi_vn)), ("half", qf(half)), ("Av", qf(av * fyv)), ("Ah", qf(ah * fyv)), ("Vc", qf(vc))],
+        ),
         mk("bearing", "ACI 318-19 22.8", &[[vu, bn]], "force", "φBn = 0.65 · 0.85·fc′·A1", vec![("Vu", qf(vu)), ("cap", qf(bn))]),
-        mk("anchorage", "ACI 318-19 25.4.2 (straight), 25.4.3 (hooked)", &[[ld_nib, avail_nib], [ld_han, avail_han]], "length",
+        mk(
+            "anchorage",
+            "ACI 318-19 25.4.2 (straight), 25.4.3 (hooked)",
+            &[[ld_nib, avail_nib], [ld_han, avail_han]],
+            "length",
             "ld = fy·ψt·ψg·db / ((25 or 20)·λ·√fc′); ldh = fy·ψr·ψo·ψc·db^1.5 / (55·λ·√fc′)",
-            vec![("ld", ql(ld_nib)), ("avail", ql(avail_nib)), ("ldh", ql(ld_han)), ("availh", ql(avail_han))]),
+            vec![("ld", ql(ld_nib)), ("avail", ql(avail_nib)), ("ldh", ql(ld_han)), ("availh", ql(avail_han))],
+        ),
     ];
     // the direct shear line compares unlike things (a force and two areas): its figures show in the words, not as one demand and capacity
     let r_force = div(vu, PHI * vn_max);
@@ -597,7 +651,8 @@ pub struct Drawing {
 /// the given labels for `hangers`, `hties`, `vties`, `wide` and `crack`.
 pub fn dapped_drawing(c: &Dapped, figures: Option<&Figures>, words: &[(&str, &str)]) -> Drawing {
     let w = |k: &str, d: &'static str| -> String { words.iter().find(|(a, _)| *a == k).map_or(d.to_string(), |(_, b)| (*b).to_string()) };
-    let (w_hangers, w_hties, w_vties, w_wide, w_crack) = (w("hangers", "hangers"), w("hties", "level ties"), w("vties", "upright ties"), w("wide", "wide"), w("crack", "likely cracks"));
+    let (w_hangers, w_hties, w_vties, w_wide, w_crack) =
+        (w("hangers", "hangers"), w("hties", "level ties"), w("vties", "upright ties"), w("wide", "wide"), w("crack", "likely cracks"));
     let db_nib = bar_of(&c.nib_bar).map_or(f64::NAN, |b| b.db);
     let d = figures.map_or(c.dn - c.cover - db_nib / 2.0, |f| f.d);
     let nu = figures.map_or(max(c.nu, 0.2 * c.vu), |f| f.nu);
@@ -622,11 +677,33 @@ pub fn dapped_drawing(c: &Dapped, figures: Option<&Figures>, words: &[(&str, &st
             .join(" ");
         ps.push(DPath { k, d });
     };
-    let text = |ts: &mut Vec<DText>, x: f64, y: f64, str_: String, a: &'static str| ts.push(DText { x: r1(xx(x)), y: r1(yy(y)), s: str_, a });
+    let text =
+        |ts: &mut Vec<DText>, x: f64, y: f64, str_: String, a: &'static str| ts.push(DText { x: r1(xx(x)), y: r1(yy(y)), s: str_, a });
     path(&mut ps, "outline", &[[end, 0.0], [0.0, 0.0], [0.0, c.dn], [c.ln, c.dn], [c.ln, c.h], [end, c.h]]);
-    path(&mut ps, "dim", &[[end, -30.0], [end, c.h / 2.0 - 30.0], [end - 30.0, c.h / 2.0], [end + 30.0, c.h / 2.0 + 30.0], [end, c.h / 2.0 + 60.0], [end, c.h + 30.0]]); // the beam goes on
+    path(
+        &mut ps,
+        "dim",
+        &[
+            [end, -30.0],
+            [end, c.h / 2.0 - 30.0],
+            [end - 30.0, c.h / 2.0],
+            [end + 30.0, c.h / 2.0 + 30.0],
+            [end, c.h / 2.0 + 60.0],
+            [end, c.h + 30.0],
+        ],
+    ); // the beam goes on
     // bearing plate under the nib
-    path(&mut ps, "plate", &[[c.xb - c.bl / 2.0, c.dn], [c.xb + c.bl / 2.0, c.dn], [c.xb + c.bl / 2.0, c.dn + 18.0], [c.xb - c.bl / 2.0, c.dn + 18.0], [c.xb - c.bl / 2.0, c.dn]]);
+    path(
+        &mut ps,
+        "plate",
+        &[
+            [c.xb - c.bl / 2.0, c.dn],
+            [c.xb + c.bl / 2.0, c.dn],
+            [c.xb + c.bl / 2.0, c.dn + 18.0],
+            [c.xb - c.bl / 2.0, c.dn + 18.0],
+            [c.xb - c.bl / 2.0, c.dn],
+        ],
+    );
     let arrow = |ps: &mut Vec<DPath>, x1: f64, y1: f64, x2: f64, y2: f64| {
         path(ps, "arrow", &[[x1, y1], [x2, y2]]);
         let an = atan2(y2 - y1, x2 - x1);
@@ -675,10 +752,11 @@ pub fn dapped_drawing(c: &Dapped, figures: Option<&Figures>, words: &[(&str, &st
     path(&mut ps, "crack", &[[c.ln, c.dn], [c.ln + c.dn, 0.0]]);
     path(&mut ps, "crack", &[[c.xb + c.bl / 2.0, c.dn], [c.ln, 0.0]]);
     // labels and dimensions
-    let dim = |ps: &mut Vec<DPath>, ts: &mut Vec<DText>, ax: f64, ay: f64, bx: f64, by: f64, str_: String, tx: f64, ty: f64, al: &'static str| {
-        path(ps, "dim", &[[ax, ay], [bx, by]]);
-        text(ts, tx, ty, str_, al);
-    };
+    let dim =
+        |ps: &mut Vec<DPath>, ts: &mut Vec<DText>, ax: f64, ay: f64, bx: f64, by: f64, str_: String, tx: f64, ty: f64, al: &'static str| {
+            path(ps, "dim", &[[ax, ay], [bx, by]]);
+            text(ts, tx, ty, str_, al);
+        };
     dim(&mut ps, &mut ts, -60.0, 0.0, -60.0, c.h, format!("h {}", shown(c.h, "length", u)), -70.0, c.h - 20.0, "end");
     dim(&mut ps, &mut ts, -30.0, 0.0, -30.0, c.dn, shown(c.dn, "length", u), -40.0, c.dn / 2.0, "end");
     dim(&mut ps, &mut ts, 0.0, -40.0, c.ln, -40.0, shown(c.ln, "length", u), c.ln / 2.0, -50.0, "middle");
@@ -686,7 +764,13 @@ pub fn dapped_drawing(c: &Dapped, figures: Option<&Figures>, words: &[(&str, &st
     if n_h != 0.0 && !n_h.is_nan() {
         text(&mut ts, xh, c.h + 45.0, format!("{} {} {}", num_to_string(c.han_n), c.han_bar, w_hangers), "start");
     }
-    text(&mut ts, xh, c.h + 75.0, format!("{} {} {}, {} {} {}", num_to_string(c.th_n), c.th_bar, w_hties, num_to_string(c.tv_n), c.tv_bar, w_vties), "start");
+    text(
+        &mut ts,
+        xh,
+        c.h + 75.0,
+        format!("{} {} {}, {} {} {}", num_to_string(c.th_n), c.th_bar, w_hties, num_to_string(c.tv_n), c.tv_bar, w_vties),
+        "start",
+    );
     text(&mut ts, end, c.h + 105.0, format!("{} {}", shown(c.bw, "length", u), w_wide), "end");
     text(&mut ts, c.ln + c.dn, -10.0, w_crack, "start");
     Drawing { w: r1(ox + max(end + 90.0, xh + 520.0)), h: r1(oy + c.h + 140.0), paths: ps, texts: ts, circles: vec![] }

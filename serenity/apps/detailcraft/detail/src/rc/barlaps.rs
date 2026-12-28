@@ -84,7 +84,19 @@ fn places(v: Option<&Value>) -> Vec<f64> {
 }
 /// `cleanBarLap(x)`.
 pub fn clean_bar_lap(x: &Value) -> BarLap {
-    let mut o = BarLap { mode: "none".into(), draw: "side".into(), side: "plane".into(), half: false, top: false, at: vec![], bars: None, cover: None, clear: None, odd: false, share: None };
+    let mut o = BarLap {
+        mode: "none".into(),
+        draw: "side".into(),
+        side: "plane".into(),
+        half: false,
+        top: false,
+        at: vec![],
+        bars: None,
+        cover: None,
+        clear: None,
+        odd: false,
+        share: None,
+    };
     if !x.is_object() {
         return o;
     }
@@ -195,7 +207,8 @@ pub struct Zone {
 }
 /// `noLapZones(line, clear)`: each bend and `clear` mm either side; a hook at an end is a bend there (MW.1656).
 pub fn no_lap_zones(line: &BarLine, clear: f64) -> Vec<Zone> {
-    let mut zones: Vec<Zone> = line.bends.iter().filter(|b| !b.wide).map(|b| Zone { from: max(0.0, b.s0 - clear), to: min(line.total, b.s1 + clear) }).collect();
+    let mut zones: Vec<Zone> =
+        line.bends.iter().filter(|b| !b.wide).map(|b| Zone { from: max(0.0, b.s0 - clear), to: min(line.total, b.s1 + clear) }).collect();
     if line.hooked[0] {
         zones.push(Zone { from: 0.0, to: min(line.total, clear) });
     }
@@ -247,7 +260,9 @@ pub fn lap_room(line: &BarLine, l: f64, clear: f64) -> Vec<Iv> {
     for z in no_lap_zones(line, clear) {
         free = free
             .into_iter()
-            .flat_map(|[a, b]| if z.to <= a || z.from >= b { vec![[a, b]] } else { [[a, z.from], [z.to, b]].into_iter().filter(|[p, q]| q > p).collect() })
+            .flat_map(|[a, b]| {
+                if z.to <= a || z.from >= b { vec![[a, b]] } else { [[a, z.from], [z.to, b]].into_iter().filter(|[p, q]| q > p).collect() }
+            })
             .collect();
     }
     let shrunk: Vec<Iv> = free.iter().map(|[a, b]| [a + l / 2.0, b - l / 2.0]).collect();
@@ -615,7 +630,19 @@ pub fn lap_bar(bar: &Bar, full: &Loc, o: &LapOpts) -> LapResult {
     let l = round_up(req.get("value").and_then(Value::as_f64).unwrap_or(f64::NAN), 25.0);
     let no_lap = req.get("noLap").is_some_and(|v| crate::js::truthy(Some(v)));
     let sh = &full.base;
-    let mut res = LapResult { plan: plan.clone(), line: line.clone(), l, req: req.clone(), inputs: inp.clone(), share, clear, laps: vec![], pieces: vec![], issues: vec![], def };
+    let mut res = LapResult {
+        plan: plan.clone(),
+        line: line.clone(),
+        l,
+        req: req.clone(),
+        inputs: inp.clone(),
+        share,
+        clear,
+        laps: vec![],
+        pieces: vec![],
+        issues: vec![],
+        def,
+    };
     let whole = |res: &mut LapResult, issues: Vec<Value>| {
         res.pieces = vec![Piece {
             pts: lp.pts.clone(),
@@ -702,7 +729,8 @@ pub fn lap_bar(bar: &Bar, full: &Loc, o: &LapOpts) -> LapResult {
         let s0 = if j == 0 { 0.0 } else { centres[j - 1] - l / 2.0 };
         let s1 = if j == centres.len() { line.total } else { centres[j] + l / 2.0 };
         let c = cut_piece(&line, s0, s1, Some(def));
-        let length = cut_length(c.shape, &c.pts, bar, &c.rc) + if j == 0 { adds[0] } else { 0.0 } + if j == centres.len() { adds[1] } else { 0.0 };
+        let length =
+            cut_length(c.shape, &c.pts, bar, &c.rc) + if j == 0 { adds[0] } else { 0.0 } + if j == centres.len() { adds[1] } else { 0.0 };
         res.pieces.push(Piece {
             pts: c.pts,
             rc: c.rc,
@@ -847,7 +875,10 @@ pub fn beside_piece(pts_in: &[V3], pc_rc: Option<&Rc>, line: &BarLine, d: f64, s
     let Some(n) = plane_normal(all) else {
         let (qn, qt, bend) = plane_at(line, at);
         let mut v = if side == "square" { qn } else { norm(cross(qn, qt)) };
-        if side != "square" && let Some(k) = bend && dot(sub(line.bends[k].c, point_at(line, at).p), v) < 0.0 {
+        if side != "square"
+            && let Some(k) = bend
+            && dot(sub(line.bends[k].c, point_at(line, at).p), v) < 0.0
+        {
             v = mul(v, -1.0);
         }
         return (pts_in.iter().map(|p| add(*p, mul(v, d))).collect(), rc);
@@ -903,4 +934,48 @@ pub fn flatten(points: &[V3]) -> Option<Flat> {
         return None;
     }
     Some(Flat { o, x, y, pts: points.iter().map(|p| [r3(dot(sub(*p, o), x)), r3(dot(sub(*p, o), y))]).collect() })
+}
+
+/// A refusal's JSON shape for a lap result's line: what the JS object holds.
+pub fn bar_line_json(l: &BarLine) -> Value {
+    json!({
+        "total": l.total,
+        "straights": l.straights.iter().map(|s| json!({ "n": s.n, "i": s.i, "s0": s.s0, "s1": s.s1, "a": s.a, "b": s.b, "dir": s.dir })).collect::<Vec<_>>(),
+        "bends": l.bends.iter().map(|b| json!({ "s0": b.s0, "s1": b.s1, "i": b.i, "r": b.r, "c": b.c, "a": b.a, "b": b.b, "angle": b.angle, "wide": b.wide })).collect::<Vec<_>>(),
+        "pts": l.pts,
+        "rc": rc_json(&l.rc),
+        "hooked": l.hooked,
+        "adds": l.adds,
+    })
+}
+/// An `rc` as the JS holds it: a number, or a list.
+pub fn rc_json(r: &Rc) -> Value {
+    match r {
+        Rc::One(x) => json!(x),
+        Rc::Each(v) => json!(v),
+    }
+}
+/// A hook as the JS holds it, or null.
+pub fn hook_json(h: &Option<EndHook>) -> Value {
+    h.as_ref().map_or(Value::Null, |h| json!({ "angle": h.angle, "tail": h.tail, "u": h.u }))
+}
+/// A piece of a lapped bar as the JS holds it.
+pub fn piece_json(p: &Piece) -> Value {
+    let mut v = json!({ "pts": p.pts, "rc": rc_json(&p.rc), "shape": p.shape, "s0": p.s0, "s1": p.s1, "length": p.length, "hooks": [hook_json(&p.hooks[0]), hook_json(&p.hooks[1])] });
+    if p.cranked {
+        v["cranked"] = json!(true);
+    }
+    v
+}
+/// What `lapBar` returns, as the JS object.
+pub fn lap_result_json(g: &LapResult) -> Value {
+    let inp = &g.inputs;
+    json!({
+        "plan": g.plan.to_json(), "line": bar_line_json(&g.line), "L": g.l, "req": g.req,
+        "inputs": { "cover": inp.cover, "coverFrom": inp.cover_from, "clear": inp.clear, "clearFrom": inp.clear_from, "top": inp.top },
+        "share": g.share, "clear": g.clear,
+        "laps": g.laps.iter().map(|l| json!({ "at": l.at, "len": l.len, "share": l.share })).collect::<Vec<_>>(),
+        "pieces": g.pieces.iter().map(piece_json).collect::<Vec<_>>(),
+        "issues": g.issues, "def": g.def,
+    })
 }

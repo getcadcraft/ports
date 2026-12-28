@@ -57,7 +57,11 @@ pub fn rise_of_radius(chord: f64, r: f64) -> Option<f64> {
 /// What `arcThrough` finds: `{ rise, axis, rotation }`, or the reason there is none.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ArcThrough {
-    Arc { rise: f64, axis: &'static str, rotation: f64 },
+    Arc {
+        rise: f64,
+        axis: &'static str,
+        rotation: f64,
+    },
     /// `line`, `between` or `half`
     Error(&'static str),
 }

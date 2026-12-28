@@ -71,7 +71,12 @@ fn lap_plans_places_and_runs() {
 }
 
 fn place_of(v: &Value) -> Placed {
-    Placed { w: arr(&v["w"]).iter().map(|x| n(x) as usize).collect(), d: arr(&v["d"]).iter().map(|x| n(x) as usize).collect(), sw: n(&v["sw"]), sd: n(&v["sd"]) }
+    Placed {
+        w: arr(&v["w"]).iter().map(|x| n(x) as usize).collect(),
+        d: arr(&v["d"]).iter().map(|x| n(x) as usize).collect(),
+        sw: n(&v["sw"]),
+        sd: n(&v["sd"]),
+    }
 }
 #[test]
 fn cross_ties() {
@@ -94,7 +99,10 @@ fn cross_ties() {
         let (Some(tb), Some(lb)) = (bar(r["tbn"].as_str().unwrap_or("")), bar(r["lbn"].as_str().unwrap_or(""))) else { panic!("bars") };
         let ct = match r["ct"]["mode"].as_str() {
             Some("auto") => Some(CrossTies::Auto),
-            Some("hand") => Some(CrossTies::Hand { w: arr(&r["ct"]["w"]).iter().map(|x| n(x) as usize).collect(), d: arr(&r["ct"]["d"]).iter().map(|x| n(x) as usize).collect() }),
+            Some("hand") => Some(CrossTies::Hand {
+                w: arr(&r["ct"]["w"]).iter().map(|x| n(x) as usize).collect(),
+                d: arr(&r["ct"]["d"]).iter().map(|x| n(x) as usize).collect(),
+            }),
             _ => None,
         };
         let dims = &r["dims"];
@@ -116,7 +124,11 @@ fn cross_ties() {
             rc: 30.0,
         };
         let mut log: Vec<Value> = Vec::new();
-        let x = crossties::place_cross_ties(&mut |role, b, shape, pts, rc| log.push(json!([role, b, shape, pts, rc])), &|x, y, z| [x, y, z], &p);
+        let x = crossties::place_cross_ties(
+            &mut |role, b, shape, pts, rc| log.push(json!([role, b, shape, pts, rc])),
+            &|x, y, z| [x, y, z],
+            &p,
+        );
         bars_placed += log.len();
         deq(&json!({ "w": x.w, "d": x.d, "sw": x.sw, "sd": x.sd }), &r["X"], "X");
         deq(&Value::Array(log), &r["log"], &format!("{} {}", r["code"], r["ct"]));
@@ -128,7 +140,12 @@ fn cross_ties() {
     let mut found = 0;
     for r in arr(&o["ctChecks"]) {
         let a = arr(&r["a"]);
-        let x = Placed { w: arr(&a[2]).iter().map(|v| n(v) as usize).collect(), d: arr(&a[3]).iter().map(|v| n(v) as usize).collect(), sw: n(&a[4]), sd: n(&a[5]) };
+        let x = Placed {
+            w: arr(&a[2]).iter().map(|v| n(v) as usize).collect(),
+            d: arr(&a[3]).iter().map(|v| n(v) as usize).collect(),
+            sw: n(&a[4]),
+            sd: n(&a[5]),
+        };
         let got = crossties::cross_tie_checks(n(&a[0]), n(&a[1]), &x, 25.0, r["aci"] == true);
         found += got.len();
         deq(&json!(got), &r["out"], &r.to_string());

@@ -242,6 +242,8 @@ pub fn crank_way(d: V3, side: f64) -> V3 {
 /// A mark where a crank is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CrankMark {
+    /// the number (from 0) of the crank in the list it was made from
+    pub n: usize,
     pub a: V3,
     pub b: V3,
     pub shift: V3,
@@ -263,6 +265,7 @@ pub fn crank_line(pts: &[V3], rc: impl Into<Rc>, def: f64, cranks: &[Crank]) -> 
         return Ok(CrankLine { pts: pts.to_vec(), rc, extra: 0.0, marks: vec![] });
     }
     struct Made {
+        n: usize,
         leg: usize,
         a: V3,
         b: V3,
@@ -290,7 +293,14 @@ pub fn crank_line(pts: &[V3], rc: impl Into<Rc>, def: f64, cranks: &[Crank]) -> 
         last_end = c.at + c.length + tl;
         let u = crank_way(q.dir, c.side);
         let a = add(q.a, mul(q.dir, c.at - q.s0));
-        made.push(Made { leg: q.i, a, b: add(add(a, mul(q.dir, c.length)), mul(u, c.offset)), shift: mul(u, c.offset), crank: c.clone() });
+        made.push(Made {
+            n,
+            leg: q.i,
+            a,
+            b: add(add(a, mul(q.dir, c.length)), mul(u, c.offset)),
+            shift: mul(u, c.offset),
+            crank: c.clone(),
+        });
     }
     let mut out: Vec<V3> = Vec::new();
     let mut radii: Vec<f64> = Vec::new();
@@ -305,7 +315,7 @@ pub fn crank_line(pts: &[V3], rc: impl Into<Rc>, def: f64, cranks: &[Crank]) -> 
             out.push(b);
             radii.push(def);
             radii.push(def);
-            marks.push(CrankMark { a, b, shift: m.shift, crank: m.crank.clone() });
+            marks.push(CrankMark { n: m.n, a, b, shift: m.shift, crank: m.crank.clone() });
             by = add(by, m.shift);
         }
     }
@@ -332,7 +342,8 @@ pub fn hook_ways(pts: &[V3]) -> [V3; 2] {
         let g = |k: usize| pts.get(k).copied().unwrap_or([f64::NAN; 3]);
         let (e, p) = if end { (g(n.wrapping_sub(1)), g(n.wrapping_sub(2))) } else { (g(0), g(1)) };
         let d = norm(sub(e, p));
-        let rest: Vec<V3> = if end { pts.iter().take(n.saturating_sub(2)).rev().copied().collect() } else { pts.iter().skip(2).copied().collect() };
+        let rest: Vec<V3> =
+            if end { pts.iter().take(n.saturating_sub(2)).rev().copied().collect() } else { pts.iter().skip(2).copied().collect() };
         for q in rest {
             let v = sub(q, p);
             let w = sub(v, mul(d, dot(v, d)));

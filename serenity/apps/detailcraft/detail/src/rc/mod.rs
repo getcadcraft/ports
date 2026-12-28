@@ -9,6 +9,7 @@ pub mod barlaps;
 pub mod bars;
 pub mod crossties;
 pub mod elements;
+pub mod handbars;
 pub mod laps;
 pub mod loose;
 pub mod mesh;

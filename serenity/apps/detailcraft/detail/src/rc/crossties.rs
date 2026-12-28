@@ -153,7 +153,8 @@ fn face_unheld(n: f64, held: &[usize], s: f64, db: f64, aci: bool) -> Option<Opt
 /// `crossTieChecks(el, X, db, aci)`: the perimeter tie holds the corner bars; a middle bar is held by a cross-tie or near enough to a
 /// held one. X = placeCrossTies' answer, db = the long bar's diameter. A column that needs none and has none gets no line.
 pub fn cross_tie_checks(nw: f64, nd: f64, x: &Placed, db: f64, aci: bool) -> Vec<Value> {
-    let wrong: Vec<Option<f64>> = [face_unheld(nw, &x.w, x.sw, db, aci), face_unheld(nd, &x.d, x.sd, db, aci)].into_iter().flatten().collect();
+    let wrong: Vec<Option<f64>> =
+        [face_unheld(nw, &x.w, x.sw, db, aci), face_unheld(nd, &x.d, x.sd, db, aci)].into_iter().flatten().collect();
     let line = |code: &str, status: &str, found: Option<Value>| {
         let mut v = json!({ "id": "crossties", "clause": if aci { format!("{ACI} 25.7.2.3") } else { format!("{EC2} 9.5.3 (6)") },
             "severity": "warning", "req": { "op": "<=", "value": 150, "unit": "mm" }, "vars": {}, "code": code, "status": status });
@@ -166,7 +167,14 @@ pub fn cross_tie_checks(nw: f64, nd: f64, x: &Placed, db: f64, aci: bool) -> Vec
         return if !x.w.is_empty() || !x.d.is_empty() { vec![line("crossties-ok", "ok", None)] } else { vec![] };
     }
     let alt = wrong.iter().any(Option::is_none);
-    let found = if alt { Value::Null } else { json!(round(wrong.iter().flatten().fold(f64::NEG_INFINITY, |a, b| a.max(*b)) * 10.0) / 10.0) };
-    let code = if alt { "crossties-alt" } else if aci { "crossties" } else { "crossties-held" };
+    let found =
+        if alt { Value::Null } else { json!(round(wrong.iter().flatten().fold(f64::NEG_INFINITY, |a, b| a.max(*b)) * 10.0) / 10.0) };
+    let code = if alt {
+        "crossties-alt"
+    } else if aci {
+        "crossties"
+    } else {
+        "crossties-held"
+    };
     vec![line(code, "fail", Some(json!({ "value": found, "unit": "mm" })))]
 }

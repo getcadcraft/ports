@@ -27,7 +27,19 @@ pub fn style_vars(lfac: f64, h: f64) -> Value {
     m.insert("DIMLFAC".into(), jnum(lfac));
     m.insert("DIMSCALE".into(), json!(1));
     m.insert("DIMTXT".into(), jnum(r6(h * CAP)));
-    for (k, v) in [("DIMTSZ", 1.27), ("DIMASZ", 1.27), ("DIMEXO", 0.0), ("DIMEXE", 1.5), ("DIMGAP", 0.8), ("DIMTAD", 1.0), ("DIMTIH", 0.0), ("DIMTOH", 0.0), ("DIMDEC", 0.0), ("DIMZIN", 8.0), ("DIMDLE", 0.0)] {
+    for (k, v) in [
+        ("DIMTSZ", 1.27),
+        ("DIMASZ", 1.27),
+        ("DIMEXO", 0.0),
+        ("DIMEXE", 1.5),
+        ("DIMGAP", 0.8),
+        ("DIMTAD", 1.0),
+        ("DIMTIH", 0.0),
+        ("DIMTOH", 0.0),
+        ("DIMDEC", 0.0),
+        ("DIMZIN", 8.0),
+        ("DIMDLE", 0.0),
+    ] {
         m.insert(k.into(), jnum(v));
     }
     m.insert("DIMTXSTY".into(), json!("DetailCraft"));

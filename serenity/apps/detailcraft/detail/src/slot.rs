@@ -82,7 +82,12 @@ pub fn slot_loop(h: &SlotHole) -> Option<[Pt; 4]> {
     let [c, sn] = slot_dir(s);
     let r = h.d / 2.0;
     let n = [-sn * r, c * r];
-    Some([[a[0] - n[0], a[1] - n[1], 0.0], [b[0] - n[0], b[1] - n[1], 1.0], [b[0] + n[0], b[1] + n[1], 0.0], [a[0] + n[0], a[1] + n[1], 1.0]])
+    Some([
+        [a[0] - n[0], a[1] - n[1], 0.0],
+        [b[0] - n[0], b[1] - n[1], 1.0],
+        [b[0] + n[0], b[1] + n[1], 0.0],
+        [a[0] + n[0], a[1] + n[1], 1.0],
+    ])
 }
 /// `slotRing(c, r, half, dir, n)`: points round a slot (or a circle) about c: half its length between centers along dir (a unit
 /// vector), radius r. The JS default for `n` is 8.
@@ -262,10 +267,7 @@ pub fn slot_check(slot: f64, d: f64, bolt: f64, along: f64, across: f64, num: &d
         return SlotCheck { run: 0.0, warn: vec![] };
     }
     if slot <= d {
-        return SlotCheck {
-            run: 0.0,
-            warn: vec![Note::new("conn.warn.slot-short", vec![("l", F::S(num(slot))), ("d", F::S(num(d)))])],
-        };
+        return SlotCheck { run: 0.0, warn: vec![Note::new("conn.warn.slot-short", vec![("l", F::S(num(slot))), ("d", F::S(num(d)))])] };
     }
     let run = slot - d;
     let e = min(along - run / 2.0, across);

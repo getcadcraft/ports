@@ -69,7 +69,10 @@ fn spacings_and_spread() {
                 }
                 assert_eq!(got.len(), w.len(), "{vals:?}");
                 for (s, x) in got.iter().zip(w.iter()) {
-                    assert!(close(s.a, n(&x["a"])) && close(s.b, n(&x["b"])) && close(s.n, n(&x["n"])) && close(s.each, n(&x["each"])), "{vals:?}");
+                    assert!(
+                        close(s.a, n(&x["a"])) && close(s.b, n(&x["b"])) && close(s.n, n(&x["n"])) && close(s.each, n(&x["each"])),
+                        "{vals:?}"
+                    );
                     assert_eq!(s.label, x["label"].as_str().unwrap_or(""), "{u} {vals:?}");
                     match (s.v, x.get("v")) {
                         (Some(v), Some(w)) => assert!(close(v, n(w))),
@@ -163,7 +166,12 @@ fn rows_draw_as_the_js_does() {
             lo: if r["lo"].is_null() { f64::NEG_INFINITY } else { n(&r["lo"]) },
             hi: if r["hi"].is_null() { f64::INFINITY } else { n(&r["hi"]) },
         };
-        let mut d = Rec { log: vec![], has_dim: r["hasDim"].as_bool().unwrap_or(false), has_begin: r["hasBegin"].as_bool().unwrap_or(false), count: 0 };
+        let mut d = Rec {
+            log: vec![],
+            has_dim: r["hasDim"].as_bool().unwrap_or(false),
+            has_begin: r["hasBegin"].as_bool().unwrap_or(false),
+            count: 0,
+        };
         let cfg = if r["cfg"].is_null() { json!({}) } else { r["cfg"].clone() };
         let ret = dim_style::with_dims(&cfg, || if r["dir"] == "h" { dimrows::row_h(&mut d, &row) } else { dimrows::row_v(&mut d, &row) });
         let what = format!("{} {:?} {} k={} ord={} cfg={}", r["u"], vals, r["dir"], k, r["ord"], r["cfg"]);
@@ -256,7 +264,14 @@ fn tracker_edits_and_cleaning() {
         match op[0].as_str().unwrap_or("") {
             "item" => sheet.items.push(op[1].clone()),
             "dim" => sheet.dims.push(op[1].clone()),
-            "begin" => tk.begin(op[1].as_str().unwrap_or(""), op[2].as_str().unwrap_or(""), n(&op[3]), op[4].as_str().unwrap_or(""), sheet.items.len(), sheet.dims.len()),
+            "begin" => tk.begin(
+                op[1].as_str().unwrap_or(""),
+                op[2].as_str().unwrap_or(""),
+                n(&op[3]),
+                op[4].as_str().unwrap_or(""),
+                sheet.items.len(),
+                sheet.dims.len(),
+            ),
             "end" => tk.end(sheet.items.len(), sheet.dims.len()),
             "frame" => {
                 let (ax, bxx, ay, byy) = (n(&op[2]), n(&op[3]), n(&op[4]), n(&op[5]));
@@ -283,7 +298,15 @@ fn tracker_edits_and_cleaning() {
         assert_eq!(g.view, w["view"].as_str().unwrap_or(""));
         assert_eq!(g.dir, w["dir"].as_str().unwrap_or(""));
         assert_eq!(g.sig, w["sig"].as_str().unwrap_or(""));
-        assert_eq!((g.i0, g.i1, g.d0, g.d1), (w["i0"].as_u64().unwrap_or(0) as usize, w["i1"].as_u64().unwrap_or(0) as usize, w["d0"].as_u64().unwrap_or(0) as usize, w["d1"].as_u64().unwrap_or(0) as usize));
+        assert_eq!(
+            (g.i0, g.i1, g.d0, g.d1),
+            (
+                w["i0"].as_u64().unwrap_or(0) as usize,
+                w["i1"].as_u64().unwrap_or(0) as usize,
+                w["d0"].as_u64().unwrap_or(0) as usize,
+                w["d1"].as_u64().unwrap_or(0) as usize
+            )
+        );
         assert_eq!(g.conns, arr(&w["conns"]).iter().map(|v| v.as_str().unwrap_or("").to_string()).collect::<Vec<_>>());
         let by: Vec<Value> = g.by.iter().map(|(s, id)| json!([s, id])).collect();
         deq(&Value::Array(by), &w["by"], "by");
@@ -293,7 +316,14 @@ fn tracker_edits_and_cleaning() {
     let keys: Vec<String> = tk.groups.iter().map(|g| dim_adjust::dim_key(g, 0)).collect();
     assert_eq!(keys[0], "e|h|r0,100,200,300");
     for (i, s) in arr(&o["sig"]).iter().enumerate().take(13) {
-        let sets: Vec<Vec<f64>> = vec![vec![], vec![0.0], vec![0.0, 100.0], vec![0.0, 75.0, 150.0, 225.0], vec![0.0, 75.0, 150.0, 225.0, 400.0], vec![0.0, 63.5, 127.0, 190.5]];
+        let sets: Vec<Vec<f64>> = vec![
+            vec![],
+            vec![0.0],
+            vec![0.0, 100.0],
+            vec![0.0, 75.0, 150.0, 225.0],
+            vec![0.0, 75.0, 150.0, 225.0, 400.0],
+            vec![0.0, 63.5, 127.0, 190.5],
+        ];
         if let Some(v) = sets.get(i) {
             assert_eq!(dim_adjust::sig_of(v), s.as_str().unwrap_or(""));
         }
@@ -331,10 +361,19 @@ fn space_params_and_figures() {
     for u in ["mm", "ftin"] {
         sheet_units::set_sheet_units(u);
         let row = arr(&o["params"]).into_iter().find(|r| r["u"] == u).unwrap_or(Value::Null);
-        let params: Vec<(String, Option<f64>)> = [("a", Some(75.0)), ("b", Some(75.4)), ("c", Some(0.0)), ("d", Some(-5.0)), ("e", None), ("f", Some(100.6)), ("g", Some(76.3)), ("h", Some(3.5))]
-            .iter()
-            .map(|(k, v)| (k.to_string(), *v))
-            .collect();
+        let params: Vec<(String, Option<f64>)> = [
+            ("a", Some(75.0)),
+            ("b", Some(75.4)),
+            ("c", Some(0.0)),
+            ("d", Some(-5.0)),
+            ("e", None),
+            ("f", Some(100.6)),
+            ("g", Some(76.3)),
+            ("h", Some(3.5)),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), *v))
+        .collect();
         let got = dim_adjust::params_for(&params, &[75.0, 100.0], &["b"]);
         let want: Vec<String> = arr(&row["out"]).iter().map(|v| v.as_str().unwrap_or("").to_string()).collect();
         assert_eq!(got, want, "{u}");
@@ -342,7 +381,8 @@ fn space_params_and_figures() {
     }
     sheet_units::set_sheet_units("mm");
     // figures of the texts of a dimension
-    let texts: Vec<String> = ["3 @ 100 = 300", "1 000", "  4 @ 12.5 = 50 ", "5 @ = 3", "2 @ 1 @ 3 = 4", "240"].iter().map(|s| s.to_string()).collect();
+    let texts: Vec<String> =
+        ["3 @ 100 = 300", "1 000", "  4 @ 12.5 = 50 ", "5 @ = 3", "2 @ 1 @ 3 = 4", "240"].iter().map(|s| s.to_string()).collect();
     assert_eq!(dim_adjust::figures(&texts), vec![100.0, 300.0, 1000.0, 12.5, 50.0, 240.0]);
     assert_eq!(dim_adjust::gaps("d240"), vec!["240".to_string()]);
     assert_eq!(dim_adjust::gaps("r0,100,150.5"), vec!["100".to_string(), "50.5".to_string()]);

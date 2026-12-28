@@ -253,9 +253,16 @@ fn bolt_code_and_edges() {
         assert_eq!(got, want, "{i:?}");
     }
     let en = arr(&o["en"]);
-    let run = || vec![bolt_limits::en_min(1.5, 22.0), bolt_limits::en_edge(1.2, 20.0, 22.0), bolt_limits::en_edge(1.2, 21.0, 22.0), bolt_limits::en_min(2.2, 24.0)];
+    let run = || {
+        vec![
+            bolt_limits::en_min(1.5, 22.0),
+            bolt_limits::en_edge(1.2, 20.0, 22.0),
+            bolt_limits::en_edge(1.2, 21.0, 22.0),
+            bolt_limits::en_min(2.2, 24.0),
+        ]
+    };
     for (code, row) in [Code::En, Code::Aisc].into_iter().zip(en.iter()) {
-        let got = bolt_limits::under_code(code, &run);
+        let got = bolt_limits::under_code(code, run);
         for (g, w) in got.iter().zip(arr(row).iter()) {
             same(*g, w, "en");
         }

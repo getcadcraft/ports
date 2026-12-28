@@ -76,8 +76,24 @@ fn dims_hooks_ties() {
             "L" => k(&[[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 500.0, 0.0]]),
             "U" => k(&[[0.0, 400.0, 0.0], [0.0, 0.0, 0.0], [800.0, 0.0, 0.0], [800.0, 400.0, 0.0]]),
             "K" => k(&[[0.0, 0.0, 0.0], [500.0, 0.0, 0.0], [500.0, 400.0, 300.0], [900.0, 400.0, 700.0]]),
-            "T" => k(&[[107.5, 15.0, 0.0], [0.0, 100.0, 0.0], [0.0, 0.0, 0.0], [200.0, 0.0, 0.0], [200.0, 100.0, 0.0], [0.0, 100.0, 0.0], [100.0, 2.0, 0.0]]),
-            "T90" => k(&[[15.0, 100.0, 0.0], [0.0, 100.0, 0.0], [0.0, 0.0, 0.0], [200.0, 0.0, 0.0], [200.0, 100.0, 0.0], [0.0, 100.0, 0.0], [0.0, 85.0, 0.0]]),
+            "T" => k(&[
+                [107.5, 15.0, 0.0],
+                [0.0, 100.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [200.0, 0.0, 0.0],
+                [200.0, 100.0, 0.0],
+                [0.0, 100.0, 0.0],
+                [100.0, 2.0, 0.0],
+            ]),
+            "T90" => k(&[
+                [15.0, 100.0, 0.0],
+                [0.0, 100.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [200.0, 0.0, 0.0],
+                [200.0, 100.0, 0.0],
+                [0.0, 100.0, 0.0],
+                [0.0, 85.0, 0.0],
+            ]),
             _ => k(&[[10.0, 20.0, 0.0], [100.0, 0.0, 0.0], [800.0, 0.0, 0.0], [800.0, 90.0, 0.0]]),
         }
     };
@@ -105,7 +121,10 @@ fn dims_hooks_ties() {
     assert_eq!(att.len(), 40);
     for r in &att {
         let p = &lines2.iter().find(|(k, _)| Some(*k) == r["ln"].as_str()).map(|(_, p)| p.clone()).unwrap_or_default();
-        let hooks: Vec<Option<EndHook>> = arr(&r["hooks"]).iter().map(|h| h.as_object().map(|h| EndHook { angle: n(&h["angle"]), tail: n(&h["tail"]), u: v3(&h["u"]) })).collect();
+        let hooks: Vec<Option<EndHook>> = arr(&r["hooks"])
+            .iter()
+            .map(|h| h.as_object().map(|h| EndHook { angle: n(&h["angle"]), tail: n(&h["tail"]), u: v3(&h["u"]) }))
+            .collect();
         let (out, rc) = bars::attach_hooks(p, rc_of(&r["rc"]), 25.0, [hooks[0], hooks[1]]);
         deq(&json!({ "pts": out, "rc": rc_json(&rc) }), &r["r"], &format!("{} {}", r["ln"], r["hooks"]));
     }
@@ -130,7 +149,15 @@ fn dims_hooks_ties() {
 fn end_json(e: &End) -> Value {
     let mut m = Map::new();
     m.insert("kind".into(), json!(e.kind));
-    for (k, v) in [("angle", e.angle), ("tail", e.tail), ("length", e.length), ("dia", e.dia), ("side", e.side), ("thick", e.thick), ("allow", e.allow)] {
+    for (k, v) in [
+        ("angle", e.angle),
+        ("tail", e.tail),
+        ("length", e.length),
+        ("dia", e.dia),
+        ("side", e.side),
+        ("thick", e.thick),
+        ("allow", e.allow),
+    ] {
         if let Some(v) = v {
             m.insert(k.into(), json!(v));
         }

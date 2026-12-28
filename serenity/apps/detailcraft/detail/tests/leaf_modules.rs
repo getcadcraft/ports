@@ -68,10 +68,8 @@ fn bends() {
     assert_eq!(rows.len(), 39);
     let mut formed_checked = 0;
     for r in &rows {
-        let list: Vec<bend::Bend> = arr(&r["s"])
-            .iter()
-            .map(|b| bend::Bend { at: n(&b["at"]), angle: n(&b["angle"]), r: b.get("r").map(n) })
-            .collect();
+        let list: Vec<bend::Bend> =
+            arr(&r["s"]).iter().map(|b| bend::Bend { at: n(&b["at"]), angle: n(&b["angle"]), r: b.get("r").map(n) }).collect();
         let (l, t, off) = (n(&r["L"]), n(&r["t"]), n(&r["off"]));
         assert_eq!(bend::check(&list, l, t), r["check"].as_str(), "{:?}", r["s"]);
         let lay = bend::layout(&list, t, off);
@@ -79,7 +77,9 @@ fn bends() {
         let wb = arr(&wl["bends"]);
         assert_eq!(lay.bends.len(), wb.len());
         for (b, w) in lay.bends.iter().zip(wb.iter()) {
-            for (g, k) in [(b.s0, "s0"), (b.s1, "s1"), (b.sg, "sg"), (b.rho, "rho"), (b.th, "th"), (b.angle, "angle"), (b.r, "r"), (b.at, "at")] {
+            for (g, k) in
+                [(b.s0, "s0"), (b.s1, "s1"), (b.sg, "sg"), (b.rho, "rho"), (b.th, "th"), (b.angle, "angle"), (b.r, "r"), (b.at, "at")]
+            {
                 same(g, &w[k], k);
             }
             v2s(b.p, &w["P"], "P");

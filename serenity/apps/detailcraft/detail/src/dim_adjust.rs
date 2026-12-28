@@ -129,7 +129,8 @@ impl Tracker {
             self.open = Some(g);
             return;
         }
-        let mut g = Group { view: view.to_string(), dir: dir.to_string(), from, sig: sig.to_string(), i0: items, d0: dims, ..Group::default() };
+        let mut g =
+            Group { view: view.to_string(), dir: dir.to_string(), from, sig: sig.to_string(), i0: items, d0: dims, ..Group::default() };
         self.join(&mut g);
         self.open = Some(g);
     }
@@ -403,7 +404,9 @@ pub fn params_for(params: &[(String, Option<f64>)], figs: &[f64], skip: &[&str])
     let tol = if ftin() { 0.8 } else { 0.5 }; // a figure in feet and inches is rounded to 1/16 in. (0.79 mm either way)
     params
         .iter()
-        .filter(|(k, v)| v.is_some_and(|v| v > 0.0) && !skip.contains(&k.as_str()) && figs.iter().any(|f| (f - v.unwrap_or(f64::NAN)).abs() <= tol))
+        .filter(|(k, v)| {
+            v.is_some_and(|v| v > 0.0) && !skip.contains(&k.as_str()) && figs.iter().any(|f| (f - v.unwrap_or(f64::NAN)).abs() <= tol)
+        })
         .map(|(k, _)| k.clone())
         .collect()
 }
@@ -446,7 +449,13 @@ pub fn box_of(list: &[Value]) -> Bx {
                 let rot_v = it.get("rot").map_or(0.0, |v| if truthy(Some(v)) { to_number(v) } else { 0.0 });
                 let rot = crate::js::sin(rot_v).abs() > 0.5;
                 let al = it.get("align").and_then(Value::as_str).unwrap_or("");
-                let dx = if al == "center" { -w / 2.0 } else if al == "right" { -w } else { 0.0 };
+                let dx = if al == "center" {
+                    -w / 2.0
+                } else if al == "right" {
+                    -w
+                } else {
+                    0.0
+                };
                 let (x, y) = (num(it.get("x")), num(it.get("y")));
                 if rot {
                     add(x - h, y + dx);
@@ -565,7 +574,11 @@ pub fn apply_edits(sheet: &Sheet, groups: &[Group], edits: &[DimEdit], frames: &
     let mut adjust = Adjust::default();
     for ((g, key), (shift, hidden)) in keyed.iter().zip(shifts.iter()) {
         let part: Vec<Value> = items.iter().take(g.i1).skip(g.i0).cloned().collect();
-        let texts: Vec<String> = part.iter().filter(|i| i.get("k").and_then(Value::as_str) == Some("text")).map(|i| i.get("s").and_then(Value::as_str).unwrap_or("").to_string()).collect();
+        let texts: Vec<String> = part
+            .iter()
+            .filter(|i| i.get("k").and_then(Value::as_str) == Some("text"))
+            .map(|i| i.get("s").and_then(Value::as_str).unwrap_or("").to_string())
+            .collect();
         let bx = box_of(&part);
         let mut all = texts.clone();
         all.extend(gaps(&g.sig));
@@ -638,7 +651,8 @@ pub fn clean_dim_edit(x: &Value) -> Option<DimEdit> {
     if sheet.is_empty() || key.is_empty() {
         return None;
     }
-    let mut out = DimEdit { id: format!("{sheet}|{key}"), sheet, key, hide: o.get("hide") == Some(&Value::Bool(true)), shift: None, add: None };
+    let mut out =
+        DimEdit { id: format!("{sheet}|{key}"), sheet, key, hide: o.get("hide") == Some(&Value::Bool(true)), shift: None, add: None };
     let s = o.get("shift").map_or(f64::NAN, to_number);
     if s.is_finite() && s.abs() >= 0.25 {
         out.shift = Some(round(max(-MAX_SHIFT, min(MAX_SHIFT, s)) * 2.0) / 2.0);
@@ -660,7 +674,13 @@ pub fn clean_dim_edit(x: &Value) -> Option<DimEdit> {
                 let off = max(-MAX_SHIFT, min(MAX_SHIFT, off_n));
                 let k = if dir == "h" { 0 } else { 1 };
                 if (pb[k] - pa[k]).abs() >= 0.5 && off.abs() >= 2.0 {
-                    out.add = Some(AddDim { view: view.to_string(), dir: dir.to_string(), a: [r3(pa[0]), r3(pa[1])], b: [r3(pb[0]), r3(pb[1])], off });
+                    out.add = Some(AddDim {
+                        view: view.to_string(),
+                        dir: dir.to_string(),
+                        a: [r3(pa[0]), r3(pa[1])],
+                        b: [r3(pb[0]), r3(pb[1])],
+                        off,
+                    });
                     out.hide = false;
                 }
             }

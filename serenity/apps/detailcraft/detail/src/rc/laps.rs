@@ -105,7 +105,8 @@ fn clean_by(x: &Value) -> Option<Value> {
             keyed.sort_by_key(|(i, _)| *i);
             o.insert("bars".into(), Value::Object(keyed.into_iter().map(|(i, v)| (i.to_string(), v)).collect()));
         }
-        let mut gone: Vec<usize> = src.get("gone").and_then(Value::as_array).into_iter().flatten().filter_map(|v| bar_key(to_number(v))).collect();
+        let mut gone: Vec<usize> =
+            src.get("gone").and_then(Value::as_array).into_iter().flatten().filter_map(|v| bar_key(to_number(v))).collect();
         gone.sort_unstable();
         gone.dedup();
         if !gone.is_empty() {

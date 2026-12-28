@@ -35,7 +35,12 @@ pub fn inch_text(inch: f64) -> String {
     }
     let sign = if inch < 0.0 && n != 0.0 { "-" } else { "" };
     let body = if f != 0.0 {
-        format!("{}{}/{}", if whole != 0.0 { format!("{} ", num_to_string(whole)) } else { String::new() }, num_to_string(f), num_to_string(d))
+        format!(
+            "{}{}/{}",
+            if whole != 0.0 { format!("{} ", num_to_string(whole)) } else { String::new() },
+            num_to_string(f),
+            num_to_string(d)
+        )
     } else {
         num_to_string(whole)
     };
@@ -180,7 +185,9 @@ pub fn unit_text(s: &str) -> String {
         if ch[i] == '"' {
             let j = skip_ws(&ch, i + 1);
             let rest: String = ch[j..].iter().collect();
-            let hit = MM_WORDS.iter().find(|w| rest.starts_with(**w) && (**w != "mm" || !rest[2..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')));
+            let hit = MM_WORDS.iter().find(|w| {
+                rest.starts_with(**w) && (**w != "mm" || !rest[2..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_'))
+            });
             if let Some(w) = hit {
                 out.push('"');
                 i = j + w.chars().count();

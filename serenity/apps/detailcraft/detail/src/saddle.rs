@@ -44,12 +44,25 @@ pub fn clean_saddle(c: &Value) -> Option<Saddle> {
         return None;
     }
     let end = o.get("end").and_then(Value::as_str).filter(|e| *e == "start" || *e == "end")?;
-    clean_saddle_nums(end, num(o.get("d"), 0.0), num(o.get("angle"), 90.0), num(o.get("turn"), 0.0), num(o.get("offset"), 0.0), num(o.get("shift"), 0.0), num(o.get("gap"), 0.0))
+    clean_saddle_nums(
+        end,
+        num(o.get("d"), 0.0),
+        num(o.get("angle"), 90.0),
+        num(o.get("turn"), 0.0),
+        num(o.get("offset"), 0.0),
+        num(o.get("shift"), 0.0),
+        num(o.get("gap"), 0.0),
+    )
 }
 /// `cleanSaddle` of numbers already read.
 pub fn clean_saddle_nums(end: &str, d: f64, angle: f64, turn: f64, offset: f64, shift: f64, gap: f64) -> Option<Saddle> {
     let turn = ((turn % 180.0) + 180.0) % 180.0;
-    if !(d >= 10.0 && d <= 5000.0) || !(angle >= SADDLE_MIN_ANGLE && angle <= 180.0 - SADDLE_MIN_ANGLE) || offset.abs() > 2500.0 || shift.abs() > 5000.0 || !(gap >= 0.0 && gap <= 50.0) {
+    if !(d >= 10.0 && d <= 5000.0)
+        || !(angle >= SADDLE_MIN_ANGLE && angle <= 180.0 - SADDLE_MIN_ANGLE)
+        || offset.abs() > 2500.0
+        || shift.abs() > 5000.0
+        || !(gap >= 0.0 && gap <= 50.0)
+    {
         return None;
     }
     Some(Saddle { end: end.to_string(), d: r3(d), angle: r3(angle), turn: r3(turn), offset: r3(offset), shift: r3(shift), gap: r3(gap) })
