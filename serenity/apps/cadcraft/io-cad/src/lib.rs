@@ -73,6 +73,7 @@ pub mod svgread;
 pub mod text;
 pub mod viewstate;
 pub mod vports;
+pub mod xlink_file;
 pub mod zip;
 
 pub use dwg_import::import_dwg;
