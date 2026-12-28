@@ -1472,7 +1472,7 @@ pub fn with_solids(doc: &Doc, list: Vec<SolidRec>) -> Doc {
     Doc { solids: if list.is_empty() { None } else { Some(list) }, ..doc.clone() }
 }
 
-fn used_ids(doc: &Doc) -> HashSet<String> {
+pub fn used_ids(doc: &Doc) -> HashSet<String> {
     doc.items
         .iter()
         .map(|i| i.id.clone())
@@ -2057,4 +2057,320 @@ pub fn box_(doc: &Doc, corner: [f64; 3], size: [f64; 3], name: &str) -> Result<(
         faces.iter().map(|f| vec![f.surface.cvs[0][0], f.surface.cvs[1][0], f.surface.cvs[1][1], f.surface.cvs[0][1]]).collect();
     let (d2, exact) = with_topology(&d, &id, |surfs| br::box_brep(surfs, &corners, p(0.5, 0.5, 0.5)))?;
     Ok((d2, id, rep, exact))
+}
+
+/// `transform(doc, id, M, { tol })`: the solid moved by a rigid motion or a mirror (16 numbers row by row): its faces' control points
+/// and its topology (the faces' patches are laid out again for a mirror, which only exact line / circle / ellipse topology allows).
+pub fn transform(doc: &Doc, id: &str, m: &[f64; 16], tol: f64) -> Result<Doc, Fail> {
+    use crate::nurbs_analytic::{ACurve, Spline};
+    use crate::nurbs_curve::Curve;
+    let bad = |why: &str| Fail::with("nurbs.err.transform", vec![("why", FailVar::Text(why.to_string()))]);
+    let b = solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    if !m.iter().all(|x| x.is_finite()) {
+        return Err(bad("matrix"));
+    }
+    let r = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
+    let d3 = |a: [f64; 3], b2: [f64; 3]| a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2];
+    for i in 0..3 {
+        for j in i..3 {
+            if (d3(r[i], r[j]) - if i == j { 1.0 } else { 0.0 }).abs() > 1e-12 {
+                return Err(bad("matrix"));
+            }
+        }
+    }
+    let mirror = d3(r[0], v::cross(r[1], r[2])) < 0.0;
+    let pp = |p: [f64; 3]| v::xform(m, p, 1.0);
+    let dd = |d: [f64; 3]| v::xform(m, d, 0.0);
+    let dm = |d: [f64; 3]| {
+        let x = dd(d);
+        if mirror { [-x[0], -x[1], -x[2]] } else { x }
+    };
+    let its = faces_of(doc, id)?;
+    let br0 = topology_of(doc, id);
+    let rec = |rc: &Rec| -> Rec {
+        match rc {
+            Rec::Nurbs => Rec::Nurbs,
+            Rec::Analytic(a) => {
+                let mut n = *a;
+                n.o = pp(a.o);
+                n.x = dd(a.x);
+                n.y = dm(a.y);
+                if a.kind == an::SurfKind::Plane {
+                    n.n = dd(a.n);
+                } else {
+                    n.z = dd(a.z);
+                }
+                Rec::Analytic(n)
+            }
+        }
+    };
+    let rec_a = |a: &an::ASurf| -> an::ASurf {
+        match rec(&Rec::Analytic(*a)) {
+            Rec::Analytic(x) => x,
+            Rec::Nurbs => *a,
+        }
+    };
+    let curve = |c: &ACurve| -> ACurve {
+        match c {
+            ACurve::Line { p, d } => ACurve::Line { p: pp(*p), d: dd(*d) },
+            ACurve::Circle { c: cc, x, y, a, b } => ACurve::Circle { c: pp(*cc), x: dd(*x), y: dd(*y), a: *a, b: *b },
+            ACurve::Ellipse { c: cc, x, y, a, b } => ACurve::Ellipse { c: pp(*cc), x: dd(*x), y: dd(*y), a: *a, b: *b },
+            ACurve::Ssi(q) => an::ssi_curve(rec_a(&q.a), rec_a(&q.b), q.sg, q.mode, q.m, q.d, q.lo, q.hi),
+            ACurve::Bspline(sp) => {
+                let cv = Curve { cvs: sp.curve.cvs.iter().map(|q| pp(*q)).collect(), ..sp.curve.clone() };
+                let mut out = an::bspline_curve(cv, sp.dev);
+                if !sp.fitted {
+                    if let ACurve::Bspline(o) = &mut out {
+                        let o: &mut Spline = o;
+                        o.fitted = false;
+                        o.dev = 0.0;
+                    }
+                }
+                out
+            }
+        }
+    };
+    let brep: Option<Brep>;
+    let items: Vec<DocItem>;
+    if mirror {
+        let Some(bp) = br0 else { return Err(bad("mirror")) };
+        if bp.surfaces.iter().any(|r| matches!(r, Rec::Nurbs))
+            || bp.edges.iter().any(|e| !matches!(e.c, ACurve::Line { .. } | ACurve::Circle { .. } | ACurve::Ellipse { .. }))
+        {
+            return Err(bad("mirror"));
+        }
+        let moved = Brep {
+            surfaces: bp.surfaces.iter().map(&rec).collect(),
+            vertices: bp.vertices.iter().map(|q| pp(*q)).collect(),
+            edges: bp.edges.iter().map(|e| br::Edge { c: curve(&e.c), t: e.t, v: e.v }).collect(),
+            faces: bp
+                .faces
+                .iter()
+                .map(|f| br::Face { s: f.s, out: f.out, loops: f.loops.iter().map(|l| l.iter().rev().map(|ce| -*ce).collect()).collect() })
+                .collect(),
+            sig: None,
+            tol: None,
+        };
+        let laid = br::to_faces(&moved, bp.tol.unwrap_or(tol), None).map_err(|_| bad("mirror"))?;
+        items = its
+            .iter()
+            .enumerate()
+            .map(|(k, it)| {
+                let mut n = (*it).clone();
+                n.patch = None;
+                if let Some(li) = laid.items.get(k) {
+                    n.geom = crate::nurbs_doc::Geom::Surface(li.surface.clone());
+                    n.trim = li.trim.clone();
+                }
+                n
+            })
+            .collect();
+        brep = Some(Brep { tol: Some(bp.tol.unwrap_or(tol)), ..br::with_sig(&laid.brep, &br_items_owned(&items)) });
+    } else {
+        items = its
+            .iter()
+            .map(|it| {
+                let mut n = (*it).clone();
+                n.patch = None;
+                if let Some(sf) = it.surface() {
+                    let mut sf2 = sf.clone();
+                    sf2.cvs = sf.cvs.iter().map(|row| row.iter().map(|q| pp(*q)).collect()).collect();
+                    n.geom = crate::nurbs_doc::Geom::Surface(sf2);
+                }
+                n
+            })
+            .collect();
+        brep = br0.map(|bp| {
+            let moved = Brep {
+                surfaces: bp.surfaces.iter().map(&rec).collect(),
+                vertices: bp.vertices.iter().map(|q| pp(*q)).collect(),
+                edges: bp.edges.iter().map(|e| br::Edge { c: curve(&e.c), t: e.t, v: e.v }).collect(),
+                faces: bp.faces.clone(),
+                sig: None,
+                tol: None,
+            };
+            Brep { tol: bp.tol, ..br::with_sig(&moved, &br_items_owned(&items)) }
+        });
+    }
+    let mut d = doc.clone();
+    for it in &items {
+        if let Some(slot) = d.items.iter_mut().find(|x| x.id == it.id) {
+            *slot = it.clone();
+        }
+    }
+    let list = solids(doc)
+        .iter()
+        .map(|x| {
+            if x.id != id {
+                return x.clone();
+            }
+            let json = brep.as_ref().map(br::brep_to_json);
+            SolidRec { brep: brep.clone(), brep_json: json, ..x.clone() }
+        })
+        .collect();
+    let _ = b;
+    Ok(with_solids(&d, list))
+}
+
+fn br_items_owned(items: &[DocItem]) -> Vec<Item> {
+    items.iter().filter_map(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() })).collect()
+}
+
+// ------------------------------------------------------------------------------------------------ the exact path
+
+/// What `exactBoolean`'s `report` says (the exact path: `method` is always `exact`).
+#[derive(Clone, Debug)]
+pub struct ExactBoolReport {
+    pub op: String,
+    pub tol: f64,
+    pub faces: usize,
+    pub triangles: usize,
+    pub volume: f64,
+    pub area: f64,
+    pub centroid: [f64; 3],
+    /// Pairs of faces that touch without crossing (the result has a wall of zero thickness there).
+    pub touches: usize,
+    pub closed_again: Option<bool>,
+    pub open_again: Option<usize>,
+    pub volume_again: Option<f64>,
+    pub size: f64,
+    pub edges: usize,
+    pub vertices: usize,
+    pub loops: usize,
+    pub shells: usize,
+    pub genus: f64,
+}
+
+/// The outcome of the exact path: the new document, or why this Boolean is not the exact path's.
+#[derive(Clone, Debug)]
+pub enum ExactBool {
+    Done { doc: Doc, id: String, report: Box<ExactBoolReport> },
+    Why { why: String, vars: Vec<(String, String)> },
+}
+
+/// `exactBoolean(doc, A, B, op, o)`: the exact path of `boolean()` (`nurbs_exact::boolean`): both solids are exact solids
+/// (planes, cylinders, cones, spheres, tori). `Why` says why this Boolean goes to another path (a code).
+pub fn exact_boolean(doc: &Doc, a: &str, b: &str, op: &str, o: &BoolOpts) -> Result<ExactBool, Fail> {
+    use crate::nurbs_exact as ex;
+    let why = |w: &str| ExactBool::Why { why: w.to_string(), vars: vec![] };
+    if let Some(w) = exact_why(doc, a).or_else(|| exact_why(doc, b)) {
+        return Ok(why(w));
+    }
+    let nos = |id: &str| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]);
+    let (ra, rb) = (solid(doc, a).ok_or_else(|| nos(a))?, solid(doc, b).ok_or_else(|| nos(b))?);
+    let (Some(ba), Some(bb)) = (ra.brep.as_ref(), rb.brep.as_ref()) else { return Ok(why("no_topology")) };
+    let src = [faces_of(doc, a)?, faces_of(doc, b)?];
+    let res = match ex::boolean(ba, bb, op) {
+        Ok(ex::ExRes::Empty) => return Err(Fail::with("nurbs.err.bool_empty", vec![("op", FailVar::Text(op.to_string()))])),
+        Ok(ex::ExRes::Done(r)) => *r,
+        Err(r) => return Ok(ExactBool::Why { why: r.why, vars: r.vars }),
+    };
+    // a face of an input that the Boolean left as it was keeps its patch and its polygon trim (made at this tolerance or not at all)
+    let mut reuse: HashMap<usize, Item> = HashMap::new();
+    for (k, yes) in res.same.iter().enumerate() {
+        let Some((sd, fc)) = res.from.get(k).copied().flatten() else { continue };
+        let own_tol = if sd == 1 { bb.tol } else { ba.tol };
+        if *yes && own_tol == Some(o.tol) {
+            if let Some(it) =
+                src.get(sd).and_then(|l| l.get(fc)).and_then(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() }))
+            {
+                reuse.insert(k, it);
+            }
+        }
+    }
+    let laid = match br::to_faces(&res.brep, o.tol, Some(&reuse)) {
+        Ok(l) => l,
+        Err(r) => return Ok(ExactBool::Why { why: r.why, vars: r.vars }),
+    };
+    let mut used = used_ids(doc);
+    let mut new_items: Vec<DocItem> = Vec::new();
+    for (k, f) in laid.items.iter().enumerate() {
+        let from = res.from.get(k).copied().flatten();
+        let srcf = from.and_then(|(sd, fc)| src.get(sd).and_then(|l| l.get(fc)).copied());
+        let id = next_item_id(doc, &mut used);
+        let mut it = DocItem::new(&id, srcf.map(|x| x.name.as_str()).unwrap_or(""), crate::nurbs_doc::Geom::Surface(f.surface.clone()));
+        let (layer, color) = look_from(doc, srcf);
+        it.layer = layer;
+        it.color = color;
+        it.trim = f.trim.clone();
+        // a face that merged with others answers to their names too: `aka`, after its own name, in the order absorbed
+        let mut sources: Vec<Option<&DocItem>> = vec![srcf];
+        for g in res.also.get(k).into_iter().flatten() {
+            sources.push(src.get(g.0).and_then(|l| l.get(g.1)).copied());
+        }
+        let pairs: Vec<Option<(&str, &[String])>> = sources.iter().map(|s| s.map(|i| (i.name.as_str(), i.aka.as_slice()))).collect();
+        it.aka = aka_of(&it.name, &pairs);
+        new_items.push(it);
+    }
+    let its: Vec<Item> =
+        new_items.iter().filter_map(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
+    let brep = Brep { tol: Some(o.tol), ..br::with_sig(&laid.brep, &its) };
+    let (m, chk) = match br::measure(&brep) {
+        Ok(m) => (m, br::check(&brep)),
+        Err(r) => return Ok(ExactBool::Why { why: r.why, vars: r.vars }),
+    };
+    let (ma, mb) = (br::measure(ba), br::measure(bb));
+    if let (Ok(ma), Ok(mb)) = (&ma, &mb) {
+        if !volume_in_bounds(op, ma.volume, mb.volume, m.volume, 0.0) {
+            return Ok(why("volume_bounds"));
+        }
+    } else if !m.volume.is_finite() {
+        return Ok(why("volume_bounds"));
+    }
+    // the display check, as on the mesh path (verify: false skips it)
+    let mut again: Option<Sew> = None;
+    if o.verify {
+        let faces: Vec<SewFace> =
+            new_items.iter().zip(&its).map(|(i, x)| SewFace { item: x.clone(), id: i.id.clone(), open_at: None }).collect();
+        again = sew(&faces, &SewOpts { tol: o.tol, weld: None, gap: None, brep: Some(&brep) }).ok();
+        match &again {
+            Some(g) if g.closed && (g.volume - m.volume).abs() <= DISPLAY_VOL * m.area * o.tol => {}
+            _ => return Ok(why("display_open")),
+        }
+    }
+    let mut d = doc.clone();
+    if !o.keep {
+        d = remove_solid(&remove_solid(&d, a, true)?, b, true)?;
+    }
+    let sid = {
+        let mut n = solids(&d).len() + 1;
+        while used.contains(&format!("b{n}")) {
+            n += 1;
+        }
+        format!("b{n}")
+    };
+    let faces: Vec<String> = new_items.iter().map(|i| i.id.clone()).collect();
+    let mut items = d.items.clone();
+    items.extend(new_items);
+    let name = crate::nurbs_doc::clean_name(
+        &serde_json::json!(if o.name.is_empty() { ra.name.clone() } else { o.name.clone() }),
+        crate::nurbs_doc::CAPS.name,
+    );
+    let mut list: Vec<SolidRec> = solids(&d).to_vec();
+    list.push(SolidRec { id: sid.clone(), name, faces, brep: Some(brep.clone()), brep_json: Some(br::brep_to_json(&brep)) });
+    let d = with_solids(&Doc { items, ..d }, list);
+    let (_, _, size) = br::bbox_of(&brep);
+    Ok(ExactBool::Done {
+        doc: d,
+        id: sid,
+        report: Box::new(ExactBoolReport {
+            op: op.to_string(),
+            tol: o.tol,
+            faces: res.brep.faces.len(),
+            triangles: again.as_ref().map(|g| g.triangles).unwrap_or(0),
+            volume: m.volume,
+            area: m.area,
+            centroid: m.centroid,
+            touches: res.stats.touches,
+            closed_again: if o.verify { Some(again.as_ref().is_some_and(|g| g.closed)) } else { None },
+            open_again: again.as_ref().map(|g| g.open_edges + g.non_manifold),
+            volume_again: again.as_ref().map(|g| g.volume),
+            size,
+            edges: chk.e,
+            vertices: chk.v,
+            loops: chk.l,
+            shells: chk.shells,
+            genus: chk.genus,
+        }),
+    })
 }

@@ -3,6 +3,7 @@
 //! approximate, deviation and rebuild; interpolateMany, fitSurfaceGrid/To, fitTo, rebuildToTolerance and
 //! curveFromPolyline are open.
 
+use crate::js;
 use crate::nurbs_basis::{basis_funs, clamped_uniform, ders_basis_funs, find_span};
 use crate::nurbs_curve::{Curve, clean_curve};
 use crate::nurbs_vec as v;
@@ -272,6 +273,18 @@ pub struct InterpMany {
     pub rows: Vec<Vec<[f64; 4]>>,
 }
 
+/// The options of [`interpolate_many_opts`]: derivative rows (one homogeneous row per list) at the ends (`d0`, `d1`; `dd0`, `dd1`
+/// the second derivatives where the first is also given, MW.1662) and at inner points (`di`, MW.1775: index of the point and a
+/// first-derivative row per list, ascending by index).
+#[derive(Clone, Copy, Default)]
+pub struct ManyOpts<'a> {
+    pub d0: Option<&'a [[f64; 4]]>,
+    pub d1: Option<&'a [[f64; 4]]>,
+    pub dd0: Option<&'a [[f64; 4]]>,
+    pub dd1: Option<&'a [[f64; 4]]>,
+    pub di: Option<&'a [(usize, Vec<[f64; 4]>)]>,
+}
+
 pub fn interpolate_many(
     lists: &[Vec<[f64; 4]>],
     t: &[f64],
@@ -279,20 +292,32 @@ pub fn interpolate_many(
     d0: Option<&[[f64; 4]]>,
     d1: Option<&[[f64; 4]]>,
 ) -> Result<InterpMany, &'static str> {
+    interpolate_many_opts(lists, t, p, &ManyOpts { d0, d1, ..ManyOpts::default() })
+}
+
+fn flat_rows(rows: &[[f64; 4]]) -> Vec<f64> {
+    rows.iter().flat_map(|q| q.iter().copied()).collect()
+}
+
+/// `interpolateMany(lists, t, p, { d0, d1, dd0, dd1, di })` (0.17).
+pub fn interpolate_many_opts(lists: &[Vec<[f64; 4]>], t: &[f64], p: usize, o: &ManyOpts) -> Result<InterpMany, &'static str> {
     let m = t.len();
     if lists.is_empty() || m == 0 {
         return Err("nurbs.err.cv_count");
     }
-    let count = m + usize::from(d0.is_some()) + usize::from(d1.is_some());
+    if let Some(di) = o.di.filter(|d| !d.is_empty()) {
+        let base = interpolate_many_opts(lists, t, p, &ManyOpts { di: None, ..*o })?;
+        let at: Vec<usize> = di.iter().map(|e| e.0).filter(|&i| i > 0 && i + 1 < t.len()).collect();
+        return with_derivatives(lists, t, &base, &at, di, false);
+    }
+    let e0 = usize::from(o.d0.is_some()) + usize::from(o.d0.is_some() && o.dd0.is_some());
+    let e1 = usize::from(o.d1.is_some()) + usize::from(o.d1.is_some() && o.dd1.is_some());
+    let count = m + e0 + e1;
     let deg = p.min(count.saturating_sub(1));
     let mut tk: Vec<f64> = Vec::new();
-    if d0.is_some() {
-        tk.push(t[0]);
-    }
+    tk.extend(std::iter::repeat_n(t[0], e0));
     tk.extend_from_slice(t);
-    if d1.is_some() {
-        tk.push(t[m - 1]);
-    }
+    tk.extend(std::iter::repeat_n(t[m - 1], e1));
     let u = averaged_knots(&tk, deg, count);
     let n = count - 1;
     let mut a: Vec<Vec<f64>> = Vec::new();
@@ -301,42 +326,223 @@ pub fn interpolate_many(
         a.push(row_at(deg, &u, n, t[i], 0));
         let mut row = Vec::new();
         for l in lists {
-            row.extend_from_slice(&l[i]);
+            row.extend_from_slice(l.get(i).ok_or("nurbs.err.cv_count")?);
         }
         b.push(row);
         if i == 0
-            && let Some(d) = d0
+            && let Some(d) = o.d0
         {
             a.push(row_at(deg, &u, n, t[0], 1));
-            let mut row = Vec::new();
-            for q in d {
-                row.extend_from_slice(q);
+            b.push(flat_rows(d));
+            if let Some(dd) = o.dd0 {
+                a.push(row_at(deg, &u, n, t[0], 2));
+                b.push(flat_rows(dd));
             }
-            b.push(row);
         }
         if i == m - 1
-            && let Some(d) = d1
+            && let Some(d) = o.d1
         {
             a.push(row_at(deg, &u, n, t[m - 1], 1));
-            let mut row = Vec::new();
-            for q in d {
-                row.extend_from_slice(q);
+            b.push(flat_rows(d));
+            if let Some(dd) = o.dd1 {
+                a.push(row_at(deg, &u, n, t[m - 1], 2));
+                b.push(flat_rows(dd));
             }
-            b.push(row);
         }
     }
     let x = v::solve(&a, &b).ok_or("nurbs.err.fit_singular")?;
-    let rows: Vec<Vec<[f64; 4]>> = (0..lists.len())
+    Ok(InterpMany { deg, knots: u, rows: split_rows(&x, lists.len()) })
+}
+
+fn split_rows(x: &[Vec<f64>], lists: usize) -> Vec<Vec<[f64; 4]>> {
+    (0..lists)
         .map(|k| {
             x.iter()
                 .map(|r| {
                     let b = k * 4;
-                    [r[b], r[b + 1], r[b + 2], r[b + 3]]
+                    let g = |i: usize| r.get(b + i).copied().unwrap_or(0.0);
+                    [g(0), g(1), g(2), g(3)]
                 })
                 .collect()
         })
-        .collect();
-    Ok(InterpMany { deg, knots: u, rows })
+        .collect()
+}
+
+/// `interpolateClosed(lists, t, p, { di })` (MW.1662): a closed (periodic) spline of odd degree through every point of every list,
+/// smooth (C of degree - 1) where it closes. `t` = one parameter per point and the one at which the first point comes round again.
+/// The periodic control points are solved for, then the same curve is written with a clamped knot vector.
+pub fn interpolate_closed(
+    lists: &[Vec<[f64; 4]>],
+    t: &[f64],
+    p: usize,
+    di: Option<&[(usize, Vec<[f64; 4]>)]>,
+) -> Result<InterpMany, &'static str> {
+    if let Some(di) = di.filter(|d| !d.is_empty()) {
+        let base = interpolate_closed(lists, t, 3, None)?;
+        let at: Vec<usize> = di.iter().map(|e| e.0).filter(|&i| i + 1 < t.len()).collect();
+        return with_derivatives(lists, t, &base, &at, di, true);
+    }
+    if t.len() < 4 || lists.is_empty() {
+        return Err("nurbs.err.cv_count");
+    }
+    let m = t.len() - 1;
+    let tt = t[m] - t[0];
+    if p == 0 {
+        return Err("nurbs.err.degree");
+    }
+    let deg = if p % 2 == 1 { p } else { p - 1 };
+    let knot = |i: i64| -> f64 {
+        let mi = m as i64;
+        t[(((i % mi) + mi) % mi) as usize] + (i as f64 / mi as f64).floor() * tt
+    };
+    let e: Vec<f64> = (0..m + 2 * deg + 1).map(|i| knot(i as i64 - deg as i64)).collect();
+    // the periodic curve has m + deg control points, the last deg repeating the first
+    let fold = |u: f64| -> Vec<f64> {
+        let span = find_span(m + deg - 1, deg, u, &e);
+        let nb = basis_funs(span, u, deg, &e);
+        let mut row = vec![0.0; m];
+        for j in 0..=deg {
+            if let Some(r) = row.get_mut((span + j).wrapping_sub(deg) % m) {
+                *r += nb.get(j).copied().unwrap_or(0.0);
+            }
+        }
+        row
+    };
+    let mut a: Vec<Vec<f64>> = Vec::new();
+    let mut b: Vec<Vec<f64>> = Vec::new();
+    for i in 0..m {
+        a.push(fold(t[i]));
+        let mut row = Vec::new();
+        for l in lists {
+            row.extend_from_slice(l.get(i).ok_or("nurbs.err.cv_count")?);
+        }
+        b.push(row);
+    }
+    let x = v::solve(&a, &b).ok_or("nurbs.err.fit_singular")?;
+    let mut uk: Vec<f64> = Vec::new();
+    uk.extend(std::iter::repeat_n(t[0], deg + 1));
+    uk.extend_from_slice(&t[1..m]);
+    uk.extend(std::iter::repeat_n(t[m], deg + 1));
+    let count = m + deg;
+    let mut c2: Vec<Vec<f64>> = Vec::new();
+    let mut d: Vec<Vec<f64>> = Vec::new();
+    for i in 0..count {
+        let mut g = 0.0;
+        for k in 1..=deg {
+            g += uk[i + k];
+        }
+        g /= deg as f64;
+        c2.push(row_at(deg, &uk, count - 1, g, 0));
+        let f = fold(g);
+        let w = x.first().map_or(0, |r| r.len());
+        d.push((0..w).map(|c| f.iter().enumerate().fold(0.0, |s, (j, vv)| s + vv * x[j][c])).collect());
+    }
+    let y = v::solve(&c2, &d).ok_or("nurbs.err.fit_singular")?;
+    Ok(InterpMany { deg, knots: uk, rows: split_rows(&y, lists.len()) })
+}
+
+/// `withDerivatives` (MW.1775): the spline `base` changed so that it has the given first derivative at some of its points: at
+/// each such point the difference is added as delta * h * (y - 6y^3 + 8y^4 - 3y^5) over the interval to either neighbour (mirrored
+/// before). It is nothing at the neighbours, with no slope and no second derivative there, so every point is still met, the curve
+/// stays C2 and nothing beyond the neighbours moves. The result has degree 5 and is exact.
+fn with_derivatives(
+    lists: &[Vec<[f64; 4]>],
+    t: &[f64],
+    base: &InterpMany,
+    at: &[usize],
+    di: &[(usize, Vec<[f64; 4]>)],
+    closed: bool,
+) -> Result<InterpMany, &'static str> {
+    if at.is_empty() {
+        return Ok(InterpMany { deg: base.deg, knots: base.knots.clone(), rows: base.rows.clone() });
+    }
+    let m = if closed { t.len() - 1 } else { t.len() };
+    let dd = 5usize;
+    let width = lists.len() * 4;
+    let n0 = base.rows.first().map_or(0, |r| r.len()).wrapping_sub(1);
+    let p0: Vec<Vec<f64>> =
+        (0..base.rows.first().map_or(0, |r| r.len())).map(|i| base.rows.iter().flat_map(|r| r[i].to_vec()).collect()).collect();
+    let eval_base = |u: f64, der: usize| -> Vec<f64> {
+        let row = row_at(base.deg, &base.knots, n0, u, der);
+        (0..width).map(|c| row.iter().enumerate().fold(0.0, |s, (i, vv)| if *vv != 0.0 { s + vv * p0[i][c] } else { s })).collect()
+    };
+    struct Bump {
+        from: f64,
+        to: f64,
+        delta: Vec<f64>,
+        sign: f64,
+    }
+    let mut bumps: Vec<Bump> = Vec::new();
+    for &i in at {
+        let rows = &di.iter().find(|e| e.0 == i).ok_or("nurbs.err.cv_count")?.1;
+        let want = flat_rows(rows);
+        let have = eval_base(t[i], 1);
+        let delta: Vec<f64> = want.iter().zip(&have).map(|(x, h)| x - h).collect();
+        let next = if closed && i == m - 1 { m } else { i + 1 };
+        let prev = if closed && i == 0 { m - 1 } else { i.wrapping_sub(1) };
+        let (tn, tp) = (*t.get(next).ok_or("nurbs.err.cv_count")?, *t.get(prev).ok_or("nurbs.err.cv_count")?);
+        bumps.push(Bump { from: t[i], to: tn, delta: delta.clone(), sign: 1.0 });
+        bumps.push(Bump { from: if closed && i == 0 { t[m] } else { t[i] }, to: tp, delta, sign: -1.0 });
+    }
+    let lo = base.knots[0];
+    let hi = base.knots[base.knots.len() - 1];
+    let mut mult: Vec<(f64, usize)> = Vec::new();
+    for &k in &base.knots {
+        if k > lo && k < hi {
+            match mult.iter_mut().find(|e| e.0 == k) {
+                Some(e) => e.1 += 1,
+                None => mult.push((k, 1)),
+            }
+        }
+    }
+    for e in mult.iter_mut() {
+        e.1 = e.1 + dd - base.deg;
+    }
+    for b in &bumps {
+        for k in [b.from, b.to] {
+            if k > lo + 1e-12 && k < hi - 1e-12 {
+                match mult.iter_mut().find(|h| (h.0 - k).abs() < 1e-12) {
+                    Some(e) => e.1 = e.1.max(dd - 2),
+                    None => mult.push((k, dd - 2)),
+                }
+            }
+        }
+    }
+    let mut uk: Vec<f64> = vec![lo; dd + 1];
+    let mut sorted = mult.clone();
+    sorted.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    for (k, c) in sorted {
+        for _ in 0..dd.min(c) {
+            uk.push(k);
+        }
+    }
+    uk.extend(std::iter::repeat_n(hi, dd + 1));
+    let count = uk.len() - dd - 1;
+    let mut a: Vec<Vec<f64>> = Vec::new();
+    let mut b: Vec<Vec<f64>> = Vec::new();
+    for g in 0..count {
+        let mut u = 0.0;
+        for k in 1..=dd {
+            u += uk[g + k];
+        }
+        let u = js::min(hi, js::max(lo, u / dd as f64));
+        a.push(row_at(dd, &uk, count - 1, u, 0));
+        let mut value = eval_base(u, 0);
+        for bp in &bumps {
+            let h = (bp.to - bp.from).abs();
+            let y = (u - bp.from) / (bp.to - bp.from);
+            if y <= 0.0 || y >= 1.0 {
+                continue;
+            }
+            let f = bp.sign * h * y * (1.0 + y * y * (-6.0 + y * (8.0 - 3.0 * y)));
+            for c in 0..width {
+                value[c] += f * bp.delta[c];
+            }
+        }
+        b.push(value);
+    }
+    let x = v::solve(&a, &b).ok_or("nurbs.err.fit_singular")?;
+    Ok(InterpMany { deg: dd, knots: uk, rows: split_rows(&x, lists.len()) })
 }
 
 fn lsq_many(lists: &[Vec<[f64; 4]>], t: &[f64], p: usize, u: &[f64]) -> Result<Vec<Vec<[f64; 4]>>, &'static str> {
