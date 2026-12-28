@@ -1,0 +1,165 @@
+// The Node oracle for generateProgram and the operations of cam-paths.js (PartCraft 0.17.0): opFace, opPocket (keep middle,
+// raster, detail bit), opContour (tabs, leads, steady, open lines, sketch), opDrill, opChamfer, opAdaptive, and the G-code the
+// grbl and fanuc posts write from them, on small solids built here (a block with a pocket and a hole, a block with a blind
+// hole, a block with a big through hole). The JS under test is the unchanged 0.17.0 modules.
+//   node tests/cam_program_a3_oracle.mjs /path/to/apps-src/partcraft-0.17.0/app tests/data/cam_program_a3_oracle.json
+import { start } from './cam_a2_lib.mjs';
+import { writeFileSync } from 'node:fs';
+const L = await start(import.meta, process.argv);
+const C = await L.imp('cam.js'), T = await L.imp('cam-tools.js'), P = await L.imp('cam-paths.js'), S = await L.imp('cam-sim.js'), POST = await L.imp('cam-post.js'), D2 = await L.imp('cam-2d.js');
+
+// ------------------------------------------------------------------ the solids
+const f32 = Math.fround, N = 72;
+function build() {
+  const pos = [], idx = [], triFace = [], faces = [], edges = [];
+  const V = (x, y, z) => { pos.push(f32(x), f32(y), f32(z)); return pos.length / 3 - 1; };
+  const Tr = (a, b, c, fi) => { idx.push(a, b, c); triFace.push(fi); };
+  const face = (rec) => { faces.push(rec); return faces.length - 1; };
+  const line = (a, b, f1, f2) => edges.push({ type: 'line', a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], key: [f1, f2].sort().join('|') });
+  const circle = (c, r, z, f1, f2) => edges.push({ type: 'circle', a: [c[0] + r, c[1], z], b: [c[0] + r, c[1], z], at: [c[0] - r, c[1], z], key: [f1, f2].sort().join('|') });
+  const rectLines = (r, z, f1, tag) => { const [x0, y0, x1, y1] = r; const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; pts.forEach((p, i) => { const q = pts[(i + 1) % 4]; line([p[0], p[1], z], [q[0], q[1], z], f1, tag + 'abcd'[i]); }); };
+  // a rectangle with a rectangular opening, facing up
+  const frame = (fi, z, o, h) => {
+    const oc = [[o[0], o[1]], [o[2], o[1]], [o[2], o[3]], [o[0], o[3]]], ic = [[h[0], h[1]], [h[2], h[1]], [h[2], h[3]], [h[0], h[3]]];
+    const ov = oc.map((p) => V(p[0], p[1], z)), iv = ic.map((p) => V(p[0], p[1], z));
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; Tr(ov[i], ov[j], iv[j], fi); Tr(ov[i], iv[j], iv[i], fi); }
+  };
+  // a rectangle with a round opening, facing up (outer points on the rays through the circle's points and the corners)
+  const ring = (fi, z, o, c, r) => {
+    const [x0, y0, x1, y1] = o, TAU = Math.PI * 2;
+    const norm = (a) => ((a % TAU) + TAU) % TAU;
+    let th = Array.from({ length: N }, (_, k) => (TAU * k) / N);
+    for (const q of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) th.push(norm(Math.atan2(q[1] - c[1], q[0] - c[0])));
+    th = th.sort((a, b) => a - b).filter((a, i, arr) => i === 0 || a - arr[i - 1] > 1e-9);
+    const ov = [], iv = [];
+    for (const a of th) {
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const tx = dx > 1e-12 ? (x1 - c[0]) / dx : dx < -1e-12 ? (x0 - c[0]) / dx : Infinity, ty = dy > 1e-12 ? (y1 - c[1]) / dy : dy < -1e-12 ? (y0 - c[1]) / dy : Infinity;
+      const t = Math.min(tx, ty);
+      ov.push(V(c[0] + t * dx, c[1] + t * dy, z)); iv.push(V(c[0] + r * dx, c[1] + r * dy, z));
+    }
+    for (let i = 0; i < th.length; i++) { const j = (i + 1) % th.length; Tr(ov[i], ov[j], iv[j], fi); Tr(ov[i], iv[j], iv[i], fi); }
+  };
+  const wall = (fi, c, r, zt, zb) => {
+    const top = [], bot = [];
+    for (let k = 0; k < N; k++) { const a = (2 * Math.PI * k) / N; top.push(V(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), zt)); bot.push(V(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), zb)); }
+    for (let k = 0; k < N; k++) { const j = (k + 1) % N; Tr(top[k], bot[j], bot[k], fi); Tr(top[k], top[j], bot[j], fi); }
+  };
+  const disk = (fi, c, r, z) => {
+    const ctr = V(c[0], c[1], z), ring2 = Array.from({ length: N }, (_, k) => V(c[0] + r * Math.cos((2 * Math.PI * k) / N), c[1] + r * Math.sin((2 * Math.PI * k) / N), z));
+    for (let k = 0; k < N; k++) Tr(ctr, ring2[k], ring2[(k + 1) % N], fi);
+  };
+  const plane = (name, z, at, n = [0, 0, 1]) => face({ name, type: 'plane', n, o: [0, 0, z], at });
+  const cyl = (name, c, r, at) => face({ name, type: 'cylinder', r, axis: { o: [c[0], c[1], 0], d: [0, 0, 1] }, at });
+  // A: 40 x 30 x 12 with a pocket 24 x 14 (floor at z 7) and a through hole d 6 in its floor
+  const A = [0, 0, 40, 30], pk = [8, 8, 32, 22], hA = [20, 15];
+  frame(plane('f1.top', 12, [4, 15, 12]), 12, A, pk);
+  ring(plane('f1.pfloor', 7, [10, 15, 7]), 7, pk, hA, 3);
+  wall(cyl('f1.hole', hA, 3, [23, 15, 3.5]), hA, 3, 7, 0);
+  rectLines(A, 12, 'f1.top', 'f1.w'); rectLines(pk, 12, 'f1.top', 'f1.p'); rectLines(pk, 7, 'f1.pfloor', 'f1.p'); circle(hA, 3, 7, 'f1.pfloor', 'f1.hole'); circle(hA, 3, 0, 'f1.hole', 'f1.bot');
+  // B: 20 x 30 x 12 with a blind hole d 4, floor at z 4, and a bottom
+  const B = [50, 0, 70, 30], hB = [60, 15];
+  ring(plane('f2.top', 12, [52, 15, 12]), 12, B, hB, 2);
+  wall(cyl('f2.hole', hB, 2, [62, 15, 8]), hB, 2, 12, 4);
+  disk(plane('f2.hfloor', 4, [60, 15, 4]), hB, 2, 4);
+  { const fi = plane('f2.bottom', 0, [60, 15, 0], [0, 0, -1]); const q = [[50, 0], [70, 0], [70, 30], [50, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
+  rectLines(B, 12, 'f2.top', 'f2.w'); circle(hB, 2, 12, 'f2.top', 'f2.hole'); circle(hB, 2, 4, 'f2.hole', 'f2.hfloor');
+  // C: 20 x 30 x 12 with a big through hole d 14
+  const Cc = [80, 0, 100, 30], hC = [90, 15];
+  ring(plane('f3.top', 12, [82, 15, 12]), 12, Cc, hC, 7);
+  wall(cyl('f3.hole', hC, 7, [97, 15, 6]), hC, 7, 12, 0);
+  rectLines(Cc, 12, 'f3.top', 'f3.w'); circle(hC, 7, 12, 'f3.top', 'f3.hole'); circle(hC, 7, 0, 'f3.hole', 'f3.bot');
+  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [100, 30, 12] } } };
+}
+const regen = build();
+const rect = (x0, y0, x1, y1, id) => ({ t: 'poly', id, close: true, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
+const mkSketch = (spec) => {
+  const ents = []; let n = 0;
+  const Pt = (x, y) => { const id = 'p' + (++n); ents.push({ id, type: 'point', x, y }); return id; };
+  for (const s of spec) {
+    if (s.t === 'line') ents.push({ id: s.id, type: 'line', p1: Pt(...s.a), p2: Pt(...s.b) });
+    else if (s.t === 'circle') ents.push({ id: s.id, type: 'circle', c: Pt(...s.c), r: s.r });
+    else if (s.t === 'poly') for (let i = 0; i < s.pts.length; i++) { const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length]; ents.push({ id: s.id + (++n), type: 'line', p1: Pt(...a), p2: Pt(...b) }); }
+  }
+  return { seq: n + 1, entities: ents, constraints: [] };
+};
+const sk = mkSketch([rect(100, 40, 130, 70, 'r'), { t: 'circle', id: 'k', c: [115, 55], r: 5 }, { t: 'line', id: 'ol', a: [10, 40], b: [40, 40] }]);
+regen.sketches = [{ id: 's1', sketch: sk, frame: { o: [0, 0, 12], x: [1, 0, 0], y: [0, 1, 0], n: [0, 0, 1] } }];
+const found = D2.loopsOf(sk);
+const loopIds = found.loops.map((l) => l.id), chainIds = found.chains.map((l) => l.id);
+
+// ------------------------------------------------------------------ studies
+const tools = {
+  flat6: T.newTool('flat', { id: 't1', d: 6 }), flat3: T.newTool('flat', { id: 't2', d: 3 }), drill6: T.newTool('drill', { id: 't3', d: 6 }),
+  cham: T.newTool('chamfer', { id: 't4' }), face50: T.newTool('face', { id: 't5' }), drill4: T.newTool('drill', { id: 't6', d: 4 }),
+};
+const faceRef = (name) => { const f = regen.faces.find((x) => x.name === name); return { name, at: f.at.slice() }; };
+const edgeRef = (key) => { const e = regen.edges.find((x) => x.key === key); return { faces: key.split('|'), at: e.at.slice() }; };
+const cases = [];
+const fnv = (s) => { let h = 0xcbf29ce484222325n; for (const b of Buffer.from(s, 'utf8')) { h ^= BigInt(b); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; } return h.toString(16); };
+function study(ops, setupOver = {}, toolList = Object.values(tools)) {
+  const st = C.newStudy();
+  st.setup.axis = '+z';
+  Object.assign(st.setup, setupOver);
+  st.tools = toolList.map((x) => ({ ...x }));
+  st.ops = ops;
+  return C.readStudy(JSON.parse(JSON.stringify(st)));
+}
+function addCase(name, ops, setupOver, cell = 1) {
+  let st;
+  try { st = study(ops, setupOver); } catch (e) { console.log('SKIP', name, e.message); return; }
+  let out;
+  try {
+    const model = C.machineModel(regen, C.effectiveSetup(st));
+    const sim = new S.Sim(model, { cell });
+    const prog = P.generateProgram(st, regen, { sim, model, simFor: (m) => new S.Sim(m, { cell }) });
+    const text = {};
+    for (const post of ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
+    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 130 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
+  } catch (e) { out = { error: e.message }; }
+  cases.push({ name, study: L.enc(st), cell, out });
+}
+const op = (type, tool, geo, params = {}, extra = {}) => C.newOp(type, { id: extra.id || 'o_' + type, tool, geo, params, ...extra });
+const A_top = faceRef('f1.top'), A_floor = faceRef('f1.pfloor'), A_hole = faceRef('f1.hole'), B_hole = faceRef('f2.hole'), C_hole = faceRef('f3.hole'), C_top = faceRef('f3.top'), B_top = faceRef('f2.top');
+
+addCase('face', [op('face', 't5', {})]);
+addCase('face_y_oneway', [op('face', 't1', {}, { direction: 'y', oneWay: true, stepdown: 2 })]);
+addCase('face_long', [op('face', 't5', {}, { direction: 'long', stepover: 0.7 })]);
+addCase('pocket_floor', [op('pocket', 't1', { faces: [A_floor] })]);
+addCase('pocket_floor_finish', [op('pocket', 't1', { faces: [A_floor] }, { finish: true, leave: 0.3, leaveAxial: 0.2, reliefs: 'dogbone' })]);
+addCase('pocket_raster', [op('pocket', 't1', { faces: [A_floor] }, { pattern: 'raster', angle: 20, entry: 'ramp' })]);
+addCase('pocket_plunge', [op('pocket', 't1', { faces: [A_floor] }, { entry: 'plunge', stepdown: 1.5 })]);
+addCase('pocket_hole', [op('pocket', 't2', { faces: [C_hole] }, { stepdown: 3 })]);
+addCase('pocket_keep', [op('pocket', 't1', { faces: [C_hole] }, { middle: 'keep', tabs: 3, tabWidth: 3 })]);
+addCase('pocket_keep_tri', [op('pocket', 't1', { faces: [C_hole] }, { middle: 'keep', tabs: 3, tabWidth: 3, tabShape: 'triangle' })]);
+addCase('pocket_detail', [op('pocket', 't1', { faces: [A_floor] }, {}, { id: 'main' }), op('pocket', 't2', {}, { stepover: 0.4 }, { id: 'det', restOf: 'main' })]);
+addCase('pocket_sketch', [op('pocket', 't1', { sketch: { id: 's1', loops: [loopIds[0]], side: {}, use: {}, depth: 4 } })]);
+addCase('contour_outside', [op('contour', 't1', { faces: [A_top] })]);
+addCase('contour_tabs', [op('contour', 't1', { faces: [A_top] }, { tabs: 3, tabWidth: 4, tabHeight: 2, stepdown: 4 })]);
+addCase('contour_tabs_tri', [op('contour', 't1', { faces: [A_top] }, { tabs: 2, tabWidth: 5, tabHeight: 2, tabShape: 'triangle', stepdown: 4, ramp: true })]);
+addCase('contour_lead_line', [op('contour', 't1', { faces: [A_top] }, { leadIn: 'tangent', leadOut: 'square', leadInLen: 4, leadOutLen: 3 })]);
+addCase('contour_steady', [op('contour', 't1', { faces: [A_top] }, { steady: true, tabs: 2 })]);
+addCase('contour_finish', [op('contour', 't1', { faces: [A_top] }, { finish: 0.3, leave: 0.1, finishFeed: 400, climb: false })]);
+addCase('contour_inside_hole', [op('contour', 't2', { faces: [A_hole] }, { side: 'auto' })]);
+addCase('contour_on', [op('contour', 't1', { faces: [B_top] }, { side: 'on', holes: true })]);
+addCase('contour_edges', [op('contour', 't1', { edges: ['f1.top|f1.wa', 'f1.top|f1.wb', 'f1.top|f1.wc', 'f1.top|f1.wd'].map(edgeRef) }, { tabs: 2, tabAt: [[0, 0.1], [0, 0.6]], startAt: [[0, 0.3]] })]);
+addCase('contour_open_edges', [op('contour', 't1', { edges: ['f1.top|f1.wa', 'f1.top|f1.wb'].map(edgeRef) }, { openSide: 'right' })]);
+addCase('contour_sketch', [op('contour', 't1', { sketch: { id: 's1', loops: [loopIds[0]], side: {}, use: {}, depth: 3 } }, { side: 'auto', holes: true })]);
+addCase('contour_sketch_open', [op('contour', 't1', { sketch: { id: 's1', loops: chainIds.slice(0, 1), side: {}, use: {}, depth: null } })]);
+addCase('contour_detail', [op('contour', 't1', { faces: [A_top] }, { tabs: 2 }, { id: 'main' }), op('contour', 't2', {}, {}, { id: 'det', restOf: 'main' })]);
+addCase('drill_peck', [op('drill', 't3', { faces: [A_hole] }, { cycle: 'peck', peck: 3 })]);
+addCase('drill_all', [op('drill', 't3', {}, { cycle: 'chipbreak', diaMin: 3, diaMax: 7, order: 'x', peck: 2, dwell: 0.5, peckReduce: 0.5 })]);
+addCase('drill_diameter', [op('drill', 't3', {}, { cycle: 'drill', diameter: 6 }, { id: 'd1' }), op('drill', 't6', {}, { cycle: 'peck', diameter: 4, breakthrough: 1 }, { id: 'd2' })]);
+addCase('drill_chamfer', [op('drill', 't3', { faces: [A_hole, B_hole] }, { cycle: 'drill', chamferDia: 8 })]);
+addCase('chamfer', [op('chamfer', 't4', { faces: [A_top] }, { width: 1 })]);
+addCase('adaptive', [op('adaptive', 't1', { faces: [A_floor] }, { engagement: 0.25 })]);
+addCase('adaptive_drilled', [op('drill', 't3', { faces: [A_hole] }, { cycle: 'drill' }, { id: 'dr' }), op('adaptive', 't2', { faces: [C_hole] }, { engagement: 0.2, entry: 'drilled' })]);
+addCase('program_mixed', [op('face', 't5', {}, { stepdown: 1 }, { id: 'm1' }), op('pocket', 't1', { faces: [A_floor] }, {}, { id: 'm2' }), op('contour', 't1', { faces: [A_top] }, { tabs: 2 }, { id: 'm3' }), op('drill', 't3', {}, { cycle: 'peck', diaMin: 5, diaMax: 7 }, { id: 'm4' }), { ...op('chamfer', 't4', { faces: [C_top] }, { width: 0.5 }, { id: 'm5' }), suppressed: true }]);
+addCase('errors', [op('pocket', 't1', { faces: [A_top] }, {}, { id: 'e1' }), op('contour', 't1', {}, {}, { id: 'e2' }), op('drill', 't3', {}, {}, { id: 'e3' }), op('chamfer', 't1', { faces: [A_top] }, {}, { id: 'e4' }), op('adaptive', null, { faces: [A_floor] }, {}, { id: 'e5' }), op('pocket', 't1', { faces: [{ name: 'f9.top', at: [0, 0, 0] }] }, {}, { id: 'e6' })]);
+addCase('tool_not_fit', [op('pocket', 't1', { faces: [B_hole] }, {}, { id: 'n1' }), op('drill', 't3', { faces: [B_hole] }, { cycle: 'drill' }, { id: 'n2' })]);
+addCase('sides_two', [op('contour', 't1', { faces: [A_top] }, { tabs: 2 }, { id: 's1' }), op('pocket', 't1', { faces: [A_floor] }, {}, { id: 's2', side: 'b' })], { sides: { about: 'x', split: null, overlap: 1, pins: [], pinTool: null, pinDepth: 6, pinDia: null } });
+addCase('origin_centre', [op('contour', 't1', { faces: [C_top] }, { side: 'auto' })], { origin: 'stock-bottom-centre', stock: { kind: 'cylinder', mode: 'offset', side: 2, top: 1, bottom: 0, size: [100, 100, 30], r: 50, margin: 10, thickness: 6 } });
+addCase('tilted', [op('pocket', 't1', { faces: [A_floor] }, {}, { orient: { tilt: 30, turn: 20 } })]);
+
+writeFileSync(process.argv[3], JSON.stringify({ regen, cases }));
+console.log(cases.length, 'cases,', JSON.stringify({ regen, cases }).length, 'bytes');
