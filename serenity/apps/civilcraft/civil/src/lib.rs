@@ -23,6 +23,7 @@
 #![allow(clippy::type_complexity)]
 
 pub mod alignment;
+pub mod apply_draft;
 pub mod civil_agent;
 pub mod clip;
 pub mod cloud_types;
@@ -71,6 +72,7 @@ pub mod measure_tools;
 pub mod mining;
 pub mod model_cut;
 pub mod offset_alignment;
+pub mod pad_edit;
 pub mod parcels;
 pub mod parking;
 pub mod parking_apply;
