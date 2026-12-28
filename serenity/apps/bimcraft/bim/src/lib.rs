@@ -201,6 +201,7 @@ pub mod phase_scene;
 pub mod plan_annos;
 pub mod plan_regions;
 pub mod plan_turn;
+pub mod res_stair_layout;
 pub mod services_row;
 pub mod sheet_order;
 pub mod sheet_own_notes;
