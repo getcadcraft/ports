@@ -1,0 +1,563 @@
+//! nurbs/tools.js — cc-nurbs (0.8 SU.747b): the commands a host's Surfaces tools and panel call. Ported from
+//! `modelcraft-v0.17.0/app/nurbs/tools.js` (shipped unchanged by ModelCraft and PartCraft): the helpers of the commands
+//! that stand on the surface, curve, trim and fit modules only: moving control points (MW.772: `pole_frame`, `move_poles`,
+//! `moved_net`, `max_move`), the border curves of a surface (`surface_border`, `loop_area`), the room a surface needs to be
+//! bent at an edge (`room_to_match`), the trim test on an edge (`edge_trimmed`), how far two curves stay apart
+//! (`farthest`), and the small option and knot helpers. The commands that read or write a patch set (`run`, `panel`, the
+//! stitch, fill, patch, sweep and net commands) stand on `doc.js` and the modules under it (`solid.js`, `continuity.js`,
+//! `match.js`, `sheet.js`, `mutual.js`, `ssi.js`, `nfill.js` ...), which are not in the Rust tree.
+
+use crate::js;
+use crate::nurbs_basis::greville;
+use crate::nurbs_curve::{self as c, Curve};
+use crate::nurbs_fit as f;
+use crate::nurbs_surface::{self as s, Surface};
+use crate::nurbs_trim::{self as t, Fail, FailVar, Trim};
+use crate::nurbs_vec as v;
+
+type P3 = [f64; 3];
+
+/// The directions a control point can be moved along.
+pub const POLE_DIRS: [&str; 6] = ["u", "v", "n", "x", "y", "z"];
+
+fn add(a: P3, b: P3) -> P3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn mul(a: P3, x: f64) -> P3 {
+    [a[0] * x, a[1] * x, a[2] * x]
+}
+fn norm(a: P3) -> P3 {
+    let r = v::norm(&a);
+    [r[0], r[1], r[2]]
+}
+fn len(a: P3) -> f64 {
+    v::len(&a)
+}
+fn dist(a: P3, b: P3) -> f64 {
+    v::dist(&a, &b)
+}
+
+/// `usePts(o)`: the options carry points to go through (and the size is not asked for by width).
+pub fn use_pts(points: usize, size: Option<&str>) -> bool {
+    points > 0 && (size.is_none() || size == Some("points"))
+}
+/// `useWidth(o)`: a width is given (and the size is not asked for by points).
+pub fn use_width(width: f64, size: Option<&str>) -> bool {
+    width > 0.0 && (size.is_none() || size == Some("width"))
+}
+/// `rankOf(w)`: the number in a continuity name (`G2` is 2): `+String(w).slice(1)`.
+pub fn rank_of(w: &str) -> f64 {
+    let rest: String = w.chars().skip(1).collect();
+    let tr = rest.trim();
+    if tr.is_empty() { 0.0 } else { tr.parse::<f64>().unwrap_or(f64::NAN) }
+}
+/// `round(v)`: to 1e-4.
+pub fn round4(x: f64) -> f64 {
+    js::round(x * 1e4) / 1e4
+}
+/// `at(c, f)`: the curve parameter a fraction along its domain.
+pub fn at(cv: &Curve, fr: f64) -> f64 {
+    let (a, b) = c::domain(cv);
+    a + (b - a) * fr
+}
+/// `clamped(n, p)`: a clamped knot vector for `n` control points of degree `p`, uniform inside over 0..1.
+pub fn clamped(n: usize, p: usize) -> Vec<f64> {
+    let mut u = vec![0.0; p + 1];
+    for i in 1..n.saturating_sub(p) {
+        u.push(i as f64 / (n - p) as f64);
+    }
+    for _ in 0..=p {
+        u.push(1.0);
+    }
+    u
+}
+
+/// `farthest(c, d)`: how far curve `c` stays from curve `d`, sampled.
+pub fn farthest(cv: &Curve, d: &Curve) -> f64 {
+    let mut m = 0.0;
+    let (a, b) = c::domain(cv);
+    for k in 0..=16 {
+        m = js::max(m, c::closest_param(d, c::point(cv, a + (b - a) * k as f64 / 16.0), None).2);
+    }
+    m
+}
+
+fn code(e: &'static str) -> Fail {
+    Fail::new(e)
+}
+
+/// One group of picked control points and the points that lie on them (a cone's tip): they move together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PoleGroup {
+    pub picked: Vec<[usize; 2]>,
+    pub members: Vec<[usize; 2]>,
+}
+
+fn is_int(x: f64) -> bool {
+    x.is_finite() && x == x.trunc()
+}
+
+/// `poleGroups(s, poles)`: the picked poles, and with each the poles that lie on it.
+pub fn pole_groups(sf: &Surface, poles: &[[f64; 2]]) -> Result<Vec<PoleGroup>, Fail> {
+    let nu = sf.cvs.len();
+    let nv = sf.cvs[0].len();
+    if poles.is_empty() {
+        return Err(code("nurbs.err.pole_none"));
+    }
+    let tol = 1e-9 * s::size(sf);
+    // which group holds a pole already (by index into `groups`)
+    let mut taken: std::collections::HashMap<(usize, usize), usize> = std::collections::HashMap::new();
+    let mut groups: Vec<PoleGroup> = Vec::new();
+    for p in poles {
+        let (fi, fj) = (p[0], p[1]);
+        if !is_int(fi) || !is_int(fj) || fi < 0.0 || fj < 0.0 || fi >= nu as f64 || fj >= nv as f64 {
+            return Err(code("nurbs.err.pole_bad"));
+        }
+        let (i, j) = (fi as usize, fj as usize);
+        if let Some(&gi) = taken.get(&(i, j)) {
+            if !groups[gi].picked.iter().any(|q| q[0] == i && q[1] == j) {
+                groups[gi].picked.push([i, j]);
+            }
+            continue;
+        }
+        let gi = groups.len();
+        let mut g = PoleGroup { picked: vec![[i, j]], members: Vec::new() };
+        for a in 0..nu {
+            for b in 0..nv {
+                if dist(sf.cvs[a][b], sf.cvs[i][j]) <= tol && !taken.contains_key(&(a, b)) {
+                    g.members.push([a, b]);
+                    taken.insert((a, b), gi);
+                }
+            }
+        }
+        groups.push(g);
+    }
+    Ok(groups)
+}
+
+/// `poleDir(s, i, j, dir)`: the unit direction of one pole, or None when the net has none there.
+fn pole_dir(sf: &Surface, i: usize, j: usize, dir: &str) -> Option<P3> {
+    match dir {
+        "x" => return Some([1.0, 0.0, 0.0]),
+        "y" => return Some([0.0, 1.0, 0.0]),
+        "z" => return Some([0.0, 0.0, 1.0]),
+        _ => {}
+    }
+    if dir == "n" {
+        let gu = greville(&sf.knots_u, sf.deg_u, sf.cvs.len());
+        let gv = greville(&sf.knots_v, sf.deg_v, sf.cvs[0].len());
+        return Some(s::normal(sf, gu[i], gv[j]));
+    }
+    let (a, b) = if dir == "u" {
+        (sf.cvs[(i + 1).min(sf.cvs.len() - 1)][j], sf.cvs[i.saturating_sub(1)][j])
+    } else {
+        (sf.cvs[i][(j + 1).min(sf.cvs[0].len() - 1)], sf.cvs[i][j.saturating_sub(1)])
+    };
+    let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    if len(d) > 1e-9 * s::size(sf) { Some(norm(d)) } else { None }
+}
+
+/// `groupDir(s, g, dir)`: one direction for a group, the mean of its poles' directions.
+fn group_dir(sf: &Surface, g: &PoleGroup, dir: &str) -> Option<P3> {
+    let mut sum = [0.0, 0.0, 0.0];
+    for m in &g.members {
+        if let Some(d) = pole_dir(sf, m[0], m[1], dir) {
+            sum = add(sum, d);
+        }
+    }
+    if len(sum) > 1e-9 { Some(norm(sum)) } else { None }
+}
+
+/// Where a handle for some poles sits and which way its arrows point (None where there is no direction).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PoleFrame {
+    pub origin: P3,
+    pub u: Option<P3>,
+    pub v: Option<P3>,
+    pub n: Option<P3>,
+}
+
+/// `poleFrame(s, poles)`.
+pub fn pole_frame(sf: &Surface, poles: &[[f64; 2]]) -> Result<PoleFrame, Fail> {
+    let groups = pole_groups(sf, poles)?;
+    let mut origin = [0.0, 0.0, 0.0];
+    for g in &groups {
+        origin = add(origin, sf.cvs[g.picked[0][0]][g.picked[0][1]]);
+    }
+    let mut out = PoleFrame { origin: mul(origin, 1.0 / groups.len() as f64), u: None, v: None, n: None };
+    for dir in ["u", "v", "n"] {
+        let mut sum = [0.0, 0.0, 0.0];
+        for g in &groups {
+            if let Some(d) = group_dir(sf, g, dir) {
+                sum = add(sum, d);
+            }
+        }
+        let r = if len(sum) > 1e-9 { Some(norm(sum)) } else { None };
+        match dir {
+            "u" => out.u = r,
+            "v" => out.v = r,
+            _ => out.n = r,
+        }
+    }
+    Ok(out)
+}
+
+/// The report of [`move_poles`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct MoveReport {
+    pub picked: usize,
+    pub moved: usize,
+    pub dir: String,
+    pub distance: f64,
+    /// The furthest the surface itself moved, at the same (u, v).
+    pub max: f64,
+}
+
+/// `movePoles(s, poles, dir, distance)`: the picked control points moved `distance` mm along `dir`.
+pub fn move_poles(sf: &Surface, poles: &[[f64; 2]], dir: &str, distance: f64) -> Result<(Surface, MoveReport), Fail> {
+    let m = moved_net(sf, poles, dir, distance)?;
+    let report = MoveReport {
+        picked: m.groups.iter().map(|g| g.picked.len()).sum(),
+        moved: m.moved.len(),
+        dir: dir.to_string(),
+        distance: m.distance,
+        max: max_move(sf, &m.surface, &m.moved),
+    };
+    Ok((m.surface, report))
+}
+
+/// The result of [`moved_net`].
+#[derive(Clone, Debug)]
+pub struct MovedNet {
+    pub surface: Surface,
+    pub groups: Vec<PoleGroup>,
+    pub moved: Vec<[usize; 2]>,
+    pub distance: f64,
+}
+
+/// `movedNet(s, poles, dir, distance)`: the move itself, not measured.
+pub fn moved_net(sf: &Surface, poles: &[[f64; 2]], dir: &str, distance: f64) -> Result<MovedNet, Fail> {
+    if !POLE_DIRS.contains(&dir) {
+        return Err(code("nurbs.err.pole_bad"));
+    }
+    if !distance.is_finite() || distance.abs() > 1e6 {
+        return Err(code("nurbs.err.pole_value"));
+    }
+    let groups = pole_groups(sf, poles)?;
+    let mut cvs = sf.cvs.clone();
+    let mut moved = Vec::new();
+    for g in &groups {
+        let Some(u) = group_dir(sf, g, dir) else {
+            return Err(Fail::with("nurbs.err.pole_dir", vec![("dir", FailVar::Text(dir.to_uppercase()))]));
+        };
+        for m in &g.members {
+            cvs[m[0]][m[1]] = add(sf.cvs[m[0]][m[1]], mul(u, distance));
+            moved.push(*m);
+        }
+    }
+    Ok(MovedNet { surface: Surface { cvs, ..sf.clone() }, groups, moved, distance })
+}
+
+/// `maxMove(a, b, moved)`: the furthest a point of the surface moved, sampled over the part the moved poles reach, then
+/// the best place searched again.
+pub fn max_move(a: &Surface, b: &Surface, moved: &[[usize; 2]]) -> f64 {
+    let lo_i = |k: usize| moved.iter().map(|m| m[k]).min().unwrap_or(0);
+    let hi_i = |k: usize| moved.iter().map(|m| m[k]).max().unwrap_or(0);
+    let (u0, u1) = (a.knots_u[lo_i(0)], a.knots_u[hi_i(0) + a.deg_u + 1]);
+    let (v0, v1) = (a.knots_v[lo_i(1)], a.knots_v[hi_i(1) + a.deg_v + 1]);
+    let at = |u: f64, vv: f64| dist(s::point(a, u, vv), s::point(b, u, vv));
+    let places = |ks: &[f64], lo: f64, hi: f64| -> Vec<f64> {
+        let mut k: Vec<f64> = vec![lo];
+        k.extend(ks.iter().copied().filter(|x| *x > lo && *x < hi));
+        k.push(hi);
+        let mut uniq: Vec<f64> = Vec::new();
+        for x in k {
+            if !uniq.contains(&x) {
+                uniq.push(x);
+            }
+        }
+        let n = js::max(2.0, js::min(16.0, (96.0 / (uniq.len() as f64 - 1.0)).ceil())) as usize;
+        let mut out = Vec::new();
+        for i in 0..uniq.len().saturating_sub(1) {
+            for q in 0..n {
+                out.push(uniq[i] + (uniq[i + 1] - uniq[i]) * q as f64 / n as f64);
+            }
+        }
+        out.push(hi);
+        out
+    };
+    let us = places(&a.knots_u, u0, u1);
+    let vs = places(&a.knots_v, v0, v1);
+    let (mut best, mut bu, mut bv) = (0.0, u0, v0);
+    for &u in &us {
+        for &vv in &vs {
+            let e = at(u, vv);
+            if e > best {
+                best = e;
+                bu = u;
+                bv = vv;
+            }
+        }
+    }
+    let (mut hu, mut hv) = ((u1 - u0) / 32.0, (v1 - v0) / 32.0);
+    for _it in 0..80 {
+        let mut went = false;
+        for (du, dv) in [(hu, 0.0), (-hu, 0.0), (0.0, hv), (0.0, -hv)] {
+            let u = js::max(u0, js::min(u1, bu + du));
+            let vv = js::max(v0, js::min(v1, bv + dv));
+            let e = at(u, vv);
+            if e > best {
+                best = e;
+                bu = u;
+                bv = vv;
+                went = true;
+            }
+        }
+        if !went {
+            hu /= 2.0;
+            hv /= 2.0;
+        }
+    }
+    best
+}
+
+/// `loopArea(c)`: the area a closed run of points goes round (Newell: the size of its area vector).
+pub fn loop_area(cv: &Curve) -> f64 {
+    let p = c::tessellate(cv, 0.05, 4096).points;
+    let mut n = [0.0, 0.0, 0.0];
+    for i in 0..p.len() {
+        n = add(n, v::cross(p[i], p[(i + 1) % p.len()]));
+    }
+    len(n) / 2.0
+}
+
+/// A border curve of a surface: the curve, its kind (`fit` or `side`) and, for a fit, how far it strays.
+#[derive(Clone, Debug)]
+pub struct BorderPiece {
+    pub curve: Curve,
+    pub kind: &'static str,
+    pub deviation: Option<f64>,
+}
+
+/// `surfaceBorder(s, trim, { tol, holes })`: a surface's border: its trim loop fitted, else its four edges (a zero-length
+/// one and the two sides of a seam are no border).
+pub fn surface_border(sf: &Surface, trim: Option<&Trim>, tol: f64, holes: bool) -> Result<Vec<BorderPiece>, Fail> {
+    let mut out: Vec<BorderPiece> = Vec::new();
+    let lp = |l: &[[f64; 2]]| -> Result<BorderPiece, Fail> {
+        let mut pts: Vec<P3> = t::on_surface(sf, l, tol / 4.0, 512).iter().map(|x| x.p).collect();
+        let first = pts[0];
+        pts.push(first);
+        let (curve, dev) = f::curve_from_polyline(&pts, tol, std::f64::consts::PI / 6.0).map_err(code)?;
+        Ok(BorderPiece { curve, kind: "fit", deviation: Some(dev) })
+    };
+    let outer_cut = trim.and_then(|tr| tr.outer.as_ref()).filter(|o| !t::whole_patch(sf, o));
+    if let Some(o) = outer_cut {
+        out.push(lp(o)?);
+    } else {
+        let mut e: Vec<Curve> = Vec::new();
+        for name in ["u0", "u1", "v0", "v1"] {
+            e.push(s::edge_curve(sf, name).map_err(code)?);
+        }
+        let flat: Vec<bool> = e.iter().map(|cv| c::arc_length(cv, None, None) <= tol).collect();
+        let seam = |i: usize, j: usize| {
+            !flat[i]
+                && !flat[j]
+                && [0.0, 0.25, 0.5, 0.75, 1.0].iter().all(|tt| {
+                    let (a, b) = c::domain(&e[i]);
+                    c::closest_param(&e[j], c::point(&e[i], a + (b - a) * tt), None).2 <= tol
+                })
+        };
+        let drop = [seam(0, 1), seam(0, 1), seam(2, 3), seam(2, 3)];
+        for (i, cv) in e.iter().enumerate() {
+            if !flat[i] && !drop[i] {
+                out.push(BorderPiece { curve: cv.clone(), kind: "side", deviation: None });
+            }
+        }
+    }
+    if let (true, Some(tr)) = (holes, trim) {
+        for h in &tr.holes {
+            out.push(lp(h)?);
+        }
+    }
+    Ok(out)
+}
+
+/// `roomToMatch(s, level)`: the surface made ready to be bent at its rail edges: a profile direction of degree 1 or with
+/// few control points is raised to a smooth degree and given knots (both exact: the shape is not changed).
+pub fn room_to_match(sf: &Surface, level: f64) -> Result<Surface, Fail> {
+    let mut sf = sf.clone();
+    let deg = if level >= 2.0 { 5 } else { 3 };
+    if sf.deg_u < deg {
+        sf = s::elevate(&sf, 'u', deg - sf.deg_u).map_err(code)?;
+    }
+    while (sf.cvs.len() as f64) < 2.0 * level + 3.0 {
+        let mut ks: Vec<f64> = Vec::new();
+        for x in &sf.knots_u {
+            if !ks.contains(x) {
+                ks.push(*x);
+            }
+        }
+        let (mut at, mut w) = (0.0, 0.0);
+        for i in 0..ks.len().saturating_sub(1) {
+            if ks[i + 1] - ks[i] > w {
+                w = ks[i + 1] - ks[i];
+                at = (ks[i] + ks[i + 1]) / 2.0;
+            }
+        }
+        sf = s::insert_knot(&sf, 'u', at, 1).map_err(code)?;
+    }
+    Ok(sf)
+}
+
+/// `edgeTrimmed(it, edge)`: is any of this edge cut off by the surface's trim? (looked at just inside the edge)
+pub fn edge_trimmed(sf: &Surface, trim: Option<&Trim>, edge: &str) -> Result<bool, Fail> {
+    if trim.is_none() {
+        return Ok(false);
+    }
+    let e = s::edge_params(sf, edge).map_err(code)?;
+    let (ua, ub) = if e.dir == 'u' { s::domain_u(sf) } else { s::domain_v(sf) };
+    let inside = e.fixed + f64::from(e.inward) * (ub - ua) * 1e-4;
+    for k in 1..16 {
+        let tt = e.a + (e.b - e.a) * k as f64 / 16.0;
+        let ok = if e.dir == 'u' { t::contains(sf, trim, inside, tt) } else { t::contains(sf, trim, tt, inside) };
+        if !ok {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+// ------------------------------------------------------------------------------------------------ MW.259: curves from edges
+// (`arcOnCircle` and `chain` are functions of curve.js the edge helpers stand on; the Rust curve module has neither yet.)
+
+/// A circle `{ c, n, r }` a model edge lies on.
+#[derive(Clone, Copy, Debug)]
+pub struct Circ {
+    pub c: P3,
+    pub n: P3,
+    pub r: f64,
+}
+
+/// `arcOnCircle({ c, n, r }, a, at, b, closed)`: the exact arc of a model edge that lies on a circle: from `a` to `b`
+/// through `at` (closed: the whole circle, started at `a`).
+pub fn arc_on_circle(circ: &Circ, a: P3, at: P3, b: P3, closed: bool) -> Result<Curve, Fail> {
+    use crate::jsmath::JsMath;
+    let nn = norm(circ.n);
+    let flat = |p: P3| {
+        let vv = [p[0] - circ.c[0], p[1] - circ.c[1], p[2] - circ.c[2]];
+        let d = v::dot(&vv, &nn);
+        [vv[0] - nn[0] * d, vv[1] - nn[1] * d, vv[2] - nn[2] * d]
+    };
+    let va = flat(a);
+    if !(circ.r > 0.0) || !(len(va) > 1e-9 * circ.r) {
+        return Err(code("nurbs.err.arc"));
+    }
+    let x = norm(va);
+    let mut y = v::cross(nn, x);
+    if closed {
+        return c::arc(circ.c, x, y, circ.r, 0.0, 2.0 * std::f64::consts::PI).map_err(code);
+    }
+    let angle = |p: P3, y: P3| {
+        let vv = flat(p);
+        let t = v::dot(&vv, &y).jatan2(v::dot(&vv, &x));
+        if t < 0.0 { t + 2.0 * std::f64::consts::PI } else { t }
+    };
+    if angle(at, y) > angle(b, y) {
+        y = mul(y, -1.0);
+    }
+    c::arc(circ.c, x, y, circ.r, 0.0, angle(b, y)).map_err(code)
+}
+
+/// One run of joined curves: the curve and the indices of the pieces, in order.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub curve: Curve,
+    pub members: Vec<usize>,
+}
+
+/// `chain(curves, tol)`: join whatever meets end to end, in any order and either way round; one run for each (a closed
+/// run is closed); a curve that touches nothing comes back as it is.
+pub fn chain(curves: &[Curve], tol: f64) -> Result<Vec<Run>, Fail> {
+    let ends: Vec<(P3, P3)> = curves.iter().map(c::ends_of).collect();
+    let mut used = vec![false; curves.len()];
+    let mut out = Vec::new();
+    let closed_at = |a: P3, b: P3| dist(a, b) <= tol;
+    for first in 0..curves.len() {
+        if used[first] {
+            continue;
+        }
+        used[first] = true;
+        let mut run: Vec<(usize, bool)> = vec![(first, false)];
+        let (mut head, mut tail) = (ends[first].0, ends[first].1);
+        for side in ["tail", "head"] {
+            while !(closed_at(head, tail) && (run.len() > 1 || side == "tail")) {
+                let p = if side == "tail" { tail } else { head };
+                let mut hit: Option<(usize, bool)> = None;
+                let mut i = 0;
+                while i < curves.len() && hit.is_none() {
+                    if !used[i] && !closed_at(ends[i].0, ends[i].1) {
+                        if dist(p, ends[i].0) <= tol {
+                            hit = Some((i, true));
+                        } else if dist(p, ends[i].1) <= tol {
+                            hit = Some((i, false));
+                        }
+                    }
+                    i += 1;
+                }
+                let Some((hi, at_start)) = hit else { break };
+                used[hi] = true;
+                let far = if at_start { ends[hi].1 } else { ends[hi].0 };
+                if side == "tail" {
+                    run.push((hi, !at_start));
+                    tail = far;
+                } else {
+                    run.insert(0, (hi, at_start));
+                    head = far;
+                }
+            }
+        }
+        let list: Vec<Curve> = run.iter().map(|&(i, flip)| if flip { c::reverse(&curves[i]) } else { curves[i].clone() }).collect();
+        let curve = if list.len() > 1 { c::join(&list, tol).map_err(code)? } else { list[0].clone() };
+        out.push(Run { curve, members: run.iter().map(|x| x.0).collect() });
+    }
+    Ok(out)
+}
+
+/// An edge a host hands over: a line, a circular edge (with its circle) or a run of points.
+#[derive(Clone, Debug)]
+pub struct EdgeIn {
+    /// `line`, `circle` or anything else (a polyline).
+    pub kind: String,
+    pub a: P3,
+    pub at: P3,
+    pub b: P3,
+    pub circ: Option<Circ>,
+    pub closed: bool,
+    pub points: Vec<P3>,
+}
+
+/// One edge as a curve: its kind (`line`, `arc`, `circle` or `fit`), radius and, for a fit, how far it strays.
+#[derive(Clone, Debug)]
+pub struct EdgePiece {
+    pub curve: Curve,
+    pub kind: &'static str,
+    pub radius: Option<f64>,
+    pub deviation: Option<f64>,
+}
+
+/// `edgeCurveOf(e, tol)`: one edge a host handed over as a curve.
+pub fn edge_curve_of(e: &EdgeIn, tol: f64) -> Result<EdgePiece, Fail> {
+    if e.kind == "line" {
+        return Ok(EdgePiece { curve: c::line(e.a, e.b), kind: "line", radius: None, deviation: None });
+    }
+    if let (true, Some(circ)) = (e.kind == "circle", e.circ.as_ref()) {
+        return Ok(EdgePiece {
+            curve: arc_on_circle(circ, e.a, e.at, e.b, e.closed)?,
+            kind: if e.closed { "circle" } else { "arc" },
+            radius: Some(circ.r),
+            deviation: None,
+        });
+    }
+    let (curve, dev) = f::curve_from_polyline(&e.points, tol, std::f64::consts::PI / 6.0).map_err(code)?;
+    Ok(EdgePiece { curve, kind: "fit", radius: None, deviation: Some(dev) })
+}

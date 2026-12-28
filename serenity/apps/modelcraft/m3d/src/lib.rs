@@ -147,6 +147,7 @@ pub mod nurbs_curve;
 pub mod nurbs_fit;
 pub mod nurbs_reverse;
 pub mod nurbs_surface;
+pub mod nurbs_tools;
 pub mod nurbs_trim;
 pub mod nurbs_vec;
 pub mod offset;
