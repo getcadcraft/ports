@@ -2,6 +2,7 @@
 //! plotted PDFs both use them, so text boxes, wrapping and centring line up.
 
 #[allow(unused_imports)]
+use crate::ix::{at, put, sl};
 use crate::nfd::NFD_ASCII;
 
 /// Helvetica Bold's widths (Arial Bold has the same): a bold run of a formatted text is measured as it is drawn.
@@ -159,7 +160,7 @@ fn advance_rtl(s: &str, bold: bool) -> f64 {
     let plain = |from: usize, to: usize| -> f64 { cs.iter().skip(from).take(to - from).map(|c| char_advance_b(*c, bold)).sum() };
     let mut plain_from = 0;
     while i < cs.len() {
-        if !rtl_class(u32::from(cs[i])) {
+        if !rtl_class(u32::from(at(&cs, i))) {
             i += 1;
             continue;
         }
@@ -167,21 +168,21 @@ fn advance_rtl(s: &str, bold: bool) -> f64 {
         let start = i;
         let mut end = i;
         loop {
-            while end < cs.len() && rtl_class(u32::from(cs[end])) {
+            while end < cs.len() && rtl_class(u32::from(at(&cs, end))) {
                 end += 1;
             }
             // (?:[ \u00A0]+ group)*
             let mut k = end;
-            while k < cs.len() && (cs[k] == ' ' || cs[k] == '\u{a0}') {
+            while k < cs.len() && (at(&cs, k) == ' ' || at(&cs, k) == '\u{a0}') {
                 k += 1;
             }
-            if k > end && k < cs.len() && rtl_class(u32::from(cs[k])) {
+            if k > end && k < cs.len() && rtl_class(u32::from(at(&cs, k))) {
                 end = k;
             } else {
                 break;
             }
         }
-        let part: String = cs[start..end].iter().collect();
+        let part: String = sl(&cs, start, end).iter().collect();
         if part.chars().any(|c| rtl_re(u32::from(c))) {
             w += rtl_guess(&part);
         } else {
@@ -232,10 +233,10 @@ fn is_same(n: &str) -> bool {
     if matches!(l.as_str(), "helvetica" | "arial" | "liberation sans" | "txt" | "standard" | "roman" | "romans" | "simplex") {
         return true;
     }
-    if let Some(r) = l.strip_prefix("isocp") {
-        if r.chars().all(|c| c.is_ascii_digit()) {
-            return true;
-        }
+    if let Some(r) = l.strip_prefix("isocp")
+        && r.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
     }
     l.strip_prefix("iso3098").is_some_and(|r| r.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
 }

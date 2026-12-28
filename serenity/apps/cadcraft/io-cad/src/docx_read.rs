@@ -955,10 +955,11 @@ impl Ctx<'_> {
                 found.push(Found { boxed: None, id: Some(id.to_string()), size, crop: false });
             }
         }
-        if n.name == "srcRect" && ["l", "t", "r", "b"].iter().any(|k| num(n.attr(k), 0.0) > 0.0) {
-            if let Some(l) = found.last_mut() {
-                l.crop = true;
-            }
+        if n.name == "srcRect"
+            && ["l", "t", "r", "b"].iter().any(|k| num(n.attr(k), 0.0) > 0.0)
+            && let Some(l) = found.last_mut()
+        {
+            l.crop = true;
         }
         if n.name == "chart" {
             self.counts.charts += 1;

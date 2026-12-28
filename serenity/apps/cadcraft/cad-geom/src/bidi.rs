@@ -6,6 +6,7 @@
 //! are dropped, not obeyed. `bidiLine` (the report PDF's line algorithm) is not used by cadcraft and is not ported here.
 //! The Unicode categories the JS reads through `\p{..}` come from [`crate::ucat`].
 
+use crate::ix::{at, put, sl};
 use crate::ucat;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -114,7 +115,7 @@ pub fn shape_arabic(s: &str, has: Option<&dyn Fn(u32) -> bool>, before: &str, af
     let mut out: Vec<u32> = Vec::new();
     let near = |i: usize, by: i64| -> i64 {
         let mut j = i as i64 + by;
-        while j >= 0 && (j as usize) < cs.len() && is_mark_ar(cs[j as usize]) {
+        while j >= 0 && (j as usize) < cs.len() && is_mark_ar(at(&cs, j as usize)) {
             j += by;
         }
         if j >= 0 && (j as usize) < cs.len() { j } else { -1 }
@@ -122,7 +123,7 @@ pub fn shape_arabic(s: &str, has: Option<&dyn Fn(u32) -> bool>, before: &str, af
     let hs = |c: u32| has.is_none_or(|h| h(c));
     let mut i = from;
     while i < to {
-        let c = cs[i];
+        let c = at(&cs, i);
         let Some(f) = forms().get(&c) else {
             let alt = nearest(c);
             out.push(match alt {
@@ -133,21 +134,23 @@ pub fn shape_arabic(s: &str, has: Option<&dyn Fn(u32) -> bool>, before: &str, af
             continue;
         };
         let (p, n) = (near(i, -1), near(i, 1));
-        let from_prev = p >= 0 && joins_next(cs[p as usize]) && joins_prev(c);
-        if c == LAM && n >= 0 && (n as usize) < to {
-            if let Some(la) = lam_alef(cs[n as usize]) {
-                let g = la + u32::from(from_prev);
-                if hs(g) {
-                    out.push(g);
-                    for k in i + 1..n as usize {
-                        out.push(cs[k]);
-                    }
-                    i = n as usize + 1;
-                    continue;
+        let from_prev = p >= 0 && joins_next(at(&cs, p as usize)) && joins_prev(c);
+        if c == LAM
+            && n >= 0
+            && (n as usize) < to
+            && let Some(la) = lam_alef(at(&cs, n as usize))
+        {
+            let g = la + u32::from(from_prev);
+            if hs(g) {
+                out.push(g);
+                for k in i + 1..n as usize {
+                    out.push(at(&cs, k));
                 }
+                i = n as usize + 1;
+                continue;
             }
         }
-        let to_next = n >= 0 && joins_next(c) && joins_prev(cs[n as usize]);
+        let to_next = n >= 0 && joins_next(c) && joins_prev(at(&cs, n as usize));
         let pick = |ff: &[u32]| -> u32 {
             let form = if from_prev {
                 if to_next && ff.len() == 4 { 3 } else { 1 }
@@ -162,7 +165,7 @@ pub fn shape_arabic(s: &str, has: Option<&dyn Fn(u32) -> bool>, before: &str, af
         if let Some(h) = has.filter(|h| !h(g)) {
             let alt = nearest(c);
             let af = alt.and_then(|a| forms().get(&a));
-            let cand = af.map(|af| if f.len() == 2 { pick(&af[..2.min(af.len())]) } else { pick(af) });
+            let cand = af.map(|af| if f.len() == 2 { pick(sl(af, 0, 2.min(af.len()))) } else { pick(af) });
             g = match cand {
                 Some(x) if h(x) => x,
                 _ if h(c) => c,
@@ -199,7 +202,7 @@ fn mirror(c: char) -> Option<char> {
 }
 
 /// The bidirectional classes the implicit rules use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Bc {
     L,
     R,
@@ -214,6 +217,7 @@ pub enum Bc {
     B,
     S,
     WS,
+    #[default]
     ON,
 }
 impl Bc {
@@ -420,25 +424,27 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
     }
     let base = base as u32;
     let e = if base == 1 { Bc::R } else { Bc::L };
-    let idx: Vec<usize> = (0..n).filter(|i| orig[*i] != Bc::BN).collect();
+    let idx: Vec<usize> = (0..n).filter(|i| at(&orig, *i) != Bc::BN).collect();
     let m = idx.len();
-    let mut t: Vec<Bc> = idx.iter().map(|i| orig[*i]).collect();
+    let mut t: Vec<Bc> = idx.iter().map(|i| at(&orig, *i)).collect();
     // W1
     let mut prev = e;
     for k in 0..m {
-        if t[k] == Bc::NSM {
-            t[k] = prev;
+        if at(&t, k) == Bc::NSM {
+            let w_ = prev;
+            put(&mut t, k, w_);
         }
-        prev = t[k];
+        prev = at(&t, k);
     }
     // W2, W3
     let mut last = e;
     for k in 0..m {
-        let x = t[k];
+        let x = at(&t, k);
         if matches!(x, Bc::L | Bc::R | Bc::AL) {
             last = x;
         } else if x == Bc::EN && last == Bc::AL {
-            t[k] = Bc::AN;
+            let w_ = Bc::AN;
+            put(&mut t, k, w_);
         }
     }
     for x in t.iter_mut() {
@@ -448,26 +454,29 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
     }
     // W4
     for k in 1..m.saturating_sub(1) {
-        if t[k] == Bc::ES && t[k - 1] == Bc::EN && t[k + 1] == Bc::EN {
-            t[k] = Bc::EN;
-        } else if t[k] == Bc::CS && t[k - 1] == t[k + 1] && (t[k - 1] == Bc::EN || t[k - 1] == Bc::AN) {
-            t[k] = t[k - 1];
+        if at(&t, k) == Bc::ES && at(&t, k - 1) == Bc::EN && at(&t, k + 1) == Bc::EN {
+            let w_ = Bc::EN;
+            put(&mut t, k, w_);
+        } else if at(&t, k) == Bc::CS && at(&t, k - 1) == at(&t, k + 1) && (at(&t, k - 1) == Bc::EN || at(&t, k - 1) == Bc::AN) {
+            let w_ = at(&t, k - 1);
+            put(&mut t, k, w_);
         }
     }
     // W5
     let mut k = 0;
     while k < m {
-        if t[k] != Bc::ET {
+        if at(&t, k) != Bc::ET {
             k += 1;
             continue;
         }
         let mut z = k;
-        while z + 1 < m && t[z + 1] == Bc::ET {
+        while z + 1 < m && at(&t, z + 1) == Bc::ET {
             z += 1;
         }
-        if (k > 0 && t[k - 1] == Bc::EN) || (z + 1 < m && t[z + 1] == Bc::EN) {
+        if (k > 0 && at(&t, k - 1) == Bc::EN) || (z + 1 < m && at(&t, z + 1) == Bc::EN) {
             for q in k..=z {
-                t[q] = Bc::EN;
+                let w_ = Bc::EN;
+                put(&mut t, q, w_);
             }
         }
         k = z + 1;
@@ -480,11 +489,12 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
     }
     let mut last = e;
     for k in 0..m {
-        let x = t[k];
+        let x = at(&t, k);
         if x == Bc::L || x == Bc::R {
             last = x;
         } else if x == Bc::EN && last == Bc::L {
-            t[k] = Bc::L;
+            let w_ = Bc::L;
+            put(&mut t, k, w_);
         }
     }
     // N0
@@ -503,10 +513,10 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
     let mut stack: Vec<(usize, char)> = Vec::new();
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     for k in 0..m {
-        if t[k] != Bc::ON {
+        if at(&t, k) != Bc::ON {
             continue;
         }
-        let ch = char::from_u32(cps[idx[k]]).unwrap_or('\u{fffd}');
+        let ch = char::from_u32(at(cps, at(&idx, k))).unwrap_or('\u{fffd}');
         if open(ch).is_some() {
             if stack.len() < 63 {
                 stack.push((k, ch));
@@ -515,8 +525,8 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
             }
         } else if let Some(o) = close_of(ch) {
             for q in (0..stack.len()).rev() {
-                if stack[q].1 == o {
-                    pairs.push((stack[q].0, k));
+                if at(&stack, q).1 == o {
+                    pairs.push((at(&stack, q).0, k));
                     stack.truncate(q);
                     break;
                 }
@@ -527,7 +537,7 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
     for (a, b) in pairs {
         let (mut same, mut other) = (false, false);
         for k in a + 1..b {
-            let s = strong_of(t[k]);
+            let s = strong_of(at(&t, k));
             if s == Some(e) {
                 same = true;
                 break;
@@ -542,7 +552,7 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
         } else if other {
             let mut ctx = e;
             for k in (0..a).rev() {
-                if let Some(s) = strong_of(t[k]) {
+                if let Some(s) = strong_of(at(&t, k)) {
                     ctx = s;
                     break;
                 }
@@ -550,35 +560,38 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
             set = Some(if ctx != e { ctx } else { e });
         }
         if let Some(s) = set {
-            t[a] = s;
-            t[b] = s;
+            let w_ = s;
+            put(&mut t, a, w_);
+            let w_ = s;
+            put(&mut t, b, w_);
         }
     }
     // N1 / N2
     let ni = |x: Bc| matches!(x, Bc::B | Bc::S | Bc::WS | Bc::ON);
     let mut k = 0;
     while k < m {
-        if !ni(t[k]) {
+        if !ni(at(&t, k)) {
             k += 1;
             continue;
         }
         let mut z = k;
-        while z + 1 < m && ni(t[z + 1]) {
+        while z + 1 < m && ni(at(&t, z + 1)) {
             z += 1;
         }
-        let before = if k > 0 { strong_of(t[k - 1]).unwrap_or(e) } else { e };
-        let after = if z + 1 < m { strong_of(t[z + 1]).unwrap_or(e) } else { e };
+        let before = if k > 0 { strong_of(at(&t, k - 1)).unwrap_or(e) } else { e };
+        let after = if z + 1 < m { strong_of(at(&t, z + 1)).unwrap_or(e) } else { e };
         let set = if before == after { before } else { e };
         for q in k..=z {
-            t[q] = set;
+            let w_ = set;
+            put(&mut t, q, w_);
         }
         k = z + 1;
     }
     // I1 / I2
     let mut levels = vec![base; n];
     for k in 0..m {
-        let x = t[k];
-        levels[idx[k]] = if base == 1 {
+        let x = at(&t, k);
+        let lv = if base == 1 {
             if x == Bc::R { 1 } else { 2 }
         } else if x == Bc::R {
             1
@@ -587,21 +600,25 @@ pub fn levels_of_cps(cps: &[u32], dir: Option<&str>) -> (Vec<u32>, u32, Vec<Bc>)
         } else {
             2
         };
+        put(&mut levels, at(&idx, k), lv);
     }
     for i in 0..n {
-        if orig[i] == Bc::BN {
-            levels[i] = if i > 0 { levels[i - 1] } else { base };
+        if at(&orig, i) == Bc::BN {
+            let w_ = if i > 0 { at(&levels, i - 1) } else { base };
+            put(&mut levels, i, w_);
         }
     }
     // L1
     let mut tail = true;
     for i in (0..n).rev() {
-        let x = orig[i];
+        let x = at(&orig, i);
         if x == Bc::B || x == Bc::S {
-            levels[i] = base;
+            let w_ = base;
+            put(&mut levels, i, w_);
             tail = true;
         } else if tail && (x == Bc::WS || x == Bc::BN) {
-            levels[i] = base;
+            let w_ = base;
+            put(&mut levels, i, w_);
         } else {
             tail = false;
         }
@@ -615,9 +632,9 @@ pub fn bidi_levels(s: &str, dir: Option<&str>) -> (Vec<u32>, u32, bool) {
     let (lv, base, _) = levels_of_cps(&cps, dir);
     let mut out = Vec::new();
     for (i, c) in cps.iter().enumerate() {
-        out.push(lv[i]);
+        out.push(at(&lv, i));
         if *c > 0xFFFF {
-            out.push(lv[i]);
+            out.push(at(&lv, i));
         }
     }
     (out, base, base == 1)
@@ -640,15 +657,17 @@ pub fn reorder_by_level<T: Clone>(items: &[T], level: impl Fn(&T) -> u32) -> Vec
     while lv >= lo && lv >= 1 {
         let mut i = 0;
         while i < out.len() {
-            if level(&out[i]) < lv {
+            if out.get(i).is_none_or(|x| level(x) < lv) {
                 i += 1;
                 continue;
             }
             let mut j = i;
-            while j + 1 < out.len() && level(&out[j + 1]) >= lv {
+            while out.get(j + 1).is_some_and(|x| level(x) >= lv) {
                 j += 1;
             }
-            out[i..=j].reverse();
+            if let Some(part) = out.get_mut(i..=j) {
+                part.reverse();
+            }
             i = j + 1;
         }
         lv -= 1;
@@ -685,26 +704,25 @@ pub fn visual_line(s: &str, o: &VisualOpts) -> Visual {
     let (levels, base, types) = levels_of_cps(&cps, o.dir);
     let mut units: Vec<(String, u32)> = Vec::new();
     for i in 0..cps.len() {
-        let t = types[i];
+        let t = at(&types, i);
         if t == Bc::BN {
             continue;
         }
-        let ch = char::from_u32(cps[i]).unwrap_or('\u{fffd}');
-        if t == Bc::NSM {
-            if let Some(last) = units.last_mut() {
-                last.0.push(ch);
-                continue;
-            }
+        let ch = char::from_u32(at(&cps, i)).unwrap_or('\u{fffd}');
+        if t == Bc::NSM
+            && let Some(last) = units.last_mut()
+        {
+            last.0.push(ch);
+            continue;
         }
-        units.push((ch.to_string(), levels[i]));
+        units.push((ch.to_string(), at(&levels, i)));
     }
     for u in units.iter_mut() {
-        if u.1 % 2 == 1 {
-            if let Some(first) = u.0.chars().next() {
-                if let Some(m) = mirror(first) {
-                    u.0 = format!("{m}{}", &u.0[first.len_utf8()..]);
-                }
-            }
+        if u.1 % 2 == 1
+            && let Some(first) = u.0.chars().next()
+            && let Some(m) = mirror(first)
+        {
+            u.0 = format!("{m}{}", u.0.get(first.len_utf8()..).unwrap_or(""));
         }
     }
     let vis = reorder_by_level(&units, |u| u.1);

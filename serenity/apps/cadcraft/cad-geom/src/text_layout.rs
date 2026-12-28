@@ -9,6 +9,7 @@
 use crate::bidi_text::{bidi_runs, line_dirs};
 use crate::font::{advance, advance_in, avg_char_of, bearings_of, cap_of, font_name, ink_rise};
 use crate::geom::{LINE_SPACING, TextLayout};
+use crate::ix::{at, sl};
 use crate::mtext::{MStyle, Rich, Stack, height_factor, rich_of};
 use crate::text_para::{ARIAL_FIT, FONT_EM, STACK_SCALE, Seg, WRAP_ROOM_H, indent_at, para_aligns, shx_track, tab_stop};
 use cc_cad::entity::{Entity, Geo, Text};
@@ -255,7 +256,7 @@ pub fn rich_measure<'a>(e: &'a TextIn, rich: &'a Rich, hk: &'a TextHooks<'a>) ->
             if is_tab {
                 w = tab_stop(w, e.h, para_of(st).as_ref());
             } else if let Some(face) = face {
-                let part = from16(&su[k..k + n]);
+                let part = from16(sl(&su, k, k + n));
                 w += face.adv(&part)
                     * shx_track(para_of(st).as_ref())
                     * e.h
@@ -264,7 +265,7 @@ pub fn rich_measure<'a>(e: &'a TextIn, rich: &'a Rich, hk: &'a TextHooks<'a>) ->
                     * js::or(st.and_then(|s| s.w), 1.0)
                     / fit;
             } else {
-                let part = from16(&su[k..k + n]);
+                let part = from16(sl(&su, k, k + n));
                 let font = run_font(st, e);
                 w += (advance_in(font, &part, st.is_some_and(|s| s.b)) + track_of(st, e.font_str()) * part.chars().count() as f64) / 1000.0
                     * em
@@ -297,7 +298,7 @@ fn split_after_spaces(line: &str) -> Vec<&str> {
 
 /// `wrapLine(line, e, wOf, off)`: break one line into lines no wider than the text's wrap width (a word longer than that keeps its
 /// own line). A line wraps where AutoCAD wraps it: when its letters are longer than the width by more than an eighth of the height.
-pub fn wrap_line(line: &str, e: &TextIn, w_of: Option<&dyn Fn(&str, usize) -> f64>, off: usize, hk: &TextHooks) -> Vec<String> {
+pub fn wrap_line(line: &str, e: &TextIn, w_of: Option<WidthOf<'_>>, off: usize, hk: &TextHooks) -> Vec<String> {
     let ww = e.ww.unwrap_or(f64::NAN) + e.h * WRAP_ROOM_H;
     let k = wrap_fit(e, w_of.is_some(), hk);
     let default = |s: &str, _o: usize| text_width(s, e, hk);
@@ -352,7 +353,7 @@ pub fn rich_runs(lines: &[String], e: &TextIn, rich: &Rich, hk: &TextHooks) -> V
                 while k + n < l16.len() && own.get(i0 + k + n).copied().flatten() == gi {
                     n += 1;
                 }
-                let text = from16(&l16[k..k + n]);
+                let text = from16(sl(&l16, k, k + n));
                 let st = g.map(|g| g.st.clone());
                 let stp: Option<&MStyle> = g.map(|g| &*g.st);
                 let hf = height_factor(stp, e.h);
@@ -441,7 +442,7 @@ pub fn line_ends(rs: &[Run], e: &TextIn) -> [f64; 2] {
         }
         let stw = js::or(r.st.as_ref().and_then(|s| s.w), 1.0);
         if let Some(f) = &r.shx {
-            return f.ends(&ch.to_string())[usize::from(last)] * e.h * e.wf1() * r.hf * stw;
+            return f.ends(&ch.to_string()).get(usize::from(last)).copied().unwrap_or(0.0) * e.h * e.wf1() * r.hf * stw;
         }
         let font = run_font(r.st.as_deref(), e);
         let (l, rr) = bearings_of(font, &ch.to_string(), r.st.as_ref().is_some_and(|s| s.b));
@@ -540,7 +541,9 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
     let ls = LINE_SPACING * js::or(e.ls, 1.0);
     let hf: Vec<f64> = (0..lines.len())
         .map(|k| match &runs {
-            Some(rs) if rs.get(k).is_some_and(|r| !r.is_empty()) => js::max_of(rs[k].iter().map(|r| js::or(Some(r.hf), 1.0))),
+            Some(rs) if rs.get(k).is_some_and(|r| !r.is_empty()) => {
+                js::max_of(rs.get(k).into_iter().flatten().map(|r| js::or(Some(r.hf), 1.0)))
+            }
             _ => 1.0,
         })
         .collect();
@@ -548,9 +551,9 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
     let cell: Vec<(f64, f64)> = lines
         .iter()
         .enumerate()
-        .map(|(k, line)| line_cell(line, runs.as_ref().and_then(|r| r.get(k)).map(Vec::as_slice), e, hf[k], multi, hk))
+        .map(|(k, line)| line_cell(line, runs.as_ref().and_then(|r| r.get(k)).map(Vec::as_slice), e, at(&hf, k), multi, hk))
         .collect();
-    let first = e.h * cell[0].0;
+    let first = e.h * at(&cell, 0).0;
     let mut h = first;
     let mut drops: Vec<f64> = Vec::new();
     for (k, f) in hf.iter().enumerate() {
@@ -558,11 +561,11 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
             drops.push(0.0);
             continue;
         }
-        let more = cell[k - 1].1 + (hf[k - 1] + 1.0 - 2.0 * f) / 3.0 + (cell[k].0 - f);
+        let more = at(&cell, k - 1).1 + (at(&hf, k - 1) + 1.0 - 2.0 * f) / 3.0 + (at(&cell, k).0 - f);
         h += e.h * f * ls + if more != 0.0 && !more.is_nan() { e.h * more * js::or(e.ls, 1.0) } else { 0.0 };
         drops.push(h - first);
     }
-    let foot = e.h * cell[cell.len() - 1].1;
+    let foot = e.h * at(&cell, cell.len() - 1).1;
     h += foot;
     let ha = e.ha.as_deref().unwrap_or("");
     let own = |ww: f64| match ha {
@@ -582,7 +585,7 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
     let pf = if runs.is_some() || rtl.is_some() { None } else { face_of(e, None, hk) };
     let ends: Option<Vec<Option<[f64; 2]>>> = match (&runs, &pf) {
         (Some(rs), _) => Some(
-            rs.iter().enumerate().map(|(k, r)| if rtl.as_ref().is_some_and(|d| d[k]) { None } else { Some(line_ends(r, e)) }).collect(),
+            rs.iter().enumerate().map(|(k, r)| if rtl.as_ref().is_some_and(|d| at(d, k)) { None } else { Some(line_ends(r, e)) }).collect(),
         ),
         (None, Some(pf)) => Some(lines.iter().map(|l| Some(plain_ends(l, pf.as_ref(), e, multi))).collect()),
         _ => None,
@@ -602,7 +605,7 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
             .iter()
             .enumerate()
             .map(|(k, ww)| {
-                if lines[k].is_empty() {
+                if lines.get(k).is_none_or(String::is_empty) {
                     return 0.0;
                 }
                 let pqk = pq.as_ref().and_then(|p| p.get(k)).and_then(|q| q.as_deref());
@@ -628,9 +631,9 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
                 }
             })
             .collect();
-        let l: Vec<f64> = widths.iter().enumerate().map(|(k, ww)| own(*ww) + d[k]).collect();
+        let l: Vec<f64> = widths.iter().enumerate().map(|(k, ww)| own(*ww) + at(&d, k)).collect();
         x = js::min_of(l.iter().copied());
-        bw = js::max(js::max_of(l.iter().enumerate().map(|(k, v)| v + widths[k])) - x, e.h * 0.4);
+        bw = js::max(js::max_of(l.iter().enumerate().map(|(k, v)| v + at(&widths, k))) - x, e.h * 0.4);
         dx = Some(d);
     }
     TextLayout { lines, widths, bx: [x, top - h, bw, h], baselines: drops.iter().map(|d| top - first - d).collect(), runs, rtl, dx }
@@ -638,11 +641,18 @@ pub fn text_layout_in(e0: &TextIn, hk: &TextHooks) -> TextLayout {
 
 /// The hooks and the layout cache (`setTextMeasure`, `setRunFace`, `setTextDecode`, `resetTextLayouts`). Entities are replaced, never
 /// mutated, so a layout is kept per key the caller gives (an entity's id and revision) until a hook changes or a font is loaded.
+/// A width measure of a string (`setTextMeasure`), a run's face (`setRunFace`) and a text's decode (`setTextDecode`).
+pub type BoxMeasure = Box<dyn Fn(&str, &TextIn) -> Option<f64>>;
+pub type BoxFace = Box<dyn Fn(&TextIn, Option<&MStyle>) -> Option<Rc<dyn StrokeFace>>>;
+pub type BoxDecode = Box<dyn Fn(&TextIn, Option<&Rich>) -> Option<Decoded>>;
+/// The width of a string at an offset into its line.
+pub type WidthOf<'a> = &'a dyn Fn(&str, usize) -> f64;
+
 #[derive(Default)]
 pub struct TextEngine {
-    measure: Option<Box<dyn Fn(&str, &TextIn) -> Option<f64>>>,
-    face: Option<Box<dyn Fn(&TextIn, Option<&MStyle>) -> Option<Rc<dyn StrokeFace>>>>,
-    decode: Option<Box<dyn Fn(&TextIn, Option<&Rich>) -> Option<Decoded>>>,
+    measure: Option<BoxMeasure>,
+    face: Option<BoxFace>,
+    decode: Option<BoxDecode>,
     layouts: HashMap<u64, Rc<TextLayout>>,
 }
 impl TextEngine {
@@ -650,16 +660,16 @@ impl TextEngine {
         TextEngine::default()
     }
     /// SHX text (0.8 D8.7): a measurer (s, e) -> width in drawing units, or None to leave the string to the built-in face.
-    pub fn set_text_measure(&mut self, f: Option<Box<dyn Fn(&str, &TextIn) -> Option<f64>>>) {
+    pub fn set_text_measure(&mut self, f: Option<BoxMeasure>) {
         self.measure = f;
     }
     /// Stroke fonts in a text's runs: (e, st) -> the face a run is drawn in.
-    pub fn set_run_face(&mut self, f: Option<Box<dyn Fn(&TextIn, Option<&MStyle>) -> Option<Rc<dyn StrokeFace>>>>) {
+    pub fn set_run_face(&mut self, f: Option<BoxFace>) {
         self.face = f;
         self.reset_text_layouts();
     }
     /// ORS.21: (e, rich) -> the text as it reads when its font is an old 8-bit encoding.
-    pub fn set_text_decode(&mut self, f: Option<Box<dyn Fn(&TextIn, Option<&Rich>) -> Option<Decoded>>>) {
+    pub fn set_text_decode(&mut self, f: Option<BoxDecode>) {
         self.decode = f;
         self.reset_text_layouts();
     }

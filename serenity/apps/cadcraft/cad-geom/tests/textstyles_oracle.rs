@@ -118,7 +118,7 @@ fn textstyles_match() {
     for n in ["notes", "ANN", "Standard", "nope", "", "beta"] {
         let f = find_name(&doc, Some(n));
         let s = style_of(&doc, n);
-        next(&doc, json!({ "f": f, "s": s.map(|o| Value::Object(o)) }));
+        next(&doc, json!({ "f": f, "s": s.map(Value::Object) }));
     }
     let r = set_current(&mut doc, "notes");
     next(&doc, out_json(&r));

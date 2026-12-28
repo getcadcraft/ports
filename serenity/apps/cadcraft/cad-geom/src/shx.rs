@@ -7,6 +7,7 @@
 //! text only, 10-FF a vector: length in the high nibble, one of 16 directions in the low.
 //! The per-font glyph caches are `RefCell`s on the font.
 
+use crate::ix::{at, put, sl};
 use crate::jsmath::JsMath;
 use cc_cad::js;
 use std::cell::RefCell;
@@ -81,7 +82,7 @@ fn u32_at(b: &[u8], p: usize) -> usize {
 
 fn cstr(b: &[u8]) -> Result<(String, usize), ShxError> {
     let q = b.iter().position(|c| *c == 0).ok_or_else(|| ShxError("a shape name has no end".into()))?;
-    Ok((b[..q].iter().map(|c| char::from(*c)).collect(), q + 1))
+    Ok((sl(b, 0, q).iter().map(|c| char::from(*c)).collect(), q + 1))
 }
 
 /// `parseShx(bytes)`
@@ -145,7 +146,7 @@ pub fn parse_shx(b: &[u8]) -> Result<ShxFont, ShxError> {
             }
             for (code, len) in index {
                 need(p, len)?;
-                let data = &b[p..p + len];
+                let data = sl(b, p, p + len);
                 p += len;
                 if code == 0 {
                     header(&mut font, data)?;
@@ -163,7 +164,7 @@ pub fn parse_shx(b: &[u8]) -> Result<ShxFont, ShxError> {
                 return err("too many shapes");
             }
             need(p, hl)?;
-            header(&mut font, &b[p..p + hl])?;
+            header(&mut font, sl(b, p, p + hl))?;
             p += hl;
             let mut i = 0;
             while i < count && p + 4 <= b.len() {
@@ -171,7 +172,7 @@ pub fn parse_shx(b: &[u8]) -> Result<ShxFont, ShxError> {
                 let len = u16_at(b, p + 2);
                 p += 4;
                 need(p, len)?;
-                font.shapes.insert(code as u32, b[p..p + len].to_vec());
+                font.shapes.insert(code as u32, sl(b, p, p + len).to_vec());
                 p += len;
                 i += 1;
             }
@@ -201,7 +202,7 @@ pub fn parse_shx(b: &[u8]) -> Result<ShxFont, ShxError> {
                 if off + len > b.len() {
                     return err("a shape lies past the end of the file");
                 }
-                let data = &b[off..off + len];
+                let data = sl(b, off, off + len);
                 if code == 0 {
                     header(&mut font, data)?;
                 } else {
@@ -379,20 +380,20 @@ fn run(font: &ShxFont, bytes: &[u8], st: &mut St, depth: usize) -> Result<(), Sh
     let big = font.kind == ShxKind::Bigfont;
     let g = |i: usize| bytes.get(i).copied();
     let mut i = 0;
-    while i < bytes.len() && bytes[i] != 0 {
+    while i < bytes.len() && at(bytes, i) != 0 {
         i += 1;
     }
     i += 1;
     while i < bytes.len() {
         st.tick()?;
-        let c = bytes[i];
+        let c = at(bytes, i);
         i += 1;
         if c == 0 {
             return Ok(());
         }
         if c >= 0x10 {
             let len = f64::from(c >> 4);
-            let d = DIRS[usize::from(c & 15)];
+            let d = at(&DIRS, usize::from(c & 15));
             st.mv(d[0] * len, d[1] * len);
             continue;
         }
@@ -451,8 +452,10 @@ fn run(font: &ShxFont, bytes: &[u8], st: &mut St, depth: usize) -> Result<(), Sh
                             let mut o = vec![0.0; s.len()];
                             let mut k = 0;
                             while k + 1 < s.len() {
-                                o[k] = bx + s[k] * kx;
-                                o[k + 1] = by + s[k + 1] * ky;
+                                let w_ = bx + at(s, k) * kx;
+                                put(&mut o, k, w_);
+                                let w_ = by + at(s, k + 1) * ky;
+                                put(&mut o, k + 1, w_);
                                 k += 2;
                             }
                             st.strokes.push(o);
@@ -619,13 +622,16 @@ pub fn default_code(font: &ShxFont, ch: char) -> u32 {
     cp
 }
 
+/// A character's shape code in a font (`opts.codeOf`).
+pub type CodeOf<'a> = &'a dyn Fn(&ShxFont, char) -> u32;
+
 /// Options of [`char_glyph`] and the text functions (`o` in the JS).
 #[derive(Default, Clone, Copy)]
 pub struct ShxOpts<'a> {
     /// a font for codes this one lacks (a big font)
     pub fallback: Option<&'a ShxFont>,
     /// an own code map (`codeOf`); the glyph cache is not used with one
-    pub code_of: Option<&'a dyn Fn(&ShxFont, char) -> u32>,
+    pub code_of: Option<CodeOf<'a>>,
     pub reverse: bool,
     pub width_only: bool,
 }
@@ -635,10 +641,10 @@ fn pick<'a>(font: &'a ShxFont, ch: char, o: &ShxOpts<'a>) -> Option<(Rc<Glyph>, 
     if let Some(g) = glyph_strokes(font, code_of(font)) {
         return Some((g, font));
     }
-    if let Some(fb) = o.fallback {
-        if let Some(g) = glyph_strokes(fb, code_of(fb)) {
-            return Some((g, fb));
-        }
+    if let Some(fb) = o.fallback
+        && let Some(g) = glyph_strokes(fb, code_of(fb))
+    {
+        return Some((g, fb));
     }
     None
 }
@@ -655,10 +661,8 @@ fn is_blank(ch: char) -> bool {
 /// fallback font is beside it.
 pub fn char_glyph(font: &ShxFont, ch: char, o: &ShxOpts) -> Option<CharGlyph> {
     let keep = o.code_of.is_none() && o.fallback.is_none();
-    if keep {
-        if let Some(c) = font.chars.borrow().get(&ch) {
-            return c.clone();
-        }
+    if keep && let Some(c) = font.chars.borrow().get(&ch) {
+        return c.clone();
     }
     let blank = is_blank(ch);
     let mut r = pick(font, if blank { ' ' } else { ch }, o);
@@ -712,8 +716,10 @@ pub fn text_strokes(font: &ShxFont, text: &str, h: f64, o: &ShxOpts) -> TextStro
                 let mut out = vec![0.0; s.len()];
                 let mut i = 0;
                 while i + 1 < s.len() {
-                    out[i] = x + s[i] * kk;
-                    out[i + 1] = s[i + 1] * kk;
+                    let w_ = x + at(s, i) * kk;
+                    put(&mut out, i, w_);
+                    let w_ = at(s, i + 1) * kk;
+                    put(&mut out, i + 1, w_);
                     i += 2;
                 }
                 strokes.push(out);

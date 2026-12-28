@@ -15,6 +15,7 @@
 
 use crate::font::font_installed;
 use crate::geom::Prim;
+use crate::ix::at;
 use crate::jsmath::JsMath;
 use crate::mtext::MStyle;
 use crate::mtext_draw::{UNDERLINE_DROP, run_color};
@@ -70,14 +71,14 @@ impl ShxFace {
             for s in &c.g.strokes {
                 let mut i = 0;
                 while i + 1 < s.len() {
-                    if s[i] < x0 {
-                        x0 = s[i];
+                    if at(s, i) < x0 {
+                        x0 = at(s, i);
                     }
-                    if s[i] > x1 {
-                        x1 = s[i];
+                    if at(s, i) > x1 {
+                        x1 = at(s, i);
                     }
-                    if s[i + 1] > top {
-                        top = s[i + 1];
+                    if at(s, i + 1) > top {
+                        top = at(s, i + 1);
                     }
                     i += 2;
                 }
@@ -416,7 +417,7 @@ impl ShxText {
                         by_color.len() - 1
                     }
                 };
-                let out = &mut by_color[idx].1;
+                let Some(out) = by_color.get_mut(idx).map(|c| &mut c.1) else { continue };
                 let size = t.h * r.hf;
                 let x = x0 + r.x;
                 let tan = match st.and_then(|s| s.obl) {
@@ -489,8 +490,8 @@ pub fn strokes_of(out: &mut Vec<Prim>, f: &ShxFace, s: &str, mut x: f64, y: f64,
             let (mut px, mut py) = (0.0, 0.0);
             let mut i = 0;
             while i + 1 < s.len() {
-                let gy = s[i + 1] * k;
-                let lx = x + (s[i] * k + gy * tan) * wf;
+                let gy = at(s, i + 1) * k;
+                let lx = x + (at(s, i) * k + gy * tan) * wf;
                 let ly = y + gy;
                 let xx = fr.0 + lx * fr.2 - ly * fr.3;
                 let yy = fr.1 + lx * fr.3 + ly * fr.2;

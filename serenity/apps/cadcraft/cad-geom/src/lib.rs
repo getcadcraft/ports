@@ -63,6 +63,7 @@ pub mod hatch;
 pub mod hatch_gradient;
 pub mod hatch_real;
 pub mod holenote;
+pub mod ix;
 pub mod jsmath;
 pub mod layermove;
 pub mod leader;

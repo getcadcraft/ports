@@ -10,6 +10,7 @@
 //! its other half when adjacent, a lone half is U+FFFD (no UTF-8 string can hold it). The per-object parse cache (a WeakMap) is
 //! not kept: [`rich_of`] parses each time.
 
+use crate::ix::{at, put, sl};
 use std::rc::Rc;
 
 /// `\c` / `\C` colour: an AutoCAD colour index or `#rrggbb`.
@@ -222,12 +223,14 @@ pub fn unescape_text(s: &str) -> String {
         if h.chars().all(|c| c.is_ascii_hexdigit()) { u16::from_str_radix(&h, 16).ok() } else { None }
     };
     while i < cs.len() {
-        if cs.get(i) == Some(&'\\') && cs.get(i + 1) == Some(&'U') && cs.get(i + 2) == Some(&'+') {
-            if let Some(u) = hex4(i + 3) {
-                units.push(u);
-                i += 7;
-                continue;
-            }
+        if cs.get(i) == Some(&'\\')
+            && cs.get(i + 1) == Some(&'U')
+            && cs.get(i + 2) == Some(&'+')
+            && let Some(u) = hex4(i + 3)
+        {
+            units.push(u);
+            i += 7;
+            continue;
         }
         if let Some(c) = cs.get(i) {
             let mut buf = [0u16; 2];
@@ -279,7 +282,7 @@ pub fn tokenize(raw: &str) -> Vec<Token> {
         buf.clear();
     }
     while i < s.len() {
-        let c = s[i];
+        let c = at(&s, i);
         if c == '{' {
             flush(&mut buf, &mut out);
             out.push(tok(TokKind::Open, "{", ""));
@@ -297,8 +300,8 @@ pub fn tokenize(raw: &str) -> Vec<Token> {
             i += 1;
             continue;
         }
-        let n = s[i + 1];
-        let rest = &s[i..];
+        let n = at(&s, i + 1);
+        let rest = s.get(i..).unwrap_or(&[]);
         if n == 'P' {
             flush(&mut buf, &mut out);
             out.push(tok(TokKind::Para, "\\P", "\n"));
@@ -320,7 +323,7 @@ pub fn tokenize(raw: &str) -> Vec<Token> {
         }
         if n == 'U' && rest.get(2) == Some(&'+') && (3..7).all(|k| is_hex(rest.get(k))) {
             flush(&mut buf, &mut out);
-            let src: String = rest[..7].iter().collect();
+            let src: String = sl(rest, 0, 7).iter().collect();
             let plain = unescape_text(&src);
             out.push(tok(TokKind::Esc, &src, &plain));
             i += 7;
@@ -328,7 +331,7 @@ pub fn tokenize(raw: &str) -> Vec<Token> {
         }
         if n == 'M' && rest.get(2) == Some(&'+') && (3..8).all(|k| is_hex(rest.get(k))) {
             flush(&mut buf, &mut out);
-            let src: String = rest[..8].iter().collect();
+            let src: String = sl(rest, 0, 8).iter().collect();
             out.push(tok(TokKind::Esc, &src, &src));
             i += 8;
             continue;
@@ -336,33 +339,33 @@ pub fn tokenize(raw: &str) -> Vec<Token> {
         if n == 'S' {
             // /^\\S([^;^/#]*)([\^/#])([^;]*);/
             let mut k = 2;
-            while k < rest.len() && !matches!(rest[k], ';' | '^' | '/' | '#') {
+            while k < rest.len() && !matches!(at(rest, k), ';' | '^' | '/' | '#') {
                 k += 1;
             }
             if let Some(&sep) = rest.get(k).filter(|c| matches!(c, '^' | '/' | '#')) {
                 let mut d = k + 1;
-                while d < rest.len() && rest[d] != ';' {
+                while d < rest.len() && at(rest, d) != ';' {
                     d += 1;
                 }
                 if rest.get(d) == Some(&';') {
                     flush(&mut buf, &mut out);
-                    let num: String = rest[2..k].iter().collect();
-                    let den: String = rest[k + 1..d].iter().collect();
-                    let src: String = rest[..=d].iter().collect();
+                    let num: String = sl(rest, 2, k).iter().collect();
+                    let den: String = sl(rest, k + 1, d).iter().collect();
+                    let src: String = sl(rest, 0, d + 1).iter().collect();
                     out.push(Token { kind: TokKind::Stack, src, plain: format!("{num}/{den}"), num, den, sep: sep.to_string() });
                     i += d + 1;
                     continue;
                 }
             }
         }
-        if "fFcCHhQqTtWwAapN".contains(n) {
-            if let Some(off) = rest.iter().skip(2).position(|c| *c == ';') {
-                flush(&mut buf, &mut out);
-                let src: String = rest[..off + 3].iter().collect();
-                out.push(tok(TokKind::Code, &src, ""));
-                i += off + 3;
-                continue;
-            }
+        if "fFcCHhQqTtWwAapN".contains(n)
+            && let Some(off) = rest.iter().skip(2).position(|c| *c == ';')
+        {
+            flush(&mut buf, &mut out);
+            let src: String = sl(rest, 0, off + 3).iter().collect();
+            out.push(tok(TokKind::Code, &src, ""));
+            i += off + 3;
+            continue;
         }
         if "LlOoKkX".contains(n) {
             flush(&mut buf, &mut out);
@@ -419,7 +422,7 @@ fn apply_code(st: &MStyle, src: &str) -> MStyle {
     match k {
         'C' => {
             let n = parse_int(&v);
-            next.color = if n >= 0.0 && n < 256.0 { Some(MColor::Aci(n as i64)) } else { None };
+            next.color = if (0.0..256.0).contains(&n) { Some(MColor::Aci(n as i64)) } else { None };
         }
         'c' => {
             let n = parse_int(&v);
@@ -472,15 +475,15 @@ fn apply_code(st: &MStyle, src: &str) -> MStyle {
                 if matches!(pc.first(), Some('i' | 'l')) && pc.len() > 1 && num(&part[1..]) {
                     let x = parse_float(&part[1..]);
                     let x = if x.is_nan() || x == 0.0 { 0.0 } else { x };
-                    if pc[0] == 'i' {
+                    if at(&pc, 0) == 'i' {
                         next.pi = x;
                     } else {
                         next.pl = x;
                     }
                 }
-                if pc.len() == 2 && pc[0] == 'q' && "lcrjd".contains(pc[1]) {
+                if pc.len() == 2 && at(&pc, 0) == 'q' && "lcrjd".contains(at(&pc, 1)) {
                     next.pq = Some(
-                        match pc[1] {
+                        match at(&pc, 1) {
                             'c' => "center",
                             'r' => "right",
                             _ => "left",
@@ -638,11 +641,11 @@ fn esc(s: &str) -> String {
 pub fn hunks(a: &[u16], b: &[u16]) -> Vec<[usize; 4]> {
     let mut p = 0;
     let max = a.len().min(b.len());
-    while p < max && a[p] == b[p] {
+    while p < max && at(a, p) == at(b, p) {
         p += 1;
     }
     let mut q = 0;
-    while q < max - p && a[a.len() - 1 - q] == b[b.len() - 1 - q] {
+    while q < max - p && at(a, a.len() - 1 - q) == at(b, b.len() - 1 - q) {
         q += 1;
     }
     let (la, lb) = (a.len() - p - q, b.len() - p - q);
@@ -656,14 +659,19 @@ pub fn hunks(a: &[u16], b: &[u16]) -> Vec<[usize; 4]> {
     let mut t = vec![0u32; (la + 1) * w];
     for i in (0..la).rev() {
         for j in (0..lb).rev() {
-            t[i * w + j] = if a[p + i] == b[p + j] { t[(i + 1) * w + j + 1] + 1 } else { t[(i + 1) * w + j].max(t[i * w + j + 1]) };
+            let w_ = if at(a, p + i) == at(b, p + j) {
+                at(&t, (i + 1) * w + j + 1) + 1
+            } else {
+                at(&t, (i + 1) * w + j).max(at(&t, i * w + j + 1))
+            };
+            put(&mut t, i * w + j, w_);
         }
     }
     let mut out = Vec::new();
     let (mut i, mut j) = (0usize, 0usize);
     let mut open: Option<(usize, usize)> = None;
     while i < la || j < lb {
-        if i < la && j < lb && a[p + i] == b[p + j] {
+        if i < la && j < lb && at(a, p + i) == at(b, p + j) {
             if let Some((a0, b0)) = open.take() {
                 out.push([a0, p + i, b0, p + j]);
             }
@@ -674,7 +682,7 @@ pub fn hunks(a: &[u16], b: &[u16]) -> Vec<[usize; 4]> {
         if open.is_none() {
             open = Some((p + i, p + j));
         }
-        if j < lb && (i >= la || t[i * w + j + 1] >= t[(i + 1) * w + j]) {
+        if j < lb && (i >= la || at(&t, i * w + j + 1) >= at(&t, (i + 1) * w + j)) {
             j += 1;
         } else {
             i += 1;
@@ -704,7 +712,7 @@ pub fn edit_plain(raw: &str, old_plain: &str, new_plain: &str) -> Option<String>
     }
     let (oa, nb) = (u16s(old_plain), u16s(new_plain));
     for h in hunks(&oa, &nb).iter().rev() {
-        toks = apply_hunk(toks, h[0], h[1], &from16(&nb[h[2]..h[3]]));
+        toks = apply_hunk(toks, at(h, 0), at(h, 1), &from16(sl(&nb, at(h, 2), at(h, 3))));
     }
     Some(toks.iter().map(|t| t.src.as_str()).collect())
 }
@@ -747,8 +755,8 @@ fn apply_hunk(toks: Vec<Token>, del0: usize, del1: usize, ins: &str) -> Vec<Toke
             continue;
         }
         let pu = u16s(&t.plain);
-        let keep_l = from16(&pu[..del0.saturating_sub(a).min(pu.len())]);
-        let keep_r = from16(&pu[del1.saturating_sub(a).min(pu.len())..]);
+        let keep_l = from16(sl(&pu, 0, del0.saturating_sub(a).min(pu.len())));
+        let keep_r = from16(sl(&pu, del1.saturating_sub(a).min(pu.len()), pu.len()));
         if t.kind == TokKind::Para {
             continue;
         }
@@ -772,13 +780,8 @@ fn apply_hunk(toks: Vec<Token>, del0: usize, del1: usize, ins: &str) -> Vec<Toke
 pub fn height_factor(st: Option<&MStyle>, h: f64) -> f64 {
     match st.and_then(|s| s.h) {
         Some(HSize::Rel(r)) => r,
-        Some(HSize::Abs(a)) => {
-            if h > 0.0 {
-                a / h
-            } else {
-                1.0
-            }
-        }
+        Some(HSize::Abs(a)) if h > 0.0 => a / h,
+        Some(HSize::Abs(_)) => 1.0,
         None => 1.0,
     }
 }

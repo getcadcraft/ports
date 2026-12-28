@@ -10,6 +10,7 @@
 
 use crate::bidi::{VisualOpts, bidi_levels, joins_across, reorder_by_level, visual_line};
 use crate::font::advance_in;
+use crate::ix::sl;
 use crate::text_layout::{Bidi, Run};
 use crate::ucat;
 
@@ -95,15 +96,15 @@ pub fn bidi_runs(runs: Vec<Vec<Run>>, dirs: Option<&[bool]>, e_font: Option<&str
                     while b < len && levels.get(off + b) == levels.get(off + a) {
                         b += 1;
                     }
-                    let text = from16(&t16[a..b]);
+                    let text = from16(sl(&t16, a, b));
                     let level = levels.get(off + a).copied().unwrap_or(0);
                     let mut p = r.clone();
                     p.text = text.clone();
                     p.level = Some(level);
                     p.w = if a == 0 && b == len { r.w } else { r.w * advance_in(font, &text, false) / full };
                     if level % 2 == 1 {
-                        let before = from16(&w16[..(off + a).min(w16.len())]);
-                        let after = from16(&w16[(off + b).min(w16.len())..]);
+                        let before = from16(sl(&w16, 0, (off + a).min(w16.len())));
+                        let after = from16(sl(&w16, (off + b).min(w16.len()), w16.len()));
                         // the canvas joins letters inside one string only: a zero-width joiner tells it the word goes on in the next piece
                         let pc = if before.is_empty() { -1 } else { edge_cp(&before, true) };
                         let nc = if after.is_empty() { -1 } else { edge_cp(&after, false) };

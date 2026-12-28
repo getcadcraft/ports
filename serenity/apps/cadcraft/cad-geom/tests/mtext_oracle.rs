@@ -35,7 +35,7 @@ fn u16s(x: &str) -> Vec<u16> {
 #[test]
 fn mtext_matches() {
     let w: Value = serde_json::from_str(include_str!("data/mtext_oracle.json")).unwrap();
-    let raws: Vec<&str> = w["raws"].as_array().unwrap().iter().map(|x| s(x)).collect();
+    let raws: Vec<&str> = w["raws"].as_array().unwrap().iter().map(s).collect();
     for (i, raw) in raws.iter().enumerate() {
         let toks = tokenize(raw);
         let want = w["tokenize"][i].as_array().unwrap();

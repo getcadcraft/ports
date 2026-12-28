@@ -9,6 +9,7 @@
 //! `formatBar` (the tool bar).
 
 use crate::font::font_name;
+use crate::ix::{at, sl};
 use crate::mtext::{TokKind, tokenize};
 use cc_cad::js;
 
@@ -105,10 +106,10 @@ fn p_codes(s: &[char]) -> Vec<(usize, usize, String)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i + 1 < s.len() {
-        if s[i] == '\\' && s[i + 1] == 'p' {
-            if let Some(off) = s[i + 2..].iter().position(|c| *c == ';') {
+        if at(s, i) == '\\' && at(s, i + 1) == 'p' {
+            if let Some(off) = s.get(i + 2..).unwrap_or(&[]).iter().position(|c| *c == ';') {
                 let j = i + 2 + off;
-                out.push((i, j + 1, s[i + 2..j].iter().collect()));
+                out.push((i, j + 1, sl(s, i + 2, j).iter().collect()));
                 i = j + 1;
                 continue;
             }
@@ -120,7 +121,7 @@ fn p_codes(s: &[char]) -> Vec<(usize, usize, String)> {
 }
 fn is_q(p: &str) -> bool {
     let c: Vec<char> = p.chars().collect();
-    c.len() == 2 && c[0] == 'q' && matches!(c[1], 'l' | 'c' | 'r' | 'j' | 'd')
+    c.len() == 2 && at(&c, 0) == 'q' && matches!(at(&c, 1), 'l' | 'c' | 'r' | 'j' | 'd')
 }
 /// `leadAlign(lead)`: the paragraph alignment the lead codes set: "center", "right", "left" or None.
 pub fn lead_align(lead: &str) -> Option<&'static str> {
@@ -129,10 +130,13 @@ pub fn lead_align(lead: &str) -> Option<&'static str> {
     for (_, _, v) in p_codes(&s) {
         let c: Vec<char> = v.chars().collect();
         // /(?:^|,|x)q([lcrjd])/ : the first q that opens the value or follows a comma or an x
-        let q = (0..c.len().saturating_sub(1))
-            .find(|&j| c[j] == 'q' && matches!(c[j + 1], 'l' | 'c' | 'r' | 'j' | 'd') && (j == 0 || c[j - 1] == ',' || c[j - 1] == 'x'));
+        let q = (0..c.len().saturating_sub(1)).find(|&j| {
+            at(&c, j) == 'q'
+                && matches!(at(&c, j + 1), 'l' | 'c' | 'r' | 'j' | 'd')
+                && (j == 0 || at(&c, j - 1) == ',' || at(&c, j - 1) == 'x')
+        });
         if let Some(j) = q {
-            a = Some(match c[j + 1] {
+            a = Some(match at(&c, j + 1) {
                 'c' => "center",
                 'r' => "right",
                 _ => "left",
@@ -147,7 +151,7 @@ pub fn drop_align(lead: &str) -> String {
     let mut out = String::new();
     let mut at = 0;
     for (a, b, v) in p_codes(&s) {
-        out.extend(&s[at..a]);
+        out.extend(sl(&s, at, a));
         let x = v.starts_with('x');
         let body = if x { &v[1..] } else { &v[..] };
         let parts: Vec<&str> = body.split(',').filter(|p| !p.is_empty() && !is_q(p)).collect();
@@ -161,7 +165,7 @@ pub fn drop_align(lead: &str) -> String {
         }
         at = b;
     }
-    out.extend(&s[at..]);
+    out.extend(s.get(at..).unwrap_or(&[]));
     out
 }
 
