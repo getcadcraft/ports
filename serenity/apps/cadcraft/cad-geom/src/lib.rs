@@ -33,6 +33,7 @@ pub mod acis_plan;
 #[allow(unused_imports)]
 pub mod arrays;
 pub mod bestfit;
+pub mod bidi;
 pub mod block_box;
 pub mod blockmatch;
 pub mod blockparams;
