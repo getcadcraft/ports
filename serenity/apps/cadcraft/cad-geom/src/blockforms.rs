@@ -108,11 +108,12 @@ fn body(doc: &Doc, st: &mut DashStore, name: &str, depth: usize) -> bool {
                 r = true;
                 break;
             }
-            if let Geo::Insert(i) = &e.geo {
-                if depth < 16 && body(doc, st, &i.block, depth + 1) {
-                    r = true;
-                    break;
-                }
+            if let Geo::Insert(i) = &e.geo
+                && depth < 16
+                && body(doc, st, &i.block, depth + 1)
+            {
+                r = true;
+                break;
             }
         }
     }

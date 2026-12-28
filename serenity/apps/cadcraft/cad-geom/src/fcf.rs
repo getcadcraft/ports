@@ -20,8 +20,7 @@ use crate::geom::FONT_EM;
 
 pub const CHARACTERISTICS: [&str; 14] = ["j", "r", "i", "f", "b", "a", "g", "c", "e", "u", "d", "k", "h", "t"];
 pub const CONDITIONS: [&str; 3] = ["m", "l", "s"];
-pub const SYMBOL_LETTERS: [&str; 19] =
-    ["j", "r", "i", "f", "b", "a", "g", "c", "e", "u", "d", "k", "h", "t", "m", "l", "s", "n", "p"];
+pub const SYMBOL_LETTERS: [&str; 19] = ["j", "r", "i", "f", "b", "a", "g", "c", "e", "u", "d", "k", "h", "t", "m", "l", "s", "n", "p"];
 pub const MAX_STRING: usize = 2048;
 
 fn sym(c: &str) -> String {
@@ -118,32 +117,32 @@ pub fn cell_items(raw: &str) -> Vec<Item> {
                 continue;
             }
             let end = find_semi(i + 2);
-            if "FfHACcQTWp".contains(c) {
-                if let Some(e) = end {
-                    if c == 'F' || c == 'f' {
-                        let name: String = s.iter().skip(i + 2).take(e - (i + 2)).collect();
-                        gdt = gdt_font(&name);
-                    }
-                    i = e + 1;
-                    continue;
+            if "FfHACcQTWp".contains(c)
+                && let Some(e) = end
+            {
+                if c == 'F' || c == 'f' {
+                    let name: String = s.iter().skip(i + 2).take(e - (i + 2)).collect();
+                    gdt = gdt_font(&name);
                 }
+                i = e + 1;
+                continue;
             }
-            if c == 'S' {
-                if let Some(e) = end {
-                    let inner: String = s.iter().skip(i + 2).take(e - (i + 2)).collect();
-                    let mut replaced = false;
-                    for k in inner.chars() {
-                        let k = if !replaced && (k == '^' || k == '#') {
-                            replaced = true;
-                            '/'
-                        } else {
-                            k
-                        };
-                        push(k, gdt, &mut out, &mut text);
-                    }
-                    i = e + 1;
-                    continue;
+            if c == 'S'
+                && let Some(e) = end
+            {
+                let inner: String = s.iter().skip(i + 2).take(e - (i + 2)).collect();
+                let mut replaced = false;
+                for k in inner.chars() {
+                    let k = if !replaced && (k == '^' || k == '#') {
+                        replaced = true;
+                        '/'
+                    } else {
+                        k
+                    };
+                    push(k, gdt, &mut out, &mut text);
                 }
+                i = e + 1;
+                continue;
             }
             push(ch, gdt, &mut out, &mut text);
             i += 1;
@@ -224,22 +223,22 @@ pub fn tol_of_items(items: &[Item]) -> Tol {
         dia = true;
         list.remove(0);
     }
-    if let Some(l) = list.last().and_then(Item::sym) {
-        if CONDITIONS.contains(&l) {
-            cond = l.to_string();
-            list.pop();
-        }
+    if let Some(l) = list.last().and_then(Item::sym)
+        && CONDITIONS.contains(&l)
+    {
+        cond = l.to_string();
+        list.pop();
     }
     Tol { dia, value: text_of_items(&list), cond }
 }
 pub fn datum_of_items(items: &[Item]) -> Datum {
     let mut list: Vec<Item> = items.to_vec();
     let mut cond = String::new();
-    if let Some(l) = list.last().and_then(Item::sym) {
-        if CONDITIONS.contains(&l) {
-            cond = l.to_string();
-            list.pop();
-        }
+    if let Some(l) = list.last().and_then(Item::sym)
+        && CONDITIONS.contains(&l)
+    {
+        cond = l.to_string();
+        list.pop();
     }
     Datum { rf: text_of_items(&list), cond }
 }
@@ -337,7 +336,8 @@ pub fn parse_fcf(s: &str) -> FcfModel {
         let items: Vec<Vec<Item>> = cells.iter().map(|c| cell_items(c)).collect();
         let first: &[Item] = items.first().map_or(&[], Vec::as_slice);
         let first_sym = first.first().and_then(Item::sym);
-        let is_frame = (first.len() == 1 && first_sym.is_some_and(|c| CHARACTERISTICS.contains(&c))) || (cells.len() > 1 && first.is_empty());
+        let is_frame =
+            (first.len() == 1 && first_sym.is_some_and(|c| CHARACTERISTICS.contains(&c))) || (cells.len() > 1 && first.is_empty());
         if is_frame {
             let mut line = FcfLine {
                 symbol: first_sym.unwrap_or("").to_string(),
@@ -353,12 +353,12 @@ pub fn parse_fcf(s: &str) -> FcfModel {
                 raw.tol1 = Some(c.clone());
                 i += 1;
             }
-            if let (Some(it), Some(c)) = (items.get(i), cells.get(i)) {
-                if it.is_empty() || tolerancey(it) {
-                    line.tol2 = tol_of_items(it);
-                    raw.tol2 = Some(c.clone());
-                    i += 1;
-                }
+            if let (Some(it), Some(c)) = (items.get(i), cells.get(i))
+                && (it.is_empty() || tolerancey(it))
+            {
+                line.tol2 = tol_of_items(it);
+                raw.tol2 = Some(c.clone());
+                i += 1;
             }
             for k in 0..3 {
                 if let (Some(it), Some(c)) = (items.get(i), cells.get(i)) {
@@ -507,7 +507,10 @@ pub fn format_fcf(model: &FcfModel) -> String {
     if model.projected {
         let t = keep(
             model.height_raw.as_ref(),
-            |it| it.last().and_then(Item::sym) == Some("p") && text_of_items(it.get(..it.len().saturating_sub(1)).unwrap_or(&[])) == model.height,
+            |it| {
+                it.last().and_then(Item::sym) == Some("p")
+                    && text_of_items(it.get(..it.len().saturating_sub(1)).unwrap_or(&[])) == model.height
+            },
             enc(&model.height) + &sym("p"),
         );
         rows.push((model.height_row, t));
@@ -664,7 +667,10 @@ pub fn fcf_layout(e: &Obj) -> Layout {
     };
     // rows with the same characteristic one above the other share one tall symbol box
     let same = |a: &[Item], b: &[Item]| {
-        a.len() == 1 && b.len() == 1 && a.first().and_then(Item::sym).is_some_and(|c| CHARACTERISTICS.contains(&c)) && a.first().and_then(Item::sym) == b.first().and_then(Item::sym)
+        a.len() == 1
+            && b.len() == 1
+            && a.first().and_then(Item::sym).is_some_and(|c| CHARACTERISTICS.contains(&c))
+            && a.first().and_then(Item::sym) == b.first().and_then(Item::sym)
     };
     let mut out: Vec<LRow> = Vec::new();
     let mut w = 0.0f64;
@@ -674,16 +680,13 @@ pub fn fcf_layout(e: &Obj) -> Layout {
             continue;
         }
         let first_items: &[Item] = items.first().map_or(&[], Vec::as_slice);
-        let joined = items.len() > 1
-            && out.last().and_then(|p| p.cells.first()).is_some_and(|head| same(&head.first, first_items));
+        let joined = items.len() > 1 && out.last().and_then(|p| p.cells.first()).is_some_and(|head| same(&head.first, first_items));
         let mut cells: Vec<LCell> = Vec::new();
         let mut x = 0.0;
-        if joined {
-            if let Some(head) = out.last_mut().and_then(|p| p.cells.first_mut()) {
-                head.rows += 1;
-                x = head.w;
-                cells.push(LCell { x: 0.0, w: head.w, items: Vec::new(), first: first_items.to_vec(), rows: 0 });
-            }
+        if joined && let Some(head) = out.last_mut().and_then(|p| p.cells.first_mut()) {
+            head.rows += 1;
+            x = head.w;
+            cells.push(LCell { x: 0.0, w: head.w, items: Vec::new(), first: first_items.to_vec(), rows: 0 });
         }
         for (i, it) in items.iter().enumerate() {
             if (joined && i == 0) || it.is_empty() {
@@ -851,16 +854,17 @@ pub fn fcf_style(dim: &Obj) -> Obj {
     put(&mut st, "scale", if js::truthy(dim.get("scale")) { dim.get("scale").cloned().unwrap_or(Value::from(1)) } else { Value::from(1) });
     // the style's defaults (colour by block, the Standard text style) are left out, so a frame read from a file equals one made here
     for k in ["clrd", "clrt"] {
-        if let Some(v) = dim.get(k) {
-            if v.as_f64() != Some(0.0) {
-                put(&mut st, k, v.clone());
-            }
+        if let Some(v) = dim.get(k)
+            && v.as_f64() != Some(0.0)
+        {
+            put(&mut st, k, v.clone());
         }
     }
-    if let Some(t) = dim.get("txsty") {
-        if js::truthy(Some(t)) && !js::to_js_string(t).eq_ignore_ascii_case("standard") {
-            put(&mut st, "txsty", t.clone());
-        }
+    if let Some(t) = dim.get("txsty")
+        && js::truthy(Some(t))
+        && !js::to_js_string(t).eq_ignore_ascii_case("standard")
+    {
+        put(&mut st, "txsty", t.clone());
     }
     st
 }
@@ -875,10 +879,14 @@ pub fn leader_frame(e: &Obj, end: (f64, f64)) -> Obj {
     if let Some(s) = t.get("s") {
         put(&mut f, "s", s.clone());
     }
-    put(&mut f, "st", match t.get("st") {
-        Some(v) if js::truthy(Some(v)) => v.clone(),
-        _ => Value::Object(Map::new()),
-    });
+    put(
+        &mut f,
+        "st",
+        match t.get("st") {
+            Some(v) if js::truthy(Some(v)) => v.clone(),
+            _ => Value::Object(Map::new()),
+        },
+    );
     if e.get("dir").and_then(Value::as_f64) == Some(-1.0) {
         let w = fcf_layout(&f).w;
         put(&mut f, "x", num(end.0 - w));
@@ -890,8 +898,11 @@ pub fn leader_frame(e: &Obj, end: (f64, f64)) -> Obj {
 
 /// The DSTYLE override items a frame carries in a file: DIMSCALE, DIMTXT, DIMGAP and, when the style colours them, DIMCLRD / DIMCLRT.
 pub fn fcf_dstyle(vars: &Obj) -> Vec<Value> {
-    let mut items: Vec<Value> = vec![Value::from(vec![Value::from(1000), Value::from("DSTYLE")]), Value::from(vec![Value::from(1002), Value::from("{")])];
-    for (code, name, real) in [(40, "DIMSCALE", true), (140, "DIMTXT", true), (147, "DIMGAP", true), (176, "DIMCLRD", false), (178, "DIMCLRT", false)] {
+    let mut items: Vec<Value> =
+        vec![Value::from(vec![Value::from(1000), Value::from("DSTYLE")]), Value::from(vec![Value::from(1002), Value::from("{")])];
+    for (code, name, real) in
+        [(40, "DIMSCALE", true), (140, "DIMTXT", true), (147, "DIMGAP", true), (176, "DIMCLRD", false), (178, "DIMCLRT", false)]
+    {
         let Some(v) = vars.get(name) else { continue };
         items.push(Value::from(vec![Value::from(1070), Value::from(code)]));
         if real {
@@ -919,10 +930,13 @@ pub fn join_leader_frames(list: &[Value], landing_end: impl Fn(&Obj) -> (f64, f6
     let mut leaders: HashMap<String, usize> = HashMap::new();
     for (i, e) in list.iter().enumerate() {
         let Some(o) = e.as_object() else { continue };
-        if ty(e).as_deref() == Some("mleader") && js::truthy(o.get("ccfl")) && js::trim(&s_of(o)).is_empty() && !js::truthy(o.get("blk")) {
-            if let Some(c) = o.get("ccfl") {
-                leaders.insert(key_of(c), i);
-            }
+        if ty(e).as_deref() == Some("mleader")
+            && js::truthy(o.get("ccfl"))
+            && js::trim(&s_of(o)).is_empty()
+            && !js::truthy(o.get("blk"))
+            && let Some(c) = o.get("ccfl")
+        {
+            leaders.insert(key_of(c), i);
         }
     }
     let mut joined: HashMap<usize, usize> = HashMap::new();
@@ -939,7 +953,11 @@ pub fn join_leader_frames(list: &[Value], landing_end: impl Fn(&Obj) -> (f64, f6
         let Some(lo) = list.get(li).and_then(Value::as_object) else { continue };
         let end = landing_end(lo);
         let lay = fcf_layout(o);
-        let x = if lo.get("dir").and_then(Value::as_f64) == Some(-1.0) { js::to_number_opt(o.get("x")) + lay.w } else { js::to_number_opt(o.get("x")) };
+        let x = if lo.get("dir").and_then(Value::as_f64) == Some(-1.0) {
+            js::to_number_opt(o.get("x")) + lay.w
+        } else {
+            js::to_number_opt(o.get("x"))
+        };
         if js::hypot(x - end.0, js::to_number_opt(o.get("y")) - end.1) > 1e-6 * (1.0 + lay.h) {
             continue;
         }
@@ -957,20 +975,20 @@ pub fn join_leader_frames(list: &[Value], landing_end: impl Fn(&Obj) -> (f64, f6
         }
         let mut rest = e.as_object().cloned().unwrap_or_default();
         rest.remove("ccfl");
-        if let Some(&fi) = joined.get(&i) {
-            if let Some(f) = list.get(fi) {
-                rest.remove("_dwg");
-                put(&mut rest, "s", Value::from(""));
-                let mut tol = Obj::new();
-                put(&mut tol, "s", f.get("s").cloned().unwrap_or(Value::Null));
-                put(&mut tol, "st", f.get("st").cloned().unwrap_or(Value::Null));
-                if let Some(d) = f.get("dimstyle") {
-                    if js::truthy(Some(d)) {
-                        put(&mut tol, "dimstyle", d.clone());
-                    }
-                }
-                put(&mut rest, "tol", Value::Object(tol));
+        if let Some(&fi) = joined.get(&i)
+            && let Some(f) = list.get(fi)
+        {
+            rest.remove("_dwg");
+            put(&mut rest, "s", Value::from(""));
+            let mut tol = Obj::new();
+            put(&mut tol, "s", f.get("s").cloned().unwrap_or(Value::Null));
+            put(&mut tol, "st", f.get("st").cloned().unwrap_or(Value::Null));
+            if let Some(d) = f.get("dimstyle")
+                && js::truthy(Some(d))
+            {
+                put(&mut tol, "dimstyle", d.clone());
             }
+            put(&mut rest, "tol", Value::Object(tol));
         }
         out.push(Value::Object(rest));
     }
@@ -1003,7 +1021,14 @@ impl FcfModel {
                 }
                 if let Some(r) = &l.raw {
                     let mut ro = Obj::new();
-                    for (k, v) in [("symbol", &r.symbol), ("tol1", &r.tol1), ("tol2", &r.tol2), ("datum1", &r.datum1), ("datum2", &r.datum2), ("datum3", &r.datum3)] {
+                    for (k, v) in [
+                        ("symbol", &r.symbol),
+                        ("tol1", &r.tol1),
+                        ("tol2", &r.tol2),
+                        ("datum1", &r.datum1),
+                        ("datum2", &r.datum2),
+                        ("datum3", &r.datum3),
+                    ] {
                         if let Some(v) = v {
                             put(&mut ro, k, Value::from(v.clone()));
                         }
@@ -1068,7 +1093,11 @@ impl FcfModel {
                             datum2: os(r.get("datum2")),
                             datum3: os(r.get("datum3")),
                         }),
-                        extra: l.get("extra").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                        extra: l
+                            .get("extra")
+                            .and_then(Value::as_array)
+                            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                            .unwrap_or_default(),
                     })
                     .collect()
             })
