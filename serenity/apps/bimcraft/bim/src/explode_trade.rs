@@ -46,6 +46,27 @@ fn tables() -> &'static Tables {
 fn system_class(cls: &str) -> Option<&'static str> {
     tables().by_system.iter().find(|(_, c)| c == cls).map(|(t, _)| *t)
 }
+/// Whether the fixed table of a trade (`FIXED[trade]`) holds the class.
+pub fn fixed_has(trade: &str, cls: &str) -> bool {
+    tables().fixed.iter().any(|(t, set)| *t == trade && set.contains(cls))
+}
+/// `GENERAL.has(cls)`.
+pub fn general_has(cls: &str) -> bool {
+    tables().general.contains(cls)
+}
+/// `SLABS.has(cls)`.
+pub fn slabs_has(cls: &str) -> bool {
+    tables().slabs.contains(cls)
+}
+/// The class names of `SYSTEM_CLASS` and every `FIXED` set (the camel-case names `readTrades` matches an upper-case type name to).
+pub fn camel_classes() -> Vec<String> {
+    let t = tables();
+    let mut v: Vec<String> = t.by_system.iter().map(|(_, c)| c.clone()).collect();
+    for (_, set) in &t.fixed {
+        v.extend(set.iter().cloned());
+    }
+    v
+}
 /// `bySystem(cls)`: whether a class takes its trade from its system.
 pub fn by_system(cls: &str) -> bool {
     system_class(cls).is_some()

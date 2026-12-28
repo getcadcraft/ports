@@ -191,6 +191,8 @@ pub mod xml;
 pub mod cost5d;
 pub mod coves_shape;
 pub mod depth_cue;
+pub mod explode_read;
+pub mod explode_split;
 pub mod explode_trade;
 pub mod family_recipe;
 pub mod hand_lines;
