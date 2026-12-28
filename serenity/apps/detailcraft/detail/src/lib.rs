@@ -105,6 +105,7 @@ pub mod mitre_preview;
 pub mod model;
 pub mod myobjects;
 pub mod nest;
+pub mod nest_sheet;
 pub mod nest_splice;
 pub mod notes;
 pub mod numtext;
