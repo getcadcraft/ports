@@ -59,6 +59,7 @@ pub mod font;
 pub mod geom;
 pub mod geom2d;
 pub mod geomclean;
+pub mod glyph_paths;
 pub mod hatch;
 pub mod hatch_gradient;
 pub mod hatch_real;
