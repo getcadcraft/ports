@@ -32,6 +32,7 @@ pub mod builtup;
 pub mod clash;
 pub mod clipboard;
 pub mod congestion;
+pub mod conn_rules;
 pub mod conn_templates;
 pub mod connections;
 pub mod constructability;
