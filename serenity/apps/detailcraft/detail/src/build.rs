@@ -263,7 +263,88 @@ fn null_name() -> String {
     "Cannot read properties of null (reading 'name')".into()
 }
 
+/// `build(state)` as 0.16 made it: no shared bolts, no hole-on-missing-face check and no AISC bolt limits (what the 0.16 oracle tests pin).
 pub fn build(state: &crate::store::State) -> Res<Built> {
+    build_with(state, false)
+}
+/// `build(state)` of 0.17.0: two connections back to back on one web share their bolts, a hole on a face the section does not have is
+/// reported, and the AISC bolt spacing and edge limits are checked where AISC applies.
+pub fn build_017(state: &crate::store::State) -> Res<Built> {
+    build_with(state, true)
+}
+const SAME: f64 = 0.1;
+/// `shareBolts(bolts, problems)`: two connections back to back on one web (a beam each side of a column or a girder) share their bolts: one
+/// bolt goes through both plates. The first is kept, its grip and length taken over both (`also`: the other connection); the other goes.
+/// Bolts of another size or grade are left as they are.
+pub fn share_bolts(mut bolts: Vec<Bolt>, problems: &mut Vec<BProblem>) -> Vec<Bolt> {
+    let mut told: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut at: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    let mut order: Vec<[i64; 3]> = Vec::new();
+    let cell = |p: V3| -> [i64; 3] { p.map(|v| (v / 300.0).floor() as i64) };
+    for (i, b) in bolts.iter().enumerate() {
+        if b.conn.is_some() && b.kind == "BOLT" {
+            let k = cell(b.head);
+            if !at.contains_key(&k) {
+                order.push(k);
+            }
+            at.entry(k).or_default().push(i);
+        }
+    }
+    let mut gone: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    if at.is_empty() {
+        return bolts;
+    }
+    for i in 0..bolts.len() {
+        let Some(b) = bolts.get(i).cloned() else { continue };
+        if b.conn.is_none() || b.kind != "BOLT" || gone.contains(&i) {
+            continue;
+        }
+        let [x, y, z] = cell(b.head);
+        let mut near: Vec<usize> = Vec::new();
+        for p in -1..=1 {
+            for q in -1..=1 {
+                for s in -1..=1 {
+                    if let Some(l) = at.get(&[x + p, y + q, z + s]) {
+                        near.extend(l.iter().copied());
+                    }
+                }
+            }
+        }
+        for j in near {
+            let Some(q) = bolts.get(j) else { continue };
+            if j <= i || gone.contains(&j) || q.conn == b.conn || q.d != b.d || q.grade != b.grade || dot(b.axis, q.axis) > -0.999 {
+                continue;
+            }
+            let d = sub(q.head, b.head);
+            let s = dot(d, b.axis);
+            let off = crate::geom::len(sub(d, mul(b.axis, s)));
+            let (bc, qc) = (b.conn.clone().unwrap_or_default(), q.conn.clone().unwrap_or_default());
+            if off > 0.5 && off < 2.4 * b.d && s >= 0.0 && s <= b.length + q.length && !told.contains(&format!("{bc}{qc}")) {
+                told.insert(format!("{bc}{qc}"));
+                problems.push(BProblem {
+                    r#ref: b.conn.clone(),
+                    text: t("build.warn.bolts-across", &[("e", F::from(num_to_string(crate::js::round(off * 10.0) / 10.0)))]),
+                    hard: None,
+                });
+            }
+            if s <= crate::js::max(b.grip, q.grip) || s >= b.grip + q.grip || off > SAME {
+                continue;
+            }
+            let also = q.conn.clone();
+            if let Some(slot) = bolts.get_mut(i) {
+                *slot = Bolt { grip: s, length: ((s + b.length - b.grip) / 5.0 - 1e-9).ceil() * 5.0, also, ..b.clone() };
+            }
+            gone.insert(j);
+            break;
+        }
+    }
+    if gone.is_empty() {
+        return bolts;
+    }
+    bolts.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, b)| b).collect()
+}
+
+fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
     let custom = crate::js::arr(state.get("profiles"));
     let members = crate::state::members(state);
     let conns = crate::state::conns(state);
@@ -298,14 +379,28 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
     let mut bolts: Vec<Bolt> = Vec::new();
     let mut welds: Vec<Weld> = Vec::new();
     // each connection is made from the drafts alone (in parallel on the desktop), then applied in order
-    let made: Vec<Made> = crate::js::par_map(&conns, |c| match c.kind.as_str() {
-        "endplate" => build_end_plate(c, &drafts),
-        "sheartab" => build_shear_tab(c, &drafts),
-        "baseplate" => build_base_plate(c, &drafts),
-        "splice" => build_splice(c, &drafts),
-        "gusset" => build_gusset(c, &drafts, &conns),
-        "mitre" => build_mitre(c, &drafts),
-        _ => Made { built: false, problems: vec![t0("build.err.connection")], ..Made::default() },
+    let design =
+        state.get("analysis").and_then(|a| a.get("design")).and_then(|d| d.get("code")).and_then(Value::as_str).map(str::to_string);
+    let made: Vec<Made> = crate::js::par_map(&conns, |c| {
+        // 0.17: under AISC the finished parts are checked against the AISC limits (bolt_limits) instead of the EN minimums
+        let code = if v017 {
+            let grade = {
+                let g = c.pv("fpGrade");
+                if g.is_empty() || !crate::js::truthy(c.params.get("fpGrade")) { c.pv("grade") } else { g }
+            };
+            crate::bolt_limits::bolt_code(design.as_deref(), &grade, &c.pv("boltClass"))
+        } else {
+            crate::bolt_limits::Code::En
+        };
+        crate::bolt_limits::under_code(code, || match c.kind.as_str() {
+            "endplate" => build_end_plate(c, &drafts),
+            "sheartab" => build_shear_tab(c, &drafts),
+            "baseplate" => build_base_plate(c, &drafts),
+            "splice" => build_splice(c, &drafts),
+            "gusset" => build_gusset(c, &drafts, &conns),
+            "mitre" => build_mitre(c, &drafts),
+            _ => Made { built: false, problems: vec![t0("build.err.connection")], ..Made::default() },
+        })
     });
     // room for what the connections made, at once
     let total = |f: fn(&Made) -> usize| made.iter().filter(|r| r.built).map(f).sum::<usize>();
@@ -376,6 +471,9 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
         spent.push(r);
     }
     drop(spent);
+    if v017 {
+        bolts = share_bolts(bolts, &mut problems);
+    }
 
     out.parts.reserve(drafts.list.len().saturating_add(plates.len()));
     out.by_id.reserve(drafts.list.len().saturating_add(plates.len()));
@@ -596,6 +694,7 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
             axis: crate::js::p3_of(b.get("axis")),
             kind: crate::js::s(b.get("kind")).to_string(),
             phase: or(crate::js::f(b.get("phase")), 1.0),
+            also: None,
         });
     }
     for sv in crate::js::arr(state.get("stairs")) {
@@ -712,6 +811,17 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 });
             }
         }
+        if v017
+            && p.member.is_some()
+            && p.holes.iter().any(|h| h.conn.is_none() && crate::profiles::misses_steel(&p.profile, h.face.as_str()))
+        {
+            let label = format!("{} {}", p.role.as_deref().unwrap_or("undefined"), p.name.as_deref().unwrap_or(""));
+            problems.push(BProblem {
+                r#ref: p.member.clone(),
+                text: t("build.err.hole-face", &[("part", F::from(label)), ("profile", F::from(p.profile_name.clone()))]),
+                hard: None,
+            });
+        }
     }
     for fv in state.list("footings") {
         let f = Footing::from_value(fv);
@@ -725,7 +835,59 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
     out.bolts = bolts;
     out.welds = welds;
     out.problems = problems;
+    if v017 {
+        for (r, text) in bolt_limits_of(state, &out) {
+            out.problems.push(BProblem { r#ref: r, text, hard: None });
+        }
+    }
     Ok(out)
+}
+
+/// `boltLimits(state, { parts, bolts })`: the AISC bolt spacing and edge notes of a built model.
+fn bolt_limits_of(state: &crate::store::State, b: &Built) -> Vec<(Option<String>, String)> {
+    use crate::bolt_limits::{LimBolt, LimHole, LimPart};
+    let design =
+        state.get("analysis").and_then(|a| a.get("design")).and_then(|d| d.get("code")).and_then(Value::as_str).map(str::to_string);
+    let classes: HashMap<String, String> = crate::state::conns(state)
+        .iter()
+        .map(|c| (c.id.clone(), c.params.get("boltClass").and_then(crate::jv::Jsv::js_str).unwrap_or("").to_string()))
+        .collect();
+    let lim: Vec<LimPart> = b
+        .parts
+        .iter()
+        .map(|p| LimPart {
+            part: p,
+            holes: p
+                .holes
+                .iter()
+                .map(|h| LimHole {
+                    face: h.face.as_str().to_string(),
+                    x: h.x,
+                    y: h.y,
+                    d: h.d,
+                    slot: h.slot,
+                    conn: h.conn.as_deref().map(str::to_string),
+                })
+                .collect(),
+            curve: p.shaped.curve.is_some(),
+            bends: p.shaped.bends.is_some(),
+        })
+        .collect();
+    let bolts: Vec<LimBolt> = b
+        .bolts
+        .iter()
+        .map(|x| LimBolt {
+            conn: x.conn.clone(),
+            stair: None,
+            d: x.d,
+            length: x.length,
+            grade: x.grade.clone(),
+            head: x.head,
+            axis: x.axis,
+            kind: x.kind.clone(),
+        })
+        .collect();
+    crate::bolt_limits::bolt_limits(design.as_deref(), &|c: &str| classes.get(c).cloned().unwrap_or_default(), &bolts, &lim)
 }
 
 fn fills_f(v: Option<&Value>) -> Vec<(String, F)> {

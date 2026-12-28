@@ -4,6 +4,7 @@
 //! `findBraceEnds` …) and "apply to similar". Defaults are starting values, not design; checks are EN 1993-1-8 Table
 //! 3.3 minimums and fit checks, as warnings.
 
+use crate::bolt_limits::{en_edge, en_min};
 use crate::geom::{Frame, V3, add, cross, dot, frame, len, mul, norm, sub};
 use crate::i18n::{F, t, t0};
 use crate::js::{Obj, acos, asin, atan2, fixed_num, max, max_of, min, min_of, num_to_string, p3v, round, sign};
@@ -149,6 +150,8 @@ pub struct Bolt {
     pub axis: V3,
     pub kind: String,
     pub phase: f64,
+    /// a bolt shared with the connection on the other side of the web: its id (the one that went)
+    pub also: Option<String>,
 }
 /// A weld.
 #[derive(Clone, Debug)]
@@ -808,6 +811,7 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
                 axis: mul(away, -1.0),
                 kind: "BOLT".into(),
                 phase: f64::NAN,
+                also: None,
             });
         }
         i += 1.0;
@@ -815,16 +819,16 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
     let d0 = p("hole");
     let e1 = (hp - (rows - 1.0) * p("pitch")) / 2.0;
     let e2 = (p("width") - p("gauge")) / 2.0;
-    if e1 < 1.2 * d0 {
+    if e1 < en_edge(1.2, p("boltD"), d0) {
         problems.push(t("conn.warn.e1", &[("e", fs(e1)), ("min", fs(1.2 * d0))]));
     }
-    if e2 < 1.2 * d0 {
+    if e2 < en_edge(1.2, p("boltD"), d0) {
         problems.push(t("conn.warn.e2", &[("e", fs(e2)), ("min", fs(1.2 * d0))]));
     }
-    if rows > 1.0 && p("pitch") < 2.2 * d0 {
+    if rows > 1.0 && p("pitch") < en_min(2.2, d0) {
         problems.push(t("conn.warn.pitch", &[("pitch", fs(p("pitch"))), ("min", fs(2.2 * d0))]));
     }
-    if p("gauge") < 2.4 * d0 {
+    if p("gauge") < en_min(2.4, d0) {
         problems.push(t("conn.warn.gauge", &[("gauge", fs(p("gauge"))), ("min", fs(2.4 * d0))]));
     }
     if on_web {
@@ -995,17 +999,18 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
             axis: mul(uu, -1.0),
             kind: "BOLT".into(),
             phase: f64::NAN,
+            also: None,
         });
         i += 1.0;
     }
     let d0 = p("hole");
-    if p("edge") < 1.2 * d0 {
+    if p("edge") < en_edge(1.2, p("boltD"), d0) {
         problems.push(t("conn.warn.e1", &[("e", fs(p("edge"))), ("min", fs(1.2 * d0))]));
     }
-    if p("width") - p("eh") < 1.2 * d0 {
+    if p("width") - p("eh") < en_edge(1.2, p("boltD"), d0) {
         problems.push(t("conn.warn.st-e2", &[("e", fs(p("width") - p("eh"))), ("min", fs(1.2 * d0))]));
     }
-    if rows > 1.0 && p("pitch") < 2.2 * d0 {
+    if rows > 1.0 && p("pitch") < en_min(2.2, d0) {
         problems.push(t("conn.warn.pitch", &[("pitch", fs(p("pitch"))), ("min", fs(2.2 * d0))]));
     }
     let clear_depth = bp.depth - 2.0 * (bp.tf() + bp.r_or0());
@@ -1101,6 +1106,7 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                 axis: [0.0, 0.0, -1.0],
                 kind: "ANCHORBOLT".into(),
                 phase: f64::NAN,
+                also: None,
             });
         }
     }
@@ -1387,6 +1393,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         axis: mul(vv, -sg),
                         kind: "BOLT".into(),
                         phase: f64::NAN,
+                        also: None,
                     });
                 }
                 i += 1.0;
@@ -1452,6 +1459,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                     axis: mul(uu, -1.0),
                     kind: "BOLT".into(),
                     phase: f64::NAN,
+                    also: None,
                 });
                 i += 1.0;
             }
@@ -1460,20 +1468,20 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
     }
     let d0 = p("hole");
     for (e, name) in [(p("flangeEdge"), "flangeEdge"), (p("webEdge"), "webEdge")] {
-        if e < 1.2 * d0 {
+        if e < en_edge(1.2, p("boltD"), d0) {
             problems.push(t("conn.warn.sp-edge", &[("name", F::S(t0(param_label_key(name)))), ("e", fs(e)), ("min", fs(1.2 * d0))]));
         }
     }
-    if n_f > 1.0 && p("flangePitch") < 2.2 * d0 {
+    if n_f > 1.0 && p("flangePitch") < en_min(2.2, d0) {
         problems.push(t("conn.warn.pitch", &[("pitch", fs(p("flangePitch"))), ("min", fs(2.2 * d0))]));
     }
-    if n_w > 1.0 && p("webPitch") < 2.4 * d0 {
+    if n_w > 1.0 && p("webPitch") < en_min(2.4, d0) {
         problems.push(t("conn.warn.pitch", &[("pitch", fs(p("webPitch"))), ("min", fs(2.4 * d0))]));
     }
-    if g_f < 2.4 * d0 {
+    if g_f < en_min(2.4, d0) {
         problems.push(t("conn.warn.sp-gauge", &[("g", fs(g_f)), ("min", fs(2.4 * d0))]));
     }
-    if (ap.bf() - g_f) / 2.0 < 1.2 * d0 {
+    if (ap.bf() - g_f) / 2.0 < en_edge(1.2, p("boltD"), d0) {
         problems.push(t("conn.warn.sp-gauge-edge", &[("e", fs((ap.bf() - g_f) / 2.0)), ("min", fs(1.2 * d0))]));
     }
     if g_f / 2.0 - d0 / 2.0 < ap.tw() / 2.0 + ap.r_or0() {
@@ -1644,6 +1652,7 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
                 axis: mul(np, away),
                 kind: "BOLT".into(),
                 phase: f64::NAN,
+                also: None,
             });
             pts.push(gpt(qq));
             k += 1.0;
@@ -1996,6 +2005,7 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     axis: n,
                     kind: "BOLT".into(),
                     phase: f64::NAN,
+                    also: None,
                 });
             }
         }

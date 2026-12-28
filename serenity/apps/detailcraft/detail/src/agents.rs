@@ -1071,7 +1071,7 @@ impl AgentApp {
                     self.ensure()?;
                     self.cached()?
                 };
-                let ps = crate::constructability::constructability(&st, b, Some(a));
+                let ps = crate::constructability::constructability_017(&st, b, Some(a));
                 let problems: Vec<Value> = ps
                     .iter()
                     .take(LIMIT)
