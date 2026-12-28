@@ -443,6 +443,19 @@ fn plane_name_of(x: Option<&Surf>) -> Option<&str> {
 }
 
 pub fn named_faces(m: &Mesh, tri_tool: &[i64], tool_surfs: &[Vec<Surf>], segments: f64, order: Option<&crate::lineage::Order>) -> Named {
+    named_faces_hinted(m, tri_tool, tool_surfs, segments, order, None)
+}
+
+/// `namedFaces(..., { triHint })`: `tri_hint[t]` is the surface index in its tool's list when known already (a body made from
+/// a mesh carries it as manifold's faceID), -1 = on none of them, -2 = not known (matched by geometry as usual).
+pub fn named_faces_hinted(
+    m: &Mesh,
+    tri_tool: &[i64],
+    tool_surfs: &[Vec<Surf>],
+    segments: f64,
+    order: Option<&crate::lineage::Order>,
+    tri_hint: Option<&[i32]>,
+) -> Named {
     let sag = 1.5 * (1.0 - js::cos(core::f64::consts::PI / js::max(8.0, segments)));
     let nt = m.tri_count();
     let pt = |i: usize| m.point(i);
@@ -485,6 +498,23 @@ pub fn named_faces(m: &Mesh, tri_tool: &[i64], tool_surfs: &[Vec<Surf>], segment
         }
         let ti = tool_at(t);
         let Some(surfs) = usize::try_from(ti).ok().and_then(|i| tool_surfs.get(i)) else { continue };
+        let hint = tri_hint.map_or(-2, |h| h.get(t).copied().unwrap_or(-2));
+        if hint == -1 {
+            continue;
+        }
+        if let Ok(h) = usize::try_from(hint)
+            && h < surfs.len()
+        {
+            let tu = usize::try_from(ti).unwrap_or(0);
+            let g = *key_index.entry((tu, h)).or_insert_with(|| {
+                surf_key.push((tu, h));
+                surf_key.len().saturating_sub(1)
+            });
+            if let Some(x) = surf_of.get_mut(t) {
+                *x = i64::try_from(g).unwrap_or(-1);
+            }
+            continue;
+        }
         let longest = js::max(js::max(hyp(sub(b, a)), hyp(sub(c, b))), hyp(sub(a, c)));
         let n = if ln > 1e-6 * longest * longest { Some(nn) } else { None };
         let tri = [a, b, c];
@@ -512,7 +542,7 @@ pub fn named_faces(m: &Mesh, tri_tool: &[i64], tool_surfs: &[Vec<Surf>], segment
     for _pass in 0..4 {
         let mut changed = 0usize;
         for t in 0..nt {
-            if surf_of.get(t).copied().unwrap_or(-1) >= 0 || tool_at(t) < 0 {
+            if surf_of.get(t).copied().unwrap_or(-1) >= 0 || tool_at(t) < 0 || tri_hint.is_some_and(|h| h.get(t).copied() == Some(-1)) {
                 continue;
             }
             let mut found: Option<usize> = None;

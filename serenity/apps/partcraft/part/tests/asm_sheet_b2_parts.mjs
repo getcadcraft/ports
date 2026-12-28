@@ -87,4 +87,57 @@ tryAny('gusset_on_bent', bent([{ id: 'f4', type: 'sheetgusset', name: 'Gusset1',
 tryAny('gusset_angle45', gus({}, { ...fl, angle: 45 }));
 tryAny('gusset_angle135', gus({}, { ...fl, angle: 135 }));
 tryAny('gusset_short_leg', gus({ reach: 14 }, { ...fl, length: 8 }));
+// ---- loft variants
+const R1 = () => rect('s1', FRONT, -20, -10, 20, 10), P2 = { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 30] };
+const R2 = () => rect('s2', P2, -10, -5, 10, 5);
+tryAny('loft_reverse', loftPart(R1(), R2(), { reverse: true }));
+tryAny('loft_flipb', loftPart(R1(), R2(), { flipB: true }));
+tryAny('loft_seam', loftPart(R1(), R2(), { seam: { at: 0.3, gap: 0.5 } }));
+tryAny('loft_start', loftPart(R1(), R2(), { startA: 0.25, startB: 0.5 }));
+tryAny('loft_thick', loftPart(R1(), R2(), { t: 3, r: 4, reliefWidth: 3 }));
+tryAny('loft_formed_seam', loftPart(R1(), R2(), { output: 'formed', seam: { at: 0.6, gap: 1 } }));
+tryAny('loft_tri', loftPart(poly('s1', FRONT, [[-20, -10], [20, -10], [0, 20]]), poly('s2', P2, [[-8, -5], [8, -5], [0, 10]])));
+tryAny('loft_hex_rect', loftPart(poly('s1', FRONT, [[-20, 0], [-10, -17], [10, -17], [20, 0], [10, 17], [-10, 17]]), R2()));
+tryAny('loft_open', loftPart(sketch('s1', FRONT, [[[-20, 0], [0, 10]], [[0, 10], [20, 0]]]), sketch('s2', P2, [[[-10, 0], [0, 5]], [[0, 5], [10, 0]]])));
+tryAny('loft_open_closed', loftPart(sketch('s1', FRONT, [[[-20, 0], [0, 10]], [[0, 10], [20, 0]]]), R2()));
+tryAny('loft_circle_rect', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), R2()));
+tryAny('loft_circle_circle', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), sketch('s2', P2, [], [[[0, 0], 8]])));
+tryAny('loft_err_empty', loftPart(sketch('s1', FRONT, []), R2()));
+tryAny('loft_err_tol', loftPart(R1(), R2(), { tol: 0.01 }));
+// ---- rip: along a line across one wall, and at the corner of a thin solid
+const TOP = { kind: 'base', name: 'top' };
+const ripLine = (s, over = {}, plate = base, pre = []) => plate([...pre, s, { id: 'f6', type: 'sheetrip', name: 'Rip1', edge: null, sketch: s.id, gap: null, ...over }]);
+const across = lineSk('s6', FRONT, [50, 0], [50, 50]);
+const LEGP = { kind: 'fixed', n: [0, 1, 0], o: [0, -4, 0] };
+const LEGB = { kind: 'fixed', n: [0, 1, 0], o: [0, -2, 0] };
+tryAny('rip_leg', ripLine(lineSk('s6', LEGP, [50, -5], [50, -22]), {}, base, [fl]));
+tryAny('rip_leg_gap', ripLine(lineSk('s6', LEGP, [50, -5], [50, -22]), { gap: 1.5 }, base, [fl]));
+tryAny('rip_leg_under', ripLine(lineSk('s6', LEGP, [50, -5], [50, -22]), { gap: 0.001 }, base, [fl]));
+tryAny('rip_leg_slant', ripLine(lineSk('s6', LEGP, [20, -5], [60, -22]), { gap: 1 }, base, [fl]));
+tryAny('rip_leg_faceb', ripLine(lineSk('s6', LEGB, [50, -5], [50, -22]), { gap: 1 }, base, [fl]));
+tryAny('rip_leg_two', base([fl, lineSk('s6', LEGP, [30, -5], [30, -22]), { id: 'f6', type: 'sheetrip', name: 'Rip1', edge: null, sketch: 's6', gap: 1 }, lineSk('s7', LEGP, [70, -5], [70, -22]), { id: 'f7', type: 'sheetrip', name: 'Rip2', edge: null, sketch: 's7', gap: 1 }]));
+tryAny('rip_leg_err_across', ripLine(lineSk('s6', LEGP, [0, -5], [0, -22]), {}, base, [fl]));
+tryAny('rip_line', ripLine(across));
+tryAny('rip_err_line_one', ripLine(sketch('s6', FRONT, [[[50, 0], [50, 50]], [[30, 0], [30, 50]]])));
+tryAny('rip_err_off', ripLine(lineSk('s6', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 20] }, [50, 0], [50, 50])));
+tryAny('rip_err_across', ripLine(lineSk('s6', FRONT, [0, 0], [0, 50])));
+tryAny('rip_err_pick', base([{ id: 'f6', type: 'sheetrip', name: 'Rip1', edge: null, sketch: null, gap: null }]));
+tryAny('rip_err_on_sheet', base([{ id: 'f6', type: 'sheetrip', name: 'Rip1', edge: { faces: ['f2.end', 'f2.side:l1'], at: [100, 25, 1] }, sketch: null, gap: null }]));
+const Tube = (rip, th = 2) => {
+  const ents = [], loops = [[[0, 0], [30, 0], [30, 20], [0, 20]], [[th, th], [30 - th, th], [30 - th, 20 - th], [th, 20 - th]]];
+  loops.forEach((pts, li) => { pts.forEach((p, i) => ents.push({ id: `p${li}${i}`, type: 'point', x: p[0], y: p[1] })); pts.forEach((p, i) => ents.push({ id: `l${li}${i}`, type: 'line', p1: `p${li}${i}`, p2: `p${li}${(i + 1) % 4}` })); });
+  return { format: 'partcraft', version: 2, name: 'T', units: 'mm', resolution: 32, seq: 100, rollback: null, features: [
+    { id: 'f1', type: 'sketch', name: 'Sketch1', plane: FRONT, sketch: { seq: 99, entities: ents, constraints: [] } },
+    { id: 'f2', type: 'extrude', name: 'E', sketch: 'f1', op: 'add', end: 'blind', depth: 30, reverse: false },
+    { id: 'f3', type: 'sheetrip', name: 'Rip1', sketch: null, gap: null, ...rip }] };
+};
+tryAny('rip_corner_outer', Tube({ edge: { faces: ['f2.side:l00', 'f2.side:l03'], at: [0, 0, 15] } }));
+tryAny('rip_corner_outer_gap', Tube({ edge: { faces: ['f2.side:l02', 'f2.side:l03'], at: [0, 20, 15] }, gap: 1.2 }));
+tryAny('rip_corner_inner', Tube({ edge: { faces: ['f2.side:l10', 'f2.side:l13'], at: [2, 2, 15] }, gap: 0.8 }));
+tryAny('rip_corner_inner_far', Tube({ edge: { faces: ['f2.side:l11', 'f2.side:l12'], at: [28, 18, 15] } }));
+tryAny('rip_corner_under', Tube({ edge: { faces: ['f2.side:l00', 'f2.side:l01'], at: [30, 0, 15] }, gap: 0.001 }));
+tryAny('rip_corner_thick', Tube({ edge: { faces: ['f2.side:l01', 'f2.side:l02'], at: [30, 20, 15] }, gap: 2 }, 3));
+tryAny('rip_corner_not', Tube({ edge: { faces: ['f2.end', 'f2.side:l00'], at: [15, 0, 30] } }));
+tryAny('rip_corner_not_straight', Tube({ edge: { faces: ['f2.end', 'f2.side:l9'], at: [1, 1, 1] } }));
+tryAny('rip_corner_pick', Tube({ edge: null }));
 writeFileSync(new URL('./parts-out.json', import.meta.url), JSON.stringify({ cases: out }));
