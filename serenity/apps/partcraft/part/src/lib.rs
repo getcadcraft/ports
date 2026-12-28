@@ -153,6 +153,7 @@ pub mod script6;
 pub mod shapes_parts;
 pub mod sheet_bend_mesh;
 pub mod sheet_check;
+pub mod sheet_corner_mesh;
 pub mod sheet_corners_words;
 pub mod sheet_flatcut;
 pub mod sheet_foldmap;

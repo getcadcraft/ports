@@ -1819,6 +1819,7 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetloft" => crate::sheet_loft_mesh::sheet_loft(f, ctx)?,
         "sheetrip" => crate::sheet_rip_mesh::sheet_rip(f, ctx)?,
         "sheetbend" => crate::sheet_bend_mesh::sheet_bend(f, ctx)?,
+        "sheetcorner" => crate::sheet_corner_mesh::sheet_corner(f, ctx)?,
         "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
     };

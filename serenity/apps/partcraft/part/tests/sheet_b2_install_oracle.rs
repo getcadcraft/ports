@@ -101,7 +101,7 @@ fn rebuilt_hash(part: &Value, loose: bool, geom: bool) -> String {
 const HASHES: &str = include_str!("data/sheet_b2_install_hashes.json");
 
 /// The name prefixes of the cases whose installer is ported: the others of the fixture wait for theirs.
-const BUILT: [&str; 5] = ["gusset", "loft", "rip", "bend", "jog"];
+const BUILT: [&str; 6] = ["gusset", "loft", "rip", "bend", "jog", "corner"];
 
 #[test]
 fn sheet_b2_installers_match_the_js_under_node() {

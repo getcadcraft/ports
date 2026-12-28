@@ -104,6 +104,22 @@ tryAny('loft_circle_rect', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), R2(
 tryAny('loft_circle_circle', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), sketch('s2', P2, [], [[[0, 0], 8]])));
 tryAny('loft_err_empty', loftPart(sketch('s1', FRONT, []), R2()));
 tryAny('loft_err_tol', loftPart(R1(), R2(), { tol: 0.01 }));
+// ---- corner variants and refusals (failures kept)
+const cornerP = (extra, over = {}, flanges = ['f3', 'f4']) => base([fl, fl2, ...extra, { id: 'f5', type: 'sheetcorner', name: 'Corner1', flanges, corner: 'miter', gap: 0.2, ...over }]);
+for (const c of ['miter', 'overlap', 'underlap', 'trim']) for (const g of [0, 1.5]) tryAny('corner2_' + c + g, cornerP([], { corner: c, gap: g }));
+tryAny('corner2_big_gap', cornerP([], { corner: 'miter', gap: 9 }));
+tryAny('corner2_trim_short', cornerP([], { corner: 'trim', gap: 40 }));
+tryAny('corner2_one', cornerP([], {}, ['f3']));
+tryAny('corner2_same', cornerP([], {}, ['f3', 'f3']));
+tryAny('corner2_swap', cornerP([], { corner: 'overlap' }, ['f4', 'f3']));
+tryAny('corner2_gone', cornerP([], {}, ['f3', 'f9']));
+const fl60 = { ...fl, angle: 60 };
+tryAny('corner2_angle', base([fl60, fl2, { id: 'f5', type: 'sheetcorner', name: 'Corner1', flanges: ['f3', 'f4'], corner: 'miter', gap: 0.2 }]));
+tryAny('corner2_angle_trim', base([fl60, fl2, { id: 'f5', type: 'sheetcorner', name: 'Corner1', flanges: ['f3', 'f4'], corner: 'trim', gap: 0.5 }]));
+const fl3 = { id: 'f4', type: 'sheetflange', name: 'EdgeFlange2', edge: { faces: ['f2.end', 'f2.side:l3'], at: [50, 50, 2] }, angle: 90, length: 20, flip: false, offsets: [0, 0], relief: 'rect', reliefWidth: 2 };
+tryAny('corner2_apart', base([fl, fl3, { id: 'f5', type: 'sheetcorner', name: 'Corner1', flanges: ['f3', 'f4'], corner: 'miter', gap: 0.2 }]));
+const fl4 = { id: 'f4', type: 'sheetflange', name: 'EdgeFlange2', edge: { faces: ['f2.end', 'f2.side:l2'], at: [100, 25, 2] }, angle: 90, length: 12, flip: true, offsets: [0, 0], relief: 'rect', reliefWidth: 2 };
+tryAny('corner2_flip', base([fl, fl4, { id: 'f5', type: 'sheetcorner', name: 'Corner1', flanges: ['f3', 'f4'], corner: 'miter', gap: 0.2 }]));
 // ---- rip: along a line across one wall, and at the corner of a thin solid
 const TOP = { kind: 'base', name: 'top' };
 const ripLine = (s, over = {}, plate = base, pre = []) => plate([...pre, s, { id: 'f6', type: 'sheetrip', name: 'Rip1', edge: null, sketch: s.id, gap: null, ...over }]);
