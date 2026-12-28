@@ -50,6 +50,7 @@ pub mod dimspace;
 pub mod dimstyle;
 pub mod display;
 pub mod draft_small;
+pub mod dyn_eval;
 pub mod earcut;
 pub mod edit;
 pub mod fcf;

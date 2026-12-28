@@ -1153,6 +1153,10 @@ impl Doc {
         }
         Ok(())
     }
+    /// Whether a change is open (`doc.pending`).
+    pub fn in_change(&self) -> bool {
+        self.pending.is_some()
+    }
     fn must_be_in_change(&self) -> Result<(), DocError> {
         if self.pending.is_some() { Ok(()) } else { Err(DocError::NotInChange) }
     }

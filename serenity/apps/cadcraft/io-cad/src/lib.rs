@@ -44,6 +44,8 @@ pub mod dxf_read;
 pub mod dxf_write;
 pub mod dxfver;
 pub mod dyn_blocks;
+pub mod dyn_eval_read;
+pub mod dyn_values;
 mod en;
 pub mod etransmit;
 pub mod geojson;
