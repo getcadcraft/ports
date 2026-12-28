@@ -158,6 +158,7 @@ pub mod sheet_corners_words;
 pub mod sheet_flatcut;
 pub mod sheet_foldmap;
 pub mod sheet_form;
+pub mod sheet_form_mesh;
 pub mod sheet_form_words;
 pub mod sheet_forms_own;
 pub mod sheet_gusset;

@@ -41,9 +41,9 @@ for (const shape of ['dimple', 'louver', 'bridge', 'emboss', 'knockout', 'lance'
 // ---- gusset on a bend of a flange
 const fl = { id: 'f3', type: 'sheetflange', name: 'EdgeFlange1', edge: { faces: ['f2.end', 'f2.side:l1'], at: [50, 0, 2] }, angle: 90, length: 20, flip: false, offsets: [0, 0], relief: 'rect', reliefWidth: 2 };
 tryPart('gusset', base([fl, { id: 'f4', type: 'sheetgusset', name: 'Gusset1', ...GU.gussetDefaults(), bend: 'f3.0' }]));
-tryPart('form_on_bend', base([fl, { id: 'f5', type: 'sheetform', name: 'BendForm', sketch: null, face: null, ...SH.formDefaults('dimple'), ...SH.bendPlaceDefaults(), bend: 'f3.0' }]));
-tryPart('form_louver_bend', base([fl, { id: 'f5', type: 'sheetform', name: 'BendForm', sketch: null, face: null, ...SH.formDefaults('louver'), ...SH.bendPlaceDefaults(), bend: 'f3.0', count: 2 }]));
-tryPart('form_on_bent', bent([sketch('s5', { kind: 'fixed', n: [0, 1, 0], o: [0, 0, 0] }, [], [], [[30, 25]]), { id: 'f5', type: 'sheetform', name: 'Form1', sketch: 's5', face: null, ...SH.formDefaults('dimple') }]));
+tryPart('onbend_form', base([fl, { id: 'f5', type: 'sheetform', name: 'BendForm', sketch: null, face: null, ...SH.formDefaults('dimple'), ...SH.bendPlaceDefaults(), bend: 'f3.0' }]));
+tryPart('onbend_form_louver', base([fl, { id: 'f5', type: 'sheetform', name: 'BendForm', sketch: null, face: null, ...SH.formDefaults('louver'), ...SH.bendPlaceDefaults(), bend: 'f3.0', count: 2 }]));
+tryPart('onbent_form', bent([sketch('s5', { kind: 'fixed', n: [0, 1, 0], o: [0, 0, 0] }, [], [], [[30, 25]]), { id: 'f5', type: 'sheetform', name: 'Form1', sketch: 's5', face: null, ...SH.formDefaults('dimple') }]));
 // ---- jog, bend
 const lineSk = (id, plane, a, b) => sketch(id, plane, [[a, b]]);
 tryPart('jog', base([lineSk('s6', FRONT, [50, 0], [50, 50]), { id: 'f6', type: 'sheetjog', name: 'Jog1', sketch: 's6', offset: 10, angle: 90, r: null, flip: false, swap: false }]));
@@ -104,6 +104,60 @@ tryAny('loft_circle_rect', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), R2(
 tryAny('loft_circle_circle', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), sketch('s2', P2, [], [[[0, 0], 8]])));
 tryAny('loft_err_empty', loftPart(sketch('s1', FRONT, []), R2()));
 tryAny('loft_err_tol', loftPart(R1(), R2(), { tol: 0.01 }));
+// ---- form variants on the flat wall (failures kept)
+const SP = await imp('sheet-punch.js');
+const frmAny = (name, sk, f, pre = [], plate = base) => tryAny(name, plate([...pre, sk, { id: 'f5', type: 'sheetform', name: 'Form1', sketch: sk.id, face: null, ...f }]));
+const dflt = (s, o = {}) => ({ ...SH.formDefaults(s), ...o });
+frmAny('form2_dimple_many', sketch('s5', FRONT, [], [], [[20, 12], [50, 25], [80, 38]]), dflt('dimple'));
+frmAny('form2_dimple_flip', sketch('s5', FRONT, [], [], [[30, 25]]), dflt('dimple', { flip: true }));
+frmAny('form2_louver_turn', sketch('s5', FRONT, [], [], [[30, 25], [70, 25]]), dflt('louver', { angle: 35 }));
+frmAny('form2_bridge_turn', sketch('s5', FRONT, [], [], [[50, 25]]), dflt('bridge', { angle: 90 }));
+frmAny('form2_lance_turn', sketch('s5', FRONT, [], [], [[50, 25]]), dflt('lance', { angle: -20, height: 3 }));
+frmAny('form2_flange_flip', sketch('s5', FRONT, [], [], [[40, 25]]), dflt('flange', { flip: true }));
+frmAny('form2_knock_flip', sketch('s5', FRONT, [], [], [[40, 25]]), dflt('knockout', { flip: true }));
+frmAny('form2_emboss', sketch('s5', FRONT, [], [], [[40, 25], [60, 25]]), dflt('emboss', { depth: 0.8 }));
+frmAny('form2_near_edge', sketch('s5', FRONT, [], [], [[2, 25]]), dflt('dimple'));
+frmAny('form2_off_wall', sketch('s5', FRONT, [], [], [[150, 25]]), dflt('dimple'));
+frmAny('form2_other', sketch('s5', FRONT, [], [], [[50, 25], [53, 25]]), dflt('dimple'));
+frmAny('form2_no_points', sketch('s5', FRONT, [[[10, 10], [20, 20]]]), dflt('dimple'));
+frmAny('form2_big', sketch('s5', FRONT, [], [], [[50, 25]]), dflt('dimple', { diameter: 300 }));
+frmAny('form2_hole', sketch('s5', FRONT, [], [], [[50, 25]]), dflt('dimple'), [], (x) => { const p = fx('plate_hole'); p.features.push(...x); return p; });
+frmAny('form2_back_side', sketch('s5', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 2] }, [], [], [[50, 25]]), dflt('dimple'));
+frmAny('form2_near_bend', sketch('s5', FRONT, [], [], [[98, 25]]), dflt('dimple'), [fl2]);
+frmAny('form2_on_leg', sketch('s5', { kind: 'fixed', n: [1, 0, 0], o: [100, 0, 0] }, [], [], [[25, 10]]), dflt('dimple'), [fl2]);
+frmAny('onbend_form2_strip', sketch('s5', FRONT, [], [], [[101, 25]]), dflt('dimple'), [fl2]);
+// a shape of your own: the loop is stored with the feature, or taken from another sketch
+const ownLoop = [[-6, -3], [6, -3], [6, 3], [0, 6], [-6, 3]];
+frmAny('form2_own_loops', sketch('s5', FRONT, [], [], [[40, 25]]), { ...SH.formDefaults('own'), loops: [ownLoop], depth: 1.2 });
+frmAny('form2_own_back', sketch('s5', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 2] }, [], [], [[40, 25]]), { ...SH.formDefaults('own'), loops: [ownLoop], depth: 1.2, flip: true });
+frmAny('form2_own_sketch', sketch('s5', FRONT, [], [], [[40, 25]]), { ...SH.formDefaults('own'), outline: 's8', depth: 1.2 }, [poly('s8', FRONT, [[-5, -4], [5, -4], [5, 4], [-5, 4]])]);
+frmAny('form2_own_none', sketch('s5', FRONT, [], [], [[40, 25]]), { ...SH.formDefaults('own'), outline: 's8', depth: 1.2 }, [sketch('s8', FRONT, [])]);
+// a form from a body: the punch is captured from a block of the part, which is then left out of the sheet
+{
+  const blockSk = poly('s9', FRONT, [[150, 0], [162, 0], [162, 6], [150, 6]]);
+  const block = { id: 'f9', type: 'extrude', name: 'Block', sketch: 's9', op: 'add', end: 'blind', depth: 3, two: false, reverse: false };
+  const probe = base([blockSk, block]);
+  const rp = regen(probe);
+  const gm = rp.mesh;
+  console.log('probe', [...rp.results].map(([k, v]) => k + ':' + v.status).join(' '), rp.stats && JSON.stringify(rp.stats.bbox));
+  {
+    const { M } = await import('./h.mjs');
+    const cubeM = M.Manifold.cube([12, 6, 3], false).translate([150, 0, 0]);
+    const meshOf = (m) => { const g = m.getMesh(), np = g.numProp, pos = [], nv = g.vertProperties.length / np; for (let i = 0; i < nv; i++) pos.push(g.vertProperties[i * np], g.vertProperties[i * np + 1], g.vertProperties[i * np + 2]);
+  const idx = Array.from(g.triVerts); const triFace = []; const keyOf = new Map();
+  for (let t = 0; t < idx.length / 3; t++) { const p = [0, 1, 2].map((k) => [pos[idx[t * 3 + k] * 3], pos[idx[t * 3 + k] * 3 + 1], pos[idx[t * 3 + k] * 3 + 2]]); const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]; const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; const k = n.map((x) => Math.round(x / l * 1e3)).join(',') + '|' + Math.round((p[0][0] * n[0] + p[0][1] * n[1] + p[0][2] * n[2]) / l * 1e3); if (!keyOf.has(k)) keyOf.set(k, keyOf.size); triFace.push(keyOf.get(k)); }
+  return { positions: pos.map((x) => x), indices: idx, triFace }; };
+    const cap = SP.capturePunch(meshOf(cubeM), 0);
+    console.log('capture', cap.error || ('ok tris ' + cap.punch.i.length / 3), cap.punch && JSON.stringify(cap.punch.from), SP.punchProblem(cap.punch, 2));
+    if (cap.punch) {
+      const f = { ...SH.formDefaults('body'), punch: cap.punch, form: 'Block' };
+      frmAny('form2_body', sketch('s5', FRONT, [], [], [[40, 25]]), f, [blockSk, block]);
+      frmAny('form2_body_flip', sketch('s5', FRONT, [], [], [[40, 25], [70, 25]]), { ...f, flip: true, angle: 90 }, [blockSk, block]);
+      frmAny('form2_body_back', sketch('s5', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 2] }, [], [], [[40, 25]]), f, [blockSk, block]);
+      frmAny('form2_body_small', sketch('s5', FRONT, [], [], [[40, 25]]), { ...f, punch: { ...f.punch, v: f.punch.v.map((x) => x * 0.2) } }, [blockSk, block]);
+    }
+  }
+}
 // ---- corner variants and refusals (failures kept)
 const cornerP = (extra, over = {}, flanges = ['f3', 'f4']) => base([fl, fl2, ...extra, { id: 'f5', type: 'sheetcorner', name: 'Corner1', flanges, corner: 'miter', gap: 0.2, ...over }]);
 for (const c of ['miter', 'overlap', 'underlap', 'trim']) for (const g of [0, 1.5]) tryAny('corner2_' + c + g, cornerP([], { corner: c, gap: g }));

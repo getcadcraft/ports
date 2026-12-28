@@ -83,6 +83,8 @@ pub struct Out {
     /// manifold original ids of solids the feature made and built into the body itself (a bend moves the body's own
     /// pieces): the feature they belong to (`ctx.origin.set(id, f.id)`).
     pub origin_ids: Vec<i32>,
+    /// `out.body`: a feature that hands back the body itself (a form from a body leaves the punch's body out).
+    pub body: Option<H>,
 }
 
 /// The rebuild's working state (`ctx`).
@@ -1785,7 +1787,7 @@ pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
 
 #[allow(clippy::too_many_arguments)]
 fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, String>, fid: &str, r: &mut Value) -> FR<()> {
-    let out = match ty {
+    let mut out = match ty {
         "sketch" => feat_sketch(f, ctx)?,
         "extrude" => feat_extrude(f, ctx)?,
         "revolve" => feat_revolve(f, ctx)?,
@@ -1819,6 +1821,7 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetloft" => crate::sheet_loft_mesh::sheet_loft(f, ctx)?,
         "sheetrip" => crate::sheet_rip_mesh::sheet_rip(f, ctx)?,
         "sheetbend" => crate::sheet_bend_mesh::sheet_bend(f, ctx)?,
+        "sheetform" => crate::sheet_form_mesh::sheet_form(f, ctx)?,
         "sheetcorner" => crate::sheet_corner_mesh::sheet_corner(f, ctx)?,
         "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
@@ -1834,6 +1837,9 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
     }
     if let Some(i) = out.info {
         jv::set(r, "info", i);
+    }
+    if let Some(b) = out.body.take() {
+        ctx.body = Some(b);
     }
     for oid in &out.origin_ids {
         origin.insert(*oid, fid.to_string());
