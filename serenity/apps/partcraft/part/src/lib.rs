@@ -169,6 +169,7 @@ pub mod sheet_punch;
 pub mod sheet_rebend;
 pub mod sheet_roll;
 pub mod sheet_rules;
+pub mod sheet_unfold;
 pub mod sheetmetal;
 pub mod sketch;
 pub mod sketch_intersect;

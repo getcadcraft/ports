@@ -5,8 +5,7 @@
 //! Also here: the two pure helpers of sheet-flat.js the review reads (`mergeLines`, `arcPoints`); the rest of sheet-flat.js
 //! runs on the exact kernel (OpenCascade) and is not in this crate.
 //!
-//! Not ported: `checkSheetMetal` itself, which starts from `sheetState` and `flatFromRegen` of sheet-unfold.js (not yet
-//! ported). `applyFix` is the one other function of the module and already exists as `sheet_limits`-side editing of the
+//! `check_sheet_metal` is `checkSheetMetal` (it reads `sheet_unfold`'s `sheet_state` and `flat_from_regen`). `applyFix` is the one other function of the module and already exists as `sheet_limits`-side editing of the
 //! part value.
 
 use crate::i18n::t;
@@ -472,4 +471,475 @@ pub fn wide_at(lp: &[P2]) -> f64 {
     }
     let den = if long == 0.0 { 1.0 } else { long };
     js::max_of(lp.iter().map(|p| ((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])).abs() / den))
+}
+
+// ---------------------------------------------------------------- the check
+
+/// One item of the review: the defaults of `add` (`severity: 'warning'`, `where: null`) under the given fields.
+fn item(fields: Vec<(&str, Value)>) -> Value {
+    let mut o = jv::obj(vec![("severity", "warning".into()), ("where", Value::Null)]);
+    for (k, x) in fields {
+        jv::set(&mut o, k, x);
+    }
+    o
+}
+
+fn where_of(spot: Option<Spot>) -> Value {
+    match spot {
+        Some(sp) => jv::obj(vec![("point", jv::pt3(sp.point)), ("flat", Value::Null), ("radius", jv::num(sp.radius))]),
+        None => Value::Null,
+    }
+}
+
+fn fix_of(feature_id: Option<&Value>, key: &str, value: Value) -> Value {
+    jv::obj(vec![("featureId", feature_id.cloned().unwrap_or(Value::Null)), ("key", key.into()), ("value", value)])
+}
+
+fn result_of<'a>(regen: Option<&'a Value>, id: Option<&Value>) -> Option<&'a Value> {
+    regen.and_then(|r| r.get("results")).and_then(|r| r.get(js::str_of(id)))
+}
+
+/// `checkSheetMetal(part, regen, limits, opts)`: one review of a built sheet metal part: `{ items, flat, stock, sheet, row }`.
+/// `regen` is the JSON of the part's build (`results` with `status`, `message`, `info`; `mesh`, `stats`, `faces`,
+/// `sheetmetal`); `limits` the table (`limitsOf(part)` when none); `opts_flat` is `opts.flat` (a flat made before).
+pub fn check_sheet_metal(part: &Value, regen: Option<&Value>, limits: Option<&Value>, opts_flat: Option<&Value>) -> Value {
+    let limits = limits.cloned().unwrap_or_else(|| crate::sheet_limits::limits_of(part));
+    let row = crate::sheet_limits::row_of(&limits);
+    let mut items: Vec<Value> = Vec::new();
+    let stock_key = limits.get("stock").cloned();
+    let stock = stock_key.clone().filter(|x| jv::truthy(Some(x)));
+    let finish = |items: Vec<Value>, flat: Option<Value>, sheet: bool| -> Value {
+        let mut o = jv::obj(vec![("items", Value::Array(items))]);
+        jv::set(&mut o, "flat", flat.unwrap_or(Value::Null));
+        if let Some(st) = &stock_key {
+            jv::set(&mut o, "stock", st.clone());
+        }
+        jv::set(&mut o, "sheet", sheet.into());
+        jv::set(&mut o, "row", row.clone());
+        o
+    };
+    if !has_sheet(part) {
+        return finish(items, None, false);
+    }
+    let feats = jv::arr(part.get("features"));
+    let found = regen.and_then(|r| crate::sheet_unfold::sheet_state(part, r));
+    let state = found.as_ref().and_then(|f| f.state);
+    let th = state.map_or(0.0, |s| jv::as_num(s.get("t")).unwrap_or(0.0));
+    let feat = |id: Option<&Value>| feats.iter().find(|f| jv::strict_eq(f.get("id"), id));
+    let built =
+        |f: &Value| !jv::truthy(f.get("suppressed")) && result_of(regen, f.get("id")).is_some_and(|r| jv::is_str(r.get("status"), "ok"));
+    let rn = |k: &str| jv::n(&row, k);
+    let Some(state) = state else {
+        let first = feats.iter().find(|f| SHEET_TYPE_LIST_017.contains(&jv::s(f, "type")) && !jv::truthy(f.get("suppressed")));
+        let res = |id: &str| {
+            result_of(regen, Some(&Value::String(id.to_string())))
+                .map(|r| (jv::s(r, "status").to_string(), jv::s(r, "message").to_string()))
+        };
+        items.push(item(vec![
+            ("code", "no-flat".into()),
+            ("severity", "error".into()),
+            ("featureId", first.and_then(|f| f.get("id")).cloned().unwrap_or(Value::Null)),
+            ("why", fail_why(part, &res).into()),
+            ("value", Value::Null),
+            ("limit", Value::Null),
+        ]));
+        return finish(items, None, true);
+    };
+    let Some(found) = found else { return finish(items, None, true) };
+    let base = found.base;
+    let spot = |id: &Value| where_of(feature_spot(state, id));
+    let pieces = jv::arr(state.get("pieces"));
+    // ---- 1 radius-small: the inside radius of the bends, each reported on the feature that owns the number
+    let mut owners: Vec<(Value, f64, Value, &Value)> = Vec::new();
+    for b in pieces {
+        let r = jv::as_num(b.get("r"));
+        if jv::s(b, "k") != "bend" || jv::truthy(b.get("virtual")) || !r.is_some_and(|x| x >= 0.0) {
+            continue;
+        }
+        let Some(f) = feat(b.get("fid")) else { continue };
+        let ty = jv::s(f, "type");
+        if ["sheethem", "sheetseam", "sheetrip", "sheetcorner"].contains(&ty) {
+            continue;
+        }
+        let own =
+            if ["sheetjog", "sheetbend", "sheetjoin"].contains(&ty) && !matches!(f.get("r"), Some(Value::Null)) || ty == "sheetconvert" {
+                f
+            } else {
+                base
+            };
+        let r = r.unwrap_or(f64::NAN);
+        let oid = own.get("id").cloned().unwrap_or(Value::Null);
+        match owners.iter_mut().find(|o| jv::strict_eq(Some(&o.0), Some(&oid))) {
+            Some(o) => {
+                if r < o.1 {
+                    o.1 = r;
+                    o.2 = b.get("fid").cloned().unwrap_or(Value::Null);
+                }
+            }
+            None => owners.push((oid, r, b.get("fid").cloned().unwrap_or(Value::Null), own)),
+        }
+    }
+    let min_r = rn("r") * th;
+    for (_, r, at, f) in &owners {
+        if *r < min_r - 1e-9 {
+            let bend_r = jv::s(f, "type") == "sheetconvert" && !jv::nullish(f.get("bendR"));
+            items.push(item(vec![
+                ("code", "radius-small".into()),
+                ("featureId", f.get("id").cloned().unwrap_or(Value::Null)),
+                ("where", spot(at)),
+                ("value", jv::num(round4(*r))),
+                ("limit", jv::num(round4(min_r))),
+                ("fix", fix_of(f.get("id"), if bend_r { "bendR" } else { "r" }, jv::num(up4(min_r)))),
+            ]));
+        }
+    }
+    // ---- 12 contour rolls (0.16 MW.1430)
+    for pc in pieces {
+        if jv::s(pc, "k") != "roll" {
+            continue;
+        }
+        let wh = jv::obj(vec![("point", jv::pt3(crate::sheet_roll::roll_spot(pc))), ("flat", Value::Null), ("radius", jv::num(8.0 * th))]);
+        let roll_r = jv::n(pc, "rollR");
+        if roll_r < min_r - 1e-9 {
+            items.push(item(vec![
+                ("code", "roll-radius".into()),
+                ("featureId", pc.get("fid").cloned().unwrap_or(Value::Null)),
+                ("where", wh.clone()),
+                ("name", pc.get("name").cloned().unwrap_or(Value::Null)),
+                ("value", jv::num(round4(roll_r))),
+                ("limit", jv::num(round4(min_r))),
+            ]));
+        }
+        let corner = jv::arr(pc.get("cuts")).iter().any(|c| jv::truthy(c.get("corner")));
+        let dup = items.iter().any(|i| jv::s(i, "code") == "radius-small" && jv::strict_eq(i.get("featureId"), base.get("id")));
+        if corner && jv::n(pc, "r") < min_r - 1e-9 && !dup {
+            items.push(item(vec![
+                ("code", "radius-small".into()),
+                ("featureId", base.get("id").cloned().unwrap_or(Value::Null)),
+                ("where", wh.clone()),
+                ("value", jv::num(round4(jv::n(pc, "r")))),
+                ("limit", jv::num(round4(min_r))),
+                ("fix", fix_of(base.get("id"), "r", jv::num(up4(min_r)))),
+            ]));
+        }
+        let un = pc.get("un").unwrap_or(&Value::Null);
+        let worst = js::max(jv::n(un, "stretch"), jv::n(un, "shrink"));
+        let most = crate::sheet_limits::stretch_limit(&limits);
+        if worst > most + 1e-9 {
+            items.push(item(vec![
+                ("code", "roll-stretch".into()),
+                ("featureId", pc.get("fid").cloned().unwrap_or(Value::Null)),
+                ("where", wh),
+                ("name", pc.get("name").cloned().unwrap_or(Value::Null)),
+                ("value", jv::num(round4(worst))),
+                ("limit", jv::num(round4(most))),
+            ]));
+        }
+    }
+    // ---- 2 flange-short, 4 no-relief
+    for f in feats {
+        if !built(f) {
+            continue;
+        }
+        let ty = jv::s(f, "type");
+        let fid = f.get("id").unwrap_or(&Value::Null);
+        if ty == "sheetflange" || ty == "sheetmiter" {
+            let bend = pieces.iter().find(|p| jv::s(p, "k") == "bend" && jv::strict_eq(p.get("fid"), Some(fid)));
+            let r = bend.map_or_else(|| jv::n(base, "r"), |b| jv::n(b, "r"));
+            let used = if jv::truthy(f.get("segments")) {
+                js::min_of(jv::arr(f.get("segments")).iter().map(|x| jv::n(x, "length")))
+            } else {
+                let li = result_of(regen, Some(fid)).and_then(|r| r.get("info")).and_then(|i| i.get("lengthUsed"));
+                if jv::nullish(li) { jv::n(f, "length") } else { jv::as_num(li).unwrap_or(f64::NAN) }
+            };
+            let need = rn("f") * th + r;
+            if used < need - 1e-9 {
+                let mut it = item(vec![
+                    ("code", "flange-short".into()),
+                    ("featureId", fid.clone()),
+                    ("where", spot(fid)),
+                    ("name", f.get("name").cloned().unwrap_or(Value::Null)),
+                    ("value", jv::num(round4(used))),
+                    ("limit", jv::num(round4(need))),
+                ]);
+                if ty == "sheetflange" && !jv::truthy(f.get("upTo")) && !jv::truthy(f.get("segments")) && !jv::truthy(f.get("profile")) {
+                    jv::set(&mut it, "fix", fix_of(Some(fid), "length", jv::num(up4(need))));
+                }
+                items.push(it);
+            }
+        }
+        if ty == "sheetflange" && jv::is_str(f.get("relief"), "none") && !jv::truthy(f.get("segments")) {
+            let info = result_of(regen, Some(fid)).and_then(|r| r.get("info")).filter(|x| jv::truthy(Some(x)));
+            let short = if jv::truthy(f.get("profile")) {
+                info.map_or(0.0, |i| jv::n(i, "edgeLen") - jv::n(i, "run"))
+            } else {
+                js::max_of(jv::arr(f.get("offsets")).iter().map(|x| jv::as_num(Some(x)).unwrap_or(f64::NAN)))
+            };
+            if short > 1e-6 {
+                items.push(item(vec![
+                    ("code", "no-relief".into()),
+                    ("featureId", fid.clone()),
+                    ("where", spot(fid)),
+                    ("name", f.get("name").cloned().unwrap_or(Value::Null)),
+                    ("value", jv::num(round4(short))),
+                    ("limit", jv::num(0.0)),
+                    ("fix", fix_of(Some(fid), "relief", "rect".into())),
+                ]));
+            }
+        }
+    }
+    // ---- 11 bump-strip (0.16)
+    for f in feats {
+        if jv::s(f, "type") != "sheetbend" || !jv::truthy(f.get("bump")) || !built(f) {
+            continue;
+        }
+        let bump_v = f.get("bump").unwrap_or(&Value::Null);
+        let min = rn("f") * th;
+        let fr = if !jv::nullish(f.get("r")) {
+            jv::n(f, "r")
+        } else if !jv::nullish(base.get("r")) {
+            jv::n(base, "r")
+        } else {
+            jv::n(state, "r")
+        };
+        let bump = crate::sheetmetal::Bump {
+            radius: jv::n(bump_v, "radius"),
+            count: jv::as_num(bump_v.get("count")),
+            step: jv::n(bump_v, "step"),
+        };
+        let allow = |a: f64| {
+            jv::n(
+                &crate::sheet_mesh::bend_of(state, a, if jv::nullish(f.get("r")) { jv::n(state, "r") } else { jv::n(f, "r") }, None),
+                "ba",
+            )
+        };
+        let plan = crate::sheetmetal::bump_plan(
+            jv::n(f, "angle"),
+            bump.radius,
+            th,
+            fr,
+            &bump,
+            &crate::sheetmetal::BumpOpts { k: jv::n(state, "k"), min_flange: min, allow: Some(&allow) },
+        );
+        if jv::is_str(plan.get("why"), "flange") {
+            items.push(item(vec![
+                ("code", "bump-strip".into()),
+                ("featureId", f.get("id").cloned().unwrap_or(Value::Null)),
+                ("where", spot(f.get("id").unwrap_or(&Value::Null))),
+                ("name", f.get("name").cloned().unwrap_or(Value::Null)),
+                ("value", jv::num(round4(jv::n(&plan, "strip")))),
+                ("limit", jv::num(round4(min))),
+            ]));
+        }
+    }
+    // ---- 13 loft-strip (0.16 MW.1431)
+    for f in feats {
+        if jv::s(f, "type") != "sheetloft" || jv::is_str(f.get("output"), "formed") || !built(f) {
+            continue;
+        }
+        let min = rn("f") * th;
+        let mut widths: Vec<f64> = Vec::new();
+        for (i, pc) in pieces.iter().enumerate() {
+            let prev_bend = i > 0 && pieces.get(i - 1).is_some_and(|p| jv::s(p, "k") == "bend");
+            let next_bend = pieces.get(i + 1).is_some_and(|p| jv::s(p, "k") == "bend");
+            if jv::strict_eq(pc.get("feat"), f.get("id")) && jv::s(pc, "k") == "panel" && prev_bend && next_bend {
+                let lp: Vec<P2> = jv::arr(jv::arr(pc.get("region")).first()).iter().map(|q| p2(Some(q))).collect();
+                widths.push(wide_at(&lp));
+            }
+        }
+        let narrow: Vec<f64> = widths.into_iter().filter(|w| *w < min - 1e-9).collect();
+        if !narrow.is_empty() {
+            items.push(item(vec![
+                ("code", "loft-strip".into()),
+                ("featureId", f.get("id").cloned().unwrap_or(Value::Null)),
+                ("where", spot(f.get("id").unwrap_or(&Value::Null))),
+                ("name", f.get("name").cloned().unwrap_or(Value::Null)),
+                ("value", jv::num(round4(js::min_of(narrow.iter().copied())))),
+                ("limit", jv::num(round4(min))),
+                ("count", jv::unum(narrow.len())),
+            ]));
+        }
+    }
+    // ---- 10 gusset (0.16)
+    for f in feats {
+        let res = if jv::s(f, "type") == "sheetgusset" && !jv::truthy(f.get("suppressed")) { result_of(regen, f.get("id")) } else { None };
+        if let Some(res) = res.filter(|r| !jv::is_str(r.get("status"), "ok")) {
+            let bend = js::str_of(f.get("bend"));
+            let cut = if jv::truthy(f.get("bend")) {
+                bend.rfind('.').map_or_else(|| js::slice16(&bend, bend.len()), |i| bend[..i].to_string())
+            } else {
+                String::new()
+            };
+            items.push(item(vec![
+                ("code", "gusset".into()),
+                ("severity", "error".into()),
+                ("featureId", f.get("id").cloned().unwrap_or(Value::Null)),
+                ("where", spot(&Value::String(cut))),
+                ("name", f.get("name").cloned().unwrap_or(Value::Null)),
+                ("why", res.get("message").cloned().unwrap_or(Value::Null)),
+                ("value", Value::Null),
+                ("limit", Value::Null),
+            ]));
+        }
+    }
+    // ---- 5 walls-clash
+    for c in wall_clashes(state, part) {
+        let (fa, fb) = (feat(c.a.get("feat")), feat(c.b.get("feat")));
+        items.push(item(vec![
+            ("code", "walls-clash".into()),
+            ("severity", "error".into()),
+            ("featureId", c.a.get("feat").cloned().unwrap_or(Value::Null)),
+            ("where", jv::obj(vec![("point", jv::pt3(c.at)), ("flat", Value::Null), ("radius", jv::num(4.0 * th))])),
+            ("name", format!("{} / {}", js::str_of(fa.and_then(|f| f.get("name"))), js::str_of(fb.and_then(|f| f.get("name")))).into()),
+            ("value", Value::Null),
+            ("limit", Value::Null),
+        ]));
+    }
+    // ---- 14 form-bend (MW.1676)
+    for f in feats {
+        let r = result_of(regen, f.get("id"));
+        if jv::s(f, "type") == "sheetform" && jv::is_str(f.get("place"), "bend") && !jv::truthy(f.get("suppressed")) {
+            if let Some(r) = r.filter(|r| jv::is_str(r.get("status"), "error")) {
+                items.push(item(vec![
+                    ("code", "form-bend".into()),
+                    ("severity", "error".into()),
+                    ("featureId", f.get("id").cloned().unwrap_or(Value::Null)),
+                    ("name", f.get("name").cloned().unwrap_or(Value::Null)),
+                    ("why", if jv::truthy(r.get("message")) { r.get("message").cloned().unwrap_or(Value::Null) } else { "".into() }),
+                    ("value", Value::Null),
+                    ("limit", Value::Null),
+                ]));
+            }
+        }
+    }
+    // ---- the flat pattern: 3 hole-near-bend, 6 flat-overlap, 7 flat-too-big, 8 no-flat
+    let flat = match opts_flat.filter(|x| jv::truthy(Some(x))) {
+        Some(f) => Ok(f.clone()),
+        None => match regen {
+            Some(r) => crate::sheet_unfold::flat_from_regen(part, r),
+            None => Err("Cannot read properties of undefined (reading 'sheetmetal')".to_string()),
+        },
+    };
+    let flat = match flat {
+        Ok(f) => f,
+        Err(e) => {
+            items.push(item(vec![
+                ("code", "no-flat".into()),
+                ("severity", "error".into()),
+                ("featureId", base.get("id").cloned().unwrap_or(Value::Null)),
+                ("why", e.into()),
+                ("value", Value::Null),
+                ("limit", Value::Null),
+            ]));
+            return finish(items, None, true);
+        }
+    };
+    let segs: Vec<FlatSeg> = jv::arr(flat.get("segs")).iter().map(FlatSeg::from_json).collect();
+    let bx = flat.get("box").unwrap_or(&Value::Null);
+    let holes = holes_of(&segs, [jv::n(bx, "x0"), jv::n(bx, "x1"), jv::n(bx, "y0"), jv::n(bx, "y1")]);
+    let mut seen: Vec<String> = Vec::new();
+    let fbends = jv::arr(flat.get("bends"));
+    for b in fbends {
+        let need = rn("h") * th + jv::n(b, "r");
+        for (i, h) in holes.iter().enumerate() {
+            let d = hole_distance(h, p2(b.get("a")), p2(b.get("b")));
+            if d >= need - 1e-9 {
+                continue;
+            }
+            let k = format!("{i}|{}", js::str_of(b.get("fid")));
+            if seen.contains(&k) {
+                continue;
+            }
+            seen.push(k);
+            let c = match h.circle {
+                Some((c, _)) => c,
+                None => [(h.bx[0] + h.bx[1]) / 2.0, (h.bx[2] + h.bx[3]) / 2.0],
+            };
+            let fid = if jv::truthy(b.get("fid")) {
+                b.get("fid").cloned().unwrap_or(Value::Null)
+            } else {
+                base.get("id").cloned().unwrap_or(Value::Null)
+            };
+            let point = match folded_at(state, c) {
+                Some(p) => jv::pt3(p),
+                None => feature_spot(state, b.get("fid").unwrap_or(&Value::Null)).map_or(Value::Null, |s| jv::pt3(s.point)),
+            };
+            let name = match h.circle {
+                Some((_, r)) => t("sheet.check.hole_round", &[("d", crate::i18n::F::N(round4(r * 2.0)))]),
+                None => t("sheet.check.hole_cut", &[]),
+            };
+            items.push(item(vec![
+                ("code", "hole-near-bend".into()),
+                ("featureId", fid),
+                (
+                    "where",
+                    jv::obj(vec![("point", point), ("flat", jv::pt2(c)), ("radius", jv::num(h.circle.map_or(4.0 * th, |(_, r)| r * 2.0)))]),
+                ),
+                ("value", jv::num(round4(d))),
+                ("limit", jv::num(round4(need))),
+                ("name", name.into()),
+            ]));
+        }
+    }
+    // ---- 9 form-near-bend
+    for fm in jv::arr(flat.get("forms")) {
+        if jv::is_str(fm.get("kind"), "gusset") || jv::truthy(fm.get("onBend")) {
+            continue;
+        }
+        let outline: Vec<P2> = jv::arr(fm.get("outline")).iter().map(|q| p2(Some(q))).collect();
+        for b in fbends {
+            let need = rn("h") * th + jv::n(b, "r");
+            let d = if jv::truthy(b.get("arc")) {
+                f64::INFINITY
+            } else {
+                js::min_of(
+                    (0..outline.len()).map(|i| seg_seg_dist(outline[i], outline[(i + 1) % outline.len()], p2(b.get("a")), p2(b.get("b")))),
+                )
+            };
+            if d >= need - 1e-9 {
+                continue;
+            }
+            let centre = p2(fm.get("centre"));
+            let point = match folded_at(state, centre) {
+                Some(p) => jv::pt3(p),
+                None => feature_spot(state, fm.get("fid").unwrap_or(&Value::Null)).map_or(Value::Null, |s| jv::pt3(s.point)),
+            };
+            items.push(item(vec![
+                ("code", "form-near-bend".into()),
+                ("featureId", fm.get("fid").cloned().unwrap_or(Value::Null)),
+                ("where", jv::obj(vec![("point", point), ("flat", jv::pt2(centre)), ("radius", jv::num(4.0 * th))])),
+                ("value", jv::num(round4(d))),
+                ("limit", jv::num(round4(need))),
+                ("name", fm.get("name").cloned().unwrap_or(Value::Null)),
+            ]));
+        }
+    }
+    if jv::truthy(flat.get("overlap")) {
+        items.push(item(vec![
+            ("code", "flat-overlap".into()),
+            ("severity", "error".into()),
+            ("featureId", base.get("id").cloned().unwrap_or(Value::Null)),
+            ("value", Value::Null),
+            ("limit", Value::Null),
+        ]));
+    }
+    if let Some(st) = &stock {
+        let (w, h) = (jv::n(bx, "x1") - jv::n(bx, "x0"), jv::n(bx, "y1") - jv::n(bx, "y0"));
+        let (sw, sh) = (jv::n(st, "w"), jv::n(st, "h"));
+        let fits = (w <= sw + 1e-9 && h <= sh + 1e-9) || (w <= sh + 1e-9 && h <= sw + 1e-9);
+        if !fits {
+            let n = |x: f64| js::num_str(round4(x));
+            items.push(item(vec![
+                ("code", "flat-too-big".into()),
+                ("severity", "error".into()),
+                ("featureId", base.get("id").cloned().unwrap_or(Value::Null)),
+                ("value", format!("{} \u{d7} {}", n(w), n(h)).into()),
+                ("limit", format!("{} \u{d7} {}", n(sw), n(sh)).into()),
+            ]));
+        }
+    }
+    // stable: errors first
+    let rank = |i: &Value| if jv::is_str(i.get("severity"), "error") { 0 } else { 1 };
+    items.sort_by_key(rank);
+    finish(items, Some(flat), true)
 }
