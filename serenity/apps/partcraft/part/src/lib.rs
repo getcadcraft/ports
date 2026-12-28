@@ -67,6 +67,7 @@ pub mod cam_blend;
 pub mod cam_bore;
 pub mod cam_copy;
 pub mod cam_cycle;
+pub mod cam_deburr;
 pub mod cam_finish;
 pub mod cam_finished;
 pub mod cam_fixcheck;
