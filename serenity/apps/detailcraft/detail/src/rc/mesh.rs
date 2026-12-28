@@ -432,7 +432,10 @@ pub fn lay_mesh(f: &Value, el: &Value, key: &str) -> Value {
                 parts = parts.into_iter().flat_map(|p| rect_minus(p, *hh)).collect();
             }
         }
-        while !legacy {
+        loop {
+            if legacy {
+                break;
+            }
             // a piece left by one opening may be crossed by another
             let mut replaced = false;
             let mut next: Vec<[f64; 4]> = Vec::new();
@@ -642,7 +645,7 @@ pub fn mesh_list(laids: &Value) -> Value {
             let mark = p.get("mark").and_then(Value::as_str).unwrap_or("");
             let len = p.get("length").and_then(Value::as_f64).unwrap_or(0.0);
             let wid = p.get("width").and_then(Value::as_f64).unwrap_or(0.0);
-            let area = p.get("area").and_then(Value::as_f64).unwrap_or_else(|| len * wid);
+            let area = p.get("area").and_then(Value::as_f64).unwrap_or(len * wid);
             let key = format!(
                 "{}|{}x{}|{}/{}",
                 mark,
