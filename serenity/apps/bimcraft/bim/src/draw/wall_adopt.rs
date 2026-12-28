@@ -19,6 +19,8 @@ use crate::api::{JsErr, R};
 use crate::draw::m::{self, V2};
 use crate::draw::tr::t0;
 use crate::draw::wall_adopt_shape::{Clip, clipped_lines, outline_lines};
+use crate::draw::wall_model::{ModelWall, read_model_walls};
+use crate::draw::wall_outlines::{Off, Outline, WallSpec, wall_outlines};
 use crate::draw::walls::read_walls;
 use crate::draw::writer::{HostIndex, W, inv4j, scale_t};
 use crate::pin_core::is_pinned;
@@ -1190,6 +1192,8 @@ pub fn hang(w: &mut W<'_>, lp: Id, parent: Id, mx: &M4) -> R<()> {
 pub struct Shared {
     pub shapes: HashMap<u64, usize>,
     pub reps: HashMap<u64, usize>,
+    /// placements that are not one element's own (`sharedPlacements`)
+    pub placements: HashSet<u64>,
 }
 
 /// `sharing(w)`
@@ -1217,7 +1221,35 @@ pub fn sharing(w: &W<'_>) -> R<Shared> {
             *s.reps.entry(id_key(r)).or_insert(0) += 2;
         }
     }
+    s.placements = shared_placements(w)?;
     Ok(s)
+}
+
+/// `sharedPlacements(w)`: placements used by more than one object, and every placement a level stands on (its chain up through
+/// PlacementRelTo). Never re-hung in place.
+pub fn shared_placements(w: &W<'_>) -> R<HashSet<u64>> {
+    let mut used: Vec<(Id, usize)> = Vec::new();
+    for id in w.api.ids("IFCPRODUCT", true) {
+        if let Some(h) = w.line(id)?.and_then(|l| l.a("ObjectPlacement").href()).filter(|v| *v != 0.0 && !v.is_nan()) {
+            match used.iter_mut().find(|u| id_key(u.0) == id_key(h)) {
+                Some(u) => u.1 += 1,
+                None => used.push((h, 1)),
+            }
+        }
+    }
+    let mut out: HashSet<u64> = used.iter().filter(|u| u.1 > 1).map(|u| id_key(u.0)).collect();
+    for id in w.ids("IFCBUILDINGSTOREY") {
+        let mut seen: HashSet<u64> = HashSet::new();
+        let mut lp = w.must(id)?.a("ObjectPlacement").href().filter(|v| *v != 0.0 && !v.is_nan());
+        while let Some(h) = lp {
+            if !seen.insert(id_key(h)) {
+                break;
+            }
+            out.insert(id_key(h));
+            lp = w.line(h)?.and_then(|l| l.a("PlacementRelTo").href()).filter(|v| *v != 0.0 && !v.is_nan());
+        }
+    }
+    Ok(out)
 }
 
 /// What `release` took off a product: the styles its body item had, and the presentation layers it was on.
@@ -1354,4 +1386,433 @@ pub fn unshare(w: &mut W<'_>, id: Id, name: &str) -> R<()> {
     w.relate(id, copy.id)?;
     w.clear_defs();
     Ok(())
+}
+
+// --------------------------------------------------------------------------------------------------------- the type
+
+/// What `typePlan` chose for a wall: the type key, and either the type that is there already (`have`, with the file's own
+/// type line when it has one) or the recipe to write.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypePlan {
+    pub key: String,
+    pub have: bool,
+    pub type_id: Option<Id>,
+    pub recipe: Option<serde_json::Value>,
+}
+
+fn recipe_layers(recipe: &serde_json::Value) -> Vec<Layer> {
+    recipe
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .map(|a| {
+            a.iter()
+                .map(|l| Layer {
+                    mat: l.get("mat").map(|m| m.as_str().map_or_else(|| m.to_string(), str::to_string)).unwrap_or_default(),
+                    t: l.get("t").and_then(serde_json::Value::as_f64).unwrap_or(f64::NAN),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `typePlan(w, info, planned)`: the wall type key and recipe for these layers on this type. `planned`: recipes chosen earlier
+/// in the same run.
+fn type_plan(w: &mut W<'_>, info: &Info, planned: &mut Vec<(String, serde_json::Value)>) -> F<TypePlan> {
+    use crate::draw::wall_assemblies::{read_assemblies, read_assembly_records, validate_assembly};
+    use crate::draw::walls::WALLTYPE_PSET;
+    let key;
+    let mut base = String::new();
+    if let Some(type_id) = info.type_id {
+        let line = get(w, Some(&JV::H(type_id)))?;
+        if cls(line.as_ref()) != "IFCWALLTYPE" {
+            return refuse("type");
+        }
+        let line = need(line)?;
+        base = crate::js::trim(&text(&line, "Name")).to_string();
+        let have = read_assembly_records(w, "wall")?.into_iter().find(|r| id_key(r.id) == id_key(type_id));
+        if let Some(have) = have {
+            if have.issue.is_some() || !same_layers(&have.recipe.as_ref().map(recipe_layers).unwrap_or_default(), &info.layers) {
+                return refuse("type");
+            }
+            return Ok(TypePlan { key: have.key.string(), have: true, type_id: None, recipe: None });
+        }
+        for h in line.a("HasPropertySets").hrefs() {
+            if get(w, Some(&JV::H(h)))?.is_some_and(|l| l.a("Name").val_str().as_deref() == Some(WALLTYPE_PSET)) {
+                return refuse("type");
+            }
+        }
+        key = key_of_guid(&text(&line, "GlobalId"));
+        if let Some((_, chosen)) = planned.iter().find(|p| p.0 == key) {
+            if !same_layers(&recipe_layers(chosen), &info.layers) {
+                return refuse("type");
+            }
+            return Ok(TypePlan { key, have: false, type_id: None, recipe: Some(chosen.clone()) });
+        }
+    } else {
+        let total = info.layers.iter().fold(0.0, |s, l| s + l.t);
+        let layers: Vec<serde_json::Value> =
+            info.layers.iter().map(|l| serde_json::json!({ "mat": l.mat, "t": crate::js::jn(l.t) })).collect();
+        let h = hash(&crate::libitem::js_stringify(&serde_json::json!([layers, info.exterior])));
+        key = key_of_guid(&format!("t{}-{}", crate::js::num_str(m::round(total * 10.0)), h));
+        if let Some(have) = read_assemblies(w, "wall")?.into_iter().find(|r| matches!(&r.key, P::Str(_)) && r.key.string() == key) {
+            return Ok(TypePlan { key, have: true, type_id: Some(have.id), recipe: None });
+        }
+        if let Some((_, chosen)) = planned.iter().find(|p| p.0 == key) {
+            return Ok(TypePlan { key, have: false, type_id: None, recipe: Some(chosen.clone()) });
+        }
+    }
+    let mut core = 0usize;
+    for (i, l) in info.layers.iter().enumerate() {
+        if l.t > info.layers.get(core).map_or(f64::NEG_INFINITY, |c| c.t) {
+            core = i;
+        }
+    }
+    let total = m::round(info.layers.iter().fold(0.0, |s, l| s + l.t) * 10.0) / 10.0;
+    let name = if base.is_empty() { crate::draw::tr::t("adopt.typename", &[("t", &crate::js::num_str(total))]) } else { base };
+    let input = serde_json::json!({
+        "version": 1, "key": key, "name": crate::js::slice16(&name, 100), "exterior": info.exterior,
+        "layers": info.layers.iter().enumerate().map(|(i, l)| serde_json::json!({
+            "mat": l.mat, "t": crate::js::jn(l.t), "function": if i == core { "structure" } else { "finish" }, "core": i == core,
+        })).collect::<Vec<_>>(),
+    });
+    let recipe = validate_assembly(&input).map_err(|e| Fail::Js(JsErr::from(e)))?;
+    planned.push((key.clone(), recipe.clone()));
+    Ok(TypePlan { key, have: false, type_id: None, recipe: Some(recipe) })
+}
+
+// ------------------------------------------------------------------------------------------------------------ the joins
+
+/// A wall to convert with what the plan decided for it: its type and which of its ends are not joined.
+#[derive(Clone, Debug)]
+pub struct Convert {
+    pub info: Info,
+    pub ty: TypePlan,
+    pub off: (bool, bool),
+}
+
+fn spec_of(
+    key: &str,
+    a: V2,
+    b: V2,
+    t: f64,
+    bulge: f64,
+    off: Option<Off>,
+    ts: Option<f64>,
+    te: Option<f64>,
+    fix: Option<String>,
+) -> WallSpec {
+    WallSpec { key: key.to_string(), a, b, t, bulge, off, ts, te, fix }
+}
+fn off_of(o: (bool, bool)) -> Off {
+    Off { a: o.0, b: o.1, ..Off::default() }
+}
+
+/// `joinCheck(have, cands)`: which of the candidates of one level come out of the join solver as they are: sets `off` on each kept
+/// one; → the indexes (into `cands`) of the refused, in the order they were refused.
+fn join_check(have: &[&ModelWall], cands: &mut [Convert]) -> Vec<usize> {
+    let mut bad: Vec<usize> = Vec::new();
+    let old: Vec<WallSpec> = have.iter().map(|x| x.spec()).collect();
+    let before = wall_outlines(&old, 1.0, None);
+    let free = [(false, false), (true, false), (false, true), (true, true)];
+    let mut live: Vec<usize> = (0..cands.len()).collect();
+    for c in cands.iter_mut() {
+        c.off = free[0];
+    }
+    let run = |cands: &[Convert], live: &[usize]| -> crate::js::OMap<String, Option<Outline>> {
+        let mut specs = old.clone();
+        for &i in live {
+            if let Some(c) = cands.get(i) {
+                let x = &c.info;
+                specs.push(spec_of(&x.guid, x.a, x.b, x.t, 0.0, Some(off_of(c.off)), None, None, None));
+            }
+        }
+        wall_outlines(&specs, 1.0, None)
+    };
+    let plan_of = |out: &crate::js::OMap<String, Option<Outline>>, key: &str| -> Vec<V2> {
+        out.get(&key.to_string()).cloned().flatten().map(|o| o.poly).unwrap_or_default()
+    };
+    let fits = |out: &crate::js::OMap<String, Option<Outline>>, c: &Convert| same_plan(&plan_of(out, &c.info.guid), &c.info.foot);
+    for _round in 0..cands.len() * 2 + 2 {
+        let mut out = run(cands, &live);
+        let mut changed = false;
+        for &i in &live.clone() {
+            let Some(c) = cands.get(i) else { continue };
+            if fits(&out, c) {
+                continue;
+            }
+            let was = c.off;
+            let mut found = false;
+            for off in free {
+                if let Some(c) = cands.get_mut(i) {
+                    c.off = off;
+                }
+                if cands.get(i).is_some_and(|c| fits(&run(cands, &live), c)) {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                if let Some(c) = cands.get_mut(i) {
+                    c.off = was;
+                }
+            } else {
+                out = run(cands, &live);
+                changed = true;
+            }
+        }
+        // the walls that already are editable must keep their corners too
+        for h in have {
+            let hold = plan_of(&before, &h.base.guid);
+            if same_plan(&plan_of(&out, &h.base.guid), &hold) {
+                continue;
+            }
+            for &i in &live {
+                let Some(c) = cands.get_mut(i) else { continue };
+                let near = |p: V2| [h.base.a, h.base.b].iter().any(|q| m::hypot(q[0] - p[0], q[1] - p[1]) <= TOL);
+                let off = (c.off.0 || near(c.info.a), c.off.1 || near(c.info.b));
+                if off != c.off {
+                    c.off = off;
+                    changed = true;
+                }
+            }
+            out = run(cands, &live);
+            if !same_plan(&plan_of(&out, &h.base.guid), &hold) {
+                let pick = live.iter().copied().find(|&i| {
+                    cands.get(i).is_some_and(|x| {
+                        [x.info.a, x.info.b]
+                            .iter()
+                            .any(|p| [h.base.a, h.base.b].iter().any(|q| m::hypot(p[0] - q[0], p[1] - q[1]) <= m::max(x.info.t, h.base.t)))
+                    })
+                });
+                if let Some(i) = pick {
+                    live.retain(|&x| x != i);
+                    bad.push(i);
+                    changed = true;
+                    out = run(cands, &live);
+                }
+            }
+        }
+        if changed {
+            continue;
+        }
+        let wrong = live.iter().copied().find(|&i| cands.get(i).is_some_and(|c| !fits(&out, c)));
+        let Some(i) = wrong else { break };
+        live.retain(|&x| x != i);
+        bad.push(i);
+    }
+    bad
+}
+
+/// A wall `adoptPlan` refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refused {
+    pub guid: String,
+    pub name: String,
+    pub reason: &'static str,
+}
+/// What `adoptPlan` decided.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub convert: Vec<Convert>,
+    pub refused: Vec<Refused>,
+    pub already: Vec<String>,
+}
+
+/// `adoptPlan(w, guids)`: which walls can be converted (with the type and the joins each gets), which are refused and why, and
+/// which are tool-made walls already.
+pub fn adopt_plan(w: &mut W<'_>, guids: &[String]) -> R<Plan> {
+    let ctx = context(w)?;
+    let walls = wall_ids(w);
+    let have = read_model_walls(w, None)?;
+    let done: HashSet<&str> = have.iter().map(|x| x.base.guid.as_str()).collect();
+    let mut convert: Vec<Convert> = Vec::new();
+    let mut refused: Vec<Refused> = Vec::new();
+    let mut already: Vec<String> = Vec::new();
+    let mut planned: Vec<(String, serde_json::Value)> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for guid in guids {
+        if !seen.insert(guid.as_str()) {
+            continue;
+        }
+        if done.contains(guid.as_str()) {
+            already.push(guid.clone());
+            continue;
+        }
+        let id = w.by_guid(guid)?.filter(|i| walls.contains(&id_key(*i)));
+        let Some(id) = id else {
+            refused.push(Refused { guid: guid.clone(), name: String::new(), reason: "missing" });
+            continue;
+        };
+        let res =
+            inspect(w, id, &ctx).and_then(|info| type_plan(w, &info, &mut planned).map(|ty| Convert { info, ty, off: (false, false) }));
+        match res {
+            Ok(c) => convert.push(c),
+            Err(f) => {
+                let name = w.line(id)?.map(|l| l.a("Name").text_or_empty()).unwrap_or_default();
+                refused.push(Refused { guid: guid.clone(), name, reason: if let Fail::Refuse(r) = f { r } else { "faceted" } });
+            }
+        }
+    }
+    let mut storeys: Vec<Id> = Vec::new();
+    for c in &convert {
+        if !storeys.iter().any(|s| id_key(*s) == id_key(c.info.storey)) {
+            storeys.push(c.info.storey);
+        }
+    }
+    for st in storeys {
+        let here: Vec<&ModelWall> = have.iter().filter(|x| x.base.storey.is_some_and(|s| id_key(s) == id_key(st))).collect();
+        let idx: Vec<usize> = (0..convert.len()).filter(|&i| convert.get(i).is_some_and(|c| id_key(c.info.storey) == id_key(st))).collect();
+        let mut group: Vec<Convert> = idx.iter().filter_map(|&i| convert.get(i).cloned()).collect();
+        let bad = join_check(&here, &mut group);
+        for (k, &i) in idx.iter().enumerate() {
+            if let (Some(c), Some(g)) = (convert.get_mut(i), group.get(k)) {
+                c.off = g.off;
+            }
+        }
+        let gone: Vec<String> = bad.iter().filter_map(|&k| group.get(k).map(|c| c.info.guid.clone())).collect();
+        for g in bad.iter().filter_map(|&k| group.get(k)) {
+            refused.push(Refused { guid: g.info.guid.clone(), name: g.info.name.clone(), reason: "join" });
+        }
+        convert.retain(|c| !gone.contains(&c.info.guid));
+    }
+    Ok(Plan { convert, refused, already })
+}
+
+// ----------------------------------------------------------------------------------------------------------- writing a type
+
+/// `writeType(w, c)`: the wall's type gets our recipe (made when the wall had none); the wall keeps its own material, with the side
+/// its layers run from → the type key.
+pub fn write_type(w: &mut W<'_>, c: &Convert) -> R<String> {
+    use crate::draw::wall_assemblies::read_assemblies;
+    use crate::draw::walls::WALLTYPE_PSET;
+    use crate::draw::writer::{round6, row};
+    let key = c.ty.key.clone();
+    let info = &c.info;
+    let mut type_id = info.type_id;
+    // (`c.typeId` of the JS is the file's own type line; the plan's `typeId` is the one already holding the recipe)
+    if type_id.is_none() {
+        let recipe = c.ty.recipe.clone().unwrap_or(serde_json::Value::Null);
+        type_id = read_assemblies(w, "wall")?.into_iter().find(|r| matches!(&r.key, P::Str(_)) && r.key.string() == key).map(|r| r.id);
+        if type_id.is_none() {
+            let name =
+                recipe.get("name").map_or_else(|| "undefined".to_string(), |n| n.as_str().map_or_else(|| n.to_string(), str::to_string));
+            let g = w.guid();
+            let oh = w.owner_history();
+            let n1 = w.l(&name);
+            let n2 = w.l(&name);
+            let id = w.make("IFCWALLTYPE", vec![g, oh, n1, JV::Null, JV::Null, JV::Null, JV::Null, JV::Null, n2, JV::e("STANDARD")])?;
+            let gid = w.guid_of(id)?.unwrap_or_default();
+            w.note_guid(&gid, id);
+            type_id = Some(id);
+        }
+        if let Some(t) = type_id {
+            w.relate_type(info.id, t)?;
+        }
+    }
+    let Some(type_id) = type_id else { return Err(JsErr("TypeError: type is undefined".into())) };
+    let set = info.set;
+    if w.material_rel(type_id)?.is_none() {
+        let Some(set) = set else { return Err(JsErr("TypeError: Cannot read properties of undefined".into())) };
+        w.associate_material(type_id, set)?;
+    }
+    if !read_assemblies(w, "wall")?.iter().any(|r| matches!(&r.key, P::Str(_)) && r.key.string() == key) {
+        let recipe = c.ty.recipe.clone().unwrap_or(serde_json::Value::Null);
+        let rows = vec![
+            row("Key", "IFCIDENTIFIER", P::s(&key)),
+            row("Thickness", "IFCPOSITIVELENGTHMEASURE", P::Num(round6(w.u(info.t)))),
+            row("Recipe", "IFCTEXT", P::s(&crate::libitem::js_stringify(&recipe))),
+        ];
+        let ps = w.pset(WALLTYPE_PSET, &rows)?;
+        let mut l = w.touch(type_id)?;
+        let mut sets = match l.a("HasPropertySets") {
+            JV::L(v) => v.clone(),
+            _ => Vec::new(),
+        };
+        sets.push(JV::H(ps));
+        l.set("HasPropertySets", JV::L(sets));
+        w.write(&mut l)?;
+    }
+    let right = info.ext_side == "right";
+    let Some(set) = set else { return Err(JsErr("TypeError: Cannot read properties of undefined".into())) };
+    let mut args = vec![
+        JV::H(set),
+        JV::e("AXIS2"),
+        JV::e(if right { "POSITIVE" } else { "NEGATIVE" }),
+        JV::Num(round6(w.u(if right { -info.t / 2.0 } else { info.t / 2.0 }))),
+    ];
+    if w.v4 {
+        args.push(JV::Null);
+    }
+    let usage = w.make("IFCMATERIALLAYERSETUSAGE", args)?;
+    match w.material_rel(info.id)? {
+        Some((rel, _)) => {
+            let mut r = w.touch(rel)?;
+            let rest: Vec<JV> = match r.a("RelatedObjects") {
+                JV::L(v) => v.iter().filter(|h| h.href() != Some(info.id)).cloned().collect(),
+                _ => return Err(JsErr("TypeError: Cannot read properties of undefined (reading 'filter')".into())),
+            };
+            if rest.is_empty() {
+                r.set("RelatingMaterial", JV::H(usage));
+                w.write(&mut r)?;
+            } else {
+                r.set("RelatedObjects", JV::L(rest));
+                w.write(&mut r)?;
+                w.associate_material(info.id, usage)?;
+            }
+        }
+        None => {
+            w.associate_material(info.id, usage)?;
+        }
+    }
+    Ok(key)
+}
+
+/// `thicker(w, guid, mm)`: the recipe of a converted wall made `mm` thick: the thickest layer changed, the others kept (an
+/// existing type of that size is used as it is).
+pub fn thicker(w: &mut W<'_>, guid: &str, mm: f64) -> R<serde_json::Value> {
+    use crate::draw::wall_assemblies::read_assemblies;
+    use serde_json::Value as J;
+    let fail = || JsErr("model.err.thin".into());
+    let walls = read_model_walls(w, None)?;
+    let Some(assembly) = walls.iter().find(|x| x.base.guid == guid).and_then(|x| x.assembly.clone()) else { return Err(fail()) };
+    let Some(J::Array(raw)) = assembly.get("layers") else {
+        return Err(JsErr("TypeError: Cannot read properties of undefined (reading 'map')".into()));
+    };
+    let mut layers: Vec<J> = raw.clone();
+    let lt = |l: &J| l.get("t").and_then(J::as_f64).unwrap_or(f64::NAN);
+    let mut thick = 0usize;
+    for (i, l) in layers.iter().enumerate() {
+        if lt(l) > layers.get(thick).map_or(f64::NEG_INFINITY, lt) {
+            thick = i;
+        }
+    }
+    let rest = layers.iter().enumerate().fold(0.0, |s, (i, l)| s + if i == thick { 0.0 } else { lt(l) });
+    let size = m::round(mm * 10.0) / 10.0;
+    if !(size > rest + 1.0 && size <= 2000.0) {
+        return Err(fail());
+    }
+    if let Some(J::Object(o)) = layers.get_mut(thick) {
+        o.insert("t".into(), crate::js::jn(m::round((size - rest) * 1e6) / 1e6));
+    }
+    let key0 = assembly.get("key").and_then(J::as_str).unwrap_or("");
+    let key = crate::js::slice16(&format!("{}__{}", key0.split("__").next().unwrap_or(""), crate::js::num_str(size).replace('.', "_")), 85);
+    if let Some(known) = read_assemblies(w, "wall")?.into_iter().find(|x| matches!(&x.key, P::Str(_)) && x.key.string() == key) {
+        return Ok(known.recipe.unwrap_or(J::Null));
+    }
+    let Some(name) = assembly.get("name").and_then(J::as_str) else {
+        return Err(JsErr("TypeError: Cannot read properties of undefined (reading 'replace')".into()));
+    };
+    // name.replace(/ \([\d.]+ mm\)$/, '')
+    let stripped = match name.strip_suffix(" mm)").and_then(|n| n.rsplit_once(" (")) {
+        Some((head, num)) if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit() || c == '.') => head,
+        _ => name,
+    };
+    let mut out = match &assembly {
+        J::Object(o) => o.clone(),
+        _ => serde_json::Map::new(),
+    };
+    out.insert("key".into(), J::from(key));
+    out.insert("layers".into(), J::Array(layers));
+    out.insert("name".into(), J::from(format!("{} ({} mm)", crate::js::slice16(stripped, 80), crate::js::num_str(size))));
+    Ok(J::Object(out))
 }
