@@ -88,6 +88,7 @@ pub mod cam_relief;
 pub mod cam_sim;
 pub mod cam_tabs;
 pub mod cam_tools;
+pub mod cam_turn;
 pub mod clipboard;
 pub mod code_template;
 pub mod config_rules;
