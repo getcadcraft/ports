@@ -81,6 +81,7 @@ pub mod tables_cad;
 pub mod tcircle;
 pub mod text_para;
 pub mod tx;
+pub mod ucat;
 pub mod ucsicon;
 pub mod units;
 pub mod vplayerovr;
