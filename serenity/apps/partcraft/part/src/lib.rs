@@ -75,6 +75,7 @@ pub mod cam_geo;
 pub mod cam_helix;
 pub mod cam_hold;
 pub mod cam_holder;
+pub mod cam_holeops;
 pub mod cam_holes;
 pub mod cam_kin;
 pub mod cam_lead;
