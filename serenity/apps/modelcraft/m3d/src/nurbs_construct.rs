@@ -158,10 +158,75 @@ fn skin_params(h: &[Vec<[f64; 4]>], kind: &str) -> Vec<f64> {
 pub struct Loft {
     pub surface: Surface,
     pub params: Vec<f64>,
+    /// 0.17 (MW.1662): the loft is a ring (periodic in the loft direction).
+    pub closed: bool,
+}
+
+/// What a function-valued end derivative of a loft is given (MW.408): the made-compatible sections, their homogeneous control
+/// points and the loft parameters.
+pub struct LoftCtx<'a> {
+    pub cs: &'a [Curve],
+    pub h: &'a [Vec<[f64; 4]>],
+    pub t: &'a [f64],
+}
+
+/// An end derivative of a loft: one homogeneous row per control-point column, or made from the sections.
+#[derive(Clone, Copy)]
+pub enum LoftRows<'a> {
+    None,
+    Rows(&'a [[f64; 4]]),
+    With(&'a dyn Fn(&LoftCtx) -> Option<Vec<[f64; 4]>>),
+}
+
+/// The options of [`loft_opts`] (`loft(sections, { degree, params, kind, d0, d1, dd0, dd1, closed, inner })`). `inner` (MW.1775):
+/// `(i, v)`: the surface runs with the derivative `v` (per unit of loft parameter) at every point of section `i`.
+#[derive(Clone, Copy)]
+pub struct LoftOpts<'a> {
+    pub degree: usize,
+    pub params: Option<&'a [f64]>,
+    pub kind: &'a str,
+    pub d0: LoftRows<'a>,
+    pub d1: LoftRows<'a>,
+    pub dd0: LoftRows<'a>,
+    pub dd1: LoftRows<'a>,
+    pub closed: bool,
+    pub inner: Option<&'a [(usize, [f64; 3])]>,
+}
+impl Default for LoftOpts<'_> {
+    fn default() -> Self {
+        LoftOpts {
+            degree: 3,
+            params: None,
+            kind: "chord",
+            d0: LoftRows::None,
+            d1: LoftRows::None,
+            dd0: LoftRows::None,
+            dd1: LoftRows::None,
+            closed: false,
+            inner: None,
+        }
+    }
+}
+
+/// MW.1775 `innerRows`: the first-derivative rows of every column at the inner sections, ascending by section (a later entry for the
+/// same section wins). The rows are homogeneous (weight times v, weight unchanged), so they hold exactly on arcs as well.
+fn inner_rows(inner: Option<&[(usize, [f64; 3])]>, h: &[Vec<[f64; 4]>]) -> Result<Option<Vec<(usize, Vec<[f64; 4]>)>>, &'static str> {
+    let Some(inner) = inner.filter(|i| !i.is_empty()) else { return Ok(None) };
+    let mut out: Vec<(usize, Vec<[f64; 4]>)> = Vec::new();
+    for (i, vv) in inner {
+        let rows: Vec<[f64; 4]> =
+            h.get(*i).ok_or("nurbs.err.sections_order")?.iter().map(|q| [vv[0] * q[3], vv[1] * q[3], vv[2] * q[3], 0.0]).collect();
+        match out.iter_mut().find(|e| e.0 == *i) {
+            Some(e) => e.1 = rows,
+            None => out.push((*i, rows)),
+        }
+    }
+    out.sort_by_key(|e| e.0);
+    Ok(Some(out))
 }
 
 /// `loft(sections, {degree, params, kind, d0, d1})`: one interpolation per control-point column, all sharing the
-/// homogeneous values, so rational sections stay exact. (The JS d0/d1-as-function option of MW.408 is open.)
+/// homogeneous values, so rational sections stay exact.
 pub fn loft(
     sections: &[Curve],
     degree: usize,
@@ -170,14 +235,26 @@ pub fn loft(
     d0: Option<&[[f64; 4]]>,
     d1: Option<&[[f64; 4]]>,
 ) -> Result<Loft, &'static str> {
+    fn wrap(d: Option<&[[f64; 4]]>) -> LoftRows<'_> {
+        d.map_or(LoftRows::None, LoftRows::Rows)
+    }
+    loft_opts(sections, &LoftOpts { degree, params: params_in, kind, d0: wrap(d0), d1: wrap(d1), ..LoftOpts::default() })
+}
+
+/// `loft` with every 0.17 option: second-derivative rows at the ends (`dd0`, `dd1`), end rows made from the sections, a ring
+/// (`closed`) and derivatives at inner sections (`inner`).
+pub fn loft_opts(sections: &[Curve], o: &LoftOpts) -> Result<Loft, &'static str> {
     if sections.len() < 2 {
         return Err("nurbs.err.sections");
     }
+    if o.closed {
+        return loft_closed(sections, o);
+    }
     let cs = compatible(sections)?;
     let h: Vec<Vec<[f64; 4]>> = cs.iter().map(hcvs).collect();
-    let t: Vec<f64> = match params_in {
+    let t: Vec<f64> = match o.params {
         Some(p) => p.to_vec(),
-        None => skin_params(&h, kind),
+        None => skin_params(&h, o.kind),
     };
     for k in 1..t.len() {
         if !(t[k] > t[k - 1]) {
@@ -186,9 +263,57 @@ pub fn loft(
     }
     let cols = h[0].len();
     let lists: Vec<Vec<[f64; 4]>> = (0..cols).map(|i| h.iter().map(|row| row[i]).collect()).collect();
-    let r = f::interpolate_many(&lists, &t, degree, d0, d1)?;
+    let ctx = LoftCtx { cs: &cs, h: &h, t: &t };
+    let rows_of = |r: LoftRows| -> Option<Vec<[f64; 4]>> {
+        match r {
+            LoftRows::None => None,
+            LoftRows::Rows(x) => Some(x.to_vec()),
+            LoftRows::With(f) => f(&ctx),
+        }
+    };
+    let (e0, e1, g0, g1) = (rows_of(o.d0), rows_of(o.d1), rows_of(o.dd0), rows_of(o.dd1));
+    let di = inner_rows(o.inner, &h)?;
+    let r = f::interpolate_many_opts(
+        &lists,
+        &t,
+        o.degree,
+        &f::ManyOpts { d0: e0.as_deref(), d1: e1.as_deref(), dd0: g0.as_deref(), dd1: g1.as_deref(), di: di.as_deref() },
+    )?;
     let surface = from_h_grid(cs[0].deg, r.deg, &cs[0].knots, &r.knots, &r.rows);
-    Ok(Loft { surface, params: t })
+    Ok(Loft { surface, params: t, closed: false })
+}
+
+/// MW.1662: a ring. The last section joins the first; the surface is periodic in the loft direction (degree 1: straight between
+/// neighbours). `params`: one per section and the one at which the first comes round again, from 0 to 1.
+fn loft_closed(sections: &[Curve], o: &LoftOpts) -> Result<Loft, &'static str> {
+    if sections.len() < 3 {
+        return Err("nurbs.err.sections");
+    }
+    let cs = compatible(sections)?;
+    let h: Vec<Vec<[f64; 4]>> = cs.iter().map(hcvs).collect();
+    let m = h.len();
+    let t: Vec<f64> = match o.params {
+        Some(p) => p.to_vec(),
+        None => {
+            let mut ring = h.clone();
+            ring.push(h[0].clone());
+            skin_params(&ring, o.kind)
+        }
+    };
+    for k in 1..t.len() {
+        if !(t[k] > t[k - 1]) {
+            return Err("nurbs.err.sections_order");
+        }
+    }
+    let cols = h[0].len();
+    let lists: Vec<Vec<[f64; 4]>> = (0..cols).map(|i| h.iter().map(|row| row[i]).collect()).collect();
+    let di = inner_rows(o.inner, &h)?;
+    let r = f::interpolate_closed(&lists, &t, o.degree, di.as_deref())?;
+    if m + 1 != t.len() {
+        return Err("nurbs.err.sections_order");
+    }
+    let surface = from_h_grid(cs[0].deg, r.deg, &cs[0].knots, &r.knots, &r.rows);
+    Ok(Loft { surface, params: t, closed: true })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -291,14 +416,19 @@ fn place_profile(profile: &Curve, f0: &Frame, f: &Frame, scale: f64, twist: f64)
     Curve { deg: profile.deg, knots: profile.knots.clone(), cvs, w: profile.w.clone() }
 }
 
-fn sweep_by<F: Fn(&[f64]) -> Vec<Curve>>(place: F, tol: f64, max_sections: usize, degree: usize) -> Result<(Surface, f64), &'static str> {
+fn sweep_by<F: Fn(&[f64]) -> Result<Vec<Curve>, &'static str>>(
+    place: F,
+    tol: f64,
+    max_sections: usize,
+    degree: usize,
+) -> Result<(Surface, f64), &'static str> {
     let mut n = 4usize;
     loop {
         let ts: Vec<f64> = (0..=n).map(|i| i as f64 / n as f64).collect();
-        let secs = place(&ts);
+        let secs = place(&ts)?;
         let l = loft(&secs, degree, Some(&ts), "chord", None, None)?;
         let mids: Vec<f64> = (0..n).map(|i| (ts[i] + ts[i + 1]) / 2.0).collect();
-        let refs = place(&mids);
+        let refs = place(&mids)?;
         let mut dev = 0.0_f64;
         for (k, &vv) in mids.iter().enumerate() {
             let sec = &refs[k];
@@ -329,16 +459,42 @@ pub fn sweep1(
     twist: Option<&dyn Fn(f64) -> f64>,
     max_sections: usize,
 ) -> Result<(Surface, f64), &'static str> {
+    sweep1_to(profile, rail, tol, frame, up, scale, twist, max_sections, false)
+}
+
+/// `sweep1` with the 0.17 option `toPoint` (MW.1633): the section runs down to nothing at the rail's far end (the scale is then
+/// `1 - t`, whatever `scale` is).
+pub fn sweep1_to(
+    profile: &Curve,
+    rail: &Curve,
+    tol: f64,
+    frame: &str,
+    up: Option<[f64; 3]>,
+    scale: Option<&dyn Fn(f64) -> f64>,
+    twist: Option<&dyn Fn(f64) -> f64>,
+    max_sections: usize,
+    to_point: bool,
+) -> Result<(Surface, f64), &'static str> {
     let r = reparam(rail, 0.0, 1.0);
     let pr = reparam(profile, 0.0, 1.0);
+    let down = |t: f64| 1.0 - t;
+    let mut scale = scale;
+    if to_point {
+        let al = crate::nurbs_curve::arc_length(&r, None, None);
+        if v::dist(&crate::nurbs_curve::point(&r, 0.0), &crate::nurbs_curve::point(&r, 1.0)) <= 1e-6 * (if al == 0.0 { 1.0 } else { al }) {
+            return Err("nurbs.err.sweep_point_closed");
+        }
+        scale = Some(&down);
+    }
     let f0 = frames(&r, &[0.0], frame, up)[0];
     sweep_by(
         |ts| {
             let fs = frames(&r, ts, frame, up);
-            ts.iter()
+            Ok(ts
+                .iter()
                 .enumerate()
                 .map(|(k, &t)| place_profile(&pr, &f0, &fs[k], scale.map_or(1.0, |s| s(t)), twist.map_or(0.0, |w| w(t))))
-                .collect()
+                .collect())
         },
         tol,
         max_sections,
@@ -355,14 +511,58 @@ pub fn sweep2(
     keep_height: bool,
     max_sections: usize,
 ) -> Result<(Surface, f64), &'static str> {
+    sweep2_to(profile, rail1, rail2, tol, keep_height, max_sections, false)
+}
+
+/// `sweep2` with the 0.17 option `toPoint` (MW.1633): the rails meet at their far ends and the section runs down to nothing there.
+/// Without it, rails that meet at their far ends (while apart at the start) are refused (`rails_meet_end`).
+pub fn sweep2_to(
+    profile: &Curve,
+    rail1: &Curve,
+    rail2: &Curve,
+    tol: f64,
+    keep_height: bool,
+    max_sections: usize,
+    to_point: bool,
+) -> Result<(Surface, f64), &'static str> {
+    let cp = crate::nurbs_curve::point;
     let r1 = reparam(rail1, 0.0, 1.0);
     let r2 = reparam(rail2, 0.0, 1.0);
     let pr = reparam(profile, 0.0, 1.0);
-    let frame_at = |t: f64| -> Result<([f64; 3], [f64; 3], [f64; 3], [f64; 3], f64), &'static str> {
-        let a = crate::nurbs_curve::point(&r1, t);
-        let bp = crate::nurbs_curve::point(&r2, t);
+    // MW.1633: how far apart the rails start, and whether they meet at their far ends
+    let wide = v::dist(&cp(&r1, 0.0), &cp(&r2, 0.0));
+    let meet = (1e-6 * wide).max(1e-9);
+    let ends_meet = v::dist(&cp(&r1, 1.0), &cp(&r2, 1.0)) <= meet;
+    if to_point && !ends_meet {
+        return Err("nurbs.err.sweep_point_apart");
+    }
+    if !to_point && ends_meet && wide > meet {
+        return Err("nurbs.err.rails_meet_end");
+    }
+    if to_point {
+        let al = crate::nurbs_curve::arc_length(&r1, None, None);
+        if v::dist(&cp(&r1, 0.0), &cp(&r1, 1.0)) <= 1e-6 * (if al == 0.0 { 1.0 } else { al }) {
+            return Err("nurbs.err.sweep_point_closed");
+        }
+        let mut last: Option<Vec<f64>> = None;
+        for i in 0..256 {
+            let x = v::sub(&cp(&r2, i as f64 / 256.0), &cp(&r1, i as f64 / 256.0));
+            if v::len(&x) <= meet || last.as_ref().is_some_and(|l| v::dot(&x, l) < 0.0 && v::len(&x) < wide * 0.05) {
+                return Err("nurbs.err.rails_meet");
+            }
+            last = Some(x);
+        }
+    }
+    type Fr = ([f64; 3], [f64; 3], [f64; 3], [f64; 3], f64);
+    let frame_at = |t: f64| -> Result<Fr, &'static str> {
+        let a = cp(&r1, t);
+        let bp = cp(&r2, t);
         let x = v::sub(&bp, &a);
         let d = v::len(&x);
+        if to_point && t >= 1.0 {
+            let o = v::mul(&v::add(&a, &bp), 0.5);
+            return Ok(([o[0], o[1], o[2]], [0.0; 3], [0.0; 3], [0.0; 3], 0.0));
+        }
         if d < 1e-12 {
             return Err("nurbs.err.rails_meet");
         }
@@ -371,14 +571,11 @@ pub fn sweep2(
         let t2 = crate::nurbs_curve::tangent(&r2, t);
         let mut z = v::add(&t1, &t2);
         z = v::sub(&z, &v::mul(&xx, v::dot(&z, &xx)));
-        let mut zv = {
-            let q = v::norm(&z);
-            [q[0], q[1], q[2]]
-        };
-        if v::len(&zv) < 1e-12 {
-            let p = crate::nurbs_vec::perp([xx[0], xx[1], xx[2]]);
-            zv = p;
+        if v::len(&z) < 1e-12 {
+            z = crate::nurbs_vec::perp([xx[0], xx[1], xx[2]]).to_vec();
         }
+        let q = v::norm(&z);
+        let zv = [q[0], q[1], q[2]];
         let y = v::cross(zv, [xx[0], xx[1], xx[2]]);
         Ok((a, [xx[0], xx[1], xx[2]], y, zv, d))
     };
@@ -397,23 +594,21 @@ pub fn sweep2(
             [v::dot(&d, &g0x), v::dot(&d, &g0y), v::dot(&d, &g0z)]
         })
         .collect();
-    let prc = pr.clone();
-    let localc = local.clone();
     sweep_by(
         |ts| {
             ts.iter()
                 .map(|&t| {
-                    let (go, gx, gy, gz, gd) = frame_at(t).unwrap_or((g0o, g0x, g0y, g0z, g0d));
+                    let (go, gx, gy, gz, gd) = frame_at(t)?;
                     let s = gd / g0d;
-                    let sh = if keep_height { 1.0 } else { s };
-                    let cvs: Vec<[f64; 3]> = localc
+                    let sh = if keep_height { if to_point { 1.0 - t } else { 1.0 } } else { s };
+                    let cvs: Vec<[f64; 3]> = local
                         .iter()
                         .map(|&[a, b, c]| {
                             let q = v::add(&go, &v::add(&v::add(&v::mul(&gx, a * s), &v::mul(&gy, b * sh)), &v::mul(&gz, c * sh)));
                             [q[0], q[1], q[2]]
                         })
                         .collect();
-                    Curve { deg: prc.deg, knots: prc.knots.clone(), cvs, w: prc.w.clone() }
+                    Ok(Curve { deg: pr.deg, knots: pr.knots.clone(), cvs, w: pr.w.clone() })
                 })
                 .collect()
         },
@@ -833,6 +1028,12 @@ pub fn network(profiles: &[Curve], guides: &[Curve], tol: f64, fit_tol: Option<f
 /// span's polynomial; exact, the joint knot left at multiplicity p). Returns the new surface and the length/joint
 /// actually reached.
 pub fn extend(s: &Surface, edge: &str, length: f64) -> Result<(Surface, f64, f64), &'static str> {
+    extend_at(s, edge, length, 0.5)
+}
+
+/// `extend(s, edge, length, { at })` (0.17): the added length is measured along the iso-curve across the edge at `at` (a share of the
+/// other direction; the middle by default).
+pub fn extend_at(s: &Surface, edge: &str, length: f64, at: f64) -> Result<(Surface, f64, f64), &'static str> {
     if !(length > 0.0) {
         return Err("nurbs.err.length");
     }
@@ -906,11 +1107,11 @@ pub fn extend(s: &Surface, edge: &str, length: f64) -> Result<(Surface, f64, f64
     };
     let len_of = |du: f64| -> f64 {
         let (_, ext) = build(du);
-        let c = crate::nurbs_surface::iso_curve(&ext, 'v', 0.5);
+        let c = crate::nurbs_surface::iso_curve(&ext, 'v', at);
         crate::nurbs_curve::arc_length(&c, None, None)
     };
     let d0_den = {
-        let d = crate::nurbs_surface::derivs(&w, 1.0, 0.5, 1);
+        let d = crate::nurbs_surface::derivs(&w, 1.0, at, 1);
         let l = v::len(&d[1][0]);
         if l == 0.0 { 1.0 } else { l }
     };
@@ -1271,4 +1472,326 @@ pub fn surface_distance(a: &Surface, b: &Surface) -> (f64, [usize; 2]) {
         }
     }
     (max, [us.len(), vs.len()])
+}
+
+// ------------------------------------------------------------------------------------------------ 0.17: extendStraight
+
+/// What [`extend_straight`] reports (`report`): the strip's edge `v0` is on the edge.
+#[derive(Clone, Debug)]
+pub struct StraightReport {
+    pub angle: f64,
+    pub length_start: f64,
+    pub length_end: f64,
+    pub vary: String,
+    pub fit_error: f64,
+    pub tol: f64,
+    pub gap: f64,
+    pub meet_angle: f64,
+    /// `none`, `G0` or `G1`.
+    pub cls: &'static str,
+    pub reversed: bool,
+}
+
+/// The options of [`extend_straight`] (`{ length, lengthEnd, vary, angle, tol }`).
+#[derive(Clone, Debug)]
+pub struct StraightOpts {
+    pub length: f64,
+    /// `None`: the same as `length`.
+    pub length_end: Option<f64>,
+    /// `linear` or `smooth`.
+    pub vary: String,
+    pub angle: f64,
+    pub tol: f64,
+}
+impl Default for StraightOpts {
+    fn default() -> Self {
+        StraightOpts { length: f64::NAN, length_end: None, vary: "linear".into(), angle: 0.0, tol: 0.01 }
+    }
+}
+
+type P3 = [f64; 3];
+fn p_add(a: P3, b: P3) -> P3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn p_sub(a: P3, b: P3) -> P3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn p_mul(a: P3, t: f64) -> P3 {
+    [a[0] * t, a[1] * t, a[2] * t]
+}
+fn p_dot(a: P3, b: P3) -> f64 {
+    let mut t = 0.0;
+    t += a[0] * b[0];
+    t += a[1] * b[1];
+    t += a[2] * b[2];
+    t
+}
+fn p_len(a: P3) -> f64 {
+    p_dot(a, a).sqrt()
+}
+fn p_norm(a: P3) -> P3 {
+    let l = p_len(a);
+    if l > 1e-300 { p_mul(a, 1.0 / l) } else { [0.0; 3] }
+}
+fn p_dist(a: P3, b: P3) -> f64 {
+    p_len(p_sub(a, b))
+}
+
+/// The curve on `c`'s knots and weights whose points are nearest `target(t)`, ends exact: (far curve, greatest error).
+fn far_curve(c: &Curve, target: &dyn Fn(f64) -> Result<P3, &'static str>) -> Result<(Curve, f64), &'static str> {
+    let p = c.deg;
+    let u = &c.knots;
+    let n = c.cvs.len();
+    let w: Vec<f64> = c.w.clone().unwrap_or_else(|| vec![1.0; n]);
+    let ks = distinct_knots(u, crate::nurbs_basis::KTOL);
+    let per = (2 * p + 2).max(8);
+    let mut ts: Vec<f64> = Vec::new();
+    for i in 0..ks.len().saturating_sub(1) {
+        for k in 0..per {
+            ts.push(ks[i].0 + (ks[i + 1].0 - ks[i].0) * k as f64 / per as f64);
+        }
+    }
+    ts.push(1.0);
+    let basis = |t: f64| -> Vec<f64> {
+        let k = crate::nurbs_basis::find_span(n - 1, p, t, u);
+        let nb = crate::nurbs_basis::basis_funs(k, t, p, u);
+        let mut row = vec![0.0; n];
+        let mut sum = 0.0;
+        for a in 0..=p {
+            let i = (k + a).wrapping_sub(p);
+            if let (Some(r), Some(wi)) = (row.get_mut(i), w.get(i)) {
+                *r = nb.get(a).copied().unwrap_or(0.0) * wi;
+                sum += *r;
+            }
+        }
+        row.iter().map(|x| x / sum).collect()
+    };
+    let first = target(0.0)?;
+    let last = target(1.0)?;
+    let mut cvs: Vec<P3> = (0..n)
+        .map(|i| {
+            if i == 0 {
+                first
+            } else if i == n - 1 {
+                last
+            } else {
+                [0.0; 3]
+            }
+        })
+        .collect();
+    let m = n.saturating_sub(2);
+    if m > 0 {
+        let mut a: Vec<Vec<f64>> = vec![vec![0.0; m]; m];
+        let mut r: Vec<Vec<f64>> = vec![vec![0.0; 3]; m];
+        for &t in &ts {
+            let row = basis(t);
+            let q = p_sub(target(t)?, p_add(p_mul(first, row[0]), p_mul(last, row[n - 1])));
+            for aa in 0..m {
+                if row[aa + 1] == 0.0 {
+                    continue;
+                }
+                for b in 0..m {
+                    a[aa][b] += row[aa + 1] * row[b + 1];
+                }
+                for d in 0..3 {
+                    r[aa][d] += row[aa + 1] * q[d];
+                }
+            }
+        }
+        let x = v::solve(&a, &r).ok_or("nurbs.err.fit_singular")?;
+        for (i, xi) in x.iter().enumerate() {
+            cvs[i + 1] = [xi[0], xi[1], xi[2]];
+        }
+    }
+    let far = Curve { deg: p, knots: u.clone(), cvs, w: c.w.clone() };
+    let mut error = 0.0_f64;
+    for i in 0..ts.len().saturating_sub(1) {
+        for t in [ts[i], (ts[i] + ts[i + 1]) / 2.0] {
+            error = js_max(error, p_dist(crate::nurbs_curve::point(&far, t), target(t)?));
+        }
+    }
+    Ok((far, error))
+}
+
+fn js_max(a: f64, b: f64) -> f64 {
+    crate::js::max(a, b)
+}
+
+/// `extendStraight(s, edge, { length, lengthEnd, vary, angle, tol })` (MW.1368): a new surface that leaves `edge` of `s` straight,
+/// tangent to it (angle 0) or tilted by `angle` degrees about the edge towards the front of the surface. `length` (mm) at the start
+/// of the edge; `lengthEnd` at its end, changing evenly (`linear`) or eased (`smooth`, 3f^2 - 2f^3) with the distance f along the edge.
+/// The strip is the ruled surface from the edge curve to a far curve fitted to P + L*D within `tol` (on the edge curve's own knots
+/// and weights, more knots when needed), its front on the same side as the first surface.
+pub fn extend_straight(s: &Surface, edge: &str, o: &StraightOpts) -> Result<(Surface, StraightReport), &'static str> {
+    use crate::nurbs_surface as sf;
+    let l0 = o.length;
+    let l1 = o.length_end.unwrap_or(l0);
+    let deg = o.angle;
+    let want = o.tol;
+    if !(l0 > 0.0 && l1 > 0.0 && l0.is_finite() && l1.is_finite()) {
+        return Err("nurbs.err.length");
+    }
+    if !(deg >= -90.0 && deg <= 90.0) {
+        return Err("nurbs.err.extend_angle");
+    }
+    if !["linear", "smooth"].contains(&o.vary.as_str()) || !(want > 0.0) {
+        return Err("nurbs.err.extend_opt");
+    }
+    let e = sf::edge_params(s, edge)?;
+    let mut c = reparam(&sf::edge_curve(s, edge)?, 0.0, 1.0);
+    let size = sf::size(s);
+    let len = crate::nurbs_curve::arc_length(&c, None, None);
+    if !(len > 1e-7 * size) {
+        return Err("nurbs.err.extend_pole");
+    }
+    use crate::jsmath::JsMath;
+    let th = deg * core::f64::consts::PI / 180.0;
+    let (cos, sin) = (th.jcos(), th.jsin());
+    let along = e.dir == 'u';
+    struct Raw {
+        uv: (f64, f64),
+        p: P3,
+        dc: P3,
+        t: P3,
+    }
+    let raw = |t: f64| -> Result<Raw, &'static str> {
+        let uv = sf::edge_uv(s, edge, e.a + (e.b - e.a) * t)?;
+        let d = sf::derivs(s, uv.0, uv.1, 1);
+        let g = |i: usize, j: usize| d.get(i).and_then(|r| r.get(j)).copied().unwrap_or([0.0; 3]);
+        let dc = p_mul(if along { g(1, 0) } else { g(0, 1) }, -(e.inward as f64));
+        let tt = if along { g(0, 1) } else { g(1, 0) };
+        Ok(Raw { uv, p: g(0, 0), dc, t: tt })
+    };
+    let span = |d: (f64, f64)| d.1 - d.0;
+    let tiny = 1e-9 * size / js_max(span(sf::domain_u(s)), span(sf::domain_v(s)));
+    struct Fr {
+        p: P3,
+        t: P3,
+        d: P3,
+        n: P3,
+    }
+    let frame = |t: f64| -> Result<Fr, &'static str> {
+        let mut f = raw(t)?;
+        // one point where the net pinches (a corner beside a collapsed edge): read the direction just inside the edge
+        for h in [1e-7, 1e-5, 1e-3] {
+            if p_len(f.dc) > tiny && p_len(f.t) > tiny {
+                break;
+            }
+            let g = raw(if t < 0.5 { t + h } else { t - h })?;
+            f = Raw { p: f.p, ..g };
+        }
+        if !(p_len(f.dc) > tiny) {
+            return Err("nurbs.err.extend_flat");
+        }
+        if !(p_len(f.t) > tiny) {
+            return Err("nurbs.err.extend_pole");
+        }
+        Ok(Fr { p: f.p, t: p_norm(f.t), d: p_norm(f.dc), n: sf::normal(s, f.uv.0, f.uv.1) })
+    };
+    // D turned about T towards N: the part along the edge is kept, the part across it turns
+    let turned = |f: &Fr| -> Result<P3, &'static str> {
+        if th == 0.0 {
+            return Ok(f.d);
+        }
+        let par = p_mul(f.t, p_dot(f.d, f.t));
+        let perp = p_sub(f.d, par);
+        let r = p_len(perp);
+        if !(r > 1e-9) {
+            return Err("nurbs.err.extend_flat");
+        }
+        Ok(p_add(par, p_add(p_mul(perp, cos), p_mul(f.n, r * sin))))
+    };
+    let cache: std::cell::RefCell<std::collections::HashMap<u64, P3>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    let goal = crate::js::min(want, 5e-4 * crate::js::min(l0, l1));
+    const MAX: usize = 200;
+    let mut best: Option<(Curve, Curve, f64)> = None;
+    loop {
+        let cc = c.clone();
+        // how far along the edge (0..1 of its arc length) parameter t is
+        let fraction = |t: f64| -> f64 {
+            if t <= 0.0 {
+                0.0
+            } else if t >= 1.0 {
+                1.0
+            } else if (l1 - l0).abs() == 0.0 {
+                t
+            } else {
+                crate::nurbs_curve::arc_length(&cc, Some(0.0), Some(t)) / len
+            }
+        };
+        let length_at = |t: f64| -> f64 {
+            if l1 == l0 {
+                return l0;
+            }
+            let mut f = fraction(t);
+            if o.vary == "smooth" {
+                f = f * f * (3.0 - 2.0 * f);
+            }
+            l0 + (l1 - l0) * f
+        };
+        let target = |t: f64| -> Result<P3, &'static str> {
+            if let Some(q) = cache.borrow().get(&t.to_bits()) {
+                return Ok(*q);
+            }
+            let f = frame(t)?;
+            let q = p_add(f.p, p_mul(turned(&f)?, length_at(t)));
+            cache.borrow_mut().insert(t.to_bits(), q);
+            Ok(q)
+        };
+        let (far, error) = far_curve(&c, &target)?;
+        if best.as_ref().is_none_or(|b| error < b.2) {
+            best = Some((c.clone(), far, error));
+        }
+        if error <= goal {
+            break;
+        }
+        if c.deg < 3 {
+            c = elevate(&c, 3 - c.deg)?;
+            continue;
+        }
+        let ks = distinct_knots(&c.knots, crate::nurbs_basis::KTOL);
+        if c.cvs.len() + ks.len() - 1 > MAX {
+            break;
+        }
+        let mids: Vec<f64> = (0..ks.len() - 1).map(|i| (ks[i].0 + ks[i + 1].0) / 2.0).collect();
+        c = crate::nurbs_curve::refine(&c, &mids)?;
+    }
+    let (best_edge, best_far, best_err) = best.ok_or("nurbs.err.extend_flat")?;
+    let mut surface = ruled(&best_edge, &best_far)?;
+    // the strip's normal is T x D (before any turn): point it the same way as the first surface's
+    let mut side = 0.0;
+    for t in [0.5, 0.25, 0.75, 0.1, 0.9] {
+        let f = frame(t)?;
+        side = p_dot(crate::nurbs_vec::cross(f.t, f.d), f.n);
+        if side.abs() > 1e-6 {
+            break;
+        }
+    }
+    let reversed = side < 0.0;
+    if reversed {
+        surface = sf::reverse(&surface, 'u')?;
+    }
+    let m = crate::nurbs_continuity::surface_edge(s, edge, &surface, "v0", 33, &crate::nurbs_continuity::TOL)?;
+    let cls = if !(m.gap <= m.tol.g0) {
+        "none"
+    } else if m.angle <= m.tol.g1 {
+        "G1"
+    } else {
+        "G0"
+    };
+    Ok((
+        surface,
+        StraightReport {
+            angle: deg,
+            length_start: l0,
+            length_end: l1,
+            vary: o.vary.clone(),
+            fit_error: best_err,
+            tol: want,
+            gap: m.gap,
+            meet_angle: m.angle,
+            cls,
+            reversed,
+        },
+    ))
 }
