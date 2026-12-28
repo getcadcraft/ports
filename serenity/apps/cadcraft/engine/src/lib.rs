@@ -47,6 +47,7 @@ pub mod lang;
 pub mod lasso;
 pub mod lisp;
 pub mod mytools;
+pub mod plot_windows;
 pub mod prompt;
 pub mod propextra;
 pub mod props;
