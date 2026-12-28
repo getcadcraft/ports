@@ -320,7 +320,7 @@ fn within(v: Option<&Value>, lim: [f64; 2]) -> bool {
     finite_in(v, lim[0], lim[1]).is_some()
 }
 /// `Object.entries(o)` order: integer-like keys ascending first, then the rest as they were set.
-fn js_entries(o: &Map<String, Value>) -> Vec<(&String, &Value)> {
+pub(crate) fn js_entries(o: &Map<String, Value>) -> Vec<(&String, &Value)> {
     let is_index = |k: &str| {
         k == "0"
             || (k.as_bytes().first().is_some_and(|c| (b'1'..=b'9').contains(c))

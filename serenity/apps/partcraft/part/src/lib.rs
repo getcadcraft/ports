@@ -62,6 +62,7 @@ pub mod asm_place;
 pub mod asm_place17;
 pub mod asm_print;
 pub mod asm_print_plate;
+pub mod asm_read17;
 pub mod asm_rest;
 pub mod asm_rows;
 pub mod asm_simplify;
