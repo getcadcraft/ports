@@ -27,6 +27,7 @@ pub mod engine_step;
 pub mod geo;
 pub mod js_json;
 pub mod jsmath;
+pub mod jsregex;
 pub mod model;
 pub mod places;
 pub mod props;
