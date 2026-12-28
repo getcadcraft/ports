@@ -24,8 +24,10 @@
 pub mod engine_geom;
 pub mod engine_step;
 pub mod geo;
+pub mod js_json;
 pub mod jsmath;
 pub mod model;
+pub mod places;
 pub mod props;
 pub mod schema;
 pub mod step;
