@@ -66,7 +66,8 @@ pub fn phase_scene_of(scene: &J, mode: Option<&J>, pale: bool, edges: Option<&dy
     if !is_obj(Some(scene)) || (m == "all" && !pale) {
         return scene.clone();
     }
-    let any = list(get(scene, "walls")).iter().any(|w| truthy(get(w, "phase"))) || list(get(scene, "symbols")).iter().any(|s| truthy(get(s, "phase")));
+    let any = list(get(scene, "walls")).iter().any(|w| truthy(get(w, "phase")))
+        || list(get(scene, "symbols")).iter().any(|s| truthy(get(s, "phase")));
     if !any {
         return scene.clone();
     }

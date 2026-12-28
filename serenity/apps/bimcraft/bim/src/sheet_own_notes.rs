@@ -66,7 +66,10 @@ pub fn clean_set(raw: Option<&J>) -> J {
     m.insert("name".into(), jstr(&one_line(raw.and_then(|r| get(r, "name")), MAX_SET_NAME)));
     m.insert("text".into(), jstr(&js::slice16(&text, MAX_SET_TEXT)));
     let pt = sval(raw.and_then(|r| get(r, "privateTo")));
-    let ok = { let b = pt.as_bytes(); !b.is_empty() && b.len() <= 12 && b[0].is_ascii_lowercase() && b[1..].iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) };
+    let ok = {
+        let b = pt.as_bytes();
+        !b.is_empty() && b.len() <= 12 && b[0].is_ascii_lowercase() && b[1..].iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    };
     if ok {
         m.insert("privateTo".into(), jstr(&pt));
     }
@@ -172,11 +175,12 @@ pub fn parse_markup(text: &str) -> Vec<Block> {
             continue;
         }
         let cap = |re: &Option<Regex>| re.as_ref().and_then(|r| r.captures(&body)).and_then(|c| c.get(1)).map(|m| m.as_str().to_string());
-        let mut push = |out: &mut Vec<Block>, kind: &'static str, text: String, nn: Option<usize>, gap: &mut bool, open: &mut Option<usize>| {
-            out.push(Block { kind, text, n: nn, gap: *gap });
-            *gap = false;
-            *open = if kind == "heading" { None } else { Some(out.len() - 1) };
-        };
+        let mut push =
+            |out: &mut Vec<Block>, kind: &'static str, text: String, nn: Option<usize>, gap: &mut bool, open: &mut Option<usize>| {
+                out.push(Block { kind, text, n: nn, gap: *gap });
+                *gap = false;
+                *open = if kind == "heading" { None } else { Some(out.len() - 1) };
+            };
         if let Some(t) = cap(&heading) {
             n = 0;
             push(&mut out, "heading", t, None, &mut gap, &mut open);
@@ -281,7 +285,14 @@ struct Unit {
     lines: Vec<Line>,
     h: f64,
 }
-fn units(blocks: &[Block], col_width: f64, size: f64, measure: &dyn Fn(&str, f64, bool) -> f64, values: Option<&J>, unfilled: &mut Vec<String>) -> Vec<Unit> {
+fn units(
+    blocks: &[Block],
+    col_width: f64,
+    size: f64,
+    measure: &dyn Fn(&str, f64, bool) -> f64,
+    values: Option<&J>,
+    unfilled: &mut Vec<String>,
+) -> Vec<Unit> {
     let mut out: Vec<Unit> = Vec::new();
     let mut keep: Option<Unit> = None;
     for b in blocks {
@@ -303,7 +314,13 @@ fn units(blocks: &[Block], col_width: f64, size: f64, measure: &dyn Fn(&str, f64
                 size: sz,
                 bold: head,
                 h: lead_of(sz),
-                mark: if i == 0 && b.kind == "num" { Some(format!("{}.", b.n.unwrap_or(0))) } else if i == 0 && b.kind == "bullet" { Some("\u{2022}".to_string()) } else { None },
+                mark: if i == 0 && b.kind == "num" {
+                    Some(format!("{}.", b.n.unwrap_or(0)))
+                } else if i == 0 && b.kind == "bullet" {
+                    Some("\u{2022}".to_string())
+                } else {
+                    None
+                },
                 gap: 0.0,
             })
             .collect();
@@ -402,10 +419,9 @@ pub fn lay_out_notes(set: Option<&J>, o: &NotesOpts) -> J {
     let mut cols = if tallest <= o.height { pack(&list, o.height) } else { Vec::new() };
     let mut overflow = 0usize;
     if !cols.is_empty() && cols.len() <= n {
-        let (mut lo, mut hi) = (tallest, o.height);
+        let mut lo = tallest;
+        let mut hi = if n > 1 { js::min(o.height, list.iter().fold(0.0, |a, u| a + u.gap + u.h)) } else { o.height };
         if n > 1 {
-            let total = list.iter().fold(0.0, |a, u| a + u.gap + u.h);
-            hi = js::min(o.height, total);
             let mut i = 0;
             while i < 40 && hi - lo > 0.05 {
                 let mid = (lo + hi) / 2.0;
@@ -487,7 +503,14 @@ pub fn own_notes_items(layout: &J, x: f64, y: f64) -> Vec<J> {
                 for l in ls {
                     let (dy, dx, size) = (num(get(l, "dy")), num(get(l, "dx")), get(l, "size").cloned().unwrap_or(J::Null));
                     if let Some(mk) = get(l, "mark").filter(|m| truthy(Some(m))) {
-                        out.push(jobj(vec![("t", jstr("text")), ("s", mk.clone()), ("x", jnum(left)), ("y", jnum(y - dy)), ("size", size.clone()), ("align", jstr("left"))]));
+                        out.push(jobj(vec![
+                            ("t", jstr("text")),
+                            ("s", mk.clone()),
+                            ("x", jnum(left)),
+                            ("y", jnum(y - dy)),
+                            ("size", size.clone()),
+                            ("align", jstr("left")),
+                        ]));
                     }
                     let mut m = Map::new();
                     m.insert("t".into(), jstr("text"));
@@ -512,7 +535,11 @@ pub fn clean_calc_set(raw: Option<&J>) -> J {
     let id = sval(raw.and_then(|r| get(r, "id")));
     let id = if id_like(&id, "calc-") { id } else { String::new() };
     let text = ctrl_keep_nl(&nl(&sval(raw.and_then(|r| get(r, "text")))));
-    jobj(vec![("id", jstr(&id)), ("name", jstr(&one_line(raw.and_then(|r| get(r, "name")), MAX_SET_NAME))), ("text", jstr(&js::slice16(&text, MAX_CALC_TEXT)))])
+    jobj(vec![
+        ("id", jstr(&id)),
+        ("name", jstr(&one_line(raw.and_then(|r| get(r, "name")), MAX_SET_NAME))),
+        ("text", jstr(&js::slice16(&text, MAX_CALC_TEXT))),
+    ])
 }
 /// `cleanCalcPlaced(raw)`.
 pub fn clean_calc_placed(raw: Option<&J>) -> Vec<J> {
@@ -545,7 +572,9 @@ pub fn lay_out_calc(set: Option<&J>, calc: Option<&J>, width: f64, height: f64, 
     let mut rules: Vec<J> = Vec::new();
     let mut y = 0.0;
     let mut overflow = 0usize;
-    let line = |s: &str, dx: f64, dy: f64, sz: f64, bold: bool| jobj(vec![("s", jstr(s)), ("dx", jnum(dx)), ("dy", jnum(dy)), ("size", jnum(sz)), ("bold", J::Bool(bold)), ("align", jstr("left"))]);
+    let line = |s: &str, dx: f64, dy: f64, sz: f64, bold: bool| {
+        jobj(vec![("s", jstr(s)), ("dx", jnum(dx)), ("dy", jnum(dy)), ("size", jnum(sz)), ("bold", J::Bool(bold)), ("align", jstr("left"))])
+    };
     for s in wrap_text(&sval(set.and_then(|x| get(x, "name"))), w - 2.0 * pad, size + 1.5, measure, true) {
         lines.push(line(&s, pad, y + (size + 1.5) * PT_MM, size + 1.5, true));
         y += head;
@@ -563,8 +592,7 @@ pub fn lay_out_calc(set: Option<&J>, calc: Option<&J>, width: f64, height: f64, 
         }
         row_rules.push(y);
     }
-    let mut drawn = 0usize;
-    for r in &rows {
+    for (drawn, r) in rows.iter().enumerate() {
         let is_note = get(r, "note").is_some();
         let cells: Vec<Vec<String>> = if is_note {
             vec![wrap_text(&sval(get(r, "note")), w - 2.0 * pad, size, measure, false), vec![], vec![]]
@@ -588,10 +616,11 @@ pub fn lay_out_calc(set: Option<&J>, calc: Option<&J>, width: f64, height: f64, 
         }
         y += h;
         row_rules.push(y);
-        drawn += 1;
     }
     let bottom = y;
-    let rule = |a: [f64; 2], b: [f64; 2], wd: f64, g: f64| jobj(vec![("pts", J::Array(vec![crate::jsv::jarr_f(&a), crate::jsv::jarr_f(&b)])), ("w", jnum(wd)), ("g", jnum(g))]);
+    let rule = |a: [f64; 2], b: [f64; 2], wd: f64, g: f64| {
+        jobj(vec![("pts", J::Array(vec![crate::jsv::jarr_f(&a), crate::jsv::jarr_f(&b)])), ("w", jnum(wd)), ("g", jnum(g))])
+    };
     for at in &row_rules {
         rules.push(rule([0.0, *at], [w, *at], 0.1, 0.4));
     }
@@ -602,7 +631,13 @@ pub fn lay_out_calc(set: Option<&J>, calc: Option<&J>, width: f64, height: f64, 
             rules.push(rule([at, row_rules[0]], [at, bottom], 0.1, 0.4));
         }
     }
-    jobj(vec![("width", jnum(w)), ("height", jnum(bottom)), ("lines", J::Array(lines)), ("rules", J::Array(rules)), ("overflow", jnum(overflow as f64))])
+    jobj(vec![
+        ("width", jnum(w)),
+        ("height", jnum(bottom)),
+        ("lines", J::Array(lines)),
+        ("rules", J::Array(rules)),
+        ("overflow", jnum(overflow as f64)),
+    ])
 }
 /// `calcItems(layout, { x, y })`: sheet items (line and text); y = the top of the block.
 pub fn calc_items(layout: &J, x: f64, y: f64) -> Vec<J> {
@@ -610,13 +645,21 @@ pub fn calc_items(layout: &J, x: f64, y: f64) -> Vec<J> {
     if let Some(J::Array(rules)) = get(layout, "rules") {
         for r in rules {
             let pts: Vec<J> = match get(r, "pts") {
-                Some(J::Array(p)) => p.iter().map(|q| match q {
-                    J::Array(v) => J::Array(vec![jnum(x + num(v.first())), jnum(y - num(v.get(1)))]),
-                    other => other.clone(),
-                }).collect(),
+                Some(J::Array(p)) => p
+                    .iter()
+                    .map(|q| match q {
+                        J::Array(v) => J::Array(vec![jnum(x + num(v.first())), jnum(y - num(v.get(1)))]),
+                        other => other.clone(),
+                    })
+                    .collect(),
                 _ => Vec::new(),
             };
-            out.push(jobj(vec![("t", jstr("line")), ("pts", J::Array(pts)), ("w", get(r, "w").cloned().unwrap_or(J::Null)), ("g", get(r, "g").cloned().unwrap_or(J::Null))]));
+            out.push(jobj(vec![
+                ("t", jstr("line")),
+                ("pts", J::Array(pts)),
+                ("w", get(r, "w").cloned().unwrap_or(J::Null)),
+                ("g", get(r, "g").cloned().unwrap_or(J::Null)),
+            ]));
         }
     }
     if let Some(J::Array(ls)) = get(layout, "lines") {

@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value as J};
 
 use crate::js;
-use crate::jsv::{get, is_obj, jarr_f, jnum, jstr, num, parse, sval, stringify, truthy};
+use crate::jsv::{get, is_obj, jarr_f, jnum, jstr, num, parse, stringify, sval, truthy};
 
 pub const MIN_AREA: f64 = 1e4;
 const EPS: f64 = 1e-6;
@@ -82,7 +82,12 @@ pub fn clean_regions(list: Option<&J>) -> Vec<J> {
             }
         };
         let n = [nn("cut", false), nn("top", true), nn("bottom", true), nn("depth", true)];
-        if pts.len() < 3 || !pts.iter().all(|p| p[0].is_finite() && p[1].is_finite()) || !n.iter().all(|v| v.is_finite()) || area(&pts).abs() < MIN_AREA || self_crosses(&pts) {
+        if pts.len() < 3
+            || !pts.iter().all(|p| p[0].is_finite() && p[1].is_finite())
+            || !n.iter().all(|v| v.is_finite())
+            || area(&pts).abs() < MIN_AREA
+            || self_crosses(&pts)
+        {
             continue;
         }
         let rid = get(r, "id");
@@ -242,7 +247,9 @@ fn segment_pieces_flagged(a: P2, b: P2, poly: &[P2], keep_in: bool) -> Vec<Piece
             _ => runs.push([ts[i], ts[i + 1]]),
         }
     }
-    runs.iter().map(|[s, t]| (if *s == 0.0 { a } else { lerp(a, b, *s) }, if *t == 1.0 { b } else { lerp(a, b, *t) }, *s == 0.0, *t == 1.0)).collect()
+    runs.iter()
+        .map(|[s, t]| (if *s == 0.0 { a } else { lerp(a, b, *s) }, if *t == 1.0 { b } else { lerp(a, b, *t) }, *s == 0.0, *t == 1.0))
+        .collect()
 }
 /// `segmentPieces`: the pieces as end-point pairs.
 pub fn segment_pieces(a: P2, b: P2, poly: &[P2], keep_in: bool) -> Vec<(P2, P2)> {
@@ -387,7 +394,10 @@ fn drop_straight(p: &[P2]) -> Vec<P2> {
         let c = out[((i + 1) % len) as usize];
         let (ux, uy) = (c[0] - a[0], c[1] - a[1]);
         let l = hyp(ux, uy);
-        if l > 0.0 && ((b[0] - a[0]) * uy - (b[1] - a[1]) * ux).abs() / l < 1e-7 && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0.0 {
+        if l > 0.0
+            && ((b[0] - a[0]) * uy - (b[1] - a[1]) * ux).abs() / l < 1e-7
+            && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0.0
+        {
             out.remove(i as usize);
         }
         i -= 1;
@@ -633,7 +643,11 @@ fn clip_wall(w: &J, poly: &[P2], keep_in: bool) -> Option<J> {
                 .map(|b| {
                     let mut o = obj(b);
                     let paths: Vec<J> = match get(b, "paths") {
-                        Some(J::Array(ps)) => ps.iter().flat_map(|p| clip_path(&pts_of(Some(p)), poly, keep_in)).map(|r| J::Array(r.iter().map(|q| jarr_f(q)).collect())).collect(),
+                        Some(J::Array(ps)) => ps
+                            .iter()
+                            .flat_map(|p| clip_path(&pts_of(Some(p)), poly, keep_in))
+                            .map(|r| J::Array(r.iter().map(|q| jarr_f(q)).collect()))
+                            .collect(),
                         _ => Vec::new(),
                     };
                     o.insert("paths".into(), J::Array(paths));
@@ -658,7 +672,9 @@ fn clip_wall(w: &J, poly: &[P2], keep_in: bool) -> Option<J> {
     Some(J::Object(o))
 }
 fn clip_symbol(s: &J, poly: &[P2], keep_in: bool) -> Option<J> {
-    let drawn = ["lines", "thin", "dashed", "arcs", "solid", "fill", "texts"].iter().any(|k| matches!(get(s, k), Some(J::Array(a)) if !a.is_empty()));
+    let drawn = ["lines", "thin", "dashed", "arcs", "solid", "fill", "texts"]
+        .iter()
+        .any(|k| matches!(get(s, k), Some(J::Array(a)) if !a.is_empty()));
     if !drawn {
         let p = match get(s, "poly") {
             Some(J::Array(a)) if !a.is_empty() => {
@@ -691,7 +707,14 @@ fn clip_symbol(s: &J, poly: &[P2], keep_in: bool) -> Option<J> {
         }
     }
     if let Some(J::Array(ts)) = get(s, "texts") {
-        let l: Vec<J> = ts.iter().filter(|x| { let p = pt_of(get(x, "p").unwrap_or(&J::Null)); in_outline(p[0], p[1], poly) == keep_in }).cloned().collect();
+        let l: Vec<J> = ts
+            .iter()
+            .filter(|x| {
+                let p = pt_of(get(x, "p").unwrap_or(&J::Null));
+                in_outline(p[0], p[1], poly) == keep_in
+            })
+            .cloned()
+            .collect();
         left += l.len();
         out.insert("texts".into(), J::Array(l));
     }
@@ -703,7 +726,11 @@ fn clip_cut(c: &J, poly: &[P2], keep_in: bool) -> Option<J> {
             .iter()
             .map(|l| {
                 let p = pairs(&flat_of(Some(l)));
-                if p.len() > 1 && hyp(p[0][0] - p[p.len() - 1][0], p[0][1] - p[p.len() - 1][1]) < SNAP { p[..p.len() - 1].to_vec() } else { p }
+                if p.len() > 1 && hyp(p[0][0] - p[p.len() - 1][0], p[0][1] - p[p.len() - 1][1]) < SNAP {
+                    p[..p.len() - 1].to_vec()
+                } else {
+                    p
+                }
             })
             .collect(),
         _ => Vec::new(),
@@ -728,7 +755,15 @@ fn clip_cut(c: &J, poly: &[P2], keep_in: bool) -> Option<J> {
 fn clip_flat(b: &J, poly: &[P2], keep_in: bool) -> Option<J> {
     let segs = clip_segments(&flat_of(get(b, "segs")), poly, keep_in);
     let pts: Option<Vec<J>> = match get(b, "pts") {
-        Some(J::Array(a)) => Some(a.iter().filter(|q| { let p = pt_of(q); in_outline(p[0], p[1], poly) == keep_in }).cloned().collect()),
+        Some(J::Array(a)) => Some(
+            a.iter()
+                .filter(|q| {
+                    let p = pt_of(q);
+                    in_outline(p[0], p[1], poly) == keep_in
+                })
+                .cloned()
+                .collect(),
+        ),
         _ => None,
     };
     if segs.is_empty() && pts.as_ref().is_none_or(Vec::is_empty) {
@@ -751,7 +786,14 @@ fn clip_through(w: &J, poly: &[P2], keep_in: bool) -> Option<J> {
     Some(J::Object(o))
 }
 type Clip = fn(&J, &[P2], bool) -> Option<J>;
-const KINDS: [(&str, Clip); 6] = [("walls", clip_wall), ("symbols", clip_symbol), ("cut", clip_cut), ("below", clip_flat), ("above", clip_flat), ("through", clip_through)];
+const KINDS: [(&str, Clip); 6] = [
+    ("walls", clip_wall),
+    ("symbols", clip_symbol),
+    ("cut", clip_cut),
+    ("below", clip_flat),
+    ("above", clip_flat),
+    ("through", clip_through),
+];
 
 fn mask(items: Option<&J>, clip: Clip, masks: &[(Vec<P2>, bool)]) -> Vec<J> {
     let mut out: Vec<J> = match items {

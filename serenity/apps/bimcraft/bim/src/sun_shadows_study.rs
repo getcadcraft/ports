@@ -68,7 +68,12 @@ pub fn sun_frame(text: &str) -> Option<SunFrame> {
     let first = p.first().copied().unwrap_or("");
     let second = p.get(1).copied();
     let minutes = js::str_num(second.unwrap_or(""));
-    if !is_date(first) || second.is_none_or(str::is_empty) || !(minutes.is_finite() && minutes == minutes.trunc()) || minutes < 0.0 || minutes > 1439.0 {
+    if !is_date(first)
+        || second.is_none_or(str::is_empty)
+        || !(minutes.is_finite() && minutes == minutes.trunc())
+        || minutes < 0.0
+        || minutes > 1439.0
+    {
         return None;
     }
     let b: Vec<f64> = p.iter().skip(2).take(4).map(|x| js::str_num(x)).collect();

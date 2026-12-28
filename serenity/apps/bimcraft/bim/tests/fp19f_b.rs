@@ -30,7 +30,13 @@ fn strs(v: Option<&J>) -> Vec<String> {
 }
 fn p2s(v: Option<&J>) -> Vec<[f64; 2]> {
     match v {
-        Some(J::Array(a)) => a.iter().map(|p| match p { J::Array(q) => [num(q.first()), num(q.get(1))], _ => [f64::NAN; 2] }).collect(),
+        Some(J::Array(a)) => a
+            .iter()
+            .map(|p| match p {
+                J::Array(q) => [num(q.first()), num(q.get(1))],
+                _ => [f64::NAN; 2],
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -89,7 +95,12 @@ fn table_who<'a>(who: &'a J) -> impl Fn(&J) -> Option<(String, String)> + 'a {
 }
 fn seg4(v: &J) -> [f64; 4] {
     let a = flat(Some(v));
-    [a.first().copied().unwrap_or(f64::NAN), a.get(1).copied().unwrap_or(f64::NAN), a.get(2).copied().unwrap_or(f64::NAN), a.get(3).copied().unwrap_or(f64::NAN)]
+    [
+        a.first().copied().unwrap_or(f64::NAN),
+        a.get(1).copied().unwrap_or(f64::NAN),
+        a.get(2).copied().unwrap_or(f64::NAN),
+        a.get(3).copied().unwrap_or(f64::NAN),
+    ]
 }
 
 fn run(name: &str, a: &[J]) -> Option<J> {
@@ -131,22 +142,35 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             let who = jobj(vec![]);
             let _ = who;
             let tab = J::Object(
-                [("w1", ("g1", "IfcWall")), ("w2", ("g2", "IfcDoor")), ("w3", ("g3", "IfcSlab")), ("w4", ("zz", "IfcDoor")), ("7", ("g1", ""))]
-                    .iter()
-                    .map(|(k, (g, c))| (k.to_string(), jobj(vec![("guid", jstr(g)), ("category", jstr(c))])))
-                    .collect(),
+                [
+                    ("w1", ("g1", "IfcWall")),
+                    ("w2", ("g2", "IfcDoor")),
+                    ("w3", ("g3", "IfcSlab")),
+                    ("w4", ("zz", "IfcDoor")),
+                    ("7", ("g1", "")),
+                ]
+                .iter()
+                .map(|(k, (g, c))| (k.to_string(), jobj(vec![("guid", jstr(g)), ("category", jstr(c))])))
+                .collect(),
             );
             vd::apply_display_to_scene(a.first()?, a.get(1).filter(|x| !x.is_null()), &table_who(&tab))
         }
         "applyDisplayToView" => {
             let tab = J::Object(
-                [("w1", ("g1", "IfcWall")), ("w2", ("g2", "IfcDoor")), ("w3", ("g3", "IfcSlab")), ("w4", ("zz", "IfcDoor")), ("7", ("g1", ""))]
-                    .iter()
-                    .map(|(k, (g, c))| (k.to_string(), jobj(vec![("guid", jstr(g)), ("category", jstr(c))])))
-                    .collect(),
+                [
+                    ("w1", ("g1", "IfcWall")),
+                    ("w2", ("g2", "IfcDoor")),
+                    ("w3", ("g3", "IfcSlab")),
+                    ("w4", ("zz", "IfcDoor")),
+                    ("7", ("g1", "")),
+                ]
+                .iter()
+                .map(|(k, (g, c))| (k.to_string(), jobj(vec![("guid", jstr(g)), ("category", jstr(c))])))
+                .collect(),
             );
             let _ = who_tab(0);
-            let who = move |k: &J| -> Option<(String, String)> { tab.get(sval(Some(k))).map(|w| (sval(w.get("guid")), sval(w.get("category")))) };
+            let who =
+                move |k: &J| -> Option<(String, String)> { tab.get(sval(Some(k))).map(|w| (sval(w.get("guid")), sval(w.get("category")))) };
             vd::apply_display_to_view(a.first()?, a.get(1).filter(|x| !x.is_null()), &who)
         }
         // ---- hand-lines
@@ -178,7 +202,10 @@ fn run(name: &str, a: &[J]) -> Option<J> {
                 "handSegStrokes" => sum_strokes(&hl::hand_seg_strokes(&flat(a.first()), &s)),
                 _ => {
                     let o = a.first()?;
-                    let c = match o.get("c") { Some(J::Array(q)) => [num(q.first()), num(q.get(1))], _ => [f64::NAN; 2] };
+                    let c = match o.get("c") {
+                        Some(J::Array(q)) => [num(q.first()), num(q.get(1))],
+                        _ => [f64::NAN; 2],
+                    };
                     sum_strokes(&hl::hand_arc_strokes(c, num(o.get("r")), num(o.get("a0")), num(o.get("a1")), &s))
                 }
             }
@@ -206,7 +233,9 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "parseMarkup" => J::Array(on::parse_markup(&st(a, 0)).iter().map(|b| b.json()).collect()),
         "fillFields" => {
             let (t, u) = on::fill_fields(&st(a, 0), a.get(1));
-            J::Array(vec![jstr(&t), J::Array(u.iter().map(|s| jstr(s)).collect())]).as_array().map(|v| jobj(vec![("text", v[0].clone()), ("unfilled", v[1].clone())]))?
+            J::Array(vec![jstr(&t), J::Array(u.iter().map(|s| jstr(s)).collect())])
+                .as_array()
+                .map(|v| jobj(vec![("text", v[0].clone()), ("unfilled", v[1].clone())]))?
         }
         "wrapText" => {
             let m = measure(&st(a, 4));
@@ -215,7 +244,15 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "layOutNotes" => {
             let m = measure(&st(a, 5));
             let values = jobj(vec![("sheet.number", jstr("A-101")), ("date", jstr("2026-12-28"))]);
-            let o = on::NotesOpts { width: f(a, 1), height: f(a, 2), columns: f(a, 3), size: f(a, 4), measure: &*m, values: Some(&values), skip: f(a, 6) as usize };
+            let o = on::NotesOpts {
+                width: f(a, 1),
+                height: f(a, 2),
+                columns: f(a, 3),
+                size: f(a, 4),
+                measure: &*m,
+                values: Some(&values),
+                skip: f(a, 6) as usize,
+            };
             on::lay_out_notes(a.first().filter(|x| !x.is_null()), &o)
         }
         "ownNotesItems" => J::Array(on::own_notes_items(a.first()?, f(a, 1), f(a, 2))),
@@ -233,7 +270,9 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "cleanRegions" => J::Array(pr::clean_regions(a.first())),
         "serializeRegions" => jstr(&pr::serialize_regions(a.first())),
         "parseRegions" => J::Array(pr::parse_regions(a.first().and_then(|x| x.as_str()))),
-        "regionProblem" => pr::region_problem(a.first().filter(|x| !x.is_null()).unwrap_or(&J::Object(Map::new())), f(a, 1)).map_or(J::Null, jstr),
+        "regionProblem" => {
+            pr::region_problem(a.first().filter(|x| !x.is_null()).unwrap_or(&J::Object(Map::new())), f(a, 1)).map_or(J::Null, jstr)
+        }
         "area" => jnum(pr::area(&p2s(a.first()))),
         "inOutline" => J::Bool(pr::in_outline(f(a, 0), f(a, 1), &p2s(a.get(2)))),
         "clipSegments" => jarr_f(&pr::clip_segments(&flat(a.first()), &p2s(a.get(1)), truthy(a.get(2)))),

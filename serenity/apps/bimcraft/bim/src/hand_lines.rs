@@ -36,7 +36,18 @@ fn hands_truthy(name: &str) -> bool {
     hands(name).is_some()
         || matches!(
             name,
-            "constructor" | "__proto__" | "toString" | "valueOf" | "hasOwnProperty" | "isPrototypeOf" | "propertyIsEnumerable" | "toLocaleString" | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__"
+            "constructor"
+                | "__proto__"
+                | "toString"
+                | "valueOf"
+                | "hasOwnProperty"
+                | "isPrototypeOf"
+                | "propertyIsEnumerable"
+                | "toLocaleString"
+                | "__defineGetter__"
+                | "__defineSetter__"
+                | "__lookupGetter__"
+                | "__lookupSetter__"
         )
 }
 pub const SHORT: f64 = 4.0;
@@ -173,7 +184,8 @@ pub fn hand_arc(cx: f64, cy: f64, rad: f64, a0: f64, a1: f64, hand: &str, streng
         o
     };
     let Some(h) = h.filter(|_| s != 0.0 && lp >= SHORT) else { return vec![true_arc()] };
-    let seed = hash(&format!("{}|a{},{},{},{},{}", opts.key, num_str(q(cx)), num_str(q(cy)), num_str(q(rad)), num_str(q(a0)), num_str(q(a1))));
+    let seed =
+        hash(&format!("{}|a{},{},{},{},{}", opts.key, num_str(q(cx)), num_str(q(cy)), num_str(q(rad)), num_str(q(a0)), num_str(q(a1))));
     let amp = s * js::min(h.cap, h.rel * lp) / paper;
     let over = if full { 0.0 } else { s * h.over / paper / rad };
     let pass = |r: &mut Rng| -> Poly {

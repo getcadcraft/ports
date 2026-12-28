@@ -17,7 +17,13 @@ pub const STAIR_SCALE_OUTLINE: f64 = 200.0;
 pub const STAIR_SCALE_DRAWING: f64 = 50.0;
 /// `STAIR_SETTINGS`: the start value of a view's `stairs`.
 pub fn stair_settings() -> J {
-    jobj(vec![("detail", jstr("scale")), ("text", J::Bool(false)), ("numbers", jstr("none")), ("breakLine", J::Bool(true)), ("above", J::Bool(true))])
+    jobj(vec![
+        ("detail", jstr("scale")),
+        ("text", J::Bool(false)),
+        ("numbers", jstr("none")),
+        ("breakLine", J::Bool(true)),
+        ("above", J::Bool(true)),
+    ])
 }
 
 /// `cleanStairSettings(s)`: any record → a full, valid one.
@@ -111,7 +117,16 @@ pub fn arrow_segs(walk: &[P2]) -> Vec<f64> {
     let u = unit([b[0] - a[0], b[1] - a[1]]);
     let n = [-u[1], u[0]];
     let base = [b[0] - u[0] * ARROW, b[1] - u[1] * ARROW];
-    segs.extend([b[0], b[1], base[0] + n[0] * ARROW / 3.0, base[1] + n[1] * ARROW / 3.0, b[0], b[1], base[0] - n[0] * ARROW / 3.0, base[1] - n[1] * ARROW / 3.0]);
+    segs.extend([
+        b[0],
+        b[1],
+        base[0] + n[0] * ARROW / 3.0,
+        base[1] + n[1] * ARROW / 3.0,
+        b[0],
+        b[1],
+        base[0] - n[0] * ARROW / 3.0,
+        base[1] - n[1] * ARROW / 3.0,
+    ]);
     segs
 }
 #[derive(Clone, Debug)]
@@ -132,14 +147,34 @@ pub fn tread_list(layout: &J, cut_z: f64) -> Vec<Tread> {
     if let Some(J::Array(pcs)) = get(layout, "pieces") {
         for (pi, pc) in pcs.iter().enumerate() {
             if get(pc, "kind").and_then(J::as_str) == Some("landing") {
-                out.push(Tread { poly: poly(get(pc, "poly")), z: num(get(pc, "z")), landing: true, piece: pi, i: -1.0, k: 0, winder: false, spiral: false, at: "above" });
+                out.push(Tread {
+                    poly: poly(get(pc, "poly")),
+                    z: num(get(pc, "z")),
+                    landing: true,
+                    piece: pi,
+                    i: -1.0,
+                    k: 0,
+                    winder: false,
+                    spiral: false,
+                    at: "above",
+                });
                 continue;
             }
             let winders = get(pc, "kind").and_then(J::as_str) == Some("winders");
             let spiral = truthy(get(pc, "spiral")) || truthy(get(pc, "curved"));
             if let Some(J::Array(ts)) = get(pc, "treads") {
                 for (k, t) in ts.iter().enumerate() {
-                    out.push(Tread { poly: poly(get(t, "poly")), z: num(get(t, "z")), landing: false, piece: pi, i: num(get(t, "i")), k, winder: winders, spiral, at: "above" });
+                    out.push(Tread {
+                        poly: poly(get(t, "poly")),
+                        z: num(get(t, "z")),
+                        landing: false,
+                        piece: pi,
+                        i: num(get(t, "i")),
+                        k,
+                        winder: winders,
+                        spiral,
+                        at: "above",
+                    });
                 }
             }
         }
@@ -207,10 +242,13 @@ pub fn stringers(flight: &[&Tread], th: f64) -> Vec<[f64; 4]> {
         return Vec::new();
     }
     let p = |s: f64, l: f64| [u[0] * s + n[0] * l, u[1] * s + n[1] * l];
-    [t0 + th, t1 - th].iter().map(|l| {
-        let (a, b) = (p(s0, *l), p(s1, *l));
-        [a[0], a[1], b[0], b[1]]
-    }).collect()
+    [t0 + th, t1 - th]
+        .iter()
+        .map(|l| {
+            let (a, b) = (p(s0, *l), p(s1, *l));
+            [a[0], a[1], b[0], b[1]]
+        })
+        .collect()
 }
 /// `breakLine(t, flight)`: a Z across the flight where the cut passes through a tread.
 pub fn break_line(t: &Tread, flight: &[&Tread]) -> Vec<f64> {
@@ -239,7 +277,14 @@ pub fn break_line(t: &Tread, flight: &[&Tread]) -> Vec<f64> {
     }
     let at = |l: f64, s: f64| [c[0] + n[0] * l + u[0] * s, c[1] + n[1] * l + u[1] * s];
     let j = js::max(30.0, (hi - lo) * 0.08);
-    let pts = [at(lo - 100.0, 0.0), at(lo + (hi - lo) * 0.4, 0.0), at(lo + (hi - lo) * 0.45, j), at(lo + (hi - lo) * 0.55, -j), at(lo + (hi - lo) * 0.6, 0.0), at(hi + 100.0, 0.0)];
+    let pts = [
+        at(lo - 100.0, 0.0),
+        at(lo + (hi - lo) * 0.4, 0.0),
+        at(lo + (hi - lo) * 0.45, j),
+        at(lo + (hi - lo) * 0.55, -j),
+        at(lo + (hi - lo) * 0.6, 0.0),
+        at(hi + 100.0, 0.0),
+    ];
     let mut segs = Vec::new();
     for i in 0..pts.len() - 1 {
         segs.extend([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
@@ -275,7 +320,12 @@ pub fn stair_plan_graphics(stair: Option<&J>, opts: Option<&J>) -> J {
             }
             _ => Vec::new(),
         };
-        return jobj(vec![("detail", jstr("outline")), ("noTreadData", J::Bool(true)), ("rows", J::Array(rows)), ("labels", J::Array(vec![]))]);
+        return jobj(vec![
+            ("detail", jstr("outline")),
+            ("noTreadData", J::Bool(true)),
+            ("rows", J::Array(rows)),
+            ("labels", J::Array(vec![])),
+        ]);
     };
     let detail = match opts.and_then(|o| get(o, "detail")) {
         Some(J::String(d)) if ["outline", "simple", "full"].contains(&d.as_str()) => d.clone(),

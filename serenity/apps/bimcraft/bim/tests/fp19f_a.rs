@@ -43,7 +43,14 @@ fn frames(v: Vec<ss::Frame>) -> J {
     J::Array(v.iter().map(|x| jobj(vec![("date", jstr(&x.date)), ("minutes", jnum(x.minutes))])).collect())
 }
 fn type_j(t: &vt::VpType) -> J {
-    jobj(vec![("name", jstr(&t.name)), ("key", jstr(t.key)), ("title", J::Bool(t.title)), ("line", J::Bool(t.line)), ("scale", J::Bool(t.scale)), ("frame", J::Bool(t.frame))])
+    jobj(vec![
+        ("name", jstr(&t.name)),
+        ("key", jstr(t.key)),
+        ("title", J::Bool(t.title)),
+        ("line", J::Bool(t.line)),
+        ("scale", J::Bool(t.scale)),
+        ("frame", J::Bool(t.frame)),
+    ])
 }
 
 fn run(name: &str, a: &[J]) -> Option<J> {
@@ -65,11 +72,19 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             Some(x) => jobj(vec![
                 ("date", jstr(&x.date)),
                 ("minutes", jnum(x.minutes)),
-                ("box", x.b.map_or(J::Null, |b| jobj(vec![("x0", jnum(b.x0)), ("y0", jnum(b.y0)), ("x1", jnum(b.x1)), ("y1", jnum(b.y1))]))),
+                (
+                    "box",
+                    x.b.map_or(J::Null, |b| jobj(vec![("x0", jnum(b.x0)), ("y0", jnum(b.y0)), ("x1", jnum(b.x1)), ("y1", jnum(b.y1))])),
+                ),
             ]),
         },
         "sunFrameText" => {
-            let b = a.get(1).filter(|v| v.is_object()).map(|v| ss::Box4 { x0: num(v.get("x0")), y0: num(v.get("y0")), x1: num(v.get("x1")), y1: num(v.get("y1")) });
+            let b = a.get(1).filter(|v| v.is_object()).map(|v| ss::Box4 {
+                x0: num(v.get("x0")),
+                y0: num(v.get("y0")),
+                x1: num(v.get("x1")),
+                y1: num(v.get("y1")),
+            });
             jstr(&ss::sun_frame_text(&frame_of(&a[0]), b.as_ref()))
         }
         "frameName" => jstr(&ss::frame_name(f(a, 0) as usize, &frame_of(&a[1]))),
@@ -96,7 +111,11 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "northAngle" => jnum(pt::north_angle(some_p2(a, 0))),
         "northArrow" => {
             let (s, h, l) = pt::north_arrow(p2(a, 0));
-            jobj(vec![("shaft", J::Array(s.iter().map(|p| pj(*p)).collect())), ("head", J::Array(h.iter().map(|p| pj(*p)).collect())), ("letter", pj(l))])
+            jobj(vec![
+                ("shaft", J::Array(s.iter().map(|p| pj(*p)).collect())),
+                ("head", J::Array(h.iter().map(|p| pj(*p)).collect())),
+                ("letter", pj(l)),
+            ])
         }
         "squareTurn" => jnum(pt::square_turn(p2(a, 0), p2(a, 1))),
         "viewTurn" => jnum(pt::view_turn(a.first().filter(|v| !v.is_null()), some_p2(a, 1))),
@@ -124,11 +143,28 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             let own: Vec<vt::VpType> = a
                 .first()
                 .and_then(|x| x.as_array())
-                .map(|l| l.iter().map(|t| vt::VpType { name: sval(t.get("name")), key: "", title: truthy(t.get("title")), line: truthy(t.get("line")), scale: truthy(t.get("scale")), frame: truthy(t.get("frame")) }).collect())
+                .map(|l| {
+                    l.iter()
+                        .map(|t| vt::VpType {
+                            name: sval(t.get("name")),
+                            key: "",
+                            title: truthy(t.get("title")),
+                            line: truthy(t.get("line")),
+                            scale: truthy(t.get("scale")),
+                            frame: truthy(t.get("frame")),
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
             let t = vt::type_of(&own, &sval(a.get(1)));
             if t.key.is_empty() {
-                jobj(vec![("name", jstr(&t.name)), ("title", J::Bool(t.title)), ("line", J::Bool(t.line)), ("scale", J::Bool(t.scale)), ("frame", J::Bool(t.frame))])
+                jobj(vec![
+                    ("name", jstr(&t.name)),
+                    ("title", J::Bool(t.title)),
+                    ("line", J::Bool(t.line)),
+                    ("scale", J::Bool(t.scale)),
+                    ("frame", J::Bool(t.frame)),
+                ])
             } else {
                 type_j(&t)
             }

@@ -181,7 +181,10 @@ pub fn page_step(d: [f64; 2], t: f64) -> [f64; 2] {
 
 /// `northArrow(north)`: strokes and the letter's place in a unit circle, pointing along `north` → (shaft, head, letter).
 pub fn north_arrow(north: [f64; 2]) -> ([[f64; 2]; 2], [[f64; 2]; 3], [f64; 2]) {
-    let l = { let h = js::hypot3(north[0], north[1], 0.0); if h == 0.0 || h.is_nan() { 1.0 } else { h } };
+    let l = {
+        let h = js::hypot3(north[0], north[1], 0.0);
+        if h == 0.0 || h.is_nan() { 1.0 } else { h }
+    };
     let u = [north[0] / l, north[1] / l];
     let n = [-u[1], u[0]];
     let p = |a: f64, b: f64| [u[0] * a + n[0] * b, u[1] * a + n[1] * b];
@@ -336,7 +339,8 @@ fn symbol_j(x: &J, t: f64) -> J {
     if let Some(J::Array(b)) = get(x, "box") {
         let g = |i: usize| b.get(i);
         let corners = [[g(0), g(1)], [g(2), g(1)], [g(2), g(3)], [g(0), g(3)]];
-        let q: Vec<J> = corners.iter().map(|c| pt_j(&J::Array(vec![c[0].cloned().unwrap_or(J::Null), c[1].cloned().unwrap_or(J::Null)]), t)).collect();
+        let q: Vec<J> =
+            corners.iter().map(|c| pt_j(&J::Array(vec![c[0].cloned().unwrap_or(J::Null), c[1].cloned().unwrap_or(J::Null)]), t)).collect();
         let xs: Vec<f64> = q.iter().map(|p| n(get_i(p, 0))).collect();
         let ys: Vec<f64> = q.iter().map(|p| n(get_i(p, 1))).collect();
         let mn = |v: &[f64]| v.iter().copied().fold(f64::INFINITY, js::min);
@@ -440,7 +444,12 @@ fn drafting_j(d: &J, t: f64) -> J {
 /// `turnScene(scene)`: the scene in page axes: every coordinate turned by `scene.turn`, every angle with it. A scene
 /// that is not turned comes back as it is.
 pub fn turn_scene(scene: &J) -> J {
-    let t = if is_obj(Some(scene)) { let v = get(scene, "turn"); if truthy(v) { n(v) } else { 0.0 } } else { 0.0 };
+    let t = if is_obj(Some(scene)) {
+        let v = get(scene, "turn");
+        if truthy(v) { n(v) } else { 0.0 }
+    } else {
+        0.0
+    };
     if t == 0.0 || t.is_nan() {
         return scene.clone();
     }
@@ -634,10 +643,13 @@ pub fn turn_sheet_items(items: &[J], at: [f64; 2], t: f64) -> Vec<J> {
                     J::Object(o)
                 }
                 "fill" => {
-                    o.insert("polys".into(), map_list(get(it, "polys"), &|p| match p {
-                        J::Array(a) => J::Array(a.iter().map(|q| tj(ptj(q))).collect()),
-                        _ => J::Null,
-                    }));
+                    o.insert(
+                        "polys".into(),
+                        map_list(get(it, "polys"), &|p| match p {
+                            J::Array(a) => J::Array(a.iter().map(|q| tj(ptj(q))).collect()),
+                            _ => J::Null,
+                        }),
+                    );
                     J::Object(o)
                 }
                 "clip" => {

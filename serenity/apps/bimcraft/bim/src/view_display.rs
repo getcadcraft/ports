@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value as J};
 
 use crate::js;
-use crate::jsv::{get, is_obj, jnum, jstr, js_keys, num, parse, stringify, to_int32, truthy};
+use crate::jsv::{get, is_obj, jnum, js_keys, jstr, num, parse, stringify, to_int32, truthy};
 use crate::model_links::FADE_GREY;
 
 const MAX_ENTRIES: usize = 20000;
@@ -95,7 +95,10 @@ fn clean_map(m: Option<&J>, keep: Option<&dyn Fn(&str) -> bool>, keep_normal: bo
 }
 /// `cleanDisplay(x)`.
 pub fn clean_display(x: Option<&J>) -> Display {
-    Display { by_element: clean_map(x.and_then(|v| get(v, "byElement")), None, true), by_category: clean_map(x.and_then(|v| get(v, "byCategory")), None, false) }
+    Display {
+        by_element: clean_map(x.and_then(|v| get(v, "byElement")), None, true),
+        by_category: clean_map(x.and_then(|v| get(v, "byCategory")), None, false),
+    }
 }
 /// `isEmptyDisplay(d)`.
 pub fn is_empty_display(d: Option<&J>) -> bool {

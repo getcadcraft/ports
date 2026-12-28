@@ -7,7 +7,7 @@ use regex::Regex;
 use serde_json::Value as J;
 
 use crate::js::locale_cmp;
-use crate::jsv::{get, get_o, jstr, jobj, sval};
+use crate::jsv::{get, get_o, jobj, jstr, sval};
 
 pub const ORDER_ROW: &str = "order";
 pub const ORDER_BY: [&str; 3] = ["made", "number", "discipline"];

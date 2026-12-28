@@ -37,7 +37,11 @@ pub fn same(a: &J, b: &J, path: &str) -> Result<(), String> {
             Ok(())
         }
         _ => {
-            if a == b { Ok(()) } else { Err(format!("{path}: {a} vs {b}")) }
+            if a == b {
+                Ok(())
+            } else {
+                Err(format!("{path}: {a} vs {b}"))
+            }
         }
     }
 }

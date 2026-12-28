@@ -23,7 +23,12 @@ pub struct VpType {
 /// `BUILTIN_TYPES`.
 pub fn builtin_types() -> Vec<VpType> {
     let t = |name: &str, key, title, line, scale, frame| VpType { name: name.to_string(), key, title, line, scale, frame };
-    vec![t("", "line", true, true, true, false), t("title-only", "only", true, false, false, false), t("no-title", "none", false, false, false, false), t("framed", "framed", true, true, true, true)]
+    vec![
+        t("", "line", true, true, true, false),
+        t("title-only", "only", true, false, false, false),
+        t("no-title", "none", false, false, false, false),
+        t("framed", "framed", true, true, true, true),
+    ]
 }
 fn builtin(name: &str) -> Option<VpType> {
     let want = js::trim(name).to_lowercase();
@@ -40,7 +45,13 @@ pub fn clean_type(t: Option<&J>) -> Option<J> {
         let v = t.and_then(|x| get(x, k));
         if off { v != Some(&J::Bool(false)) } else { v == Some(&J::Bool(true)) }
     };
-    Some(jobj(vec![("name", jstr(&name)), ("title", J::Bool(flag("title", true))), ("line", J::Bool(flag("line", true))), ("scale", J::Bool(flag("scale", true))), ("frame", J::Bool(flag("frame", false)))]))
+    Some(jobj(vec![
+        ("name", jstr(&name)),
+        ("title", J::Bool(flag("title", true))),
+        ("line", J::Bool(flag("line", true))),
+        ("scale", J::Bool(flag("scale", true))),
+        ("frame", J::Bool(flag("frame", false))),
+    ]))
 }
 /// `typeOf(own, name)`: an unknown name draws as the default.
 pub fn type_of(own: &[VpType], name: &str) -> VpType {
@@ -120,8 +131,10 @@ pub fn drag_crop(bb: Bb, full: Bb, ratio: f64, turn: f64, at: [f64; 2], handle: 
     if handle.contains('n') {
         c.y1 = clamp(p[1], js::min(full.y1, c.y0 + least), full.y1);
     }
-    let whole = (c.x0 - full.x0).abs() < 1.0 && (c.y0 - full.y0).abs() < 1.0 && (c.x1 - full.x1).abs() < 1.0 && (c.y1 - full.y1).abs() < 1.0;
-    let crop = if whole { None } else { clean_crop(Some(&J::Array([c.x0, c.y0, c.x1, c.y1].iter().map(|v| crate::jsv::jnum(*v)).collect()))) };
+    let whole =
+        (c.x0 - full.x0).abs() < 1.0 && (c.y0 - full.y0).abs() < 1.0 && (c.x1 - full.x1).abs() < 1.0 && (c.y1 - full.y1).abs() < 1.0;
+    let crop =
+        if whole { None } else { clean_crop(Some(&J::Array([c.x0, c.y0, c.x1, c.y1].iter().map(|v| crate::jsv::jnum(*v)).collect()))) };
     Drag { crop, at: moved(at, &bb, &c, ratio, turn) }
 }
 /// `uncrop({ bb, full, ratio, turn, at })`: the new middle once the crop is taken off.
