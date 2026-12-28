@@ -5,6 +5,7 @@
 
 pub mod clip;
 pub mod clipjob;
+pub mod cut_priority;
 pub mod cutters_model;
 pub mod editor;
 pub mod job;
