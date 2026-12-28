@@ -30,12 +30,17 @@
 // float group codes matched as `c if c == 43.0` (float literal patterns read worse)
 #![allow(clippy::redundant_guards)]
 
+pub mod addons_file;
 pub mod attrs;
 pub mod backupfile;
+mod cc_chunks;
+pub mod docx_place;
+pub mod docx_read;
 pub mod dwg_import;
 pub mod dwg_save;
 pub mod dxf2000;
 pub mod dxf_binary;
+pub mod dxf_decode;
 pub mod dxf_keep;
 pub mod dxf_read;
 pub mod dxf_write;
@@ -46,27 +51,36 @@ pub mod etransmit;
 pub mod geojson;
 pub mod gis_geom;
 pub mod gis_import;
+pub mod guides_file;
 pub mod htmlpage;
 pub mod i18n;
 pub mod jsv;
+pub mod laser_file;
+pub mod layer_xdata;
 pub mod layerstates_file;
 pub mod m3dmodel;
 pub mod metafile;
 pub mod model3d;
 pub mod ole;
 pub mod pagesetup;
+pub mod pdf_geo_read;
 pub mod pdfimage;
 pub mod plot;
 pub mod plotstyle;
 pub mod props;
 pub mod raster;
+pub mod session_file;
 pub mod shapefile;
 pub mod small;
+pub mod solid_imprint;
 pub mod svgin;
 pub mod svgread;
 pub mod text;
+pub mod vault_facts;
 pub mod viewstate;
 pub mod vports;
+pub mod xlink_file;
+pub mod xmlnode;
 pub mod zip;
 
 pub use dwg_import::import_dwg;

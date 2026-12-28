@@ -29,6 +29,7 @@
 )]
 #![deny(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
+pub mod addon_needed;
 #[allow(unused_imports)]
 pub mod blockparams;
 pub mod classes;
@@ -40,6 +41,8 @@ pub mod doc;
 pub mod entity;
 pub mod expr;
 pub mod filekeys;
+pub mod guides;
+pub mod highlight;
 pub mod hosted_client;
 pub mod i18n;
 pub mod js;
@@ -50,7 +53,9 @@ pub mod layertools;
 pub mod laytrans;
 pub mod laywalk;
 pub mod lencalc;
+pub mod new_drawing_policy;
 pub mod omap;
+pub mod picture_adjust;
 pub mod pictures;
 pub mod script;
 pub mod selsets;

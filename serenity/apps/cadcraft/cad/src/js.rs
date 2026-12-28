@@ -235,6 +235,82 @@ fn push_digits(out: &mut String, d: &[u8]) {
     }
 }
 
+/// `JSON.stringify(v)` of a JSON value: numbers as `String(number)` (so `1e-7`, `1e+21`, `0.000001` come out as JS writes them;
+/// a NaN or infinite number, which JSON.stringify writes as `null`, too), strings escaped as JSON.stringify does, keys in order.
+pub fn json_stringify(v: &Value) -> String {
+    let mut out = String::new();
+    push_json(&mut out, v);
+    out
+}
+fn push_json(out: &mut String, v: &Value) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => match n.as_f64() {
+            Some(x) if x.is_finite() => push_num(out, x),
+            _ => out.push_str("null"),
+        },
+        Value::String(s) => out.push_str(&serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())),
+        Value::Array(a) => {
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_json(out, x);
+            }
+            out.push(']');
+        }
+        Value::Object(o) => {
+            out.push('{');
+            for (i, (k, x)) in o.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(k).unwrap_or_else(|_| "\"\"".into()));
+                out.push(':');
+                push_json(out, x);
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// `encodeURIComponent(s)`: everything but `A-Z a-z 0-9 - _ . ! ~ * ' ( )` as %XX of its UTF-8 bytes.
+pub fn encode_uri_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// `decodeURIComponent(s)`; None where the JS throws (a bad %-escape, or bytes that are not UTF-8).
+pub fn decode_uri_component(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = *b.get(i)?;
+        if c == b'%' {
+            let h = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            if !h.bytes().all(|x| x.is_ascii_hexdigit()) {
+                return None;
+            }
+            out.push(u8::from_str_radix(h, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// `String(x)` for a number (ECMAScript Number::toString).
 pub fn num_to_string(x: f64) -> String {
     let mut out = String::new();

@@ -649,6 +649,8 @@ async fn ask_height(c: &Ctx, rings: Vec<Vec<[f64; 2]>>, z0: f64, label: String, 
 struct Shape {
     id: u64,
     ring: Vec<[f64; 2]>,
+    /// the object is a circle (0.17: its prism keeps the true circle, so volumes come from it)
+    circle: bool,
 }
 
 fn shapes_of(c: &Ctx, ids: &[u64]) -> Vec<Shape> {
@@ -657,7 +659,7 @@ fn shapes_of(c: &Ctx, ids: &[u64]) -> Vec<Shape> {
         let e = c.doc().get(*id).cloned();
         let Some(e) = e else { continue };
         match outline(c, &e) {
-            Ok(ring) => out.push(Shape { id: *id, ring }),
+            Ok(ring) => out.push(Shape { id: *id, ring, circle: matches!(e.geo, Geo::Circle(_)) }),
             Err(m) => c.print(&m),
         }
     }
@@ -739,7 +741,7 @@ pub async fn extrude(c: Ctx) -> R {
             let r = if taper != 0.0 {
                 m3::make_tapered(&mut m, &ring, 0.0, h * k, taper * std::f64::consts::PI / 180.0, &tv)
             } else {
-                m3::make_prism(&mut m, &ring, 0.0, h * k, "Extrusion", &t)
+                m3::make_prism_c(&mut m, &ring, 0.0, h * k, "Extrusion", s.circle, &t)
             };
             match r {
                 Ok(iid) => made.push((s.id, iid)),

@@ -403,6 +403,20 @@ fn min_xy(ring: &[[f64; 2]]) -> (f64, f64) {
 
 /// `makePrism(model, ring, z0, h, name)` (meters) → instance id.
 pub fn make_prism(m: &mut Model, ring: &[[f64; 2]], z0: f64, h: f64, name: &str, t: &dyn Fn(&str) -> String) -> Result<f64, Fail> {
+    make_prism_c(m, ring, z0, h, name, false, t)
+}
+
+/// `makePrism(model, ring, z0, h, name, circle)`: with `circle` the base ring is tagged as a true circle (0.17: the solid keeps
+/// the circle, so volumes come from it).
+pub fn make_prism_c(
+    m: &mut Model,
+    ring: &[[f64; 2]],
+    z0: f64,
+    h: f64,
+    name: &str,
+    circle: bool,
+    t: &dyn Fn(&str) -> String,
+) -> Result<f64, Fail> {
     if !(h.abs() > 1e-6) {
         return Err(t("model3d.height_must_not_zero"));
     }
@@ -413,6 +427,9 @@ pub fn make_prism(m: &mut Model, ring: &[[f64; 2]], z0: f64, h: f64, name: &str,
     let fids: Vec<f64> = match m.defs.get_mut(&id) {
         Some(d) => {
             let _ = cc_m3d::ops::add_polygon(d, &pts, Some([0.0, 0.0, 1.0]));
+            if circle {
+                cc_m3d::ops::tag_curve(d, &pts, "circle", true);
+            }
             d.faces.keys().collect()
         }
         None => Vec::new(),
@@ -454,7 +471,7 @@ pub fn make_cylinder(m: &mut Model, c: [f64; 2], r: f64, z0: f64, h: f64, t: &dy
         .iter()
         .map(|p| [p[0], p[1]])
         .collect();
-    make_prism(m, &ring, z0, h, "Cylinder", t)
+    make_prism_c(m, &ring, z0, h, "Cylinder", true, t)
 }
 
 /// `makeWedge(model, a, b, z0, h)`: full height at a's X sloping to nothing at b's X.

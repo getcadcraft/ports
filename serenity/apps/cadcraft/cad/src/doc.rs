@@ -343,6 +343,8 @@ pub struct Current {
     pub lineweight: Option<f64>,
     /// EXTRUDE's Delete originals (commands3d.js `doc.current.delobj`; absent until first set)
     pub delobj: Option<bool>,
+    /// the current text style's name (textstyles.js `doc.current.textStyle`; None = Standard)
+    pub text_style: Option<String>,
 }
 impl Current {
     pub fn to_value(&self) -> Value {
@@ -355,6 +357,9 @@ impl Current {
         m.insert("lineweight".into(), self.lineweight.map_or(Value::Null, num));
         if let Some(d) = self.delobj {
             m.insert("delobj".into(), Value::Bool(d));
+        }
+        if let Some(t) = &self.text_style {
+            m.insert("textStyle".into(), Value::String(t.clone()));
         }
         Value::Object(m)
     }
@@ -658,6 +663,7 @@ impl Doc {
                 linetype: None,
                 lineweight: None,
                 delobj: None,
+                text_style: None,
             },
             meta: default_meta(),
             undo_stack: Vec::new(),
@@ -1747,15 +1753,24 @@ impl Doc {
             .map(|(n, v)| {
                 let f = |k: &str| js::finite(v.get(k));
                 let font = js::slice16(&v.get("font").filter(|x| js::truthy(Some(x))).map(js::to_js_string).unwrap_or_default(), 255);
-                (
-                    n,
-                    text_style_obj(&TextStyle {
-                        font,
-                        h: f("h").filter(|h| *h >= 0.0).unwrap_or(0.0),
-                        wf: f("wf").filter(|w| *w > 0.0).unwrap_or(1.0),
-                        obl: f("obl").unwrap_or(0.0),
-                    }),
-                )
+                // 0.17: a style keeps its big font (`big`) and its annotative flag (`ann`, MW.568) when the file has them
+                let mut o = Obj::new();
+                o.insert("font".into(), Value::String(font));
+                if let Some(b) = v.get("big").filter(|x| js::truthy(Some(x))) {
+                    o.insert("big".into(), Value::String(js::slice16(&js::to_js_string(b), 255)));
+                }
+                for (k, d) in [("h", 0.0), ("wf", 1.0), ("obl", 0.0)] {
+                    let x = match k {
+                        "h" => f("h").filter(|h| *h >= 0.0),
+                        "wf" => f("wf").filter(|w| *w > 0.0),
+                        _ => f("obl"),
+                    };
+                    o.insert(k.into(), num(x.unwrap_or(d)));
+                }
+                if v.get("ann") == Some(&Value::Bool(true)) {
+                    o.insert("ann".into(), Value::Bool(true));
+                }
+                (n, o)
             })
             .collect();
         self.dim_styles = named(get("dimStyles"))
@@ -1849,15 +1864,6 @@ impl Doc {
             "params": self.params.clone(),
         })
     }
-}
-
-fn text_style_obj(t: &TextStyle) -> Obj {
-    let mut o = Obj::new();
-    o.insert("font".into(), Value::String(t.font.clone()));
-    o.insert("h".into(), num(t.h));
-    o.insert("wf".into(), num(t.wf));
-    o.insert("obl".into(), num(t.obl));
-    o
 }
 
 fn default_meta() -> Obj {

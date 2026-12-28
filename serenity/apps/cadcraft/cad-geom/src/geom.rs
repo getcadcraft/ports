@@ -118,6 +118,8 @@ pub struct Prim {
     pub seg: Option<usize>,
     pub boxed: bool,
     pub inf: bool,
+    /// an extension line of a dimension (s-3261: its ends are not geometry of the part)
+    pub dext: bool,
 }
 impl Prim {
     pub fn l(x1: f64, y1: f64, x2: f64, y2: f64) -> Prim {
@@ -137,6 +139,7 @@ impl Prim {
             seg: None,
             boxed: false,
             inf: false,
+            dext: false,
         }
     }
     pub fn a(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> Prim {
@@ -183,6 +186,9 @@ impl Prim {
         if self.inf {
             m.insert("inf".into(), true.into());
         }
+        if self.dext {
+            m.insert("dext".into(), true.into());
+        }
         Value::Object(m)
     }
     /// From the JSON shape (for the parity harness and scripts).
@@ -198,6 +204,7 @@ impl Prim {
         out.seg = v.get("seg").and_then(Value::as_u64).and_then(|s| usize::try_from(s).ok());
         out.boxed = v.get("box").and_then(Value::as_bool).unwrap_or(false);
         out.inf = v.get("inf").and_then(Value::as_bool).unwrap_or(false);
+        out.dext = v.get("dext").and_then(Value::as_bool).unwrap_or(false);
         Some(out)
     }
 }
@@ -381,7 +388,8 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
         }
         Geo::Poly(pl) => poly_prims(&pl.pts, pl.is_closed()),
         Geo::Ellipse(_) => ellipse_prims(e),
-        Geo::Point(_) | Geo::Other => Vec::new(),
+        Geo::Point(_) => Vec::new(),
+        Geo::Other => spline_prims(e),
         Geo::Text(t) => {
             let c = text_corners(t);
             box4(&c, true)
@@ -422,10 +430,18 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
                 return Vec::new();
             }
             let mut out = Vec::new();
+            let mut lines = crate::geom_snap::dim_ext_test(e);
             for c in parts.iter() {
                 let boxed = matches!(c.geo, Geo::Hatch(_) | Geo::Text(_));
+                let dext = lines.test(c);
                 for q in prims_cap(c, blocks, depth + 1, cap.saturating_sub(out.len())) {
-                    out.push(if boxed { Prim { boxed: true, ..q } } else { q });
+                    out.push(if boxed {
+                        Prim { boxed: true, ..q }
+                    } else if dext {
+                        Prim { dext: true, ..q }
+                    } else {
+                        q
+                    });
                 }
             }
             out
@@ -449,6 +465,22 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
             out
         }
     }
+}
+
+/// geom.js `splinePrims`: a spline as short segments along the curve (spline.js: within 0.02 % of its size of the true curve);
+/// an object of another unknown type, or a spline that is not valid, has none.
+pub fn spline_prims(e: &Entity) -> Vec<Prim> {
+    if e.typ() != "spline" {
+        return Vec::new();
+    }
+    let Value::Object(o) = e.to_value() else { return Vec::new() };
+    if !crate::spline::valid(&o) {
+        return Vec::new();
+    }
+    let p = crate::spline::points(&o, 0.0);
+    p.windows(2)
+        .map(|w| w.first().zip(w.get(1)).map_or(Prim::l(f64::NAN, f64::NAN, f64::NAN, f64::NAN), |(a, b)| Prim::l(a.x, a.y, b.x, b.y)))
+        .collect()
 }
 
 /// Four corners → four segments (closing back to the first).
@@ -567,6 +599,12 @@ pub struct TextLayout {
     /// {x, y, w, h}
     pub bx: [f64; 4],
     pub baselines: Vec<f64>,
+    /// a text with inline format codes: each line as styled runs
+    pub runs: Option<Vec<Vec<crate::text_layout::Run>>>,
+    /// a text with right-to-left letters: which lines read right to left
+    pub rtl: Option<Vec<bool>>,
+    /// each line's shift from where its attachment point alone puts it (paragraph alignment, ink ends)
+    pub dx: Option<Vec<f64>>,
 }
 impl TextLayout {
     pub fn to_value(&self) -> Value {
@@ -579,70 +617,10 @@ impl TextLayout {
     }
 }
 
-/// Lines (wrapped to `ww` when the text has a wrap width), each line's width and baseline, and the box. va:
-/// 'baseline' (first line's baseline at 0), 'bottom', 'middle' or 'top'; ha: 'left', 'center' or 'right'.
+/// A text's layout with the 0.17.0 rules (wrap room, Arial fit, line cells, accent rise) and no formatting codes or fonts of its own;
+/// a text entity with inline format codes or a font goes through [`crate::text_layout::text_layout_in`] with its [`TextIn`].
 pub fn text_layout(t: &Text) -> TextLayout {
-    let mut lines: Vec<String> = t.s.split('\n').map(str::to_string).collect();
-    if t.ww.is_some_and(|w| w > 0.0) {
-        lines = lines.iter().flat_map(|l| wrap_line(l, t)).collect();
-    }
-    let widths: Vec<f64> = lines.iter().map(|l| text_width(l, t)).collect();
-    let w = js::max(js::max_of(widths.iter().copied()), t.h * 0.4);
-    let ls = LINE_SPACING * js::or(t.ls, 1.0);
-    let h = t.h * (1.0 + (f(lines.len()) - 1.0) * ls);
-    let x = match t.ha.as_deref() {
-        Some("center") => -w / 2.0,
-        Some("right") => -w,
-        _ => 0.0,
-    };
-    let top = match t.va.as_deref() {
-        Some("top") => 0.0,
-        Some("middle") => h / 2.0,
-        Some("bottom") => h,
-        _ => t.h,
-    };
-    let baselines = (0..lines.len()).map(|k| top - t.h - f(k) * t.h * ls).collect();
-    TextLayout { lines, widths, bx: [x, top - h, w, h], baselines }
-}
-
-/// `line.split(/(?<= )/)`: pieces that each end just after a space.
-fn split_after_spaces(line: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    for (i, c) in line.char_indices() {
-        if c == ' ' {
-            let end = i + 1;
-            if end < line.len() {
-                out.push(line.get(start..end).unwrap_or(""));
-                start = end;
-            }
-        }
-    }
-    out.push(line.get(start..).unwrap_or(""));
-    out
-}
-
-/// Break one line into lines no wider than the wrap width (a word longer than that keeps its own line).
-fn wrap_line(line: &str, t: &Text) -> Vec<String> {
-    let ww = t.ww.unwrap_or(f64::NAN);
-    if text_width(line, t) <= ww {
-        return vec![line.to_string()];
-    }
-    let mut out: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    for word in split_after_spaces(line) {
-        let joined = format!("{cur}{word}");
-        if !cur.is_empty() && text_width(js::trim_end(&joined), t) > ww {
-            out.push(js::trim_end(&cur).to_string());
-            cur = js::trim_start(word).to_string();
-        } else {
-            cur.push_str(word);
-        }
-    }
-    if !cur.is_empty() || out.is_empty() {
-        out.push(js::trim_end(&cur).to_string());
-    }
-    out
+    crate::text_layout::text_layout_in(&crate::text_layout::TextIn::from_text(t), &crate::text_layout::TextHooks::default())
 }
 
 /// Corners of a text's box in world coordinates.
@@ -797,7 +775,7 @@ pub fn tx_prim(q: &Prim, m: &M) -> Vec<Prim> {
     if q.is_l() {
         let a = m_apply(m, p(q.x1, q.y1));
         let b = m_apply(m, p(q.x2, q.y2));
-        return vec![Prim::l(a.x, a.y, b.x, b.y)];
+        return vec![Prim { dext: q.dext, ..Prim::l(a.x, a.y, b.x, b.y) }];
     }
     if let Some(sim) = m_similar(m) {
         let c = m_apply(m, p(q.cx, q.cy));
