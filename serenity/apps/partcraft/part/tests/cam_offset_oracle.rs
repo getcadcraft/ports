@@ -197,7 +197,7 @@ fn answer(c: &Value, regions: &Value) -> Result<Value, String> {
         "splitAll" => Value::Array(o::split_all(&lp(i.get("pieces")))),
         "dropOpposed" => Value::Array(o::drop_opposed(&lp(i.get("pieces")))),
         "chain" => {
-            let pieces = if name.starts_with("sq-") { lps(regions.get(&name[3..])).concat() } else { lp(i.get("pieces")) };
+            let pieces = if let Some(rest) = name.strip_prefix("sq-") { lps(regions.get(rest)).concat() } else { lp(i.get("pieces")) };
             summ(&o::chain(&pieces))
         }
         "mergeLoop" => Value::Array(o::merge_loop(&lp(i.get("loop")))),
