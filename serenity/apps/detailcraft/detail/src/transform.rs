@@ -24,6 +24,8 @@ pub struct Xf {
     pub det: f64,
     pub deg: Option<f64>,
     pub phi: Option<f64>,
+    /// a turn about a line: the line's direction
+    pub axis: Option<V3>,
 }
 impl Xf {
     pub fn j(&self) -> Value {
@@ -35,6 +37,7 @@ impl Xf {
             .set("det", self.det)
             .opt("deg", self.deg)
             .opt("phi", self.phi)
+            .opt("axis", self.axis.map(crate::js::p3v))
             .done()
     }
 }
@@ -45,7 +48,7 @@ pub fn move_xf(d: [Option<&Value>; 3]) -> Res<Xf> {
     if t.iter().any(|n| !n.is_finite() || n.abs() > 1e6) {
         return Err("bad-offset".into());
     }
-    Ok(Xf { kind: "move", a: I3, t, det: 1.0, deg: None, phi: None })
+    Ok(Xf { kind: "move", a: I3, t, det: 1.0, deg: None, phi: None, axis: None })
 }
 /// `rotateXf(center, deg)`.
 pub fn rotate_xf(center: &[Value], deg: Option<&Value>) -> Res<Xf> {
@@ -62,6 +65,38 @@ pub fn rotate_xf(center: &[Value], deg: Option<&Value>) -> Res<Xf> {
         det: 1.0,
         deg: Some(num(deg)),
         phi: None,
+        axis: None,
+    })
+}
+/// `rotateAxisXf(p1, p2, deg)`: a turn about the line through two points (Rodrigues).
+pub fn rotate_axis_xf(p1: &[Value], p2: &[Value], deg: Option<&Value>) -> Res<Xf> {
+    let a = num(deg) * R;
+    let o: Vec<f64> = p1.iter().map(|v| num(Some(v))).collect();
+    let d: Vec<f64> = (0..3).map(|i| num(p2.get(i)) - o.get(i).copied().unwrap_or(f64::NAN)).collect();
+    let l = hypot(hypot(d[0], d[1]), d[2]);
+    if !a.is_finite() {
+        return Err("bad-angle".into());
+    }
+    if o.len() != 3 || o.iter().any(|n| !n.is_finite() || n.abs() > 1e7) || !(l >= 1.0) || !l.is_finite() {
+        return Err("bad-axis".into());
+    }
+    let (x, y, z) = (d[0] / l, d[1] / l, d[2] / l);
+    let (c, s) = (cos(a), sin(a));
+    let k = 1.0 - c;
+    let m = [
+        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
+    ];
+    let mo = [0, 1, 2].map(|i| m[i][0] * o[0] + m[i][1] * o[1] + m[i][2] * o[2]);
+    Ok(Xf {
+        kind: "rotate3",
+        a: m,
+        t: [o[0] - mo[0], o[1] - mo[1], o[2] - mo[2]],
+        det: 1.0,
+        deg: Some(num(deg)),
+        phi: None,
+        axis: Some([x, y, z]),
     })
 }
 /// `mirrorXf(p1, p2)`.
@@ -76,7 +111,7 @@ pub fn mirror_xf(p1: &[Value], p2: &[Value]) -> Res<Xf> {
     let (ux, uy) = (dx / l, dy / l);
     let a = [[2.0 * ux * ux - 1.0, 2.0 * ux * uy, 0.0], [2.0 * ux * uy, 2.0 * uy * uy - 1.0, 0.0], [0.0, 0.0, 1.0]];
     let t = [x1 - (a[0][0] * x1 + a[0][1] * y1), y1 - (a[1][0] * x1 + a[1][1] * y1), 0.0];
-    Ok(Xf { kind: "mirror", a, t, det: -1.0, deg: None, phi: Some(atan2(uy, ux) / R) })
+    Ok(Xf { kind: "mirror", a, t, det: -1.0, deg: None, phi: Some(atan2(uy, ux) / R), axis: None })
 }
 /// A transform from the harness's `{ kind, args }` form (the same calls the page makes).
 pub fn xf_of(spec: &Value) -> Res<Xf> {
@@ -85,6 +120,7 @@ pub fn xf_of(spec: &Value) -> Res<Xf> {
         Some("move") => move_xf([a.first(), a.get(1), a.get(2)]),
         Some("rotate") => rotate_xf(arr(a.first()), a.get(1)),
         Some("mirror") => mirror_xf(arr(a.first()), arr(a.get(1))),
+        Some("rotate3") => rotate_axis_xf(arr(a.first()), arr(a.get(1)), a.get(2)),
         _ => Err("bad-transform".into()),
     }
 }
@@ -573,4 +609,148 @@ pub fn world_section<T: Jsv>(m: &T, prof: &Profile, x: f64) -> Vec<V3> {
 /// Whether a truthy flag is set (`opts.k`).
 pub fn flag(o: Option<&Value>, k: &str) -> bool {
     truthy(o.and_then(|o| o.get(k)))
+}
+
+/// `curveThrough(c, f, xf, nf)`: a rolled member's curve through a transform: the arc goes to the side its image is on, which may be
+/// the section's other side, or its other axis (an equal angle's legs trade).
+pub fn curve_through(c: &Value, f: &crate::geom::Frame, xf: &Xf, nf: &crate::geom::Frame) -> Value {
+    let to = apply_dir(xf, if c.get("axis").and_then(Value::as_str) == Some("weak") { f.u } else { f.v });
+    let (du, dv) = (dot(to, nf.u), dot(to, nf.v));
+    let weak = du.abs() > dv.abs();
+    let rise = num(c.get("rise")) * if (if weak { du } else { dv }) < 0.0 { -1.0 } else { 1.0 };
+    json!({ "rise": jnum(rise), "axis": if weak { "weak" } else { "strong" } })
+}
+
+/// `coneOver(h)`: a countersink seen from the other side of its wall (the hole record is changed).
+pub fn cone_over(h: &mut Value) {
+    let Some(cone) = h.get_mut("cone") else { return };
+    if !truthy(Some(&*cone)) {
+        return;
+    }
+    let far = cone.get("side").and_then(Value::as_str) == Some("far");
+    if let Some(o) = cone.as_object_mut() {
+        o.insert("side".into(), Value::from(if far { "near" } else { "far" }));
+    }
+}
+
+/// `handPoints(b)`: the path of a placed bar's set, or the two ends of its axis line.
+pub fn hand_points(b: &Value) -> Value {
+    if let Some(set) = b.get("set").filter(|s| truthy(Some(*s))) {
+        return set.get("path").cloned().unwrap_or(Value::Null);
+    }
+    let fr = b.get("frame");
+    let at = |k: &str, i: usize| num(fr.and_then(|f| f.get(k)).and_then(|a| a.get(i)));
+    let len = {
+        let a = b.get("dims").and_then(|d| d.get("A"));
+        if truthy(a) { num(a) } else { 500.0 }
+    };
+    let o = [at("o", 0), at("o", 1), at("o", 2)];
+    let e = [0, 1, 2].map(|i| jnum(o[i] + at("x", i) * len));
+    json!([[jnum(o[0]), jnum(o[1]), jnum(o[2])], e])
+}
+
+/// `movedHand(b, xf)` (MW.1513): the patch for a placed bar through a transform: its frame (and set path).
+pub fn moved_hand(b: &Value, xf: &Xf) -> Res<Value> {
+    let p3 = |q: &Value| -> V3 { [num(q.get(0)), num(q.get(1)), num(q.get(2))] };
+    let pt = |q: V3| -> Value { crate::js::p3v(clean_pt(apply_pt(xf, q))) };
+    let dir = |v: V3| -> Value { crate::js::p3v(apply_dir(xf, v)) };
+    let mut out = Map::new();
+    let set = b.get("set").filter(|s| truthy(Some(*s)));
+    let pts = b.get("pts").and_then(Value::as_array);
+    // MW.1645: a bar's third coordinate is along x × y, which a mirror turns round
+    let mirrored = xf.det < 0.0
+        && set.is_none()
+        && b.get("shape").and_then(Value::as_str) == Some("K")
+        && pts.ok_or("pts")?.iter().any(|q| q.as_array().is_some_and(|a| a.len() == 3));
+    // MW.1656: a crank square to the bar's plane is along that third direction too
+    if xf.det < 0.0 && set.is_none() {
+        if let Some(cs) = b.get("cranks").and_then(Value::as_array) {
+            if cs.iter().any(|c| num(c.get("side")).abs() == 2.0) {
+                let moved: Vec<Value> = cs
+                    .iter()
+                    .map(|c| {
+                        let mut c = c.clone();
+                        if num(c.get("side")).abs() == 2.0
+                            && let Some(o) = c.as_object_mut()
+                        {
+                            o.insert("side".into(), jnum(-num(o.get("side"))));
+                        }
+                        c
+                    })
+                    .collect();
+                out.insert("cranks".into(), Value::Array(moved));
+            }
+        }
+    }
+    if mirrored {
+        let moved: Vec<Value> = pts
+            .map(|a| a.iter().map(|q| Value::Array(vec![jnum(num(q.get(0))), jnum(num(q.get(1))), jnum(-num(q.get(2)) + 0.0)])).collect())
+            .unwrap_or_default();
+        out.insert("pts".into(), Value::Array(moved));
+    }
+    let fr = b.get("frame").ok_or("frame")?;
+    out.insert(
+        "frame".into(),
+        json!({ "o": pt(p3(fr.get("o").ok_or("o")?)), "x": dir(p3(fr.get("x").ok_or("x")?)), "y": dir(p3(fr.get("y").ok_or("y")?)) }),
+    );
+    if let Some(set) = set {
+        let mut s = set.as_object().cloned().unwrap_or_default();
+        let path: Vec<Value> = set.get("path").and_then(Value::as_array).ok_or("path")?.iter().map(|q| pt(p3(q))).collect();
+        s.insert("path".into(), Value::Array(path));
+        let side = num(set.get("side"));
+        s.insert("side".into(), jnum(if xf.det < 0.0 { -side } else { side }));
+        out.insert("set".into(), Value::Object(s));
+    }
+    Ok(Value::Object(out))
+}
+
+/// `plantMoves(state, refs, xf)`: what moving refs does to the racks and platforms: `whole` has [record, its record moved],
+/// `loose` the ids of members that would leave theirs.
+pub fn plant_moves(state: &crate::store::State, refs: &[Value], xf: &Xf) -> Value {
+    let ids: Vec<String> =
+        refs.iter().filter(|r| r.get("kind").and_then(Value::as_str) == Some("member")).map(|r| string_of(r.get("id"))).collect();
+    let (mut whole, mut loose): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
+    for p in arr(state.get("plant")) {
+        let pid = p.get("id").and_then(Value::as_str).unwrap_or("");
+        let prefix = format!("{pid}:");
+        let mine: Vec<&JVal> =
+            state.list("members").iter().filter(|m| m.get("gen").and_then(JVal::as_str).is_some_and(|g| g.starts_with(&prefix))).collect();
+        let go: Vec<&&JVal> = mine.iter().filter(|m| ids.contains(&string_of(m.get("id")))).collect();
+        if go.is_empty() {
+            continue;
+        }
+        // a rack or platform stays upright: about a tilted line its members leave it; about a plumb line pointing down the turn is the other way in plan
+        let axis_z = xf.axis.map_or(f64::NAN, |a| a[2]);
+        let tilted = xf.kind == "rotate3" && (axis_z.abs() - 1.0).abs() > 1e-9;
+        let sign = if axis_z > 0.0 {
+            1.0
+        } else if axis_z < 0.0 {
+            -1.0
+        } else {
+            axis_z
+        };
+        let deg = xf.deg.unwrap_or(0.0) * if xf.kind == "rotate3" { sign } else { 1.0 };
+        let dz = xf.t[2];
+        let rec0 = p.get("rec").cloned().unwrap_or(Value::Null);
+        let moved = if go.len() == mine.len() && xf.det > 0.0 && !tilted {
+            let o = rec0.get("origin");
+            let origin =
+                clean_pt(apply_pt(xf, [num(o.and_then(|v| v.get(0))), num(o.and_then(|v| v.get(1))), num(o.and_then(|v| v.get(2)))]));
+            let mut r = rec0.as_object().cloned().unwrap_or_default();
+            r.insert("origin".into(), crate::js::p3v(origin));
+            r.insert("angle".into(), jnum(norm360(num(rec0.get("angle")) + deg)));
+            r.insert("baseZ".into(), jnum(clean(num(rec0.get("baseZ")) + dz)));
+            if p.get("kind").and_then(Value::as_str) == Some("platform") {
+                r.insert("z".into(), jnum(clean(num(rec0.get("z")) + dz)));
+            }
+            crate::plantsteel::clean(&Value::Object(r))
+        } else {
+            None
+        };
+        match moved {
+            Some(rec) => whole.push(json!([p, rec])),
+            None => loose.extend(go.iter().map(|m| Value::from(string_of(m.get("id"))))),
+        }
+    }
+    json!({ "whole": whole, "loose": loose })
 }
