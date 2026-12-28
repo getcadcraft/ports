@@ -3,7 +3,7 @@
 //! of materials tables, bolt lists and footing marks; numbered per phase when asked.
 
 use crate::build::{Built, Part};
-use crate::geom::{Local, to_local};
+use crate::geom::{Local, V3, to_local};
 use crate::i18n::t0;
 use crate::js::{Obj, fixed_num, locale_compare, locale_compare_num, num_to_string, or, round, stringify, to_fixed, upper, utf16_cmp};
 use crate::state::Cut;
@@ -189,6 +189,103 @@ fn part_sig(p: &Part, v: &str, tol: f64) -> String {
     ]))
 }
 
+/// `waysOf(s, own, tol)` for a part without an outline: the ways it lies, as the directions of its length and its width.
+fn ways_of(s: &Part, own: &str, tol: f64) -> Vec<(V3, Option<V3>)> {
+    let (k, w, h, l) = (s.profile.kind.as_str(), s.profile.width, s.profile.depth, s.length);
+    let plain = s.holes.is_empty() && s.cuts.is_empty() && s.end_cuts.is_none();
+    let mut bases: Vec<(V3, V3)> = vec![([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])];
+    if plain && (k == "RHS" || k == "PL") && (w - h).abs() < 0.1 {
+        bases.push(([1.0, 0.0, 0.0], [0.0, 0.0, 1.0])); // a square section, a quarter about its length
+    }
+    if plain && k == "L" && (w - h).abs() < 0.1 {
+        bases.push(([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0])); // an equal-leg angle end for end, its legs changing places
+    }
+    if k == "PL" && (w - l).abs() <= tol && s.cuts.is_empty() && s.end_cuts.is_none() {
+        // a square plate, a quarter in its plane, if its holes land on its holes
+        let at = |f: &dyn Fn(f64, f64) -> [f64; 2]| -> String {
+            let mut rows: Vec<String> = s
+                .holes
+                .iter()
+                .map(|q| {
+                    let c = f(q.x - l / 2.0, q.y);
+                    [num_to_string(rq(c[0], tol)), num_to_string(rq(c[1], tol)), num_to_string(rq(q.d, 0.1))].join(",")
+                })
+                .collect();
+            rows.sort_by(|a, b| utf16_cmp(a, b));
+            rows.join(";")
+        };
+        if at(&|x, y| [x, y]) == at(&|x, y| [y, -x]) {
+            bases.push(([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]));
+        }
+    }
+    let flips = |v: &str| -> [f64; 2] {
+        match v {
+            "rv" => [-1.0, -1.0],
+            "ru" => [-1.0, 1.0],
+            "rx" => [1.0, -1.0],
+            _ => [1.0, 1.0],
+        }
+    };
+    let turns: Vec<[f64; 2]> = variants_for(&s.profile.kind).iter().filter(|v| part_sig(s, v, tol) == own).map(|v| flips(v)).collect();
+    if plain && k == "CHS" {
+        return vec![([1.0, 0.0, 0.0], None), ([-1.0, 0.0, 0.0], None)];
+    }
+    let sc = |d: V3, a: f64| -> V3 { [d[0] * a, d[1] * a, d[2] * a] };
+    let mut out = Vec::new();
+    for (x, u) in &bases {
+        for [a, b] in &turns {
+            out.push((sc(*x, *a), Some(sc(*u, *b))));
+        }
+    }
+    out
+}
+
+/// `liesOf(s, own, main, turns, tol)`: how part `s` lies on the main part, for each of the main part's turns: the same text for the
+/// same steel. Parts with an outline are read as lying one way.
+fn lies_of(s: &Part, own: &str, main: &Part, turns: &[&str], tol: f64) -> Vec<String> {
+    let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (f, m) = (&s.frame, &main.frame);
+    let ways: Vec<Vec<Local>> = if s.outline.is_some() {
+        vec![Vec::new()]
+    } else {
+        ways_of(s, own, tol)
+            .iter()
+            .map(|(x, u)| {
+                [Some(*x), *u]
+                    .into_iter()
+                    .flatten()
+                    .map(|d| {
+                        let at = [0, 1, 2].map(|i| f.x[i] * d[0] + f.u[i] * d[1] + f.v[i] * d[2]);
+                        Local { x: dot(at, m.x), u: dot(at, m.u), v: dot(at, m.v) }
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    turns
+        .iter()
+        .map(|v| {
+            let o = turn_point(Local { x: 0.0, u: 0.0, v: 0.0 }, v, main.length);
+            let mut best: Option<String> = None;
+            for way in &ways {
+                let text = way
+                    .iter()
+                    .map(|d| {
+                        let q = turn_point(*d, v, main.length);
+                        [num_to_string(rq(q.x - o.x, 0.01)), num_to_string(rq(q.u - o.u, 0.01)), num_to_string(rq(q.v - o.v, 0.01))]
+                            .join(",")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("/");
+                if best.as_ref().is_none_or(|b| utf16_cmp(&text, b) == Ordering::Less) {
+                    best = Some(text);
+                }
+            }
+            best.unwrap_or_default()
+        })
+        .collect()
+}
+
 /// A part-mark row.
 #[derive(Clone, Debug)]
 pub struct PartRow {
@@ -222,6 +319,8 @@ pub struct Marks {
     pub parts: Vec<PartRow>,
     pub assemblies: Vec<AsmRow>,
     pub phased: bool,
+    /// `marks.forms`: `part:<mark>` / `asm:<mark>` → the form the mark was given for
+    pub forms: Vec<(String, String)>,
     pm: HashMap<String, usize>,
     am: HashMap<String, usize>,
     ao: HashMap<String, usize>,
@@ -259,6 +358,12 @@ struct Grp<'a> {
 }
 
 pub fn mark_parts(built: &Built, tol: f64, per_phase: bool) -> Marks {
+    mark_parts_kept(built, tol, per_phase, &[])
+}
+
+/// `markParts(built, { tol, perPhase, kept })`: marks kept since a drawing with them was issued (`kept`, kept-marks.js) stay as
+/// they were; every other mark is numbered round them.
+pub fn mark_parts_kept(built: &Built, tol: f64, per_phase: bool, kept: &[crate::kept_marks::Kept]) -> Marks {
     let parts = &built.parts;
     // every part's signature under each way of turning it over, worked out once (the assemblies below reuse them)
     let all_sigs: Vec<Vec<String>> =
@@ -318,11 +423,39 @@ pub fn mark_parts(built: &Built, tol: f64, per_phase: bool) -> Marks {
     });
     let mut counters: HashMap<String, f64> = HashMap::new();
     let mut out = Marks { phased, ..Marks::default() };
-    for g in &mut groups {
+    let own_of = |id: &str| -> String { parts.iter().position(|p| p.id == id).and_then(|i| own_sig.get(i)).cloned().unwrap_or_default() };
+    // the next number nobody has: a kept mark of the same family is skipped
+    let next = |count: &mut HashMap<String, f64>, pre: &str, taken: &std::collections::BTreeSet<String>| -> String {
+        loop {
+            let n = count.get(pre).copied().unwrap_or(0.0) + 1.0;
+            count.insert(pre.to_string(), n);
+            let m = format!("{pre}{}", num_to_string(n));
+            if !taken.contains(&m) {
+                return m;
+            }
+        }
+    };
+    let part_kept = if kept.is_empty() {
+        crate::kept_marks::Claimed::default()
+    } else {
+        let gs: Vec<crate::kept_marks::KeptGroup> = groups
+            .iter()
+            .map(|g| crate::kept_marks::KeptGroup {
+                print: crate::kept_marks::print_of(&own_of(&g.ids[0])),
+                ids: g.ids.clone(),
+                phase: or(g.first.phase, 1.0),
+                letters: part_prefix(&g.first.kind).to_string(),
+            })
+            .collect();
+        crate::kept_marks::claim_kept(&gs, kept, "part", phased)
+    };
+    for (gi, g) in groups.iter_mut().enumerate() {
         let pre = format!("{}{}", pre0(g.first), part_prefix(&g.first.kind));
-        let n = counters.get(&pre).copied().unwrap_or(0.0) + 1.0;
-        counters.insert(pre.clone(), n);
-        g.mark = format!("{pre}{}", num_to_string(n));
+        g.mark = match part_kept.marks.iter().find(|(i, _)| *i == gi) {
+            Some((_, m)) if !m.is_empty() => m.clone(),
+            _ => next(&mut counters, &pre, &part_kept.taken),
+        };
+        out.forms.push((format!("part:{}", g.mark), own_of(&g.ids[0])));
         for id in &g.ids {
             map_set(&mut out.part_mark, &mut out.pm, id, g.mark.clone());
         }
@@ -362,6 +495,8 @@ pub fn mark_parts(built: &Built, tol: f64, per_phase: bool) -> Marks {
             }
         }
     }
+    let own_sig_of =
+        |id: &str| -> String { parts.iter().position(|p| p.id == id).and_then(|i| own_sig.get(i)).cloned().unwrap_or_default() };
     let subs_of = |id: &str| -> &[&Part] { at_idx.get(id).and_then(|&i| attached.get(i)).map_or(&[][..], |x| x.1.as_slice()) };
     let mut asm_sig: Vec<(String, String)> = Vec::new();
     let mut as_idx: HashMap<String, usize> = HashMap::new();
@@ -372,22 +507,35 @@ pub fn mark_parts(built: &Built, tol: f64, per_phase: bool) -> Marks {
         let subs = subs_of(&p.id);
         let mut best: Option<String> = None;
         let sigs = all_sigs.get(pi).map_or(&[][..], Vec::as_slice);
-        for (v, own) in variants_for(&p.profile.kind).iter().zip(sigs) {
-            if Some(own) != own_sig.get(pi) {
-                continue;
-            }
+        let turns: Vec<&str> =
+            variants_for(&p.profile.kind).iter().zip(sigs).filter(|(_, own)| Some(*own) == own_sig.get(pi)).map(|(v, _)| *v).collect();
+        let lies: Vec<Vec<String>> = subs.iter().map(|s| lies_of(s, &own_sig_of(&s.id), p, &turns, tol)).collect();
+        for (k, v) in turns.iter().enumerate() {
             let mut at: Vec<Vec<It>> = subs
                 .iter()
-                .map(|s| {
+                .enumerate()
+                .map(|(si, s)| {
                     let mid = [(s.start[0] + s.end[0]) / 2.0, (s.start[1] + s.end[1]) / 2.0, (s.start[2] + s.end[2]) / 2.0];
                     let c = to_local(&p.frame, mid, p.voff);
                     let tp = turn_point(c, v, p.length);
                     let mk = out.part_mark(&s.id).map(|m| It::S(m.to_string()));
-                    vec![mk.unwrap_or(It::N(f64::NAN)), It::N(rq(tp.x, tol)), It::N(rq(tp.u, tol)), It::N(rq(tp.v, tol))]
+                    vec![
+                        mk.unwrap_or(It::N(f64::NAN)),
+                        It::N(rq(tp.x, tol)),
+                        It::N(rq(tp.u, tol)),
+                        It::N(rq(tp.v, tol)),
+                        It::S(lies.get(si).and_then(|l| l.get(k)).cloned().unwrap_or_default()),
+                    ]
                 })
                 .collect();
             at.sort_by(|a, b| cmp_arr(a, b));
-            let s = stringify(&Value::Array(vec![out.part_mark(&p.id).map_or(Value::Null, Value::from), arr_json(&at)]));
+            let first4: Vec<Vec<It>> = at.iter().map(|a| a.iter().take(4).cloned().collect()).collect();
+            let lie_col: Vec<Value> = at.iter().filter_map(|a| a.get(4)).map(it_json).collect();
+            let s = stringify(&Value::Array(vec![
+                out.part_mark(&p.id).map_or(Value::Null, Value::from),
+                arr_json(&first4),
+                Value::Array(lie_col),
+            ]));
             if best.as_ref().is_none_or(|b| utf16_cmp(&s, b) == Ordering::Less) {
                 best = Some(s);
             }
@@ -432,12 +580,29 @@ pub fn mark_parts(built: &Built, tol: f64, per_phase: bool) -> Marks {
     let mut acount: HashMap<String, f64> = HashMap::new();
     let mut asm_rows = Vec::new();
     let mut asm_marks: Vec<(String, String)> = Vec::new();
-    for g in &agroups {
-        let family = g.main.asm_as.as_deref().unwrap_or(g.main.kind.as_str());
-        let pre = format!("{}{}", pre0(g.main), asm_prefix(family));
-        let n = acount.get(&pre).copied().unwrap_or(0.0) + 1.0;
-        acount.insert(pre.clone(), n);
-        let mark = format!("{pre}{}", num_to_string(n));
+    let mut asm_forms: Vec<(String, String)> = Vec::new();
+    let fam = |m: &Part| -> String { m.asm_as.clone().unwrap_or_else(|| m.kind.to_string()) };
+    let asm_kept = if kept.is_empty() {
+        crate::kept_marks::Claimed::default()
+    } else {
+        let gs: Vec<crate::kept_marks::KeptGroup> = agroups
+            .iter()
+            .map(|g| crate::kept_marks::KeptGroup {
+                print: crate::kept_marks::print_of(&g.sig),
+                ids: g.ids.clone(),
+                phase: or(g.main.phase, 1.0),
+                letters: asm_prefix(&fam(g.main)).to_string(),
+            })
+            .collect();
+        crate::kept_marks::claim_kept(&gs, kept, "asm", phased)
+    };
+    for (gi, g) in agroups.iter().enumerate() {
+        let pre = format!("{}{}", pre0(g.main), asm_prefix(&fam(g.main)));
+        let mark = match asm_kept.marks.iter().find(|(i, _)| *i == gi) {
+            Some((_, m)) if !m.is_empty() => m.clone(),
+            _ => next(&mut acount, &pre, &asm_kept.taken),
+        };
+        asm_forms.push((format!("asm:{mark}"), g.sig.clone()));
         for id in &g.ids {
             asm_marks.push((id.clone(), mark.clone()));
         }
@@ -454,10 +619,27 @@ pub fn mark_parts(built: &Built, tol: f64, per_phase: bool) -> Marks {
             phase: or(g.main.phase, 1.0),
         });
     }
+    out.forms.extend(asm_forms);
     for (id, m) in asm_marks {
         map_set(&mut out.asm_mark, &mut out.am, &id, m);
     }
     out.assemblies = asm_rows;
+    if !kept.is_empty() {
+        // kept marks break the order of the numbers: list by mark within each phase and family
+        let by_mark = |ka: f64, kb: f64, pa: f64, pb: f64, ma: &str, mb: &str| {
+            let mut c = if phased { pa - pb } else { 0.0 };
+            if c == 0.0 || c.is_nan() {
+                c = ka - kb;
+            }
+            if c == 0.0 || c.is_nan() {
+                c = locale_compare_num(ma, mb);
+            }
+            crate::js::ord(c)
+        };
+        out.parts.sort_by(|a, b| by_mark(type_order(&a.kind), type_order(&b.kind), a.phase, b.phase, &a.mark, &b.mark));
+        let kind_of = |ids: &[String]| ids.first().and_then(|i| built.get(i)).map_or(f64::NAN, |m| type_order(&fam(m)));
+        out.assemblies.sort_by(|a, b| by_mark(kind_of(&a.ids), kind_of(&b.ids), a.phase, b.phase, &a.mark, &b.mark));
+    }
     out
 }
 
@@ -559,6 +741,12 @@ pub fn bom_tables(marks: &Marks, bolts: &[crate::connections::Bolt]) -> Bom {
 
 /// `markFootings(footings, {perPhase})` (stored footings) → [(id, mark)] in the order marks were given.
 pub fn mark_footings(footings: &[crate::jv::JVal], per_phase: bool) -> Vec<(String, String)> {
+    mark_footings_kept(footings, per_phase, &[])
+}
+
+/// `markFootings(footings, {perPhase, kept})`: footings whose mark was kept since a drawing was issued keep it; the others are
+/// numbered round them.
+pub fn mark_footings_kept(footings: &[crate::jv::JVal], per_phase: bool, kept: &[crate::kept_marks::Kept]) -> Vec<(String, String)> {
     let phase = |f: &crate::jv::JVal| or(crate::js::f(f.get("phase")), 1.0);
     let phased = per_phase && {
         let mut seen: Vec<f64> = Vec::new();
@@ -576,13 +764,14 @@ pub fn mark_footings(footings: &[crate::jv::JVal], per_phase: bool) -> Vec<(Stri
     }
     let mut out: Vec<(String, String)> = Vec::new();
     let mut oidx: HashMap<String, usize> = HashMap::new();
-    let mut seen: HashMap<String, String> = HashMap::new();
     let mut count: HashMap<String, f64> = HashMap::new();
-    for f in list {
+    // the groups in the order each form was first met: (form with phase prefix, prefix, group for claimKept, footing ids)
+    let mut seen: Vec<(String, String, crate::kept_marks::KeptGroup)> = Vec::new();
+    let mut sidx: HashMap<String, usize> = HashMap::new();
+    for f in &list {
         let pre = if phased { format!("{}-", num_to_string(phase(f))) } else { String::new() };
         // JSON.stringify([f.L, f.B, f.H, f.concrete, f.mat, f.starters])
         let mut o = cc_m3d::json::Out::new(false);
-        o.raw(&pre);
         o.ch('[');
         for (i, key) in ["L", "B", "H", "concrete", "mat", "starters"].into_iter().enumerate() {
             if i > 0 {
@@ -594,14 +783,57 @@ pub fn mark_footings(footings: &[crate::jv::JVal], per_phase: bool) -> Vec<(Stri
             }
         }
         o.ch(']');
-        let k = o.s;
-        if !seen.contains_key(&k) {
-            let n = count.get(&pre).copied().unwrap_or(0.0) + 1.0;
-            count.insert(pre.clone(), n);
-            seen.insert(k.clone(), format!("{pre}F{}", num_to_string(n)));
-        }
+        let form = o.s;
+        let k = format!("{pre}{form}");
         let id = crate::js::string_of(f.get("id"));
-        map_set(&mut out, &mut oidx, &id, seen.get(&k).cloned().unwrap_or_default());
+        let gi = match sidx.get(&k) {
+            Some(&i) => i,
+            None => {
+                let print = if kept.is_empty() { String::new() } else { crate::kept_marks::print_of(&form) };
+                sidx.insert(k.clone(), seen.len());
+                seen.push((
+                    k.clone(),
+                    pre.clone(),
+                    crate::kept_marks::KeptGroup {
+                        print,
+                        ids: Vec::new(),
+                        phase: or(crate::js::f(f.get("phase")), 1.0),
+                        letters: "F".into(),
+                    },
+                ));
+                seen.len() - 1
+            }
+        };
+        if let Some(g) = seen.get_mut(gi) {
+            g.2.ids.push(id);
+        }
+    }
+    let groups: Vec<crate::kept_marks::KeptGroup> = seen.iter().map(|g| g.2.clone()).collect();
+    let claimed = crate::kept_marks::claim_kept(&groups, kept, "foot", phased);
+    let mut marks_of: Vec<String> = Vec::new();
+    for (gi, (_, pre, g)) in seen.iter().enumerate() {
+        let had = claimed.marks.iter().find(|(i, _)| *i == gi).map(|x| x.1.clone());
+        let mut m = had.clone().unwrap_or_default();
+        while m.is_empty() || (had.is_none() && claimed.taken.contains(&m)) {
+            let n = count.get(pre).copied().unwrap_or(0.0) + 1.0;
+            count.insert(pre.clone(), n);
+            m = format!("{pre}F{}", num_to_string(n));
+        }
+        let _ = g;
+        marks_of.push(m);
+    }
+    let mut by_id: HashMap<&str, &str> = HashMap::new();
+    for (gi, (_, _, g)) in seen.iter().enumerate() {
+        for id in &g.ids {
+            if let Some(m) = marks_of.get(gi) {
+                by_id.insert(id.as_str(), m.as_str());
+            }
+        }
+    }
+    for f in &list {
+        let id = crate::js::string_of(f.get("id"));
+        let m = by_id.get(id.as_str()).map(|m| (*m).to_string()).unwrap_or_default();
+        map_set(&mut out, &mut oidx, &id, m);
     }
     out
 }

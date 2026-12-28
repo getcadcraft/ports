@@ -1699,6 +1699,8 @@ struct Grp<'a> {
     top: f64,
 }
 
+/// A bay's diagonals are drawn from this length (mm on the paper) up, so their figure fits beside the marks.
+const DIAG_ROOM: f64 = 24.0;
 fn anchor_sheet(ctx: &Ctx, state: &crate::store::State, built: &Built, marks: &Marks) -> Option<Raw> {
     let mut groups: Vec<Grp> = Vec::new();
     for cv in state.list("connections") {
@@ -1774,6 +1776,7 @@ fn anchor_sheet(ctx: &Ctx, state: &crate::store::State, built: &Built, marks: &M
             _ => format!("({}, {})", fmt(g.col.start[0]), fmt(g.col.start[1])),
         }
     };
+    let diags = anchor_diagonals(&gx, &gy);
     let mut s = S::default();
     frame_of_sheet(ctx, &mut s);
     let mut rod_rows: Vec<Vec<String>> =
@@ -1825,7 +1828,8 @@ fn anchor_sheet(ctx: &Ctx, state: &crate::store::State, built: &Built, marks: &M
         y - 4.0
     };
     let mut ty = ctx.area.y1 - 2.0;
-    let tables_h = (rod_rows.len() + bp_rows.len()) as f64 * 4.4 + 2.0 * 9.0 + 10.0;
+    // the notes under them: two lines, four with diagonals
+    let tables_h = (rod_rows.len() + bp_rows.len()) as f64 * 4.4 + 2.0 * 9.0 + if diags.is_some() { 16.4 } else { 10.0 };
     let det_w = max(table_w, 70.0);
     let det_h = min(70.0, (ctx.area.y1 - ctx.area.y0 - 6.0 - tables_h) / pat_mark.len() as f64 - 10.0);
     let plan_pts = |g: &Grp| -> Vec<[f64; 2]> { box_corners(g.plate, 0.0, g.plate.length).into_iter().map(|w| [w[0], w[1]]).collect() };
@@ -1892,6 +1896,19 @@ fn anchor_sheet(ctx: &Ctx, state: &crate::store::State, built: &Built, marks: &M
     ty = draw_table(&mut s, &bp_rows, &w_b, &t0("dwg.anchor.plates"), ty);
     s.t(&t0("dwg.anchor.note1"), tx0, ty, 1.9, To::left());
     s.t(&t0("dwg.anchor.note2"), tx0, ty - 3.2, 1.9, To::left());
+    if let Some(d) = &diags {
+        s.t(&t0("dwg.anchor.note3"), tx0, ty - 6.4, 1.9, To::left());
+        s.t(
+            &t(
+                "dwg.anchor.note4",
+                &[("from", F::S(d.from.clone())), ("to", F::S(d.to.clone())), ("d", F::S(crate::sheet_units::len_text(d.overall)))],
+            ),
+            tx0,
+            ty - 9.6,
+            1.9,
+            To::left(),
+        );
+    }
 
     let pts: Vec<[f64; 2]> = groups.iter().flat_map(&plan_pts).collect();
     let mut bb = [
@@ -1985,6 +2002,27 @@ fn anchor_sheet(ctx: &Ctx, state: &crate::store::State, built: &Built, marks: &M
             2.2,
             None,
         );
+    }
+    // the bays' diagonals, last: their figures keep clear of the pattern marks
+    for b in diags.iter().flat_map(|d| d.bays.iter()) {
+        let (a, c) = (m([b.x0, b.y0]), m([b.x1, b.y1]));
+        if hypot(c[0] - a[0], c[1] - a[1]) < DIAG_ROOM {
+            continue;
+        }
+        let at = |p: [f64; 2], q: [f64; 2], k: f64| [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+        for (p, q) in [(a, c), ([a[0], c[1]], [c[0], a[1]])] {
+            s.p(vec![at(p, q, 0.08), at(p, q, 0.92)], &st_center(), false);
+        }
+        let rot = crate::js::atan2(c[1] - a[1], c[0] - a[0]);
+        let off = [-crate::js::sin(rot) * 0.7, crate::js::cos(rot) * 0.7];
+        let cands: Vec<(f64, f64, To)> = [0.72, 0.28, 0.64, 0.36]
+            .iter()
+            .map(|k| {
+                let q = at(a, c, *k);
+                (q[0] + off[0], q[1] + off[1], To { rot, ..To::center() })
+            })
+            .collect();
+        s.label_free(ctx, &fmt(b.d), &cands, 2.2, None);
     }
     let lowest = min_of(groups.iter().map(|g| g.top));
     s.t(&format!("{}  {}", t0("dwg.anchor.title"), ratio(sc)), ctx.area.x0 + 2.0, ctx.area.y1 + 8.0, 3.5, To::left().bold());
