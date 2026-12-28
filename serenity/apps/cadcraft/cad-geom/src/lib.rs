@@ -39,6 +39,7 @@ pub mod blockparams;
 pub mod boundarycut;
 pub mod boxjoint;
 pub mod chamfernote;
+pub mod cmdnames;
 pub mod conic;
 pub mod corners;
 pub mod decimalcomma;
