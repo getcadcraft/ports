@@ -88,6 +88,7 @@ pub mod revcloud_scale;
 pub mod snapcycle;
 pub mod spline;
 pub mod standards;
+pub mod tables;
 pub mod tables_cad;
 pub mod tcircle;
 pub mod textrecover;
