@@ -28,7 +28,11 @@ fn tidy(s: &str, max: usize) -> String {
         .chars()
         .map(|c| {
             let u = c as u32;
-            if u <= 0x1f || (0x7f..=0x9f).contains(&u) || (0x202a..=0x202e).contains(&u) || (0x2066..=0x2069).contains(&u) { ' ' } else { c }
+            if u <= 0x1f || (0x7f..=0x9f).contains(&u) || (0x202a..=0x202e).contains(&u) || (0x2066..=0x2069).contains(&u) {
+                ' '
+            } else {
+                c
+            }
         })
         .collect();
     js::slice16(js::trim(&t.split(cc_cad::js::is_ws).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")), max)
@@ -119,7 +123,9 @@ pub fn find_row<'a>(rows: &'a [PriceRow], r: &RowRef) -> Option<&'a PriceRow> {
     let (article, text) = (fold(&r.article), fold(&r.text));
     let mut row = if article.is_empty() { None } else { rows.iter().find(|x| fold(&x.id) == article) };
     if row.is_none() && !text.is_empty() {
-        row = rows.iter().find(|x| fold(&if x.name.is_empty() { x.match_.first().cloned().unwrap_or_default() } else { x.name.clone() }) == text);
+        row = rows
+            .iter()
+            .find(|x| fold(&if x.name.is_empty() { x.match_.first().cloned().unwrap_or_default() } else { x.name.clone() }) == text);
     }
     row
 }

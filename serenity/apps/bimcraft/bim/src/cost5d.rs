@@ -28,7 +28,8 @@ pub const LIMIT_ROWS: usize = 5000;
 pub const LIMIT_KEYWORDS: usize = 20;
 pub const LIMIT_TEXT: usize = 2_000_000;
 pub const LIMIT_COST: f64 = 1e12;
-pub const PRICE_HEADER: [&str; 12] = ["id", "match", "classes", "unit", "density", "mat", "lab", "waste", "source", "note", "name", "chapter"];
+pub const PRICE_HEADER: [&str; 12] =
+    ["id", "match", "classes", "unit", "density", "mat", "lab", "waste", "source", "note", "name", "chapter"];
 pub const TIME_UNITS: [&str; 4] = ["day", "workday", "week", "month"];
 pub const TIME_LIMIT_LINES: usize = 500;
 pub const TIME_LIMIT_TASKS: usize = 2000;
@@ -84,7 +85,14 @@ fn t_clip(v: Option<&J>, max: usize) -> String {
         .chars()
         .map(|c| {
             let u = c as u32;
-            if u <= 8 || u == 0x0b || u == 0x0c || (0x0e..=0x1f).contains(&u) || (0x7f..=0x9f).contains(&u) || (0x202a..=0x202e).contains(&u) || (0x2066..=0x2069).contains(&u) {
+            if u <= 8
+                || u == 0x0b
+                || u == 0x0c
+                || (0x0e..=0x1f).contains(&u)
+                || (0x7f..=0x9f).contains(&u)
+                || (0x202a..=0x202e).contains(&u)
+                || (0x2066..=0x2069).contains(&u)
+            {
                 ' '
             } else {
                 c
@@ -162,12 +170,15 @@ pub fn clean_price_row(raw: &J) -> (Option<PriceRow>, Vec<String>) {
     if !id_ok(&id) {
         errors.push("bad-id".into());
     }
-    let match_: Vec<String> = str_list(jsv::get(raw, "match"), false, |k| js::slice16(&norm(k), 60)).into_iter().filter(|s| !s.is_empty()).collect();
+    let match_: Vec<String> =
+        str_list(jsv::get(raw, "match"), false, |k| js::slice16(&norm(k), 60)).into_iter().filter(|s| !s.is_empty()).collect();
     if match_.is_empty() || match_.len() > LIMIT_KEYWORDS {
         errors.push("match".into());
     }
-    let classes: Vec<String> = str_list(jsv::get(raw, "classes"), true, |c| js::trim(c).to_uppercase()).into_iter().filter(|s| !s.is_empty()).collect();
-    let class_ok = |c: &str| c.starts_with("IFC") && (6..=63).contains(&c.len()) && c.chars().all(|x| x.is_ascii_uppercase() || x.is_ascii_digit());
+    let classes: Vec<String> =
+        str_list(jsv::get(raw, "classes"), true, |c| js::trim(c).to_uppercase()).into_iter().filter(|s| !s.is_empty()).collect();
+    let class_ok =
+        |c: &str| c.starts_with("IFC") && (6..=63).contains(&c.len()) && c.chars().all(|x| x.is_ascii_uppercase() || x.is_ascii_digit());
     if classes.iter().any(|c| !class_ok(c)) {
         errors.push("classes".into());
     }
@@ -175,7 +186,12 @@ pub fn clean_price_row(raw: &J) -> (Option<PriceRow>, Vec<String>) {
     if units(&unit).is_none() {
         errors.push("unit".into());
     }
-    let (mat, lab, waste, density) = (n_or(jsv::get(raw, "mat"), 0.0), n_or(jsv::get(raw, "lab"), 0.0), n_or(jsv::get(raw, "waste"), 0.0), n_or(jsv::get(raw, "density"), f64::NAN));
+    let (mat, lab, waste, density) = (
+        n_or(jsv::get(raw, "mat"), 0.0),
+        n_or(jsv::get(raw, "lab"), 0.0),
+        n_or(jsv::get(raw, "waste"), 0.0),
+        n_or(jsv::get(raw, "density"), f64::NAN),
+    );
     if !(mat >= 0.0 && mat <= 1e9) {
         errors.push("mat".into());
     }
@@ -252,7 +268,9 @@ pub fn read_price_json(src: &str) -> PriceRead {
     let Some(j) = jsv::parse(src.strip_prefix('\u{feff}').unwrap_or(src)) else { return refuse("json") };
     let list: Option<&Vec<J>> = match &j {
         J::Array(a) => Some(a),
-        J::Object(_) if jsv::get(&j, "format").and_then(J::as_str) == Some(FORMAT) && jsv::get(&j, "version").and_then(J::as_f64) == Some(1.0) => {
+        J::Object(_)
+            if jsv::get(&j, "format").and_then(J::as_str) == Some(FORMAT) && jsv::get(&j, "version").and_then(J::as_f64) == Some(1.0) =>
+        {
             jsv::get(&j, "rows").and_then(J::as_array)
         }
         _ => None,
@@ -425,7 +443,10 @@ pub struct CostItem {
 
 /// The price row `matchRow` picks for a part (the longest matching keyword wins, classes must fit).
 pub fn match_price_row<'a>(rows: &'a [PriceRow], material: &str, name: &str, cls: &str) -> Option<&'a PriceRow> {
-    let tmp: Vec<cf::Row> = rows.iter().map(|r| cf::Row { id: r.id.clone(), match_: r.match_.clone(), classes: r.classes.clone(), ..cf::Row::default() }).collect();
+    let tmp: Vec<cf::Row> = rows
+        .iter()
+        .map(|r| cf::Row { id: r.id.clone(), match_: r.match_.clone(), classes: r.classes.clone(), ..cf::Row::default() })
+        .collect();
     let hit = cf::match_row(&tmp, material, name, cls)?;
     let i = tmp.iter().position(|r| std::ptr::eq(r, hit))?;
     rows.get(i)
@@ -524,18 +545,44 @@ pub fn price_items(items: &[CostItem], rows: &[PriceRow]) -> Priced {
                 add(&mut by_id, it.id, x.mat + x.lab);
             }
             for m in misses {
-                unpriced.push(Unpriced { id: it.id, guid: it.guid.clone(), name: it.name.clone(), cls: it.cls.clone(), material: m.label, why: m.why.into(), need: m.need.map(str::to_string), recipe: true });
+                unpriced.push(Unpriced {
+                    id: it.id,
+                    guid: it.guid.clone(),
+                    name: it.name.clone(),
+                    cls: it.cls.clone(),
+                    material: m.label,
+                    why: m.why.into(),
+                    need: m.need.map(str::to_string),
+                    recipe: true,
+                });
             }
             continue;
         }
         for part in &it.parts {
             let Some(row) = match_price_row(rows, &part.material, &it.name, &it.cls) else {
-                unpriced.push(Unpriced { id: it.id, guid: it.guid.clone(), name: it.name.clone(), cls: it.cls.clone(), material: part.material.clone(), why: "noprice".into(), ..Unpriced::default() });
+                unpriced.push(Unpriced {
+                    id: it.id,
+                    guid: it.guid.clone(),
+                    name: it.name.clone(),
+                    cls: it.cls.clone(),
+                    material: part.material.clone(),
+                    why: "noprice".into(),
+                    ..Unpriced::default()
+                });
                 continue;
             };
             let (qty, kind) = qty_for(row, part);
             if !(qty >= 0.0) {
-                unpriced.push(Unpriced { id: it.id, guid: it.guid.clone(), name: it.name.clone(), cls: it.cls.clone(), material: part.material.clone(), why: "noqty".into(), need: Some(kind.into()), recipe: false });
+                unpriced.push(Unpriced {
+                    id: it.id,
+                    guid: it.guid.clone(),
+                    name: it.name.clone(),
+                    cls: it.cls.clone(),
+                    material: part.material.clone(),
+                    why: "noqty".into(),
+                    need: Some(kind.into()),
+                    recipe: false,
+                });
                 continue;
             }
             let (mat_c, lab_c) = (cents(qty * (1.0 + row.waste) * row.mat), cents(qty * row.lab));
@@ -705,7 +752,9 @@ fn est_row_item(l: &CostLine, rows: &HashMap<&str, &PriceRow>) -> EstItem {
     EstItem {
         recipe: l.recipe,
         id: l.price.clone(),
-        name: row.map_or(l.price.clone(), |r| if !r.name.is_empty() { r.name.clone() } else { r.match_.first().cloned().unwrap_or_else(|| l.price.clone()) }),
+        name: row.map_or(l.price.clone(), |r| {
+            if !r.name.is_empty() { r.name.clone() } else { r.match_.first().cloned().unwrap_or_else(|| l.price.clone()) }
+        }),
         unit: if l.fixed { String::new() } else { l.unit.clone() },
         qty: 0.0,
         bought: 0.0,
@@ -735,10 +784,14 @@ pub fn estimate(res: &EstSource, rows: &[PriceRow]) -> Estimate {
             p.cents += cents(l.cost);
         }
     }
-    let mut items: Vec<EstItem> = per.vals.into_iter().map(|mut p| {
-        p.cost = money(p.cents);
-        p
-    }).collect();
+    let mut items: Vec<EstItem> = per
+        .vals
+        .into_iter()
+        .map(|mut p| {
+            p.cost = money(p.cents);
+            p
+        })
+        .collect();
     for t in res.time_lines {
         if t.cents != 0.0 {
             items.push(time_item(t));
@@ -836,7 +889,12 @@ pub fn code_parents(system: &str, code: &str) -> Vec<String> {
 
 /// `estimateByCode(res, codes, { parentsOf, rows })`: the estimate summed by classification code; `codes` maps an
 /// element id to its (code, title).
-pub fn estimate_by_code(res: &EstSource, codes: &HashMap<i64, (String, String)>, parents_of: &dyn Fn(&str) -> Vec<String>, rows: &[PriceRow]) -> Estimate {
+pub fn estimate_by_code(
+    res: &EstSource,
+    codes: &HashMap<i64, (String, String)>,
+    parents_of: &dyn Fn(&str) -> Vec<String>,
+    rows: &[PriceRow],
+) -> Estimate {
     let by_row: HashMap<&str, &PriceRow> = rows.iter().map(|r| (r.id.as_str(), r)).collect();
     let mut ar = Arena { nodes: vec![], kids: vec![] };
     let mut top: Vec<usize> = vec![];
@@ -846,7 +904,15 @@ pub fn estimate_by_code(res: &EstSource, codes: &HashMap<i64, (String, String)>,
     let mut per: HashMap<String, (Option<usize>, usize)> = HashMap::new();
     let mut total = 0.0;
     // add(n, l): the node is an arena index, or None for `none`
-    fn add(ar: &mut Arena, none: &mut EstNode, per: &mut HashMap<String, (Option<usize>, usize)>, by_row: &HashMap<&str, &PriceRow>, at: Option<usize>, node_key: &str, l: &CostLine) {
+    fn add(
+        ar: &mut Arena,
+        none: &mut EstNode,
+        per: &mut HashMap<String, (Option<usize>, usize)>,
+        by_row: &HashMap<&str, &PriceRow>,
+        at: Option<usize>,
+        node_key: &str,
+        l: &CostLine,
+    ) {
         let k = format!("{node_key}\u{0}{}{}", l.price, if l.recipe { "\u{0}recipe" } else { "" });
         let items: &mut Vec<EstItem> = match at {
             Some(i) => &mut ar.nodes[i].items,
@@ -951,7 +1017,10 @@ pub fn price_codes(lines: &[CostLine], maps: &[HashMap<i64, String>], varies: &s
     }
     let mut out = OMap::new();
     for (id, g) in sets.iter() {
-        out.set(id.clone(), g.iter().map(|s| if s.len() == 1 { s.iter().next().cloned().unwrap_or_default() } else { varies.to_string() }).collect());
+        out.set(
+            id.clone(),
+            g.iter().map(|s| if s.len() == 1 { s.iter().next().cloned().unwrap_or_default() } else { varies.to_string() }).collect(),
+        );
     }
     out
 }
@@ -980,7 +1049,10 @@ pub struct Words<'a> {
 impl Default for Words<'_> {
     fn default() -> Self {
         Words {
-            head: ["Chapter", "Article", "Text", "Unit", "Model quantity", "Waste %", "Bought quantity", "Unit price", "Cost", "Share %"].iter().map(|s| (*s).to_string()).collect(),
+            head: ["Chapter", "Article", "Text", "Unit", "Model quantity", "Waste %", "Bought quantity", "Unit price", "Cost", "Share %"]
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
             none: "No chapter".into(),
             sub: "Subtotal".into(),
             total: "Total".into(),
@@ -1046,13 +1118,35 @@ pub fn estimate_rows(est: &Estimate, w: &Words) -> Vec<EstRow> {
         out.push(EstRow {
             kind: "subtotal",
             level: Some(1),
-            cells: vec![s(&w.none), s(""), s(&w.sub), s(""), s(""), s(""), s(""), s(""), Cell::N(est.none.cost), Cell::N(pc(est.none.cents))],
+            cells: vec![
+                s(&w.none),
+                s(""),
+                s(&w.sub),
+                s(""),
+                s(""),
+                s(""),
+                s(""),
+                s(""),
+                Cell::N(est.none.cost),
+                Cell::N(pc(est.none.cents)),
+            ],
         });
     }
     out.push(EstRow {
         kind: "total",
         level: None,
-        cells: vec![s(""), s(""), s(&w.total), s(""), s(""), s(""), s(""), s(""), Cell::N(est.total), Cell::N(if est.cents != 0.0 { 100.0 } else { 0.0 })],
+        cells: vec![
+            s(""),
+            s(""),
+            s(&w.total),
+            s(""),
+            s(""),
+            s(""),
+            s(""),
+            s(""),
+            Cell::N(est.total),
+            Cell::N(if est.cents != 0.0 { 100.0 } else { 0.0 }),
+        ],
     });
     if let Some(extra) = w.extra.filter(|_| !w.extra_head.is_empty()) {
         let blank: Vec<Cell> = w.extra_head.iter().map(|_| s("")).collect();
@@ -1096,10 +1190,16 @@ pub fn estimate_rows(est: &Estimate, w: &Words) -> Vec<EstRow> {
 pub fn estimate_csv(est: &Estimate, w: &Words) -> String {
     estimate_rows(est, w)
         .iter()
-        .map(|r| r.cells.iter().map(|c| match c {
-            Cell::N(n) => js::num_str(*n),
-            Cell::S(t) => cell(t),
-        }).collect::<Vec<_>>().join(","))
+        .map(|r| {
+            r.cells
+                .iter()
+                .map(|c| match c {
+                    Cell::N(n) => js::num_str(*n),
+                    Cell::S(t) => cell(t),
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        })
         .collect::<Vec<_>>()
         .join("\r\n")
         + "\r\n"
@@ -1169,7 +1269,15 @@ pub fn clean_time_line(raw: &J) -> (Option<TimeLine>, Vec<String>) {
     if !errors.is_empty() {
         return (None, errors);
     }
-    let mut row = TimeLine { id, name, rate, per, source: t_clip(jsv::get(raw, "source"), 200), note: t_clip(jsv::get(raw, "note"), 300), ..TimeLine::default() };
+    let mut row = TimeLine {
+        id,
+        name,
+        rate,
+        per,
+        source: t_clip(jsv::get(raw, "source"), 200),
+        note: t_clip(jsv::get(raw, "note"), 300),
+        ..TimeLine::default()
+    };
     if row.source.is_empty() {
         row.source = "yours".into();
     }
@@ -1221,10 +1329,14 @@ pub fn time_span(line: &TimeLine, tasks: &[Task]) -> Option<Span> {
         .iter()
         .filter(|t| match names {
             Some(n) => n.contains(&t.name),
-            None => line.stage.as_ref().is_none_or(|s| s.is_empty() || t.stage == *s) && line.package.as_ref().is_none_or(|p| p.is_empty() || t.package == *p),
+            None => {
+                line.stage.as_ref().is_none_or(|s| s.is_empty() || t.stage == *s)
+                    && line.package.as_ref().is_none_or(|p| p.is_empty() || t.package == *p)
+            }
         })
         .collect();
-    let missing: Vec<String> = names.map(|n| n.iter().filter(|x| !hit.iter().any(|t| t.name == **x)).cloned().collect()).unwrap_or_default();
+    let missing: Vec<String> =
+        names.map(|n| n.iter().filter(|x| !hit.iter().any(|t| t.name == **x)).cloned().collect()).unwrap_or_default();
     if hit.is_empty() {
         return None;
     }
@@ -1321,7 +1433,17 @@ pub fn price_time(lines: &[J], tasks: &[Task]) -> Vec<TimeCost> {
         .map(|line| {
             let Some(sp) = time_span(&line, tasks) else {
                 let missing = line.tasks.clone().unwrap_or_default();
-                return TimeCost { line, start: None, finish: None, duration: 0.0, cents: 0.0, cost: 0.0, missing, problem: "notasks".into(), days: vec![] };
+                return TimeCost {
+                    line,
+                    start: None,
+                    finish: None,
+                    duration: 0.0,
+                    cents: 0.0,
+                    cost: 0.0,
+                    missing,
+                    problem: "notasks".into(),
+                    days: vec![],
+                };
             };
             let dur = duration(sp.start, sp.finish, &line.per);
             let c = js::round(line.rate * dur * 100.0).min(cents(LIMIT_COST));
@@ -1564,7 +1686,8 @@ pub fn cash_flow(tasks: &[CTask], profile: &str, per: &str) -> CashFlow {
     let mut points = Vec::new();
     for (_, g) in groups.iter() {
         cum += g.2;
-        let label = if per == "month" { month_of(g.0) } else { day_text(if per == "week" { monday(g.0) } else { g.0 } as f64).unwrap_or_default() };
+        let label =
+            if per == "month" { month_of(g.0) } else { day_text(if per == "week" { monday(g.0) } else { g.0 } as f64).unwrap_or_default() };
         points.push(Point { label, from: g.0, to: g.1, cost: money(g.2), cum: money(cum) });
     }
     CashFlow { points, total: money(cum), first: Some(first), last: Some(last) }
@@ -1586,7 +1709,15 @@ pub fn month_table(task_list: &[CTask], time_list: &[CTask], profile: &str) -> V
     let all = cash_flow(&all_tasks, profile, "month").points;
     let m: HashMap<&str, f64> = model.iter().map(|p| (p.label.as_str(), p.cost)).collect();
     let t: HashMap<&str, f64> = time.iter().map(|p| (p.label.as_str(), p.cost)).collect();
-    all.iter().map(|p| MonthRow { month: p.label.clone(), model: m.get(p.label.as_str()).copied().unwrap_or(0.0), time: t.get(p.label.as_str()).copied().unwrap_or(0.0), cost: p.cost, cum: p.cum }).collect()
+    all.iter()
+        .map(|p| MonthRow {
+            month: p.label.clone(),
+            model: m.get(p.label.as_str()).copied().unwrap_or(0.0),
+            time: t.get(p.label.as_str()).copied().unwrap_or(0.0),
+            cost: p.cost,
+            cum: p.cum,
+        })
+        .collect()
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupCost {
@@ -1617,7 +1748,17 @@ fn in_group_c<'a>(tasks: &'a [CTask], key: &str) -> Vec<&'a CTask> {
 }
 /// `byGroup(tasks)`: stages and work packages with their cost.
 pub fn by_group(tasks: &[CTask]) -> Vec<GroupCost> {
-    let t4: Vec<Task> = tasks.iter().map(|t| Task { name: t.name.clone(), start: t.start, finish: t.finish, stage: t.stage.clone(), package: t.package.clone(), ..Task::default() }).collect();
+    let t4: Vec<Task> = tasks
+        .iter()
+        .map(|t| Task {
+            name: t.name.clone(),
+            start: t.start,
+            finish: t.finish,
+            stage: t.stage.clone(),
+            package: t.package.clone(),
+            ..Task::default()
+        })
+        .collect();
     ifc_4d::groups_of(&t4)
         .into_iter()
         .map(|g| {
@@ -1658,7 +1799,13 @@ pub fn value_at(tasks: &[CTask], day: i64, profile: &str, progress: Option<&J>) 
             earned += t.cents * v.clamp(0.0, 1.0);
         }
     }
-    ValueAt { planned: money(planned), built: money(built), running: money(running), remaining: money(remaining), earned: progress.map(|_| money(js::round(earned))) }
+    ValueAt {
+        planned: money(planned),
+        built: money(built),
+        running: money(running),
+        remaining: money(remaining),
+        earned: progress.map(|_| money(js::round(earned))),
+    }
 }
 
 /// What `calcCost5d` gives back.
@@ -1681,7 +1828,16 @@ pub struct Cost5d {
     pub grand: f64,
 }
 /// `calcCost5d(items, rows, matched, { keyBase, profile, per, time, fixed })`: one object with all of the above.
-pub fn calc_cost5d(items: &[CostItem], rows: &[PriceRow], matched: &[Task], key_base: i64, profile: &str, per: &str, time: &[J], fixed: &[Fixed]) -> Cost5d {
+pub fn calc_cost5d(
+    items: &[CostItem],
+    rows: &[PriceRow],
+    matched: &[Task],
+    key_base: i64,
+    profile: &str,
+    per: &str,
+    time: &[J],
+    fixed: &[Fixed],
+) -> Cost5d {
     let mut priced = price_items(items, rows);
     let mut loose = 0.0;
     if rows.is_empty() && !fixed.is_empty() {
@@ -1700,7 +1856,15 @@ pub fn calc_cost5d(items: &[CostItem], rows: &[PriceRow], matched: &[Task], key_
     let time_tasks: Vec<CTask> = time_lines
         .iter()
         .filter(|l| !l.days.is_empty())
-        .map(|l| CTask { name: l.line.name.clone(), start: l.start.unwrap_or(0), finish: l.finish.unwrap_or(0), cents: l.cents, cost: l.cost, days: Some(l.days.clone()), ..CTask::default() })
+        .map(|l| CTask {
+            name: l.line.name.clone(),
+            start: l.start.unwrap_or(0),
+            finish: l.finish.unwrap_or(0),
+            cents: l.cents,
+            cost: l.cost,
+            days: Some(l.days.clone()),
+            ..CTask::default()
+        })
         .collect();
     let time_total = money(time_lines.iter().fold(0.0, |s, l| s + l.cents));
     let all: Vec<CTask> = tc.tasks.iter().chain(time_tasks.iter()).cloned().collect();
@@ -1728,7 +1892,14 @@ pub fn calc_cost5d(items: &[CostItem], rows: &[PriceRow], matched: &[Task], key_
 }
 
 /// `costTotal(w, ...)` once the elements are read: the plain figure for the status bar.
-pub fn cost_total(items: &[CostItem], rows: &[PriceRow], time: &[J], fixed: &[Fixed], matched: &[Task], key_base: i64) -> (f64, f64, f64, usize, &'static str) {
+pub fn cost_total(
+    items: &[CostItem],
+    rows: &[PriceRow],
+    time: &[J],
+    fixed: &[Fixed],
+    matched: &[Task],
+    key_base: i64,
+) -> (f64, f64, f64, usize, &'static str) {
     let r = calc_cost5d(items, rows, matched, key_base, "even", "week", time, fixed);
     (r.grand, r.scheduled, r.unscheduled, r.unpriced.len(), DEFAULT_CURRENCY)
 }
@@ -1765,7 +1936,8 @@ pub struct Triple {
 /// `costCsv(res, currency, vs)`: the result as CSV text (vs = `months_vs_version`'s answer when a reference version is set).
 pub fn cost_csv(res: &Cost5d, currency: &str, vs: Option<&MonthsVs>) -> String {
     let cur = clean_currency(Some(&J::from(currency)));
-    let mut lines = vec![format!("stage,package,task,start,finish,cost{}", if cur.is_empty() { String::new() } else { format!(" ({cur})") })];
+    let mut lines =
+        vec![format!("stage,package,task,start,finish,cost{}", if cur.is_empty() { String::new() } else { format!(" ({cur})") })];
     for t in &res.tasks {
         lines.push([cell(&t.stage), cell(&t.package), cell(&t.name), dtx(t.start), dtx(t.finish), tf2(t.cost)].join(","));
     }
@@ -1813,18 +1985,42 @@ pub fn cost_csv(res: &Cost5d, currency: &str, vs: Option<&MonthsVs>) -> String {
         if let Some(MonthsVs::Rows { rows, undated, total }) = ok {
             for r in rows {
                 if !res.months.iter().any(|m| m.month == r.month) {
-                    lines.push([r.month.clone(), "0.00".into(), String::new(), "0.00".into(), "0.00".into()].join(",") + &ex(r.reference, r.diff));
+                    lines.push(
+                        [r.month.clone(), "0.00".into(), String::new(), "0.00".into(), "0.00".into()].join(",") + &ex(r.reference, r.diff),
+                    );
                 }
             }
             if res.unscheduled != 0.0 {
-                lines.push(["not in any task".into(), tf2(res.unscheduled), tf2(res.grand), tf2(res.unscheduled), "0.00".into()].join(",") + &ex(undated.reference, undated.diff));
+                lines.push(
+                    ["not in any task".into(), tf2(res.unscheduled), tf2(res.grand), tf2(res.unscheduled), "0.00".into()].join(",")
+                        + &ex(undated.reference, undated.diff),
+                );
             }
-            lines.push(["total".into(), tf2(res.grand), tf2(res.grand), tf2((cents(res.grand) - cents(res.time_total)) / 100.0), tf2(res.time_total)].join(",") + &ex(total.reference, total.diff));
+            lines.push(
+                [
+                    "total".into(),
+                    tf2(res.grand),
+                    tf2(res.grand),
+                    tf2((cents(res.grand) - cents(res.time_total)) / 100.0),
+                    tf2(res.time_total),
+                ]
+                .join(",")
+                    + &ex(total.reference, total.diff),
+            );
         } else {
             if res.unscheduled != 0.0 {
                 lines.push(["not in any task".into(), tf2(res.unscheduled), tf2(res.grand), tf2(res.unscheduled), "0.00".into()].join(","));
             }
-            lines.push(["total".into(), tf2(res.grand), tf2(res.grand), tf2((cents(res.grand) - cents(res.time_total)) / 100.0), tf2(res.time_total)].join(","));
+            lines.push(
+                [
+                    "total".into(),
+                    tf2(res.grand),
+                    tf2(res.grand),
+                    tf2((cents(res.grand) - cents(res.time_total)) / 100.0),
+                    tf2(res.time_total),
+                ]
+                .join(","),
+            );
         }
     }
     lines.join("\r\n") + "\r\n"
@@ -1935,7 +2131,8 @@ pub fn clean_version(raw: &J) -> Option<Version> {
         None | Some(J::Null) => &empty,
         Some(o) => o,
     };
-    let rows: Vec<PriceRow> = v_list(Some(rows_src), LIMIT_ROWS).map(|l| l.iter().filter_map(|r| clean_price_row(r).0).collect()).unwrap_or_default();
+    let rows: Vec<PriceRow> =
+        v_list(Some(rows_src), LIMIT_ROWS).map(|l| l.iter().filter_map(|r| clean_price_row(r).0).collect()).unwrap_or_default();
     let date_s = sstr_date(jsv::get(raw, "date"));
     let profile = jsv::get(raw, "profile").and_then(J::as_str).filter(|p| PROFILES.contains(p)).unwrap_or("even").to_string();
     let per = jsv::get(raw, "per").and_then(J::as_str).filter(|p| ["day", "week", "month"].contains(p)).unwrap_or("week").to_string();
@@ -1948,14 +2145,34 @@ pub fn clean_version(raw: &J) -> Option<Version> {
         per,
         rows,
         time: time.iter().filter_map(|t| clean_time_line(t).0).collect(),
-        tasks: tasks.iter().map(|t| VTask { name: v_text(jsv::get(t, "name"), 200), start: v_day(jsv::get(t, "start")), finish: v_day(jsv::get(t, "finish")), cents: v_int(jsv::get(t, "cents")) }).collect(),
+        tasks: tasks
+            .iter()
+            .map(|t| VTask {
+                name: v_text(jsv::get(t, "name"), 200),
+                start: v_day(jsv::get(t, "start")),
+                finish: v_day(jsv::get(t, "finish")),
+                cents: v_int(jsv::get(t, "cents")),
+            })
+            .collect(),
         points: points
             .iter()
-            .map(|p| VPoint { label: v_text(jsv::get(p, "label"), 12), from: v_day(jsv::get(p, "from")), to: v_day(jsv::get(p, "to")), cost: v_int(jsv::get(p, "cost")), cum: v_int(jsv::get(p, "cum")) })
+            .map(|p| VPoint {
+                label: v_text(jsv::get(p, "label"), 12),
+                from: v_day(jsv::get(p, "from")),
+                to: v_day(jsv::get(p, "to")),
+                cost: v_int(jsv::get(p, "cost")),
+                cum: v_int(jsv::get(p, "cum")),
+            })
             .collect(),
         months: months
             .iter()
-            .map(|m| VMonth { month: v_text(jsv::get(m, "month"), 7), model: v_int(jsv::get(m, "model")), time: v_int(jsv::get(m, "time")), cost: v_int(jsv::get(m, "cost")), cum: v_int(jsv::get(m, "cum")) })
+            .map(|m| VMonth {
+                month: v_text(jsv::get(m, "month"), 7),
+                model: v_int(jsv::get(m, "model")),
+                time: v_int(jsv::get(m, "time")),
+                cost: v_int(jsv::get(m, "cost")),
+                cum: v_int(jsv::get(m, "cum")),
+            })
             .collect(),
         lines: lines
             .iter()
@@ -1972,7 +2189,12 @@ pub fn clean_version(raw: &J) -> Option<Version> {
                 }
             })
             .collect(),
-        totals: VTotals { grand: v_int(jsv::get(totals, "grand")), scheduled: v_int(jsv::get(totals, "scheduled")), unscheduled: v_int(jsv::get(totals, "unscheduled")), time: v_int(jsv::get(totals, "time")) },
+        totals: VTotals {
+            grand: v_int(jsv::get(totals, "grand")),
+            scheduled: v_int(jsv::get(totals, "scheduled")),
+            unscheduled: v_int(jsv::get(totals, "unscheduled")),
+            time: v_int(jsv::get(totals, "time")),
+        },
     };
     let fin = |xs: &[f64]| xs.iter().all(|x| x.is_finite());
     if out.tasks.iter().any(|x| x.name.is_empty() || !fin(&[x.start, x.finish, x.cents]) || x.finish < x.start)
@@ -2000,16 +2222,70 @@ impl Version {
         m.insert("per".into(), J::from(self.per.clone()));
         m.insert("rows".into(), J::Array(self.rows.iter().map(PriceRow::to_json).collect()));
         m.insert("time".into(), J::Array(self.time.iter().map(TimeLine::to_json).collect()));
-        m.insert("tasks".into(), J::Array(self.tasks.iter().map(|t| jsv::jobj(vec![("name", J::from(t.name.clone())), ("start", jnum(t.start)), ("finish", jnum(t.finish)), ("cents", jnum(t.cents))])).collect()));
-        m.insert("points".into(), J::Array(self.points.iter().map(|p| jsv::jobj(vec![("label", J::from(p.label.clone())), ("from", jnum(p.from)), ("to", jnum(p.to)), ("cost", jnum(p.cost)), ("cum", jnum(p.cum))])).collect()));
-        m.insert("months".into(), J::Array(self.months.iter().map(|p| jsv::jobj(vec![("month", J::from(p.month.clone())), ("model", jnum(p.model)), ("time", jnum(p.time)), ("cost", jnum(p.cost)), ("cum", jnum(p.cum))])).collect()));
+        m.insert(
+            "tasks".into(),
+            J::Array(
+                self.tasks
+                    .iter()
+                    .map(|t| {
+                        jsv::jobj(vec![
+                            ("name", J::from(t.name.clone())),
+                            ("start", jnum(t.start)),
+                            ("finish", jnum(t.finish)),
+                            ("cents", jnum(t.cents)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        );
+        m.insert(
+            "points".into(),
+            J::Array(
+                self.points
+                    .iter()
+                    .map(|p| {
+                        jsv::jobj(vec![
+                            ("label", J::from(p.label.clone())),
+                            ("from", jnum(p.from)),
+                            ("to", jnum(p.to)),
+                            ("cost", jnum(p.cost)),
+                            ("cum", jnum(p.cum)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        );
+        m.insert(
+            "months".into(),
+            J::Array(
+                self.months
+                    .iter()
+                    .map(|p| {
+                        jsv::jobj(vec![
+                            ("month", J::from(p.month.clone())),
+                            ("model", jnum(p.model)),
+                            ("time", jnum(p.time)),
+                            ("cost", jnum(p.cost)),
+                            ("cum", jnum(p.cum)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        );
         m.insert(
             "lines".into(),
             J::Array(
                 self.lines
                     .iter()
                     .map(|l| {
-                        let mut v = vec![("key", J::from(l.key.clone())), ("name", J::from(l.name.clone())), ("qty", jnum(l.qty)), ("unit", J::from(l.unit.clone())), ("cents", jnum(l.cents)), ("rate", J::from(l.rate.clone()))];
+                        let mut v = vec![
+                            ("key", J::from(l.key.clone())),
+                            ("name", J::from(l.name.clone())),
+                            ("qty", jnum(l.qty)),
+                            ("unit", J::from(l.unit.clone())),
+                            ("cents", jnum(l.cents)),
+                            ("rate", J::from(l.rate.clone())),
+                        ];
                         if l.time {
                             v.push(("time", J::Bool(true)));
                         }
@@ -2018,7 +2294,15 @@ impl Version {
                     .collect(),
             ),
         );
-        m.insert("totals".into(), jsv::jobj(vec![("grand", jnum(self.totals.grand)), ("scheduled", jnum(self.totals.scheduled)), ("unscheduled", jnum(self.totals.unscheduled)), ("time", jnum(self.totals.time))]));
+        m.insert(
+            "totals".into(),
+            jsv::jobj(vec![
+                ("grand", jnum(self.totals.grand)),
+                ("scheduled", jnum(self.totals.scheduled)),
+                ("unscheduled", jnum(self.totals.unscheduled)),
+                ("time", jnum(self.totals.time)),
+            ]),
+        );
         J::Object(m)
     }
 }
@@ -2054,7 +2338,8 @@ pub struct VersionOpts {
 }
 /// `makeVersion(res, opts)`: freeze a priced result as a version, or the error ('toobig' | 'name').
 pub fn make_version(res: &Cost5d, o: &VersionOpts) -> Result<Version, &'static str> {
-    let sig: HashMap<&str, String> = o.rows.iter().map(|r| (r.id.as_str(), [js::num_str(r.mat), js::num_str(r.lab), js::num_str(r.waste)].join("|"))).collect();
+    let sig: HashMap<&str, String> =
+        o.rows.iter().map(|r| (r.id.as_str(), [js::num_str(r.mat), js::num_str(r.lab), js::num_str(r.waste)].join("|"))).collect();
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut key = |base: String| {
         let n = seen.entry(base.clone()).or_insert(0);
@@ -2085,7 +2370,11 @@ pub fn make_version(res: &Cost5d, o: &VersionOpts) -> Result<Version, &'static s
             ("time", J::Bool(true)),
         ]));
     }
-    let id = if o.id.is_empty() { format!("v{}", base36(u64::from(v_hash(&format!("{}{}", o.name, o.date)).unsigned_abs()))) } else { o.id.clone() };
+    let id = if o.id.is_empty() {
+        format!("v{}", base36(u64::from(v_hash(&format!("{}{}", o.name, o.date)).unsigned_abs())))
+    } else {
+        o.id.clone()
+    };
     let raw = jsv::jobj(vec![
         ("id", J::from(id)),
         ("name", J::from(o.name.clone())),
@@ -2095,11 +2384,67 @@ pub fn make_version(res: &Cost5d, o: &VersionOpts) -> Result<Version, &'static s
         ("per", J::from(o.per.clone())),
         ("rows", J::Array(o.rows.iter().map(PriceRow::to_json).collect())),
         ("time", J::Array(o.time.clone())),
-        ("tasks", J::Array(res.tasks.iter().map(|t| jsv::jobj(vec![("name", J::from(t.name.clone())), ("start", jnum(t.start as f64)), ("finish", jnum(t.finish as f64)), ("cents", jnum(t.cents))])).collect())),
-        ("points", J::Array(res.flow.points.iter().map(|p| jsv::jobj(vec![("label", J::from(p.label.clone())), ("from", jnum(p.from as f64)), ("to", jnum(p.to as f64)), ("cost", jnum(cents(p.cost))), ("cum", jnum(cents(p.cum)))])).collect())),
-        ("months", J::Array(res.months.iter().map(|m| jsv::jobj(vec![("month", J::from(m.month.clone())), ("model", jnum(cents(m.model))), ("time", jnum(cents(m.time))), ("cost", jnum(cents(m.cost))), ("cum", jnum(cents(m.cum)))])).collect())),
+        (
+            "tasks",
+            J::Array(
+                res.tasks
+                    .iter()
+                    .map(|t| {
+                        jsv::jobj(vec![
+                            ("name", J::from(t.name.clone())),
+                            ("start", jnum(t.start as f64)),
+                            ("finish", jnum(t.finish as f64)),
+                            ("cents", jnum(t.cents)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "points",
+            J::Array(
+                res.flow
+                    .points
+                    .iter()
+                    .map(|p| {
+                        jsv::jobj(vec![
+                            ("label", J::from(p.label.clone())),
+                            ("from", jnum(p.from as f64)),
+                            ("to", jnum(p.to as f64)),
+                            ("cost", jnum(cents(p.cost))),
+                            ("cum", jnum(cents(p.cum))),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "months",
+            J::Array(
+                res.months
+                    .iter()
+                    .map(|m| {
+                        jsv::jobj(vec![
+                            ("month", J::from(m.month.clone())),
+                            ("model", jnum(cents(m.model))),
+                            ("time", jnum(cents(m.time))),
+                            ("cost", jnum(cents(m.cost))),
+                            ("cum", jnum(cents(m.cum))),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
         ("lines", J::Array(lines)),
-        ("totals", jsv::jobj(vec![("grand", jnum(cents(res.grand))), ("scheduled", jnum(cents(res.scheduled))), ("unscheduled", jnum(cents(res.unscheduled))), ("time", jnum(cents(res.time_total)))])),
+        (
+            "totals",
+            jsv::jobj(vec![
+                ("grand", jnum(cents(res.grand))),
+                ("scheduled", jnum(cents(res.scheduled))),
+                ("unscheduled", jnum(cents(res.unscheduled))),
+                ("time", jnum(cents(res.time_total))),
+            ]),
+        ),
     ]);
     match clean_version(&raw) {
         Some(v) => Ok(v),
@@ -2184,7 +2529,11 @@ pub fn months_vs_version(res: &Cost5d, v: &Version, shown_in: &str) -> MonthsVs 
         })
         .collect();
     let (u, ub, g) = (cents(res.unscheduled), v.totals.unscheduled, cents(res.grand));
-    MonthsVs::Rows { rows, undated: Triple { cost: u, reference: ub, diff: u - ub }, total: Triple { cost: g, reference: v.totals.grand, diff: g - v.totals.grand } }
+    MonthsVs::Rows {
+        rows,
+        undated: Triple { cost: u, reference: ub, diff: u - ub },
+        total: Triple { cost: g, reference: v.totals.grand, diff: g - v.totals.grand },
+    }
 }
 
 /// `compareVersions(a, b)`: what changed from version `a` to version `b`, as JSON of the JavaScript's shape.
@@ -2259,7 +2608,14 @@ pub fn compare_versions(a: &Version, b: &Version) -> J {
         })
         .collect();
     let (ua, ub) = (a.totals.unscheduled, b.totals.unscheduled);
-    let same = added.is_empty() && removed.is_empty() && repriced.is_empty() && qty.is_empty() && moved.is_empty() && tasks_added.is_empty() && tasks_removed.is_empty() && a.totals.grand == b.totals.grand;
+    let same = added.is_empty()
+        && removed.is_empty()
+        && repriced.is_empty()
+        && qty.is_empty()
+        && moved.is_empty()
+        && tasks_added.is_empty()
+        && tasks_removed.is_empty()
+        && a.totals.grand == b.totals.grand;
     json!({
         "added": added, "removed": removed, "repriced": repriced, "qty": qty, "moved": moved, "tasksAdded": tasks_added, "tasksRemoved": tasks_removed, "months": months,
         "undated": { "from": jnum(ua), "to": jnum(ub), "diff": jnum(ub - ua) },
@@ -2287,16 +2643,52 @@ pub fn compare_csv(c: &J, from: &str, to: &str) -> Option<String> {
         out.push(["repriced".into(), cell(&sv(&l, "name")), cm(n(&l, "from")), cm(n(&l, "to")), cm(n(&l, "to") - n(&l, "from"))].join(","));
     }
     for l in arr("qty") {
-        out.push(["quantity".into(), cell(&sv(&l, "name")), js::num_str(n(&l, "from")), js::num_str(n(&l, "to")), cm(n(&l, "centsTo") - n(&l, "centsFrom"))].join(","));
+        out.push(
+            [
+                "quantity".into(),
+                cell(&sv(&l, "name")),
+                js::num_str(n(&l, "from")),
+                js::num_str(n(&l, "to")),
+                cm(n(&l, "centsTo") - n(&l, "centsFrom")),
+            ]
+            .join(","),
+        );
     }
     for t in arr("moved") {
-        out.push(["task moved".into(), cell(&sv(&t, "name")), format!("{} \u{2013} {}", dd(n(&t, "startFrom")), dd(n(&t, "finishFrom"))), format!("{} \u{2013} {}", dd(n(&t, "startTo")), dd(n(&t, "finishTo"))), String::new()].join(","));
+        out.push(
+            [
+                "task moved".into(),
+                cell(&sv(&t, "name")),
+                format!("{} \u{2013} {}", dd(n(&t, "startFrom")), dd(n(&t, "finishFrom"))),
+                format!("{} \u{2013} {}", dd(n(&t, "startTo")), dd(n(&t, "finishTo"))),
+                String::new(),
+            ]
+            .join(","),
+        );
     }
     for t in arr("tasksAdded") {
-        out.push(["task added".into(), cell(&sv(&t, "name")), String::new(), format!("{} \u{2013} {}", dd(n(&t, "start")), dd(n(&t, "finish"))), String::new()].join(","));
+        out.push(
+            [
+                "task added".into(),
+                cell(&sv(&t, "name")),
+                String::new(),
+                format!("{} \u{2013} {}", dd(n(&t, "start")), dd(n(&t, "finish"))),
+                String::new(),
+            ]
+            .join(","),
+        );
     }
     for t in arr("tasksRemoved") {
-        out.push(["task removed".into(), cell(&sv(&t, "name")), format!("{} \u{2013} {}", dd(n(&t, "start")), dd(n(&t, "finish"))), String::new(), String::new()].join(","));
+        out.push(
+            [
+                "task removed".into(),
+                cell(&sv(&t, "name")),
+                format!("{} \u{2013} {}", dd(n(&t, "start")), dd(n(&t, "finish"))),
+                String::new(),
+                String::new(),
+            ]
+            .join(","),
+        );
     }
     out.push(String::new());
     out.push("month,from,to,difference".into());
@@ -2334,7 +2726,17 @@ pub fn read_cost_settings(p: Option<&J>) -> CostSettings {
     let (versions, baseline) = get("Versions").map(|t| read_versions(&sval(Some(t)))).unwrap_or_default();
     let has_time = !matches!(p.and_then(|p| jsv::get(p, "TimeLines")), None | Some(J::Null));
     let profile = p.and_then(|p| jsv::get(p, "Profile")).and_then(J::as_str).filter(|s| PROFILES.contains(s)).unwrap_or("even").to_string();
-    CostSettings { rows, time, versions, baseline, has_time, profile, currency_defaulted: currency.is_empty(), shown_in: if currency.is_empty() { DEFAULT_CURRENCY.into() } else { currency.clone() }, currency }
+    CostSettings {
+        rows,
+        time,
+        versions,
+        baseline,
+        has_time,
+        profile,
+        currency_defaulted: currency.is_empty(),
+        shown_in: if currency.is_empty() { DEFAULT_CURRENCY.into() } else { currency.clone() },
+        currency,
+    }
 }
 /// The property values `setCostSettings` writes: (name, IFC type, value), or the catalog key of the refusal.
 pub fn set_cost_settings_rows(
@@ -2389,7 +2791,15 @@ pub fn set_cost_settings_rows(
     }
     let mut out = Vec::new();
     if let Some(c) = &clean {
-        out.push(("Table", "IFCTEXT", jsv::stringify(&jsv::jobj(vec![("format", J::from(FORMAT)), ("version", J::from(1)), ("rows", J::Array(c.iter().map(PriceRow::to_json).collect()))]))));
+        out.push((
+            "Table",
+            "IFCTEXT",
+            jsv::stringify(&jsv::jobj(vec![
+                ("format", J::from(FORMAT)),
+                ("version", J::from(1)),
+                ("rows", J::Array(c.iter().map(PriceRow::to_json).collect())),
+            ])),
+        ));
     }
     if let Some(t) = &clean_t {
         out.push(("TimeLines", "IFCTEXT", jsv::stringify(&J::Array(t.iter().map(TimeLine::to_json).collect()))));

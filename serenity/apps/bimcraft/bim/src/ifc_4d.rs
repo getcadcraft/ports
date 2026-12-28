@@ -279,7 +279,10 @@ pub fn parse_tasks(text: &str) -> Parsed {
     let missing: Vec<String> = ci.iter().filter(|(_, i)| i.is_none()).map(|(k, _)| (*k).to_string()).collect();
     let (stage_c, pkg_c, needs_c) = (col(&["stage", "phase"]), col(&["package", "work package", "wbs"]), col(&["resources", "needs"]));
     if !missing.is_empty() {
-        return Parsed { tasks: vec![], errors: vec![ParseError { line: first.line, message: "header".into(), missing, ..ParseError::default() }] };
+        return Parsed {
+            tasks: vec![],
+            errors: vec![ParseError { line: first.line, message: "header".into(), missing, ..ParseError::default() }],
+        };
     }
     let idx = |k: &str| ci.iter().find(|(n, _)| *n == k).and_then(|(_, i)| *i);
     let mut by_name: OMap<String, Task> = OMap::new();
@@ -311,7 +314,9 @@ pub fn parse_tasks(text: &str) -> Parsed {
                     errors.push(perr(r.line, "dates-differ", Some(&name)));
                     continue;
                 }
-                if (!stage.is_empty() && !t.stage.is_empty() && stage != t.stage) || (!pkg.is_empty() && !t.package.is_empty() && pkg != t.package) {
+                if (!stage.is_empty() && !t.stage.is_empty() && stage != t.stage)
+                    || (!pkg.is_empty() && !t.package.is_empty() && pkg != t.package)
+                {
                     errors.push(perr(r.line, "group-differs", Some(&name)));
                     continue;
                 }
@@ -330,7 +335,13 @@ pub fn parse_tasks(text: &str) -> Parsed {
             if !cellv.is_empty() {
                 let nd = parse_needs(&cellv);
                 for b in nd.bad {
-                    errors.push(ParseError { line: r.line, message: "need".into(), task: Some(name.clone()), text: Some(b), ..ParseError::default() });
+                    errors.push(ParseError {
+                        line: r.line,
+                        message: "need".into(),
+                        task: Some(name.clone()),
+                        text: Some(b),
+                        ..ParseError::default()
+                    });
                 }
                 if !nd.needs.is_empty() {
                     t.needs = Some(nd.needs);
@@ -432,7 +443,16 @@ pub fn status_at(matched: &[Task], day: i64) -> OMap<i64, &'static str> {
     }
     let mut st = OMap::new();
     for (k, c) in all.iter() {
-        st.set(*k, if c[1] > 0 || (c[0] > 0 && c[2] > 0) { "progress" } else if c[0] > 0 { "built" } else { "waiting" });
+        st.set(
+            *k,
+            if c[1] > 0 || (c[0] > 0 && c[2] > 0) {
+                "progress"
+            } else if c[0] > 0 {
+                "built"
+            } else {
+                "waiting"
+            },
+        );
     }
     st
 }
@@ -498,13 +518,38 @@ pub fn groups_of(tasks: &[Task]) -> Vec<Group> {
     }
     for t in tasks {
         if !t.stage.is_empty() {
-            grow(&mut stages, Group { key: stage_key(&t.stage), kind: "stage", name: t.stage.clone(), stage: t.stage.clone(), start: 0, finish: 0, tasks: 0 }, t);
+            grow(
+                &mut stages,
+                Group {
+                    key: stage_key(&t.stage),
+                    kind: "stage",
+                    name: t.stage.clone(),
+                    stage: t.stage.clone(),
+                    start: 0,
+                    finish: 0,
+                    tasks: 0,
+                },
+                t,
+            );
         }
         if !t.package.is_empty() {
-            grow(&mut packages, Group { key: package_key(&t.stage, &t.package), kind: "package", name: t.package.clone(), stage: t.stage.clone(), start: 0, finish: 0, tasks: 0 }, t);
+            grow(
+                &mut packages,
+                Group {
+                    key: package_key(&t.stage, &t.package),
+                    kind: "package",
+                    name: t.package.clone(),
+                    stage: t.stage.clone(),
+                    start: 0,
+                    finish: 0,
+                    tasks: 0,
+                },
+                t,
+            );
         }
     }
-    let by_start = |a: &&Group, b: &&Group| a.start.cmp(&b.start).then(a.finish.cmp(&b.finish)).then_with(|| js::locale_cmp_plain(&a.name, &b.name));
+    let by_start =
+        |a: &&Group, b: &&Group| a.start.cmp(&b.start).then(a.finish.cmp(&b.finish)).then_with(|| js::locale_cmp_plain(&a.name, &b.name));
     let mut out = Vec::new();
     let mut st: Vec<&Group> = stages.vals.iter().collect();
     st.sort_by(by_start);
@@ -580,7 +625,16 @@ pub fn recorded_at(marks: &[(i64, Mark)], day: i64) -> OMap<i64, &'static str> {
         if !SITE_STATES.contains(&m.state.as_str()) {
             continue;
         }
-        out.set(*k, if m.on <= day && m.state == "done" { "built" } else if m.on <= day && m.state == "started" { "progress" } else { "waiting" });
+        out.set(
+            *k,
+            if m.on <= day && m.state == "done" {
+                "built"
+            } else if m.on <= day && m.state == "started" {
+                "progress"
+            } else {
+                "waiting"
+            },
+        );
     }
     out
 }
@@ -611,7 +665,12 @@ pub struct CompareTotals {
 }
 /// `compare(planned, recorded, tasks, day, { volumes })`: per task and in total, what is behind or ahead of the plan.
 /// `planned` is not read by the JavaScript either (it works from the task dates).
-pub fn compare(recorded: &OMap<i64, &'static str>, tasks: &[Task], day: i64, volumes: Option<&HashMap<i64, f64>>) -> (Vec<CompareRow>, CompareTotals) {
+pub fn compare(
+    recorded: &OMap<i64, &'static str>,
+    tasks: &[Task],
+    day: i64,
+    volumes: Option<&HashMap<i64, f64>>,
+) -> (Vec<CompareRow>, CompareTotals) {
     let mut rows = Vec::new();
     let (mut in_task, mut behind_k, mut ahead_k) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let mut order: Vec<i64> = Vec::new();
@@ -713,7 +772,16 @@ pub fn site_csv(tasks: &[Task], baseline: &[(String, i64, i64)], rows: &[Compare
             Some(_) => "0".to_string(),
         };
         out.push(
-            [q_cell(&t.name), dt(t.start), dt(t.finish), b.map_or(String::new(), |b| dt(b.1)), b.map_or(String::new(), |b| dt(b.2)), state.to_string(), days].join(","),
+            [
+                q_cell(&t.name),
+                dt(t.start),
+                dt(t.finish),
+                b.map_or(String::new(), |b| dt(b.1)),
+                b.map_or(String::new(), |b| dt(b.2)),
+                state.to_string(),
+                days,
+            ]
+            .join(","),
         );
     }
     out.join("\r\n") + "\r\n"

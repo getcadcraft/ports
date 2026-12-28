@@ -58,7 +58,14 @@ fn rows_of(v: Option<&J>) -> Vec<PriceRow> {
     arr(v).iter().filter_map(|r| c5::clean_price_row(r).0).collect()
 }
 fn part_of(p: &J) -> Part {
-    Part { material: sval(get(p, "material")), volume: nopt(get(p, "volume")), area: nopt(get(p, "area")), length: nopt(get(p, "length")), count: nopt(get(p, "count")), mass: nopt(get(p, "mass")) }
+    Part {
+        material: sval(get(p, "material")),
+        volume: nopt(get(p, "volume")),
+        area: nopt(get(p, "area")),
+        length: nopt(get(p, "length")),
+        count: nopt(get(p, "count")),
+        mass: nopt(get(p, "mass")),
+    }
 }
 fn items_of(v: Option<&J>) -> Vec<CostItem> {
     arr(v)
@@ -77,7 +84,12 @@ fn items_of(v: Option<&J>) -> Vec<CostItem> {
 fn fixed_of(v: Option<&J>) -> Vec<Fixed> {
     arr(v)
         .iter()
-        .map(|f| Fixed { id: sval(get(f, "id")), name: sval(get(f, "name")), amount: num(get(f, "amount")), guids: arr(get(f, "guids")).iter().map(|g| sval(Some(g))).collect() })
+        .map(|f| Fixed {
+            id: sval(get(f, "id")),
+            name: sval(get(f, "name")),
+            amount: num(get(f, "amount")),
+            guids: arr(get(f, "guids")).iter().map(|g| sval(Some(g))).collect(),
+        })
         .collect()
 }
 fn ctask_of(v: &J) -> CTask {
@@ -120,7 +132,15 @@ fn task_json(t: &Task) -> J {
     m.insert("finish".into(), jnum(t.finish as f64));
     m.insert("stage".into(), jstr(&t.stage));
     m.insert("package".into(), jstr(&t.package));
-    m.insert("rows".into(), J::Array(t.rows.iter().map(|r| jobj(vec![("field", jstr(&r.field)), ("value", jstr(&r.value)), ("line", jnum(r.line as f64))])).collect()));
+    m.insert(
+        "rows".into(),
+        J::Array(
+            t.rows
+                .iter()
+                .map(|r| jobj(vec![("field", jstr(&r.field)), ("value", jstr(&r.value)), ("line", jnum(r.line as f64))]))
+                .collect(),
+        ),
+    );
     if let Some(n) = &t.needs {
         m.insert("needs".into(), J::Array(n.iter().map(|x| jobj(vec![("name", jstr(&x.name)), ("n", jnum(x.n))])).collect()));
     }
@@ -132,7 +152,19 @@ fn matched_json(t: &Task) -> J {
         m.insert("keys".into(), J::Array(t.keys.iter().map(|k| jnum(*k as f64)).collect()));
         m.insert(
             "unmatched".into(),
-            J::Array(t.unmatched.iter().map(|u| jobj(vec![("field", jstr(&u.row.field)), ("value", jstr(&u.row.value)), ("line", jnum(u.row.line as f64)), ("unknownField", J::Bool(u.unknown_field))])).collect()),
+            J::Array(
+                t.unmatched
+                    .iter()
+                    .map(|u| {
+                        jobj(vec![
+                            ("field", jstr(&u.row.field)),
+                            ("value", jstr(&u.row.value)),
+                            ("line", jnum(u.row.line as f64)),
+                            ("unknownField", J::Bool(u.unknown_field)),
+                        ])
+                    })
+                    .collect(),
+            ),
         );
     }
     j
@@ -206,14 +238,38 @@ fn ctask_json(t: &CTask) -> J {
 }
 fn flow_json(f: &c5::CashFlow) -> J {
     jobj(vec![
-        ("points", J::Array(f.points.iter().map(|p| jobj(vec![("label", jstr(&p.label)), ("from", jnum(p.from as f64)), ("to", jnum(p.to as f64)), ("cost", jnum(p.cost)), ("cum", jnum(p.cum))])).collect())),
+        (
+            "points",
+            J::Array(
+                f.points
+                    .iter()
+                    .map(|p| {
+                        jobj(vec![
+                            ("label", jstr(&p.label)),
+                            ("from", jnum(p.from as f64)),
+                            ("to", jnum(p.to as f64)),
+                            ("cost", jnum(p.cost)),
+                            ("cum", jnum(p.cum)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
         ("total", jnum(f.total)),
         ("first", jopt(f.first.map(|x| x as f64))),
         ("last", jopt(f.last.map(|x| x as f64))),
     ])
 }
 fn group_json(g: &c5::GroupCost) -> J {
-    jobj(vec![("key", jstr(&g.key)), ("kind", jstr(g.kind)), ("name", jstr(&g.name)), ("stage", jstr(&g.stage)), ("start", jnum(g.start as f64)), ("finish", jnum(g.finish as f64)), ("cost", jnum(g.cost))])
+    jobj(vec![
+        ("key", jstr(&g.key)),
+        ("kind", jstr(g.kind)),
+        ("name", jstr(&g.name)),
+        ("stage", jstr(&g.stage)),
+        ("start", jnum(g.start as f64)),
+        ("finish", jnum(g.finish as f64)),
+        ("cost", jnum(g.cost)),
+    ])
 }
 fn time_cost_json(l: &c5::TimeCost) -> J {
     let mut j = l.line.to_json();
@@ -285,14 +341,26 @@ fn node_json(n: &c5::EstNode) -> J {
     ])
 }
 fn est_json(e: &Estimate, flat: bool) -> J {
-    let mut v = vec![("tree", J::Array(e.tree.iter().map(node_json).collect())), ("none", node_json(&e.none)), ("cents", jnum(e.cents)), ("total", jnum(e.total))];
+    let mut v = vec![
+        ("tree", J::Array(e.tree.iter().map(node_json).collect())),
+        ("none", node_json(&e.none)),
+        ("cents", jnum(e.cents)),
+        ("total", jnum(e.total)),
+    ];
     if flat {
         v.push(("flat", J::Array(e.flat.iter().map(est_item_json).collect())));
     }
     jobj(v)
 }
 fn cells_json(c: &[c5::Cell]) -> J {
-    J::Array(c.iter().map(|x| match x { c5::Cell::S(s) => jstr(s), c5::Cell::N(n) => jnum(*n) }).collect())
+    J::Array(
+        c.iter()
+            .map(|x| match x {
+                c5::Cell::S(s) => jstr(s),
+                c5::Cell::N(n) => jnum(*n),
+            })
+            .collect(),
+    )
 }
 fn version_json(v: &Option<c5::Version>) -> J {
     v.as_ref().map_or(J::Null, c5::Version::to_json)
@@ -303,7 +371,21 @@ fn vs_json(v: &c5::MonthsVs) -> J {
         c5::MonthsVs::Rows { rows, undated, total } => {
             let t = |x: &c5::Triple| jobj(vec![("cost", jnum(x.cost)), ("ref", jnum(x.reference)), ("diff", jnum(x.diff))]);
             jobj(vec![
-                ("rows", J::Array(rows.iter().map(|r| jobj(vec![("month", jstr(&r.month)), ("cost", jnum(r.cost)), ("ref", jnum(r.reference)), ("diff", jnum(r.diff))])).collect())),
+                (
+                    "rows",
+                    J::Array(
+                        rows.iter()
+                            .map(|r| {
+                                jobj(vec![
+                                    ("month", jstr(&r.month)),
+                                    ("cost", jnum(r.cost)),
+                                    ("ref", jnum(r.reference)),
+                                    ("diff", jnum(r.diff)),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
                 ("undated", t(undated)),
                 ("total", t(total)),
             ])
@@ -311,7 +393,10 @@ fn vs_json(v: &c5::MonthsVs) -> J {
     }
 }
 fn price_read_json(r: &c5::PriceRead) -> J {
-    let mut v = vec![("rows", J::Array(r.rows.iter().map(PriceRow::to_json).collect())), ("errors", J::Array(r.errors.iter().map(|e| jobj(vec![("index", jnum(e.index as f64)), ("code", jstr(&e.code))])).collect()))];
+    let mut v = vec![
+        ("rows", J::Array(r.rows.iter().map(PriceRow::to_json).collect())),
+        ("errors", J::Array(r.errors.iter().map(|e| jobj(vec![("index", jnum(e.index as f64)), ("code", jstr(&e.code))])).collect())),
+    ];
     if let Some(c) = &r.currency {
         v.push(("currency", jstr(c)));
     }
@@ -336,7 +421,10 @@ fn marks_of(v: Option<&J>) -> Vec<(i64, d4::Mark)> {
 fn index_of(v: Option<&J>) -> d4::PropIndex {
     let o = v.cloned().unwrap_or(J::Null);
     let mut ix = d4::PropIndex { key_base: iv(get(&o, "keyBase")), ..d4::PropIndex::default() };
-    ix.fields = arr(get(&o, "fields")).iter().map(|f| d4::IxField { id: sval(get(f, "id")), group: sval(get(f, "group")), label: sval(get(f, "label")) }).collect();
+    ix.fields = arr(get(&o, "fields"))
+        .iter()
+        .map(|f| d4::IxField { id: sval(get(f, "id")), group: sval(get(f, "group")), label: sval(get(f, "label")) })
+        .collect();
     if let Some(J::Object(m)) = get(&o, "values") {
         for (k, list) in m {
             let vals = list
@@ -364,9 +452,9 @@ fn baseline_of(v: Option<&J>) -> Vec<(String, i64, i64)> {
 }
 fn compare_rows(marks: &[(i64, d4::Mark)], tasks: &[Task], day: i64, vols: Option<&J>) -> (Vec<d4::CompareRow>, d4::CompareTotals) {
     let rec = d4::recorded_at(marks, day);
-    let volumes: Option<HashMap<i64, f64>> = vols.filter(|v| !v.is_null()).map(|v| {
-        arr(Some(v)).iter().filter_map(|p| p.as_array().map(|a| (iv(a.first()), num(a.get(1))))).collect()
-    });
+    let volumes: Option<HashMap<i64, f64>> = vols
+        .filter(|v| !v.is_null())
+        .map(|v| arr(Some(v)).iter().filter_map(|p| p.as_array().map(|a| (iv(a.first()), num(a.get(1))))).collect());
     d4::compare(&rec, tasks, day, volumes.as_ref())
 }
 fn day_arg(v: Option<&J>) -> f64 {
@@ -405,13 +493,16 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             Some(J::Null) | None => d4::day_text(0.0).map_or_else(throws, |s| jstr(&s)),
             Some(x) => d4::day_text(num(Some(x))).map_or_else(throws, |s| jstr(&s)),
         },
-        "csvRows" => J::Array(d4::csv_rows(&sval(a0)).iter().map(|r| jobj(vec![("cells", jsvec(&r.cells)), ("line", jnum(r.line as f64))])).collect()),
+        "csvRows" => J::Array(
+            d4::csv_rows(&sval(a0)).iter().map(|r| jobj(vec![("cells", jsvec(&r.cells)), ("line", jnum(r.line as f64))])).collect(),
+        ),
         "csvRowsBig" => {
             let n = iv(a0);
             let mut t = String::from("a,b\n");
             t.push_str(&(0..n).map(|i| format!("{i},x")).collect::<Vec<_>>().join("\n"));
             let r = d4::csv_rows(&t);
-            let row = |x: Option<&d4::CsvLine>| x.map_or(J::Null, |r| jobj(vec![("cells", jsvec(&r.cells)), ("line", jnum(r.line as f64))]));
+            let row =
+                |x: Option<&d4::CsvLine>| x.map_or(J::Null, |r| jobj(vec![("cells", jsvec(&r.cells)), ("line", jnum(r.line as f64))]));
             jobj(vec![("n", jnum(r.len() as f64)), ("last", row(r.last())), ("first", row(r.first()))])
         }
         "parseTasks" => {
@@ -443,7 +534,10 @@ fn run(name: &str, a: &[J]) -> Option<J> {
                 Some(J::Null) | None => String::new(),
                 other => sval(other),
             });
-            jobj(vec![("needs", J::Array(n.needs.iter().map(|x| jobj(vec![("name", jstr(&x.name)), ("n", jnum(x.n))])).collect())), ("bad", jsvec(&n.bad))])
+            jobj(vec![
+                ("needs", J::Array(n.needs.iter().map(|x| jobj(vec![("name", jstr(&x.name)), ("n", jnum(x.n))])).collect())),
+                ("bad", jsvec(&n.bad)),
+            ])
         }
         "needsText" => {
             let needs: Vec<d4::Need> = arr(a0).iter().map(|x| d4::Need { name: sval(get(x, "name")), n: num(get(x, "n")) }).collect();
@@ -460,7 +554,17 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "groupsOf" => J::Array(
             d4::groups_of(&tasks_of(a0))
                 .iter()
-                .map(|g| jobj(vec![("key", jstr(&g.key)), ("kind", jstr(g.kind)), ("name", jstr(&g.name)), ("stage", jstr(&g.stage)), ("start", jnum(g.start as f64)), ("finish", jnum(g.finish as f64)), ("tasks", jnum(g.tasks as f64))]))
+                .map(|g| {
+                    jobj(vec![
+                        ("key", jstr(&g.key)),
+                        ("kind", jstr(g.kind)),
+                        ("name", jstr(&g.name)),
+                        ("stage", jstr(&g.stage)),
+                        ("start", jnum(g.start as f64)),
+                        ("finish", jnum(g.finish as f64)),
+                        ("tasks", jnum(g.tasks as f64)),
+                    ])
+                })
                 .collect(),
         ),
         "inGroup" => {
@@ -480,7 +584,26 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "compare" => {
             let (rows, t) = compare_rows(&marks_of(a0), &tasks_of(a.get(1)), iv(a.get(2)), a.get(3));
             jobj(vec![
-                ("rows", J::Array(rows.iter().map(|r| jobj(vec![("name", jstr(&r.name)), ("start", jnum(r.start as f64)), ("finish", jnum(r.finish as f64)), ("n", jnum(r.n as f64)), ("done", jnum(r.done as f64)), ("behind", jnum(r.behind as f64)), ("ahead", jnum(r.ahead as f64)), ("flag", jstr(r.flag)), ("days", jnum(r.days as f64))])).collect())),
+                (
+                    "rows",
+                    J::Array(
+                        rows.iter()
+                            .map(|r| {
+                                jobj(vec![
+                                    ("name", jstr(&r.name)),
+                                    ("start", jnum(r.start as f64)),
+                                    ("finish", jnum(r.finish as f64)),
+                                    ("n", jnum(r.n as f64)),
+                                    ("done", jnum(r.done as f64)),
+                                    ("behind", jnum(r.behind as f64)),
+                                    ("ahead", jnum(r.ahead as f64)),
+                                    ("flag", jstr(r.flag)),
+                                    ("days", jnum(r.days as f64)),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
                 (
                     "totals",
                     jobj(vec![
@@ -499,9 +622,20 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         }
         "baselineOf" => {
             let b = d4::baseline_of(&tasks_of(a0));
-            jobj(vec![("date", jnum(iv(a.get(1)) as f64)), ("tasks", J::Array(b.iter().map(|t| jobj(vec![("name", jstr(&t.0)), ("start", jnum(t.1 as f64)), ("finish", jnum(t.2 as f64))])).collect()))])
+            jobj(vec![
+                ("date", jnum(iv(a.get(1)) as f64)),
+                (
+                    "tasks",
+                    J::Array(
+                        b.iter()
+                            .map(|t| jobj(vec![("name", jstr(&t.0)), ("start", jnum(t.1 as f64)), ("finish", jnum(t.2 as f64))]))
+                            .collect(),
+                    ),
+                ),
+            ])
         }
-        "shiftOf" => d4::shift_of(&task_of(a0.unwrap_or(&J::Null)), &baseline_of(a.get(1))).map_or(J::Null, |(s, f)| jobj(vec![("start", jnum(s as f64)), ("finish", jnum(f as f64))])),
+        "shiftOf" => d4::shift_of(&task_of(a0.unwrap_or(&J::Null)), &baseline_of(a.get(1)))
+            .map_or(J::Null, |(s, f)| jobj(vec![("start", jnum(s as f64)), ("finish", jnum(f as f64))])),
         "siteCsv" => {
             let t = tasks_of(a0);
             let rows = if a.get(2).is_some_and(J::is_null) { vec![] } else { compare_rows(&marks_of(a.get(2)), &t, iv(a.get(3)), None).0 };
@@ -530,7 +664,23 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             let Some(rec) = &item.recipe else { return Some(J::Null) };
             let (lines, misses) = fr::price_element(&item.parts, rec, &rows_of(a.get(1)));
             jobj(vec![
-                ("lines", J::Array(lines.iter().map(|l| jobj(vec![("row", l.row.to_json()), ("qty", jnum(l.qty)), ("mat", jnum(l.mat)), ("lab", jnum(l.lab)), ("n", jnum(l.n as f64))])).collect())),
+                (
+                    "lines",
+                    J::Array(
+                        lines
+                            .iter()
+                            .map(|l| {
+                                jobj(vec![
+                                    ("row", l.row.to_json()),
+                                    ("qty", jnum(l.qty)),
+                                    ("mat", jnum(l.mat)),
+                                    ("lab", jnum(l.lab)),
+                                    ("n", jnum(l.n as f64)),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
                 (
                     "misses",
                     J::Array(
@@ -559,15 +709,26 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "priceCsv" => jstr(&c5::price_csv(&rows_of(a0))),
         "readPriceCsv" => {
             let r = c5::read_price_csv(&sval(a0));
-            jobj(vec![("rows", J::Array(r.rows.iter().map(PriceRow::to_json).collect())), ("errors", J::Array(r.errors.iter().map(|e| jobj(vec![("line", jnum(e.line as f64)), ("code", jstr(&e.code))])).collect()))])
+            jobj(vec![
+                ("rows", J::Array(r.rows.iter().map(PriceRow::to_json).collect())),
+                ("errors", J::Array(r.errors.iter().map(|e| jobj(vec![("line", jnum(e.line as f64)), ("code", jstr(&e.code))])).collect())),
+            ])
         }
         "fromTakeoff" => {
             let r = c5::from_takeoff(a0.unwrap_or(&J::Null));
-            jobj(vec![("rows", J::Array(r.rows.iter().map(PriceRow::to_json).collect())), ("skipped", J::Array(r.skipped.iter().map(|(n, c)| jobj(vec![("name", jstr(n)), ("code", jstr(c))])).collect()))])
+            jobj(vec![
+                ("rows", J::Array(r.rows.iter().map(PriceRow::to_json).collect())),
+                ("skipped", J::Array(r.skipped.iter().map(|(n, c)| jobj(vec![("name", jstr(n)), ("code", jstr(c))])).collect())),
+            ])
         }
         "priceItems" => {
             let r = c5::price_items(&items_of(a0), &rows_of(a.get(1)));
-            jobj(vec![("lines", J::Array(r.lines.iter().map(line_json).collect())), ("byId", byid_json(&r.by_id)), ("unpriced", J::Array(r.unpriced.iter().map(unpriced_json).collect())), ("total", jnum(r.total))])
+            jobj(vec![
+                ("lines", J::Array(r.lines.iter().map(line_json).collect())),
+                ("byId", byid_json(&r.by_id)),
+                ("unpriced", J::Array(r.unpriced.iter().map(unpriced_json).collect())),
+                ("total", jnum(r.total)),
+            ])
         }
         "chapterParts" => {
             let c = c5::chapter_parts(&sval(a0));
@@ -580,26 +741,48 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         }
         "timeSpan" => {
             let line = c5::clean_time_line(a0.unwrap_or(&J::Null)).0?;
-            c5::time_span(&line, &tasks_of(a.get(1))).map_or(J::Null, |s| jobj(vec![("start", jnum(s.start as f64)), ("finish", jnum(s.finish as f64)), ("missing", jsvec(&s.missing))]))
+            c5::time_span(&line, &tasks_of(a.get(1))).map_or(J::Null, |s| {
+                jobj(vec![("start", jnum(s.start as f64)), ("finish", jnum(s.finish as f64)), ("missing", jsvec(&s.missing))])
+            })
         }
         "duration" => jnum(c5::duration(iv(a0), iv(a.get(1)), &sval(a.get(2)))),
         "priceTime" => J::Array(c5::price_time(&arr(a0), &tasks_of(a.get(1))).iter().map(time_cost_json).collect()),
         "priceFixed" => {
             let r = c5::price_fixed(&items_of(a0), &fixed_of(a.get(1)));
-            jobj(vec![("lines", J::Array(r.lines.iter().map(line_json).collect())), ("byId", byid_json(&r.by_id)), ("loose", jnum(r.loose)), ("total", jnum(r.total))])
+            jobj(vec![
+                ("lines", J::Array(r.lines.iter().map(line_json).collect())),
+                ("byId", byid_json(&r.by_id)),
+                ("loose", jnum(r.loose)),
+                ("total", jnum(r.total)),
+            ])
         }
         "taskCosts" => {
             let by_key = by_key_of(a.get(1));
             let r = c5::task_costs(&tasks_of(a0), &by_key);
-            jobj(vec![("tasks", J::Array(r.tasks.iter().map(ctask_json).collect())), ("scheduled", jnum(r.scheduled)), ("unscheduled", jnum(r.unscheduled))])
+            jobj(vec![
+                ("tasks", J::Array(r.tasks.iter().map(ctask_json).collect())),
+                ("scheduled", jnum(r.scheduled)),
+                ("unscheduled", jnum(r.unscheduled)),
+            ])
         }
-        "spread" => J::Array(c5::spread(&ctask_of(a0.unwrap_or(&J::Null)), &sval(a.get(1))).iter().map(|(d, c)| jobj(vec![("day", jnum(*d as f64)), ("cents", jnum(*c))])).collect()),
+        "spread" => J::Array(
+            c5::spread(&ctask_of(a0.unwrap_or(&J::Null)), &sval(a.get(1)))
+                .iter()
+                .map(|(d, c)| jobj(vec![("day", jnum(*d as f64)), ("cents", jnum(*c))]))
+                .collect(),
+        ),
         "cashFlow" => {
             let tasks = cash_tasks(a);
             flow_json(&c5::cash_flow(&tasks, &sval(a.get(2)), &sval(a.get(3))))
         }
         "byGroup" => {
-            let t: Vec<Task> = tasks_of(a0).into_iter().map(|mut t| { t.keys = t.keys.iter().map(|k| k + 1000).collect(); t }).collect();
+            let t: Vec<Task> = tasks_of(a0)
+                .into_iter()
+                .map(|mut t| {
+                    t.keys = t.keys.iter().map(|k| k + 1000).collect();
+                    t
+                })
+                .collect();
             let tc = c5::task_costs(&t, &by_key_of(a.get(1)));
             J::Array(c5::by_group(&tc.tasks).iter().map(group_json).collect())
         }
@@ -607,7 +790,12 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             let tasks: Vec<CTask> = arr(a0).iter().map(ctask_of).collect();
             let progress = a.get(3).filter(|p| !p.is_null());
             let r = c5::value_at(&tasks, iv(a.get(1)), &sval(a.get(2)), progress);
-            let mut v = vec![("planned", jnum(r.planned)), ("built", jnum(r.built)), ("running", jnum(r.running)), ("remaining", jnum(r.remaining))];
+            let mut v = vec![
+                ("planned", jnum(r.planned)),
+                ("built", jnum(r.built)),
+                ("running", jnum(r.running)),
+                ("remaining", jnum(r.remaining)),
+            ];
             if let Some(e) = r.earned {
                 v.push(("earned", jnum(e)));
             }
@@ -640,13 +828,18 @@ fn run(name: &str, a: &[J]) -> Option<J> {
                     v
                 })
             };
-            est_json(&c5::estimate_by_code(&c5::EstSource { lines: &res.lines, time_lines: &res.time_lines }, &codes, &*parents, &rows), false)
+            est_json(
+                &c5::estimate_by_code(&c5::EstSource { lines: &res.lines, time_lines: &res.time_lines }, &codes, &*parents, &rows),
+                false,
+            )
         }
         "priceCodes" => {
             let res = calc(a);
-            let codes: Vec<(i64, J)> = arr(a.get(4)).iter().filter_map(|p| p.as_array().map(|x| (iv(x.first()), x.get(1).cloned().unwrap_or(J::Null)))).collect();
+            let codes: Vec<(i64, J)> =
+                arr(a.get(4)).iter().filter_map(|p| p.as_array().map(|x| (iv(x.first()), x.get(1).cloned().unwrap_or(J::Null)))).collect();
             let m_a: HashMap<i64, String> = codes.iter().map(|(k, v)| (*k, sval(get(v, "code")))).collect();
-            let m_b: HashMap<i64, String> = codes.iter().map(|(k, v)| (*k, if k % 2 != 0 { "X".to_string() } else { sval(get(v, "code")) })).collect();
+            let m_b: HashMap<i64, String> =
+                codes.iter().map(|(k, v)| (*k, if k % 2 != 0 { "X".to_string() } else { sval(get(v, "code")) })).collect();
             let out = c5::price_codes(&res.lines, &[m_a, m_b, HashMap::new()], "~~");
             J::Array(out.iter().map(|(k, v)| json!([k, v])).collect())
         }
@@ -702,7 +895,8 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         }
         "costTotal" => {
             let o = opts_of(a.get(3));
-            let (cost, sch, un, n, _) = c5::cost_total(&items_of(a.first()), &rows_of(a.get(1)), &o.time, &o.fixed, &tasks_of(a.get(2)), o.key_base);
+            let (cost, sch, un, n, _) =
+                c5::cost_total(&items_of(a.first()), &rows_of(a.get(1)), &o.time, &o.fixed, &tasks_of(a.get(2)), o.key_base);
             jobj(vec![("cost", jnum(cost)), ("scheduled", jnum(sch)), ("unscheduled", jnum(un)), ("unpriced", jnum(n as f64))])
         }
         // ---- versions
@@ -762,7 +956,11 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             c5::compare_csv(&c5::compare_versions(&x, &y), &sval(a.get(2)), &sval(a.get(3))).map_or_else(throws, |s| jstr(&s))
         }
         "readCostSettings" | "readCostSettingsNoProject" => {
-            let p = if name == "readCostSettings" { Some(a0.cloned().unwrap_or_else(|| json!({}))).map(|p| if p.is_null() { json!({}) } else { p }) } else { None };
+            let p = if name == "readCostSettings" {
+                Some(a0.cloned().unwrap_or_else(|| json!({}))).map(|p| if p.is_null() { json!({}) } else { p })
+            } else {
+                None
+            };
             let s = c5::read_cost_settings(p.as_ref());
             jobj(vec![
                 ("rows", J::Array(s.rows.iter().map(PriceRow::to_json).collect())),
@@ -783,7 +981,14 @@ fn run(name: &str, a: &[J]) -> Option<J> {
             let versions = get(&o, "versions").map(|r| arr(Some(r)));
             let profile = get(&o, "profile").map(|p| sval(Some(p)));
             let currency = get(&o, "currency").map(|p| sval(Some(p)));
-            match c5::set_cost_settings_rows(rows.as_deref(), profile.as_deref(), currency.as_deref(), time.as_deref(), versions.as_deref(), &sval(get(&o, "baseline"))) {
+            match c5::set_cost_settings_rows(
+                rows.as_deref(),
+                profile.as_deref(),
+                currency.as_deref(),
+                time.as_deref(),
+                versions.as_deref(),
+                &sval(get(&o, "baseline")),
+            ) {
                 Ok(v) => jobj(vec![("ok", J::Array(v.iter().map(|(n, t, x)| json!([n, t, x])).collect()))]),
                 Err(k) => jobj(vec![("key", jstr(&k))]),
             }
@@ -842,7 +1047,13 @@ fn check(src: &str) -> usize {
         }
     }
     assert!(ran > 0);
-    assert!(bad.is_empty(), "{} of {} cases differ; first ones:\n{}", bad.len(), ran, bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ; first ones:\n{}",
+        bad.len(),
+        ran,
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
     ran
 }
 
