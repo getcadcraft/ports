@@ -1187,12 +1187,8 @@ pub fn set_join_style_record(w: &mut W<'_>, key: &str, style: &str, through: Opt
     let rec = read_join_records(w)?.into_iter().find(|r| r.join.key == key).ok_or_else(|| key_err("model.err.nojoin"))?;
     let token = crate::draw::wall_outlines::style_token(style, if through == Some(rec.join.b.guid.as_str()) { 2 } else { 1 });
     let mut line = w.touch(rec.rel_id)?;
-    let name = format!(
-        "{}{}{}",
-        crate::draw::wall_model::JOIN_NAME,
-        format!(" {}", rec.join.kind),
-        if token.is_empty() { String::new() } else { format!(" {token}") }
-    );
+    let tail = if token.is_empty() { String::new() } else { format!(" {token}") };
+    let name = format!("{} {}{tail}", crate::draw::wall_model::JOIN_NAME, rec.join.kind);
     line.set("Name", w.l(&name));
     w.write(&mut line)?;
     Ok(rec)

@@ -1846,12 +1846,10 @@ pub fn write_wall(
     shared: &Shared,
     hooks: &mut crate::draw::wall_write::Hooks<'_>,
 ) -> R<()> {
-    use crate::draw::wall_write::to_local3;
     let i = &c.info;
     let st_lp =
         w.must(i.storey)?.a("ObjectPlacement").href().ok_or_else(|| JsErr("TypeError: Cannot read properties of undefined".into()))?;
     let ang = m::atan2(i.b[1] - i.a[1], i.b[0] - i.a[0]) * 180.0 / std::f64::consts::PI;
-    let _ = to_local3;
     // where everything that hangs on the wall is now, before anything moves
     let holes: HashSet<u64> = i.openings.iter().map(|o| id_key(o.lp)).collect();
     let mine: Vec<Id> =
@@ -1973,13 +1971,9 @@ pub fn adopt_walls_in(w: &mut W<'_>, guids: &[String], allow_none: bool, hooks: 
         return Err(crate::draw::writer::key_err("model.err.adopt.none"));
     }
     let mut placements: HashMap<u64, Vec<Id>> = HashMap::new();
-    let mut order: Vec<u64> = Vec::new();
     for lp in w.ids("IFCLOCALPLACEMENT") {
         let rel = w.must(lp)?.a("PlacementRelTo").href().filter(|v| *v != 0.0 && !v.is_nan());
         if let Some(rel) = rel {
-            if !placements.contains_key(&id_key(rel)) {
-                order.push(id_key(rel));
-            }
             placements.entry(id_key(rel)).or_default().push(lp);
         }
     }
