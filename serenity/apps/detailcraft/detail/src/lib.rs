@@ -23,6 +23,7 @@
 pub mod agents;
 pub mod analysis;
 pub mod areaclip;
+pub mod array;
 pub mod autopilot;
 pub mod bend;
 pub mod bolt_limits;
@@ -138,6 +139,7 @@ pub mod script_edit;
 mod section_rows;
 pub mod sections;
 pub mod seismic_asce7;
+pub mod select_like;
 pub mod sheet_units;
 pub mod shop;
 pub mod slot;
