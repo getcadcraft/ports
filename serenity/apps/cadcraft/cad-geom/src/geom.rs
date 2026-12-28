@@ -118,6 +118,8 @@ pub struct Prim {
     pub seg: Option<usize>,
     pub boxed: bool,
     pub inf: bool,
+    /// an extension line of a dimension (s-3261: its ends are not geometry of the part)
+    pub dext: bool,
 }
 impl Prim {
     pub fn l(x1: f64, y1: f64, x2: f64, y2: f64) -> Prim {
@@ -137,6 +139,7 @@ impl Prim {
             seg: None,
             boxed: false,
             inf: false,
+            dext: false,
         }
     }
     pub fn a(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> Prim {
@@ -183,6 +186,9 @@ impl Prim {
         if self.inf {
             m.insert("inf".into(), true.into());
         }
+        if self.dext {
+            m.insert("dext".into(), true.into());
+        }
         Value::Object(m)
     }
     /// From the JSON shape (for the parity harness and scripts).
@@ -198,6 +204,7 @@ impl Prim {
         out.seg = v.get("seg").and_then(Value::as_u64).and_then(|s| usize::try_from(s).ok());
         out.boxed = v.get("box").and_then(Value::as_bool).unwrap_or(false);
         out.inf = v.get("inf").and_then(Value::as_bool).unwrap_or(false);
+        out.dext = v.get("dext").and_then(Value::as_bool).unwrap_or(false);
         Some(out)
     }
 }
@@ -423,10 +430,18 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
                 return Vec::new();
             }
             let mut out = Vec::new();
+            let mut lines = crate::geom_snap::dim_ext_test(e);
             for c in parts.iter() {
                 let boxed = matches!(c.geo, Geo::Hatch(_) | Geo::Text(_));
+                let dext = lines.test(c);
                 for q in prims_cap(c, blocks, depth + 1, cap.saturating_sub(out.len())) {
-                    out.push(if boxed { Prim { boxed: true, ..q } } else { q });
+                    out.push(if boxed {
+                        Prim { boxed: true, ..q }
+                    } else if dext {
+                        Prim { dext: true, ..q }
+                    } else {
+                        q
+                    });
                 }
             }
             out
@@ -814,7 +829,7 @@ pub fn tx_prim(q: &Prim, m: &M) -> Vec<Prim> {
     if q.is_l() {
         let a = m_apply(m, p(q.x1, q.y1));
         let b = m_apply(m, p(q.x2, q.y2));
-        return vec![Prim::l(a.x, a.y, b.x, b.y)];
+        return vec![Prim { dext: q.dext, ..Prim::l(a.x, a.y, b.x, b.y) }];
     }
     if let Some(sim) = m_similar(m) {
         let c = m_apply(m, p(q.cx, q.cy));
