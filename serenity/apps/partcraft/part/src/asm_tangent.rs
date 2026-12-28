@@ -152,7 +152,9 @@ pub fn geometry(j: &Value, build_a: Option<&Value>, build_b: Option<&Value>, pla
     let a = round_face(build_a, j.get("a").and_then(|e| e.get("plane"))).ok_or_else(|| t("asm.tangent.err.face_gone", &[]))?;
     let b = match plane_b {
         Some(m) => Surf::Plane(*m),
-        None => Surf::Round(round_face(build_b, j.get("b").and_then(|e| e.get("plane"))).ok_or_else(|| t("asm.tangent.err.face_gone", &[]))?),
+        None => {
+            Surf::Round(round_face(build_b, j.get("b").and_then(|e| e.get("plane"))).ok_or_else(|| t("asm.tangent.err.face_gone", &[]))?)
+        }
     };
     let pair = pair_of(&a, &b).ok_or_else(|| t("asm.tangent.err.ball_first", &[]))?;
     if jv::truthy(j.get("pair")) && !jv::is_str(j.get("pair"), pair) {
@@ -194,7 +196,10 @@ fn turn_about(d: V3, deg: f64, x: V3) -> V3 {
 fn euler(val: &dyn Fn(&str) -> f64) -> M4 {
     v::mat_mul(
         &v::rotation_about([0.0; 3], [1.0, 0.0, 0.0], val("tiltX")),
-        &v::mat_mul(&v::rotation_about([0.0; 3], [0.0, 1.0, 0.0], val("tiltY")), &v::rotation_about([0.0; 3], [0.0, 0.0, 1.0], val("angle"))),
+        &v::mat_mul(
+            &v::rotation_about([0.0; 3], [0.0, 1.0, 0.0], val("tiltY")),
+            &v::rotation_about([0.0; 3], [0.0, 0.0, 1.0], val("angle")),
+        ),
     )
 }
 /// The angles (degrees) that `euler` turns back into the rotation m.
@@ -248,10 +253,7 @@ pub fn pose(g: &Geo, j: &Value, val: &dyn Fn(&str) -> f64) -> M4 {
                 let k = reach(g);
                 e = v::mul(b.d, if flip { -1.0 } else { 1.0 });
                 up = turn_about(b.d, val("roll"), e1);
-                c = v::add(
-                    v::add(b.o, v::mul(b.d, val("along"))),
-                    v::add(v::mul(e1, k * js::cos(ang)), v::mul(e2, k * js::sin(ang))),
-                );
+                c = v::add(v::add(b.o, v::mul(b.d, val("along"))), v::add(v::mul(e1, k * js::cos(ang)), v::mul(e2, k * js::sin(ang))));
             }
             Surf::Plane(_) => return [f64::NAN; 16],
         }
@@ -424,7 +426,10 @@ pub fn shrink(round: &Round, by: f64) -> M4 {
     if round.sphere {
         return v::mat_mul(
             &v::translation(round.c),
-            &v::mat_mul(&[k, 0.0, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0, 1.0], &v::translation(v::mul(round.c, -1.0))),
+            &v::mat_mul(
+                &[k, 0.0, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0, 1.0],
+                &v::translation(v::mul(round.c, -1.0)),
+            ),
         );
     }
     let [u, vv, w] = own_frame(round.d);
