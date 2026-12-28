@@ -77,6 +77,7 @@ pub mod asm_world;
 pub mod attachments;
 pub mod bodies_read17;
 pub mod bodies_rows;
+pub mod body_export;
 pub mod bom;
 pub mod build_when;
 pub mod cam;

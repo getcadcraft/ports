@@ -142,6 +142,20 @@ pub struct DimModel {
     pub holes: Vec<DimHole>,
     pub named: bool,
 }
+impl DimModel {
+    fn regen_opt(&self) -> Option<&Value> {
+        Some(&self.regen).filter(|r| !r.is_null())
+    }
+    /// `dimModel(...).bodies.numberOf(id)`: the item number of a body in the bodies list, or none.
+    /// (`apart` = `referenceImports(part)`, see `body_export`.)
+    pub fn body_number_of(&self, id: &str, apart: &[Value]) -> Option<f64> {
+        crate::body_export::body_numbers(&self.part, self.regen_opt(), apart).into_iter().rev().find(|(k, _)| k == id).map(|(_, n)| n)
+    }
+    /// `dimModel(...).bodies.rows()`: the rows of the bodies list.
+    pub fn body_rows(&self, apart: &[Value]) -> Vec<Vec<String>> {
+        crate::body_export::body_list_rows(&self.part, self.regen_opt(), apart)
+    }
+}
 /// `dimModel(part, regen, holes)`; `regen.frames` is an object feature id → frame.
 pub fn dim_model(part: &Value, regen: Option<&Value>, holes: Vec<DimHole>) -> DimModel {
     let regen_v = regen.cloned().unwrap_or(Value::Null);
