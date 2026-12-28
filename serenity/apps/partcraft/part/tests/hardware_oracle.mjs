@@ -1,7 +1,7 @@
-// The Node oracle for hardware.js (PartCraft 0.16.0): the refusals, geometry, read-outs, defaults, file reader and
+// The Node oracle for hardware.js (PartCraft 0.17.0): the refusals, geometry, read-outs, defaults, file reader and
 // version tests of the kinds the Rust port covers. Writes tests/data/hardware_oracle.json, which tests/hardware_oracle.rs
 // reads and compares at 1e-9 (relative).
-//   node tests/hardware_oracle.mjs /path/to/js-apps/partcraft-0.16.0/app tests/data/hardware_oracle.json
+//   node tests/hardware_oracle.mjs /path/to/js-apps/partcraft-0.17.0/app tests/data/hardware_oracle.json
 // The language catalogs are the Rust crate's own, so the file reader's messages match cc_part::i18n::t at this tree
 // (a key no catalog has answers with the key itself, in both).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -178,6 +178,8 @@ for (const f of feats) add('uses', f, Object.fromEntries(['usesHardware', 'usesC
 add('uses', null, Object.fromEntries(['usesHardware', 'usesBandClip'].map((n) => [n, H[n]({ features: [] })])));
 for (const f of [{ pipe2: 1 }, { pieces: 2 }, { foot: true }, { standoff: true }, { slots: true }, { cbore: true }, {}, { pipe2: 0, pieces: 1 }, { foot: 1 }]) add('pclipStrays', f, H.pclipStrays(f));
 for (const [ks, f] of [[[], {}], [['ribH'], { ribH: 0, height: 12 }], [['ribH'], { ribH: 5, height: 12 }], [['ribDraft'], { ribT: 2, ribH: 6, height: 12, ribDraft: 5 }], [['ribDraft'], { ribT: 2, ribH: 6, height: 12 }]]) { add('ribHeight', f, H.ribHeight(f)); add('ribTopT', f, H.ribTopT(f)); }
-add('consts', null, { CLAMP_LENGTHS: H.CLAMP_LENGTHS, RIB_COUNTS: H.RIB_COUNTS, STRAP_DEFAULTS: H.STRAP_DEFAULTS, SLOT_BORE_DEFAULTS: H.SLOT_BORE_DEFAULTS, kinds: H.HARDWARE_KINDS });
+// 0.17 added these kinds to hardware.js; the Rust port does not cover them yet (listed in kindsNotPorted, not asserted)
+const NOT_PORTED_KINDS = ['plainbearing', 'slotback', 'wallpeg', 'slotpeg', 'drawerbox', 'adapter', 'tray'];
+add('consts', null, { CLAMP_LENGTHS: H.CLAMP_LENGTHS, RIB_COUNTS: H.RIB_COUNTS, STRAP_DEFAULTS: H.STRAP_DEFAULTS, SLOT_BORE_DEFAULTS: H.SLOT_BORE_DEFAULTS, kinds: H.HARDWARE_KINDS.filter((k) => !NOT_PORTED_KINDS.includes(k)), kindsNotPorted: H.HARDWARE_KINDS.filter((k) => NOT_PORTED_KINDS.includes(k)) });
 writeFileSync(new URL(outArg, 'file://' + process.cwd() + '/').pathname, JSON.stringify({ n: cases.length, cases }));
 console.log('cases', cases.length);

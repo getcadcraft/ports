@@ -114,7 +114,8 @@ pub fn good_cam(c: Option<&Value>) -> bool {
     l > 1e-9 && u > 1e-9 && js::hypot3(cr[0], cr[1], cr[2]) > 1e-6 * l * u
 }
 
-fn copy_cam(c: &Value) -> Value {
+/// `copyCam(c)`.
+pub fn copy_cam(c: &Value) -> Value {
     let arr = |k: &str| Value::Array(jv::arr(c.get(k)).to_vec());
     let lens = if c.get("lens").and_then(Value::as_str) == Some("perspective") { "perspective" } else { "parallel" };
     jv::obj(vec![
@@ -542,7 +543,7 @@ mod tests {
             })),
             rm(json!({"joint": "j1", "stop": false, "stopSets": true, "stopIgnore": "x"})),
         ]);
-        check("motion", &motion, "d2a10966e3acdb6c");
+        check("motion", &motion, "5f2d28a01353065e");
 
         let trace1 = json!({
             "id": "t1", "name": "Path 1", "point": {"inst": "i2", "at": [1, 2, 3], "face": "f1", "off": [0, 1, 0]},

@@ -54,8 +54,13 @@ pub fn clean_ref(kind: &str, raw: Option<&Value>) -> Value {
         }
     }
     let at_v = jv::nums(&at.map(r6));
+    let line = raw.get("line").and_then(Value::as_str).filter(|l| line_ok(l));
     if kind == "face" {
-        return jv::obj(vec![("name", name.into()), ("at", at_v)]);
+        let mut o = jv::obj(vec![("name", name.into()), ("at", at_v)]);
+        if let Some(l) = line {
+            jv::set(&mut o, "line", l.into());
+        }
+        return o;
     }
     if kind == "vertex" {
         return jv::obj(vec![("kind", kind.into()), ("name", name.into()), ("at", at_v)]);
@@ -67,12 +72,25 @@ pub fn clean_ref(kind: &str, raw: Option<&Value>) -> Value {
     if faces.join("|") != name {
         return Value::Null;
     }
-    jv::obj(vec![
+    let lines_ok = raw
+        .get("lines")
+        .and_then(Value::as_array)
+        .is_some_and(|a| a.len() == 2 && a.iter().all(|x| x.is_null() || x.as_str().is_some_and(|s| js::len16(s) <= 800)));
+    let mut o = jv::obj(vec![
         ("kind", kind.into()),
         ("name", name.into()),
         ("faces", Value::Array(faces.into_iter().map(Into::into).collect())),
         ("at", at_v),
-    ])
+    ]);
+    if lines_ok {
+        jv::set(&mut o, "lines", raw.get("lines").cloned().unwrap_or(Value::Null));
+    }
+    o
+}
+
+/// `/^[A-Za-z0-9_.:@~#|?\/-]{1,800}$/`.
+fn line_ok(s: &str) -> bool {
+    (1..=800).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.:@~#|?/-".contains(&c))
 }
 
 /// `kindOfRef(ref)`: a face has no `kind`.
@@ -168,6 +186,18 @@ pub fn tables(regen: Option<&Value>) -> Value {
         if let Some(r) = f.get("r").filter(|r| r.is_number()) {
             jv::set(&mut o, "r", r.clone());
         }
+        if let Some(l) = f.get("line").filter(|l| jv::truthy(Some(l))) {
+            jv::set(&mut o, "line", l.clone());
+        }
+        if jv::is_str(f.get("type"), "torus") {
+            // MW.1756: a ring's center, axis and radius (OpenCascade's face has no `axis`)
+            if let Some(sf) = f.get("surf").filter(|x| jv::truthy(Some(x))) {
+                jv::set(&mut o, "surf", sf.clone());
+            }
+            if let Some(rr) = f.get("R") {
+                jv::set(&mut o, "R", rr.clone());
+            }
+        }
         faces.push(o);
     }
     let mut edges: Vec<Value> = Vec::new();
@@ -192,6 +222,9 @@ pub fn tables(regen: Option<&Value>) -> Value {
             ("a", arr_r6(e.get("a"))),
             ("b", arr_r6(e.get("b"))),
         ]);
+        if let Some(l) = e.get("lines").filter(|l| jv::truthy(Some(l))) {
+            jv::set(&mut o, "lines", l.clone());
+        }
         if let Some(v) = e.get("len") {
             jv::set(&mut o, "len", v.clone());
         }
@@ -272,8 +305,20 @@ pub fn ref_of(kind: &str, rec: &Value) -> Result<Value, String> {
     let at = arr_clone(rec.get("at"));
     let name = rec.get("name").cloned().unwrap_or(Value::Null);
     match kind {
-        "face" => Ok(jv::obj(vec![("name", name), ("at", at)])),
-        "edge" => Ok(jv::obj(vec![("kind", "edge".into()), ("name", name), ("faces", arr_clone(rec.get("faces"))), ("at", at)])),
+        "face" => {
+            let mut o = jv::obj(vec![("name", name), ("at", at)]);
+            if let Some(l) = rec.get("line").filter(|l| jv::truthy(Some(l))) {
+                jv::set(&mut o, "line", l.clone());
+            }
+            Ok(o)
+        }
+        "edge" => {
+            let mut o = jv::obj(vec![("kind", "edge".into()), ("name", name), ("faces", arr_clone(rec.get("faces"))), ("at", at)]);
+            if let Some(l) = rec.get("lines").filter(|l| jv::truthy(Some(l))) {
+                jv::set(&mut o, "lines", l.clone());
+            }
+            Ok(o)
+        }
         "vertex" => Ok(jv::obj(vec![("kind", "vertex".into()), ("name", name), ("at", at)])),
         _ => Err("topo-refs: kind is face, edge or vertex".into()),
     }
@@ -295,17 +340,36 @@ pub fn find(kind: &str, tbl: &Value, rf: &Value) -> Value {
     let r_at = as_v3(rf.get("at"));
     let mut best = Value::Null;
     let mut bd = f64::INFINITY;
+    let mut bs = 0.0;
     for r in list {
         if !js_strict_eq(r.get("name"), rf.get("name")) {
             continue;
         }
+        let s = match kind {
+            "face" => crate::lineage::line_score(rf.get("line").and_then(Value::as_str), r.get("line").and_then(Value::as_str)),
+            "edge" => edge_score_of(rf, r),
+            _ => 1.0,
+        };
         let d = dist3(as_v3(r.get("at")), r_at);
-        if d < bd {
+        if s != 0.0 && !s.is_nan() && (s > bs || (s == bs && d < bd)) {
+            bs = s;
             bd = d;
             best = r.clone();
         }
     }
     best
+}
+
+fn two_lines(v: Option<&Value>) -> Option<[Option<String>; 2]> {
+    let a = v.filter(|x| jv::truthy(Some(x)))?;
+    let g = |i: usize| jv::arr(Some(a)).get(i).and_then(Value::as_str).map(str::to_string);
+    Some([g(0), g(1)])
+}
+
+/// `edgeScore(ref, rec)` on a reference and an edge record.
+fn edge_score_of(rf: &Value, rec: &Value) -> f64 {
+    let faces: Vec<String> = jv::arr(rf.get("faces")).iter().map(|x| js::str_of(Some(x))).collect();
+    crate::lineage::edge_score(&faces, two_lines(rf.get("lines")).as_ref(), two_lines(rec.get("lines")).as_ref())
 }
 
 /// `nearest(kind, tbl, p, within)`: the record of a kind nearest a point, within `within` mm.

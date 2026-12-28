@@ -96,9 +96,13 @@ pub fn label(mm: f64, u: Option<&Units>) -> Option<String> {
 /// `unitsFor(choice, step)`: the unit's choices for the Part units box → a units object (none = millimeters).
 pub fn units_for(choice: &str, step: u32) -> Option<Units> {
     match choice {
-        "in" => Some(Units { unit: "in".into(), style: None, step: None, dual: false }),
-        "infrac" => Some(Units { unit: "in".into(), style: Some("fraction".into()), step: Some(step), dual: false }),
-        "ftin" => Some(Units { unit: "ftin".into(), style: Some("fraction".into()), step: Some(step), dual: false }),
+        "in" => Some(Units { unit: "in".into(), style: None, step: None, dual: false, own: None, places: None }),
+        "infrac" => {
+            Some(Units { unit: "in".into(), style: Some("fraction".into()), step: Some(step), dual: false, own: None, places: None })
+        }
+        "ftin" => {
+            Some(Units { unit: "ftin".into(), style: Some("fraction".into()), step: Some(step), dual: false, own: None, places: None })
+        }
         _ => None,
     }
 }
@@ -175,7 +179,7 @@ mod tests {
         }
         assert!(read("2", "length", None).is_ok_and(|v| v.value == 2.0));
         assert!(read("2in", "length", None).is_ok_and(|v| v.value == 50.8));
-        let step64 = Units { unit: "in".into(), style: Some("fraction".into()), step: Some(64), dual: false };
+        let step64 = Units { unit: "in".into(), style: Some("fraction".into()), step: Some(64), dual: false, own: None, places: None };
         assert_eq!(show(10.0, "length", Some(&step64)), "25/64\"");
         assert_eq!(show(10.0, "length", Some(&dec())), "0.3937");
         assert_eq!(show(25.4, "angle", Some(&dec())), "25.4");
