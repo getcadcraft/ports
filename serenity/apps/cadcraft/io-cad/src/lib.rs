@@ -72,6 +72,7 @@ pub mod small;
 pub mod svgin;
 pub mod svgread;
 pub mod text;
+pub mod vault_facts;
 pub mod viewstate;
 pub mod vports;
 pub mod xlink_file;
