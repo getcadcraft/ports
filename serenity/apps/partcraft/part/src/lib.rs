@@ -60,6 +60,7 @@ pub mod asm_sub;
 pub mod asm_tree;
 pub mod asm_unload;
 pub mod bom;
+pub mod brep_helpers;
 pub mod cam;
 pub mod cam_cycle;
 pub mod cam_fixtures;
