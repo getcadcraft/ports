@@ -33,7 +33,12 @@ pub type SharedSim = Rc<RefCell<Sim>>;
 
 /// `OPS`: the operation function of a type (None = not built here).
 pub fn op_table(ty: &str) -> Option<OpFn> {
-    crate::cam_paths_ops::paths_ops().into_iter().chain(crate::cam_finish_ops::finish_ops()).find(|(k, _)| *k == ty).map(|(_, f)| f)
+    crate::cam_paths_ops::paths_ops()
+        .into_iter()
+        .chain(crate::cam_finish_ops::finish_ops())
+        .chain(crate::cam_rough_ops::rough_ops())
+        .find(|(k, _)| *k == ty)
+        .map(|(_, f)| f)
 }
 
 /// The options of `generateProgram(study, regen, {sim, model, only, extraOps, simFor, cell3d, progress})`.
