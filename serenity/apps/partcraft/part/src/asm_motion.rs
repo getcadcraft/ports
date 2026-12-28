@@ -67,7 +67,34 @@ pub fn read_motion_spec(raw: Option<&Value>, inst_ids: &[String], joint_ids: &[S
         ("limit", limit),
         ("tracks", Value::Array(tracks)),
     ]);
+    // 0.14 MW.342: the Save video dialog's last choices (written only when set); a list passes `typeof === 'object'` too
+    if let Some(v @ (Value::Object(_) | Value::Array(_))) = raw.get("video") {
+        let pick = |k: &str, ok: &[f64], d: f64| match v.get(k).and_then(Value::as_f64) {
+            Some(x) if ok.contains(&x) => x,
+            _ => d,
+        };
+        let format = match v.get("format").and_then(Value::as_str) {
+            Some(f @ ("webm" | "mp4" | "gif" | "png")) => f,
+            _ => "webm",
+        };
+        let width = if jv::is_str(v.get("width"), "view") {
+            Value::String("view".into())
+        } else {
+            jv::num(pick("width", &[1280.0, 1920.0], 1280.0))
+        };
+        jv::set(
+            &mut out,
+            "video",
+            jv::obj(vec![
+                ("format", format.into()),
+                ("width", width),
+                ("fps", jv::num(pick("fps", &[12.0, 24.0, 30.0], 0.0))),
+                ("text", matches!(v.get("text"), Some(Value::Bool(true))).into()),
+            ]),
+        );
+    }
     if matches!(raw.get("stop"), Some(Value::Bool(true))) {
+        jv::set(&mut out, "stop", true.into());
         if matches!(raw.get("stopSets"), Some(Value::Bool(true))) {
             jv::set(&mut out, "stopSets", true.into());
         }
