@@ -64,13 +64,23 @@ fn sag_pieces() {
         sag::conductor_load(&sag::Conductor::default(), Some(&sag::LoadCase { ice_mm: -3.0, wind_pa: -9.0, ..Default::default() })),
     ];
     assert_same(&o["load"], &Value::Array(loads.iter().map(load_json).collect()), "load");
-    let r = [sag::ruling_span(&spans()), sag::ruling_span(&[]), sag::ruling_span(&[sag::Span { l: -100.0, dz: 0.0 }, sag::Span { l: 50.0, dz: 0.0 }])];
+    let r = [
+        sag::ruling_span(&spans()),
+        sag::ruling_span(&[]),
+        sag::ruling_span(&[sag::Span { l: -100.0, dz: 0.0 }, sag::Span { l: 50.0, dz: 0.0 }]),
+    ];
     assert_same(&o["ruling"], &json!(r), "ruling");
     let st0 = sag::State { h: 12000.0, w: sag::conductor_load(&c, Some(&cases[0])).w, temp: 15.0 };
     let wind_w = sag::conductor_load(&c, Some(&cases[2])).w;
-    let cos: Vec<f64> = [(100.0, 60.0), (250.0, -20.0), (250.0, 100.0), (0.0, 15.0), (250.0, 15.0)].iter().map(|(l, t)| sag::change_of_state(&c, *l, &st0, wind_w, *t)).collect();
+    let cos: Vec<f64> = [(100.0, 60.0), (250.0, -20.0), (250.0, 100.0), (0.0, 15.0), (250.0, 15.0)]
+        .iter()
+        .map(|(l, t)| sag::change_of_state(&c, *l, &st0, wind_w, *t))
+        .collect();
     assert_same(&o["cos"], &Value::Array(cos.iter().map(|x| cc_civil::js::jnum(*x)).collect()), "cos");
-    let bad = [sag::change_of_state(&sag::Conductor::default(), 100.0, &st0, 1.0, 1.0), sag::change_of_state(&c, 100.0, &sag::State { h: 0.0, ..st0 }, 1.0, 1.0)];
+    let bad = [
+        sag::change_of_state(&sag::Conductor::default(), 100.0, &st0, 1.0, 1.0),
+        sag::change_of_state(&c, 100.0, &sag::State { h: 0.0, ..st0 }, 1.0, 1.0),
+    ];
     assert_same(&o["cosBad"], &Value::Array(bad.iter().map(|x| cc_civil::js::jnum(*x)).collect()), "cosBad");
     let sp = [(200.0, 0.0), (250.0, 10.0), (100.0, -60.0), (-80.0, 3.0), (120.0, f64::NAN)];
     let cat: Vec<Value> = sp
@@ -110,9 +120,14 @@ fn sag_sections() {
     let a = sag::solve_section(&c, &spans(), &cases, &l_a);
     let r = a.reference.clone().expect("ref");
     let reference = sag::State { h: r.1, w: r.2, temp: r.3 };
-    let rows: Vec<Value> = sag::stringing_table(&c, &spans(), &reference, &[-10.0, 0.0, 15.0, 30.0, 60.0]).iter().map(sag::StringRow::to_json).collect();
+    let rows: Vec<Value> =
+        sag::stringing_table(&c, &spans(), &reference, &[-10.0, 0.0, 15.0, 30.0, 60.0]).iter().map(sag::StringRow::to_json).collect();
     assert_same(&o["str"], &Value::Array(rows), "str");
-    let ub = |sp: &[sag::Span], bare: Option<&sag::LoadCase>| -> Value { Value::Array(sag::unbalanced_ice(&c, sp, &reference, &cases[3], bare).iter().map(|(i, d)| json!({ "support": i, "dT": d })).collect()) };
+    let ub = |sp: &[sag::Span], bare: Option<&sag::LoadCase>| -> Value {
+        Value::Array(
+            sag::unbalanced_ice(&c, sp, &reference, &cases[3], bare).iter().map(|(i, d)| json!({ "support": i, "dT": d })).collect(),
+        )
+    };
     let got = json!([ub(&spans(), Some(&cases[0])), ub(&spans(), None), ub(&[sag::Span { l: 100.0, dz: 0.0 }], None)]);
     assert_same(&o["ub"], &got, "ub");
 }
@@ -148,7 +163,10 @@ fn library_items_and_files() {
     let raws = vec![
         json!({"key":"c1","kind":"conductor","name":" Own\u{1} ACSR ","category":" Overhead// LV /Bare ","area_mm2":"150","diameter_mm":16,"mass_kg_m":0.6,"rts_N":5e4,"e_GPa":70,"alpha_e6":19,"material":"ACSR","foo":1}),
         json!({"kind":"conductor","name":"nokey","area_mm2":1e9,"diameter_mm":" 1 2 ","mass_kg_m":0.6,"material":"Copper"}),
-        json!({"kind":"nope","name":"x"}), Value::Null, json!(5), json!({"kind":"trench","name":""}),
+        json!({"kind":"nope","name":"x"}),
+        Value::Null,
+        json!(5),
+        json!({"kind":"trench","name":""}),
         json!({"kind":"cable","name":"c\u{7}","cores":"3","voltage_kV":"0x10","source":"starter","note":"n".repeat(1200)}),
         json!({"key":"bad key!","kind":"support","name":"S","height_m":"10,5","nominal_N":1e4,"roles":"a,b"}),
         json!({"key":"e1","kind":"equipment","name":"E","type":"CROSSARM","angle_deg":5}),
@@ -176,10 +194,22 @@ fn library_items_and_files() {
     ];
     assert_same(&fresh(&o["newItem"]), &fresh(&Value::Array(new.to_vec())), "newItem");
     let m = |v: Value| v.as_array().map(|a| a.iter().filter_map(|x| x.as_object().cloned()).collect::<Vec<_>>()).unwrap_or_default();
-    let got = json!([items_json(&lib::merge_libraries(&m(json!([{"key":"a","n":1},{"key":"b","n":2}])), &m(json!([{"key":"b","n":3},{"key":"c","n":4}])))), items_json(&lib::merge_libraries(&[], &m(json!([{"key":"z"}]))))]);
+    let got = json!([
+        items_json(&lib::merge_libraries(
+            &m(json!([{"key":"a","n":1},{"key":"b","n":2}])),
+            &m(json!([{"key":"b","n":3},{"key":"c","n":4}]))
+        )),
+        items_json(&lib::merge_libraries(&[], &m(json!([{"key":"z"}]))))
+    ]);
     assert_same(&o["merge"], &got, "merge");
     let mf = |v: Value| json!(lib::missing_fields(v.as_object().unwrap_or(&Map::new())));
-    let got = json!([mf(json!({"kind":"trench","name":"x"})), mf(json!({"kind":"trench","name":"x","depth_m":1,"width_m":1,"cover_m":0})), mf(Value::Null), mf(json!({"kind":"zz"})), mf(json!({"kind":"support","height_m":null,"nominal_N":""}))]);
+    let got = json!([
+        mf(json!({"kind":"trench","name":"x"})),
+        mf(json!({"kind":"trench","name":"x","depth_m":1,"width_m":1,"cover_m":0})),
+        mf(Value::Null),
+        mf(json!({"kind":"zz"})),
+        mf(json!({"kind":"support","height_m":null,"nominal_N":""}))
+    ]);
     assert_same(&o["missing"], &got, "missing");
     assert_eq!(o["itemKey"], json!("abc"));
 }
@@ -190,13 +220,19 @@ fn library_csv_tree_and_starter() {
     let starter = lib::starter_library();
     assert_same(&o["starter"], &items_json(&starter), "starter");
     let m = |v: Value| v.as_array().map(|a| a.iter().filter_map(|x| x.as_object().cloned()).collect::<Vec<_>>()).unwrap_or_default();
-    let odd = m(json!([{"kind":"trench","key":"k","name":"=SUM(A1)"},{"kind":"trench","key":"k2","name":"a,b \"q\"\nz"},{"kind":"trench","key":"k3","name":"-5"},{"kind":"trench","key":"k4","name":"@x"}]));
-    let got = json!([lib::library_to_csv(&starter, "conductor"), lib::library_to_csv(&starter, "trench"), lib::library_to_csv(&odd, "trench")]);
+    let odd = m(
+        json!([{"kind":"trench","key":"k","name":"=SUM(A1)"},{"kind":"trench","key":"k2","name":"a,b \"q\"\nz"},{"kind":"trench","key":"k3","name":"-5"},{"kind":"trench","key":"k4","name":"@x"}]),
+    );
+    let got =
+        json!([lib::library_to_csv(&starter, "conductor"), lib::library_to_csv(&starter, "trench"), lib::library_to_csv(&odd, "trench")]);
     assert_eq!(o["csvTo"], got);
     let csv1 = lib::library_to_csv(&starter, "conductor");
     let from = [
         read_json(lib::library_from_csv(&csv1, "conductor")),
-        read_json(lib::library_from_csv("Name;Area (mm2);Diameter;mass;RTS;E;alpha;Foo\r\n\"X;1\";\"12,5\";3,2;0,5;1000;60;20;z\r\n", "conductor")),
+        read_json(lib::library_from_csv(
+            "Name;Area (mm2);Diameter;mass;RTS;E;alpha;Foo\r\n\"X;1\";\"12,5\";3,2;0,5;1000;60;20;z\r\n",
+            "conductor",
+        )),
         read_json(lib::library_from_csv("a,b\n1,2\n", "conductor")),
         read_json(lib::library_from_csv("name\n", "conductor")),
         read_json(lib::library_from_csv("x", "nope")),
@@ -222,7 +258,10 @@ fn model_rules_and_project() {
         "clearances":[{"id":"ground","min_m":5},{"id":"x y"},{"id":"road","name":"R"}],"hotCase":"a","iceCase":"nope","lsTrees":null,"lsWalls":"zzz","ugCross":"road",
         "temps":{"from":-100,"to":50,"step":0.1},"coverMin_m":3,"dropMax_pct":100,"example":true,"spacingK":9,"name":"N\u{1}"});
     let rules = [
-        pm::clean_rules(&bad), pm::clean_rules(&Value::Null), pm::clean_rules(&json!({"cases":[]})), pm::clean_rules(&json!({"cases":[{"id":"q"}]})),
+        pm::clean_rules(&bad),
+        pm::clean_rules(&Value::Null),
+        pm::clean_rules(&json!({"cases":[]})),
+        pm::clean_rules(&json!({"cases":[{"id":"q"}]})),
         pm::clean_rules(&json!({"cases":[{"id":"q"}],"clearances":[{"id":"a"}],"lsTrees":"a","ugCross":null})),
         pm::clean_rules(&json!({"cases":[{"id":"q"}],"clearances":[{"id":"building"},{"id":"underground"}]})),
     ];
@@ -240,7 +279,8 @@ fn model_rules_and_project() {
     let line = cl["lines"][0].clone();
     assert_same(&o["turn"], &json!(pm::turn_angles(&line)), "turn");
     let roles = pm::support_roles(&line, Some(&cl["rules"]));
-    let got = json!([roles, pm::support_roles(&line, None), pm::support_roles(&line, Some(&json!({"angleDeadEnd_deg":20,"angleSusp_deg":1})))]);
+    let got =
+        json!([roles, pm::support_roles(&line, None), pm::support_roles(&line, Some(&json!({"angleDeadEnd_deg":20,"angleSusp_deg":1})))]);
     assert_same(&o["roles"], &got, "roles");
     let sec = |l: &Value, r: &[String]| Value::Array(pm::sections(l, r).iter().map(|(a, b)| json!({ "from": a, "to": b })).collect());
     let two = json!({"supports":[{"x":0,"y":0},{"x":1,"y":1}]});
@@ -248,7 +288,10 @@ fn model_rules_and_project() {
     assert_same(&o["sections"], &got, "sections");
     assert_same(&o["chain"], &json!([pm::chainage(&line), pm::chainage(&json!({"supports":[]}))]), "chain");
     assert_same(&o["used"], &json!(pm::used_keys(&cl)), "used");
-    let t2 = json!([pm::turn_angles(&json!({"supports":[]})), pm::turn_angles(&json!({"supports":[{"x":0,"y":0},{"x":1,"y":0},{"x":0,"y":0.0001}]}))]);
+    let t2 = json!([
+        pm::turn_angles(&json!({"supports":[]})),
+        pm::turn_angles(&json!({"supports":[{"x":0,"y":0},{"x":1,"y":0},{"x":0,"y":0.0001}]}))
+    ]);
     assert_same(&o["turn2"], &t2, "turn2");
     let _ = i18n::has("pl.ex.cold");
 }

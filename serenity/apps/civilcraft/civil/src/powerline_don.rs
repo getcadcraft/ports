@@ -255,11 +255,12 @@ pub fn write_don(study: &Value, lib: &HashMap<String, Value>) -> String {
         let nm = or(p.get("name"), None);
         let name_txt = if truthy(nm) { js::string_or_empty(nm) } else { (i + 1).to_string() };
         o.el("Nom", Some(name_txt.clone()), false);
-        let full: Vec<String> = [Some(name_txt.clone()), item.and_then(|it| it.get("name")).filter(|x| truthy(Some(x))).map(js::to_js_string)]
-            .into_iter()
-            .flatten()
-            .filter(|s| !s.is_empty())
-            .collect();
+        let full: Vec<String> =
+            [Some(name_txt.clone()), item.and_then(|it| it.get("name")).filter(|x| truthy(Some(x))).map(js::to_js_string)]
+                .into_iter()
+                .flatten()
+                .filter(|s| !s.is_empty())
+                .collect();
         o.el("NomComplet", Some(full.join(" ")), false);
         o.el("X", fx(number(p.get("x")) * um, 3), false);
         o.el("Y", fx(number(p.get("y")) * um, 3), false);
@@ -299,7 +300,10 @@ pub fn write_don(study: &Value, lib: &HashMap<String, Value>) -> String {
         if i + 1 < p_list.len() {
             let l = match present(idx(spans, i).and_then(|s| s.get("L_m"))) {
                 Some(v) => only_num(Some(v)),
-                None => hypot(js::numf(p_list[i + 1].get("x")) - js::numf(p.get("x")), js::numf(p_list[i + 1].get("y")) - js::numf(p.get("y"))) * um,
+                None => {
+                    hypot(js::numf(p_list[i + 1].get("x")) - js::numf(p.get("x")), js::numf(p_list[i + 1].get("y")) - js::numf(p.get("y")))
+                        * um
+                }
             };
             o.el("Portee", fx(l, 3), false);
         }
@@ -467,7 +471,10 @@ fn decode(s: &[u16], flags: &mut Vec<&'static str>) -> Vec<u16> {
             let hex = matches!(rest.get(1), Some(&c) if c == u16::from(b'x') || c == u16::from(b'X'));
             let (start, maxd) = if hex { (2usize, 6usize) } else { (1, 7) };
             let mut k = start;
-            while k < rest.len() && k - start < maxd && char::from_u32(u32::from(rest[k])).is_some_and(|c| if hex { c.is_ascii_hexdigit() } else { c.is_ascii_digit() }) {
+            while k < rest.len()
+                && k - start < maxd
+                && char::from_u32(u32::from(rest[k])).is_some_and(|c| if hex { c.is_ascii_hexdigit() } else { c.is_ascii_digit() })
+            {
                 k += 1;
             }
             if k > start && rest.get(k) == Some(&semi) {
@@ -475,7 +482,10 @@ fn decode(s: &[u16], flags: &mut Vec<&'static str>) -> Vec<u16> {
             }
         } else if rest.first().is_some_and(|c| is_name0(*c)) {
             let mut k = 1;
-            while k < rest.len() && k < 32 && char::from_u32(u32::from(rest[k])).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')) {
+            while k < rest.len()
+                && k < 32
+                && char::from_u32(u32::from(rest[k])).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+            {
                 k += 1;
             }
             if rest.get(k) == Some(&semi) {
@@ -489,7 +499,11 @@ fn decode(s: &[u16], flags: &mut Vec<&'static str>) -> Vec<u16> {
             }
             Some((len, e)) => {
                 if let Some(num) = e.strip_prefix('#') {
-                    let c = if let Some(h) = num.strip_prefix(['x', 'X']) { i64::from_str_radix(h, 16).unwrap_or(0) } else { num.parse::<i64>().unwrap_or(0) };
+                    let c = if let Some(h) = num.strip_prefix(['x', 'X']) {
+                        i64::from_str_radix(h, 16).unwrap_or(0)
+                    } else {
+                        num.parse::<i64>().unwrap_or(0)
+                    };
                     if c > 0 && c <= 0x10ffff && !(0xd800..=0xdfff).contains(&c) {
                         if let Some(ch) = u32::try_from(c).ok().and_then(char::from_u32) {
                             let mut b = [0u16; 2];
@@ -653,7 +667,14 @@ fn parse_xml(text: &[u16], flags: &mut Vec<&'static str>) -> Doc {
         let mut el = Node { l: js::lower(&name), name, ..Node::default() };
         // attributes: /([^\s=/>"']+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>/]+)))?/g from after the name
         let mut p = nlen;
-        let key_ch = |c: u16| !is_ws16(c) && c != u16::from(b'=') && c != u16::from(b'/') && c != u16::from(b'>') && c != u16::from(b'"') && c != u16::from(b'\'');
+        let key_ch = |c: u16| {
+            !is_ws16(c)
+                && c != u16::from(b'=')
+                && c != u16::from(b'/')
+                && c != u16::from(b'>')
+                && c != u16::from(b'"')
+                && c != u16::from(b'\'')
+        };
         while p < inner.len() {
             if !key_ch(inner[p]) {
                 p += 1;
@@ -845,7 +866,11 @@ fn read_support(d: &Doc, nd: usize, grades: bool) -> Value {
     let fon = js::upper(&field(d, nd, "Fonction").unwrap_or_default());
     let f = |k: &str| num_f(d, nd, k);
     let (fa, fb, fh) = (f("DimFouilleChoisi_a"), f("DimFouilleChoisi_b"), f("DimFouilleChoisi_h"));
-    let foundation = if fa.is_some() || fh.is_some() { crate::jo! { "a_m" => jn(fa), "b_m" => jn(fb.or(fa)), "h_m" => jn(fh) } } else { Value::Null };
+    let foundation = if fa.is_some() || fh.is_some() {
+        crate::jo! { "a_m" => jn(fa), "b_m" => jn(fb.or(fa)), "h_m" => jn(fh) }
+    } else {
+        Value::Null
+    };
     let results: Vec<Value> = kids_of(d, nd, "ResultatHypo")
         .into_iter()
         .take(100)
@@ -928,7 +953,13 @@ pub fn read_don(text: &str) -> Value {
     let grades = bool_of(field(&d, root, "UniteAngleGrade").as_deref()) == Some(true);
     let cases = kids_of(&d, root, "Hypothese");
     let rn = d.nodes[root].clone();
-    let groups: Vec<Value> = split_re(&field(&d, root, "GroupeHypo").unwrap_or_default(), ",").into_iter().map(|s| js::trim(&s).to_string()).filter(|s| !s.is_empty()).take(100).map(Value::String).collect();
+    let groups: Vec<Value> = split_re(&field(&d, root, "GroupeHypo").unwrap_or_default(), ",")
+        .into_iter()
+        .map(|s| js::trim(&s).to_string())
+        .filter(|s| !s.is_empty())
+        .take(100)
+        .map(Value::String)
+        .collect();
     let case_names: Vec<Value> = if !cases.is_empty() {
         cases.iter().take(100).map(|h| clean(&s16(&d.nodes[*h].text))).filter(|s| !s.is_empty()).map(Value::String).collect()
     } else {
@@ -1007,6 +1038,8 @@ pub fn don_to_state(read: &Value, units: &str) -> Value {
 pub fn read_don_value(v: &Value) -> Value {
     match v.as_str() {
         Some(s) => read_don(s),
-        None => crate::jo! { "ok" => false, "meta" => Value::Null, "supports" => Value::Array(vec![]), "cantons" => Value::Array(vec![]), "notes" => Value::Array(vec![crate::jo! { "why" => "input" }]) },
+        None => {
+            crate::jo! { "ok" => false, "meta" => Value::Null, "supports" => Value::Array(vec![]), "cantons" => Value::Array(vec![]), "notes" => Value::Array(vec![crate::jo! { "why" => "input" }]) }
+        }
     }
 }

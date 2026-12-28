@@ -16,7 +16,8 @@ use crate::js::{self, to_js_string};
 pub const LINES_FORMAT: &str = "cadcraft-lines";
 pub const LINES_VERSION: f64 = 1.0;
 pub const KINDS: [&str; 5] = ["conductor", "cable", "support", "equipment", "trench"];
-pub const EQUIP_TYPES: [&str; 10] = ["crossarm", "insulator", "fitting", "stay", "transformer", "cabinet", "joint", "arrester", "switch", "other"];
+pub const EQUIP_TYPES: [&str; 10] =
+    ["crossarm", "insulator", "fitting", "stay", "transformer", "cabinet", "joint", "arrester", "switch", "other"];
 pub const SUPPORT_MATERIALS: [&str; 6] = ["wood", "concrete", "steel", "composite", "lattice", "other"];
 pub const CONDUCTOR_MATERIALS: [&str; 7] = ["aluminium", "aluminium-alloy", "aluminium-steel", "copper", "steel", "bundled", "other"];
 /// `LIMITS`: items, text, note.
@@ -218,7 +219,8 @@ pub fn clean_item(raw: &Value, notes: &mut Vec<Value>, force_kind: Option<&str>)
             _ => {
                 let Some(n) = num_of(v) else { continue };
                 if fd.min.is_some_and(|m| n < m) || fd.max.is_some_and(|m| n > m) {
-                    notes.push(crate::jo! { "why" => "range", "name" => str_n(raw.get("name"), LIMIT_TEXT), "field" => fd.k, "value" => n });
+                    notes
+                        .push(crate::jo! { "why" => "range", "name" => str_n(raw.get("name"), LIMIT_TEXT), "field" => fd.k, "value" => n });
                     continue;
                 }
                 it.insert(fd.k.into(), js::jnum(n));
@@ -287,7 +289,7 @@ pub fn library_to_json(items: &[Map<String, Value>], name: Option<&Value>, descr
         })
         .collect();
     crate::jo! { "format" => LINES_FORMAT, "version" => LINES_VERSION, "name" => (if n.is_empty() { i18n::t0("pl.lib.own.name") } else { n }),
-        "description" => str_n(description, LIMIT_NOTE), "items" => Value::Array(out) }
+    "description" => str_n(description, LIMIT_NOTE), "items" => Value::Array(out) }
 }
 
 // ---- CSV ----
@@ -412,9 +414,11 @@ pub fn library_from_csv(text: &str, kind: &str) -> (Vec<Map<String, Value>>, Vec
     if !cols.iter().any(|c| c.is_some_and(|i| fds[i].k == "name")) {
         return (vec![], vec![note("noname")]);
     }
-    let unknown: Vec<&String> = rows[0].iter().enumerate().filter(|(i, h)| cols[*i].is_none() && !js::trim(h).is_empty()).map(|(_, h)| h).collect();
+    let unknown: Vec<&String> =
+        rows[0].iter().enumerate().filter(|(i, h)| cols[*i].is_none() && !js::trim(h).is_empty()).map(|(_, h)| h).collect();
     if !unknown.is_empty() {
-        notes.push(crate::jo! { "why" => "columns", "value" => unknown.iter().take(10).map(|s| s.as_str()).collect::<Vec<_>>().join(", ") });
+        notes
+            .push(crate::jo! { "why" => "columns", "value" => unknown.iter().take(10).map(|s| s.as_str()).collect::<Vec<_>>().join(", ") });
     }
     let mut items = Vec::new();
     for r in rows.iter().skip(1).take(LIMIT_ITEMS) {
@@ -453,7 +457,7 @@ pub struct CatNode {
 impl CatNode {
     pub fn to_json(&self) -> Value {
         crate::jo! { "name" => self.name, "path" => self.path, "children" => Value::Array(self.children.iter().map(CatNode::to_json).collect()),
-            "items" => Value::Array(self.items.iter().map(|i| Value::Object(i.clone())).collect()) }
+        "items" => Value::Array(self.items.iter().map(|i| Value::Object(i.clone())).collect()) }
     }
 }
 /// `categoryTree(items)`: paths split on "/", every level sorted by name.
@@ -587,7 +591,11 @@ fn stranded(s: &Strand) -> Map<String, Value> {
         }
     };
     let steel = s.steel_wires != 0.0;
-    let dd = if steel { s.ds * layers(s.steel_wires) + 2.0 * s.d * ((layers(s.wires + s.steel_wires) - layers(s.steel_wires)) / 2.0) } else { s.d * layers(s.wires) };
+    let dd = if steel {
+        s.ds * layers(s.steel_wires) + 2.0 * s.d * ((layers(s.wires + s.steel_wires) - layers(s.steel_wires)) / 2.0)
+    } else {
+        s.d * layers(s.wires)
+    };
     let mass = 1.02 * (a_a * 1e-6 * m.0 + a_s * 1e-6 * 7780.0);
     let rts = 0.9 * (a_a * 1e-6 * m.2 + a_s * 1e-6 * 1300e6);
     let e = if steel { (m.3 * a_a + 200.0 * a_s) / (a_a + a_s) } else { m.3 };
@@ -721,18 +729,68 @@ pub fn starter_library() -> Vec<Map<String, Value>> {
     };
     let n = js::jnum;
     let ty = |s: &str| ("type", Value::String(s.into()));
-    items.push(eq("s-crossarm-1-5-m-3-phases", "arm15", cat(&["equipment", "arms"]), &[ty("crossarm"), ("spacing_m", n(0.7)), ("drop_m", n(0.3)), ("rated_N", n(8000.0)), ("mass_kg", n(25.0))]));
-    items.push(eq("s-crossarm-2-0-m-3-phases", "arm20", cat(&["equipment", "arms"]), &[ty("crossarm"), ("spacing_m", n(0.95)), ("drop_m", n(0.3)), ("rated_N", n(12000.0)), ("mass_kg", n(35.0))]));
-    items.push(eq("s-suspension-clamp-bundled-lv", "susp", cat(&["equipment", "fittings"]), &[ty("fitting"), ("rated_N", n(12000.0)), ("drop_m", n(0.2)), ("mass_kg", n(0.5))]));
-    items.push(eq("s-anchor-clamp-bundled-lv", "anchor", cat(&["equipment", "fittings"]), &[ty("fitting"), ("rated_N", n(15000.0)), ("drop_m", n(0.2)), ("mass_kg", n(0.8))]));
-    items.push(eq("s-suspension-insulator-mv", "ins_s", cat(&["equipment", "insulators"]), &[ty("insulator"), ("length_m", n(0.45)), ("rated_N", n(70000.0)), ("mass_kg", n(4.0)), ("voltage_kV", n(20.0))]));
-    items.push(eq("s-tension-insulator-mv", "ins_t", cat(&["equipment", "insulators"]), &[ty("insulator"), ("length_m", n(0.5)), ("rated_N", n(70000.0)), ("mass_kg", n(5.0)), ("voltage_kV", n(20.0))]));
-    items.push(eq("s-pole-mounted-transformer-100-kva", "tx", cat(&["equipment", "tx"]), &[ty("transformer"), ("kVA", n(100.0)), ("voltage_kV", n(20.0)), ("mass_kg", n(500.0))]));
+    items.push(eq(
+        "s-crossarm-1-5-m-3-phases",
+        "arm15",
+        cat(&["equipment", "arms"]),
+        &[ty("crossarm"), ("spacing_m", n(0.7)), ("drop_m", n(0.3)), ("rated_N", n(8000.0)), ("mass_kg", n(25.0))],
+    ));
+    items.push(eq(
+        "s-crossarm-2-0-m-3-phases",
+        "arm20",
+        cat(&["equipment", "arms"]),
+        &[ty("crossarm"), ("spacing_m", n(0.95)), ("drop_m", n(0.3)), ("rated_N", n(12000.0)), ("mass_kg", n(35.0))],
+    ));
+    items.push(eq(
+        "s-suspension-clamp-bundled-lv",
+        "susp",
+        cat(&["equipment", "fittings"]),
+        &[ty("fitting"), ("rated_N", n(12000.0)), ("drop_m", n(0.2)), ("mass_kg", n(0.5))],
+    ));
+    items.push(eq(
+        "s-anchor-clamp-bundled-lv",
+        "anchor",
+        cat(&["equipment", "fittings"]),
+        &[ty("fitting"), ("rated_N", n(15000.0)), ("drop_m", n(0.2)), ("mass_kg", n(0.8))],
+    ));
+    items.push(eq(
+        "s-suspension-insulator-mv",
+        "ins_s",
+        cat(&["equipment", "insulators"]),
+        &[ty("insulator"), ("length_m", n(0.45)), ("rated_N", n(70000.0)), ("mass_kg", n(4.0)), ("voltage_kV", n(20.0))],
+    ));
+    items.push(eq(
+        "s-tension-insulator-mv",
+        "ins_t",
+        cat(&["equipment", "insulators"]),
+        &[ty("insulator"), ("length_m", n(0.5)), ("rated_N", n(70000.0)), ("mass_kg", n(5.0)), ("voltage_kV", n(20.0))],
+    ));
+    items.push(eq(
+        "s-pole-mounted-transformer-100-kva",
+        "tx",
+        cat(&["equipment", "tx"]),
+        &[ty("transformer"), ("kVA", n(100.0)), ("voltage_kV", n(20.0)), ("mass_kg", n(500.0))],
+    ));
     items.push(eq("s-street-cabinet", "cabinet", cat(&["equipment", "cabinets"]), &[ty("cabinet")]));
     items.push(eq("s-straight-joint", "joint", cat(&["equipment", "joints"]), &[ty("joint")]));
-    items.push(eq("s-surge-arrester-mv", "arrester", cat(&["equipment", "arresters"]), &[ty("arrester"), ("voltage_kV", n(20.0)), ("mass_kg", n(3.0))]));
-    items.push(eq("s-stay-45-30kn", "stay30", cat(&["equipment", "stays"]), &[ty("stay"), ("rated_N", n(30000.0)), ("angle_deg", n(45.0)), ("mass_kg", n(15.0))]));
-    items.push(eq("s-stay-45-60kn", "stay60", cat(&["equipment", "stays"]), &[ty("stay"), ("rated_N", n(60000.0)), ("angle_deg", n(45.0)), ("mass_kg", n(25.0))]));
+    items.push(eq(
+        "s-surge-arrester-mv",
+        "arrester",
+        cat(&["equipment", "arresters"]),
+        &[ty("arrester"), ("voltage_kV", n(20.0)), ("mass_kg", n(3.0))],
+    ));
+    items.push(eq(
+        "s-stay-45-30kn",
+        "stay30",
+        cat(&["equipment", "stays"]),
+        &[ty("stay"), ("rated_N", n(30000.0)), ("angle_deg", n(45.0)), ("mass_kg", n(15.0))],
+    ));
+    items.push(eq(
+        "s-stay-45-60kn",
+        "stay60",
+        cat(&["equipment", "stays"]),
+        &[ty("stay"), ("rated_N", n(60000.0)), ("angle_deg", n(45.0)), ("mass_kg", n(25.0))],
+    ));
     let tr = |key: &str, name_key: &str, depth: f64, width: f64, cover: f64, ducts: f64, duct_diam: f64| {
         let mut o = Map::new();
         o.insert("key".into(), key.into());

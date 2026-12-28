@@ -28,7 +28,13 @@ fn t(k: &str) -> String {
 pub fn example_rules(which: &str) -> Value {
     let cold = which != "mild";
     let case = |id: &str, name: String, kind: &str, temp: f64, wind: f64, ice: f64, dens: Option<f64>| {
-        let mut o = crate::js::Obj::new().set("id", id).set("name", name).set("kind", kind).set("temp", temp).set("wind_Pa", wind).set("ice_mm", ice);
+        let mut o = crate::js::Obj::new()
+            .set("id", id)
+            .set("name", name)
+            .set("kind", kind)
+            .set("temp", temp)
+            .set("wind_Pa", wind)
+            .set("ice_mm", ice);
         o = o.opt("iceDensity", dens);
         o.done()
     };
@@ -49,7 +55,10 @@ pub fn example_rules(which: &str) -> Value {
             case("hot", t("pl.case.hot"), "hot", 75.0, 0.0, 0.0, None),
         ]
     };
-    let mut limits = vec![crate::jo! { "caseId" => "ed", "kind" => "H", "pct" => 18.0 }, crate::jo! { "caseId" => (if cold { "ice" } else { "wind" }), "kind" => "T", "pct" => 50.0 }];
+    let mut limits = vec![
+        crate::jo! { "caseId" => "ed", "kind" => "H", "pct" => 18.0 },
+        crate::jo! { "caseId" => (if cold { "ice" } else { "wind" }), "kind" => "T", "pct" => 50.0 },
+    ];
     if cold {
         limits.push(crate::jo! { "caseId" => "cold", "kind" => "T", "pct" => 50.0 });
     }
@@ -71,7 +80,7 @@ pub fn example_rules(which: &str) -> Value {
 /// `emptyPowerlines()`.
 pub fn empty_powerlines() -> Value {
     crate::jo! { "v" => 1, "items" => Value::Array(vec![]), "rules" => example_rules("cold"), "lines" => Value::Array(vec![]), "routes" => Value::Array(vec![]),
-        "equipment" => Value::Array(vec![]), "obstacles" => Value::Array(vec![]) }
+    "equipment" => Value::Array(vec![]), "obstacles" => Value::Array(vec![]) }
 }
 
 /// `str(v, max)`: only a text counts; control characters become spaces, trimmed, cut to `max`.
@@ -126,7 +135,11 @@ fn list(a: Option<&Value>, max: usize) -> Vec<&Value> {
 }
 fn id24(v: Option<&Value>) -> Option<String> {
     let s = v.and_then(Value::as_str)?;
-    if (1..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { Some(s.to_string()) } else { None }
+    if (1..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+        Some(s.to_string())
+    } else {
+        None
+    }
 }
 fn or_id(s: String, id: &str) -> String {
     if s.is_empty() { id.to_string() } else { s }
@@ -171,11 +184,14 @@ pub fn clean_rules(r: &Value) -> Value {
             cl.push(crate::jo! { "id" => id, "name" => or_id(str_of(c.get("name"), 120), &id), "min_m" => num_d(c.get("min_m"), 0.0, 100.0, 0.0) });
         }
     }
-    let pick = |v: Option<&Value>| -> Value { v.and_then(Value::as_str).filter(|s| case_ids.iter().any(|c| c == s)).map_or(Value::Null, |s| Value::String(s.into())) };
+    let pick = |v: Option<&Value>| -> Value {
+        v.and_then(Value::as_str).filter(|s| case_ids.iter().any(|c| c == s)).map_or(Value::Null, |s| Value::String(s.into()))
+    };
     let base_cl = base["clearances"].as_array().cloned().unwrap_or_default();
     let cl_src: &Vec<Value> = if cl.is_empty() { &base_cl } else { &cl };
     let cl_ids: Vec<String> = cl_src.iter().filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string)).collect();
-    let first_cl = if let Some(c) = cl.first() { c.get("id").cloned() } else { base_cl.first().and_then(|c| c.get("id").cloned()) }.unwrap_or(Value::Null);
+    let first_cl = if let Some(c) = cl.first() { c.get("id").cloned() } else { base_cl.first().and_then(|c| c.get("id").cloned()) }
+        .unwrap_or(Value::Null);
     // a clearance id; null = off; absent (an older rule set) = the first of the defaults that this set has, else the first rule
     let cl_pick = |v: Option<&Value>, defs: &[&str]| -> Value {
         if v == Some(&Value::Null) {
@@ -240,7 +256,8 @@ pub fn clean_powerlines(obj: &Value) -> Value {
         return s;
     }
     let mut notes: Vec<Value> = Vec::new();
-    let items: Vec<Value> = list(obj.get("items"), LIM_ITEMS).into_iter().filter_map(|it| lib::clean_item(it, &mut notes, None)).map(Value::Object).collect();
+    let items: Vec<Value> =
+        list(obj.get("items"), LIM_ITEMS).into_iter().filter_map(|it| lib::clean_item(it, &mut notes, None)).map(Value::Object).collect();
     let rules = clean_rules(obj.get("rules").unwrap_or(&Value::Null));
     let mut lines: Vec<Value> = Vec::new();
     for l in list(obj.get("lines"), LIM_LINES) {
@@ -272,7 +289,8 @@ pub fn clean_powerlines(obj: &Value) -> Value {
         if pts.len() < 2 {
             continue;
         }
-        let clearance = r.get("clearance").and_then(Value::as_str).filter(|c| id24(Some(&Value::String((*c).into()))).is_some()).map(str::to_string);
+        let clearance =
+            r.get("clearance").and_then(Value::as_str).filter(|c| id24(Some(&Value::String((*c).into()))).is_some()).map(str::to_string);
         routes.push(crate::jo! { "id" => id, "name" => or_id(str_of(r.get("name"), 120), &id), "pts" => Value::Array(pts), "cable" => key_ok(r.get("cable")), "trench" => key_ok(r.get("trench")),
             "count" => num(r.get("count"), 1.0, 64.0, Some(1.0)), "slack_pct" => num(r.get("slack_pct"), 0.0, 50.0, Some(3.0)), "from" => clean_ref(r.get("from")), "to" => clean_ref(r.get("to")), "clearance" => clearance });
     }

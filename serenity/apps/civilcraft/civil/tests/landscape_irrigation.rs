@@ -22,10 +22,17 @@ fn notes_json(v: &[String]) -> Value {
 #[test]
 fn tables_and_hydraulics() {
     let o = oracle();
-    let sizes: Vec<Value> = ir::pipe_sizes().iter().map(|s| json!({ "key": s.key, "label": s.label, "id": s.id, "system": s.system })).collect();
+    let sizes: Vec<Value> =
+        ir::pipe_sizes().iter().map(|s| json!({ "key": s.key, "label": s.label, "id": s.id, "system": s.system })).collect();
     assert_same(&o["sizes"], &Value::Array(sizes), "sizes");
     assert_same(&o["generic"], &heads_json(&ir::generic_heads()), "generic");
-    let hw = [(50.0, 0.03, 100.0, 150.0), (0.0, 0.03, 10.0, 150.0), (12.5, 0.0196, 33.3, 120.0), (-3.0, 0.02, 5.0, 150.0), (20.0, 0.0, 5.0, 150.0)];
+    let hw = [
+        (50.0, 0.03, 100.0, 150.0),
+        (0.0, 0.03, 10.0, 150.0),
+        (12.5, 0.0196, 33.3, 120.0),
+        (-3.0, 0.02, 5.0, 150.0),
+        (20.0, 0.0, 5.0, 150.0),
+    ];
     let got: Vec<Value> = hw
         .iter()
         .map(|a| {
@@ -45,7 +52,13 @@ fn tables_and_hydraulics() {
         ir::outlet_factor(3.0, 2.0, true),
     ];
     assert_same(&o["outlet"], &json!(of), "outlet");
-    let pr = [ir::precip_rate(10.0, 50.0), ir::precip_rate(10.0, 0.0), ir::precip_rate(10.0, -1.0), ir::pr_inches(5.0, 300.0), ir::pr_inches(5.0, 0.0)];
+    let pr = [
+        ir::precip_rate(10.0, 50.0),
+        ir::precip_rate(10.0, 0.0),
+        ir::precip_rate(10.0, -1.0),
+        ir::pr_inches(5.0, 300.0),
+        ir::pr_inches(5.0, 0.0),
+    ];
     assert_same(&o["pr"], &json!(pr), "pr");
 }
 

@@ -17,10 +17,14 @@ fn oracle() -> Value {
 fn lib() -> HashMap<String, Value> {
     let mut m = HashMap::new();
     for (k, v) in [
-        ("cab1", json!({"diameter_mm":40,"drum_m":250})), ("cab2", json!({"diameter_mm":60})), ("cab3", json!({"drum_m":0})),
+        ("cab1", json!({"diameter_mm":40,"drum_m":250})),
+        ("cab2", json!({"diameter_mm":60})),
+        ("cab3", json!({"drum_m":0})),
         ("tr1", json!({"depth_m":1.0,"width_m":0.5,"cover_m":0.8,"bedding_m":0.1,"ducts":0,"clearance_m":0.3})),
         ("tr2", json!({"depth_m":1.2,"width_m":0.6,"bedding_m":0.1,"ducts":2,"ductDiam_mm":160})),
-        ("tr3", json!({"depth_m":0.9})), ("tr4", json!({"width_m":1})), ("tr5", json!({"depth_m":"x","cover_m":0.5,"width_m":0.4,"ducts":3})),
+        ("tr3", json!({"depth_m":0.9})),
+        ("tr4", json!({"width_m":1})),
+        ("tr5", json!({"depth_m":"x","cover_m":0.5,"width_m":0.4,"ducts":3})),
     ] {
         m.insert(k.to_string(), v);
     }
@@ -66,7 +70,16 @@ fn summarise(mut r: Value) -> Value {
 fn lengths_and_profiles() {
     let o = oracle();
     let l = lib();
-    assert_same(&o["len"], &json!([ug::route_length(&route()), ug::route_length(&Value::Null), ug::route_length(&json!({"pts":"x"})), ug::route_length(&json!({"pts":[{"x":0,"y":0}]}))]), "len");
+    assert_same(
+        &o["len"],
+        &json!([
+            ug::route_length(&route()),
+            ug::route_length(&Value::Null),
+            ug::route_length(&json!({"pts":"x"})),
+            ug::route_length(&json!({"pts":[{"x":0,"y":0}]}))
+        ]),
+        "len",
+    );
     let g: ug::GroundAt = &gnd;
     for u in ["m", "ft"] {
         let one = json!({"pts":[{"x":0,"y":0},{"x":0,"y":0}],"trench":"tr1"});
@@ -123,22 +136,36 @@ fn crossings_joints_and_quantities() {
         let mut r3 = route();
         r3["cable"] = json!("cab3");
         let j = json!([
-            ug::joints(&route(), &l, u), ug::joints(&route2(), &l, u), ug::joints(&r3, &l, u),
+            ug::joints(&route(), &l, u),
+            ug::joints(&route2(), &l, u),
+            ug::joints(&r3, &l, u),
             ug::joints(&json!({"pts":[{"x":0,"y":0},{"x":5000,"y":0}],"cable":"cab1","slack_pct":"x","count":0}), &l, u),
             ug::joints(&json!({}), &HashMap::new(), "ft"),
         ]);
         let want = o[format!("joints_{u}")].clone();
         // the last case is `joints({}, {})` in feet (no units): compare it in feet whatever `u` is
-        assert_same(&Value::Array(want.as_array().map(|a| a[..4].to_vec()).unwrap_or_default()), &Value::Array(j.as_array().map(|a| a[..4].to_vec()).unwrap_or_default()), &format!("joints_{u}"));
+        assert_same(
+            &Value::Array(want.as_array().map(|a| a[..4].to_vec()).unwrap_or_default()),
+            &Value::Array(j.as_array().map(|a| a[..4].to_vec()).unwrap_or_default()),
+            &format!("joints_{u}"),
+        );
         assert_same(&want[4], &j[4], "joints_empty");
         let two = json!({"pts":[{"x":0,"y":0},{"x":10,"y":0}],"trench":"tr4"});
         let five = json!({"pts":[{"x":0,"y":0},{"x":10,"y":0}],"trench":"tr5","cable":"cab1","count":3});
         let q = json!([
-            ug::trench_quantities(&route(), &l, u), ug::trench_quantities(&route2(), &l, u), ug::trench_quantities(&route3(), &l, u),
-            ug::trench_quantities(&two, &l, u), ug::trench_quantities(&five, &l, u), ug::trench_quantities(&json!({}), &HashMap::new(), "ft"),
+            ug::trench_quantities(&route(), &l, u),
+            ug::trench_quantities(&route2(), &l, u),
+            ug::trench_quantities(&route3(), &l, u),
+            ug::trench_quantities(&two, &l, u),
+            ug::trench_quantities(&five, &l, u),
+            ug::trench_quantities(&json!({}), &HashMap::new(), "ft"),
         ]);
         let want = o[format!("qty_{u}")].clone();
-        assert_same(&Value::Array(want.as_array().map(|a| a[..5].to_vec()).unwrap_or_default()), &Value::Array(q.as_array().map(|a| a[..5].to_vec()).unwrap_or_default()), &format!("qty_{u}"));
+        assert_same(
+            &Value::Array(want.as_array().map(|a| a[..5].to_vec()).unwrap_or_default()),
+            &Value::Array(q.as_array().map(|a| a[..5].to_vec()).unwrap_or_default()),
+            &format!("qty_{u}"),
+        );
         assert_same(&want[5], &q[5], "qty_empty");
     }
 }

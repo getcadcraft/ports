@@ -55,7 +55,14 @@ pub fn fresh(v: &Value) -> Value {
             m.iter()
                 .map(|(k, x)| {
                     let r = match x {
-                        Value::String(s) if k == "key" && s.len() >= 8 && s.starts_with('u') && s.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()) => Value::String("<fresh>".into()),
+                        Value::String(s)
+                            if k == "key"
+                                && s.len() >= 8
+                                && s.starts_with('u')
+                                && s.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()) =>
+                        {
+                            Value::String("<fresh>".into())
+                        }
                         _ => fresh(x),
                     };
                     (k.clone(), r)

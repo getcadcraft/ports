@@ -62,7 +62,14 @@ impl Conductor {
             Some(Value::Number(n)) => n.as_f64().filter(|x| !x.is_nan()).unwrap_or(0.0),
             _ => 0.0,
         };
-        Conductor { diameter_mm: g("diameter_mm"), mass_kg_m: g("mass_kg_m"), area_mm2: g("area_mm2"), e_gpa: g("e_GPa"), alpha_e6: g("alpha_e6"), rts_n: g("rts_N") }
+        Conductor {
+            diameter_mm: g("diameter_mm"),
+            mass_kg_m: g("mass_kg_m"),
+            area_mm2: g("area_mm2"),
+            e_gpa: g("e_GPa"),
+            alpha_e6: g("alpha_e6"),
+            rts_n: g("rts_N"),
+        }
     }
 }
 
@@ -223,7 +230,7 @@ impl Catenary {
     }
     pub fn to_json(&self) -> Value {
         crate::jo! { "L" => self.l, "dz" => self.dz, "a" => self.a, "x0" => self.x0, "y0" => self.y0, "xLow" => self.x_low, "sag" => self.sag,
-            "length" => self.length, "Tleft" => self.t_left, "Tright" => self.t_right }
+        "length" => self.length, "Tleft" => self.t_left, "Tright" => self.t_right }
     }
 }
 /// `catenary(span, H, w)`: y measured up from the left attachment; sag = the largest vertical distance from the chord.
@@ -271,7 +278,13 @@ pub struct Limit {
 impl Limit {
     pub fn from_json(v: &Value) -> Limit {
         let o = |k: &str| v.get(k).and_then(Value::as_f64);
-        Limit { case_id: js::string_or_empty(v.get("caseId")), kind: v.get("kind").and_then(Value::as_str).map(str::to_string), pct: o("pct"), n: o("N"), fixed: o("fixed") }
+        Limit {
+            case_id: js::string_or_empty(v.get("caseId")),
+            kind: v.get("kind").and_then(Value::as_str).map(str::to_string),
+            pct: o("pct"),
+            n: o("N"),
+            fixed: o("fixed"),
+        }
     }
     fn is_fixed(&self) -> bool {
         self.fixed.is_some_and(|f| f > 0.0)
@@ -364,13 +377,22 @@ pub fn solve_section(c: &Conductor, spans: &[Span], cases: &[LoadCase], limits: 
     let mut notes: Vec<Value> = Vec::new();
     let ok = !spans.is_empty() && spans.iter().all(|s| s.l > 0.0) && !cases.is_empty() && ea(c) > 0.0 && c.mass_kg_m > 0.0;
     if !ok {
-        return Section { ok: false, lr: None, governing: None, reference: None, cases: vec![], checks: vec![], notes: vec![crate::jo! { "why" => "input" }] };
+        return Section {
+            ok: false,
+            lr: None,
+            governing: None,
+            reference: None,
+            cases: vec![],
+            checks: vec![],
+            notes: vec![crate::jo! { "why" => "input" }],
+        };
     }
     let lr = ruling_span(spans);
     let loads: Vec<Load> = cases.iter().map(|lc| conductor_load(c, Some(lc))).collect();
     let idx_of = |id: &str| cases.iter().position(|x| x.id == id);
     let first = 0usize;
-    let to_first = |h: f64, lc: usize| change_of_state(c, lr, &State { h, w: loads[lc].w, temp: cases[lc].temp }, loads[first].w, cases[first].temp);
+    let to_first =
+        |h: f64, lc: usize| change_of_state(c, lr, &State { h, w: loads[lc].w, temp: cases[lc].temp }, loads[first].w, cases[first].temp);
     let mut cands: Vec<Cand> = Vec::new();
     for lim in limits {
         let Some(lc) = idx_of(&lim.case_id) else {
@@ -417,13 +439,27 @@ pub fn solve_section(c: &Conductor, spans: &[Span], cases: &[LoadCase], limits: 
         let mut out = Vec::new();
         for (i, lc) in cases.iter().enumerate() {
             let l0 = loads[i];
-            let h = if i == first { hfirst } else { change_of_state(c, lr, &State { h: hfirst, w: loads[first].w, temp: cases[first].temp }, l0.w, lc.temp) };
+            let h = if i == first {
+                hfirst
+            } else {
+                change_of_state(c, lr, &State { h: hfirst, w: loads[first].w, temp: cases[first].temp }, l0.w, lc.temp)
+            };
             let sp: Vec<Catenary> = spans.iter().map(|s| catenary(s, h, l0.w)).collect();
             let mut t_max = f64::NEG_INFINITY;
             for x in &sp {
                 t_max = max(t_max, max(x.t_left, x.t_right));
             }
-            out.push(CaseResult { id: lc.id.clone(), h, w: l0.w, wv: l0.wv, wh: l0.wh, ice_n: l0.ice_n, spans: sp, t_max, pct_rts: if c.rts_n > 0.0 { Some((100.0 * t_max) / c.rts_n) } else { None } });
+            out.push(CaseResult {
+                id: lc.id.clone(),
+                h,
+                w: l0.w,
+                wv: l0.wv,
+                wh: l0.wh,
+                ice_n: l0.ice_n,
+                spans: sp,
+                t_max,
+                pct_rts: if c.rts_n > 0.0 { Some((100.0 * t_max) / c.rts_n) } else { None },
+            });
         }
         out
     };
@@ -457,7 +493,13 @@ pub fn solve_section(c: &Conductor, spans: &[Span], cases: &[LoadCase], limits: 
         let r = &res[x.lc];
         let n = if x.lim.is_fixed() { x.lim.fixed.unwrap_or(f64::NAN) } else { x.lim.force(c.rts_n) };
         let v = if x.lim.is_t() { r.t_max } else { r.h };
-        checks.push(Check { case_id: cases[x.lc].id.clone(), kind: x.lim.kind.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| "H".into()), limit: n, value: v, ok: x.lim.is_fixed() || v <= n * (1.0 + 1e-6) });
+        checks.push(Check {
+            case_id: cases[x.lc].id.clone(),
+            kind: x.lim.kind.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| "H".into()),
+            limit: n,
+            value: v,
+            ok: x.lim.is_fixed() || v <= n * (1.0 + 1e-6),
+        });
     }
     let reference = Some((cases[first].id.clone(), res[first].h, loads[first].w, cases[first].temp));
     Section { ok: true, lr: Some(lr), governing: Some(cases[cands[gov].lc].id.clone()), reference, cases: res, checks, notes }
@@ -476,7 +518,7 @@ pub struct StringRow {
 impl StringRow {
     pub fn to_json(&self) -> Value {
         crate::jo! { "temp" => self.temp, "H" => self.h, "Tmax" => self.t_max, "length" => self.length,
-            "spans" => Value::Array(self.spans.iter().map(|s| crate::jo! { "L" => s.0, "dz" => s.1, "sag" => s.2, "length" => s.3, "Tleft" => s.4, "Tright" => s.5 }).collect()) }
+        "spans" => Value::Array(self.spans.iter().map(|s| crate::jo! { "L" => s.0, "dz" => s.1, "sag" => s.2, "length" => s.3, "Tleft" => s.4, "Tright" => s.5 }).collect()) }
     }
 }
 /// `stringingTable(c, spans, ref, temps)`: still air, no ice, from the reference state.
@@ -501,7 +543,13 @@ pub fn stringing_table(c: &Conductor, spans: &[Span], reference: &State, temps: 
 
 /// `unbalancedIce(c, spans, ref, iceCase, bareCase)`: `(support index, dT)` at each support between spans when one
 /// side is iced and the other bare (each span on its own, conservative).
-pub fn unbalanced_ice(c: &Conductor, spans: &[Span], reference: &State, ice_case: &LoadCase, bare_case: Option<&LoadCase>) -> Vec<(usize, f64)> {
+pub fn unbalanced_ice(
+    c: &Conductor,
+    spans: &[Span],
+    reference: &State,
+    ice_case: &LoadCase,
+    bare_case: Option<&LoadCase>,
+) -> Vec<(usize, f64)> {
     let wi = conductor_load(c, Some(ice_case)).w;
     let default_bare = LoadCase { temp: ice_case.temp, ..LoadCase::default() };
     let bare = bare_case.unwrap_or(&default_bare);

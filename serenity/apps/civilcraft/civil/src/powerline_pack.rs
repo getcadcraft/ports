@@ -20,7 +20,9 @@ pub const PACK_VERSION: f64 = 1.0;
 /// `spdx(v)`: a licence id of 1 to 40 letters, digits and `.+-`, else `CC0-1.0`.
 pub fn spdx(v: Option<&Value>) -> String {
     match v.and_then(Value::as_str) {
-        Some(s) if (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-')) => s.to_string(),
+        Some(s) if (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-')) => {
+            s.to_string()
+        }
         _ => "CC0-1.0".to_string(),
     }
 }

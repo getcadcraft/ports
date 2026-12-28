@@ -91,7 +91,15 @@ pub fn landscape_obstacles(ls: &Value, o: &Opts) -> Vec<Value> {
     let g = |x: f64, y: f64| -> Option<f64> { o.ground_at.and_then(|f| f(x, y)).filter(|z| z.is_finite()) };
     let trees = o.rules.and_then(|r| r.get("lsTrees")).filter(|v| !v.is_null());
     let walls = o.rules.and_then(|r| r.get("lsWalls")).filter(|v| !v.is_null());
-    let push = |out: &mut Vec<Value>, id: String, kind: &str, name: String, pts: Vec<Pt>, h: f64, ground: Option<f64>, top: Option<f64>, clearance: &Value| {
+    let push = |out: &mut Vec<Value>,
+                id: String,
+                kind: &str,
+                name: String,
+                pts: Vec<Pt>,
+                h: f64,
+                ground: Option<f64>,
+                top: Option<f64>,
+                clearance: &Value| {
         if out.len() < LS_LIMIT && pts.len() >= 2 {
             let b = box_of(&pts);
             out.push(crate::jo! { "id" => id, "kind" => kind, "name" => name, "pts" => pts_json(&pts), "h" => h, "ground" => ground, "top" => top, "clearance" => clearance.clone(),
@@ -103,7 +111,17 @@ pub fn landscape_obstacles(ls: &Value, o: &Opts) -> Vec<Value> {
             let sp = sp_of(p.get("key"));
             let (Some(m), Some(x), Some(y)) = (mature(sp), fin(p.get("x")), fin(p.get("y"))) else { continue };
             let ground = fin(p.get("z")).or_else(|| g(x, y));
-            push(&mut out, format!("ls:plant:{}", js::string_of(p.get("id"))), "plant", label(sp), ring(x, y, js::max(m.1 * per_m / 2.0, 0.1), 12), m.0 * per_m, ground, None, tr);
+            push(
+                &mut out,
+                format!("ls:plant:{}", js::string_of(p.get("id"))),
+                "plant",
+                label(sp),
+                ring(x, y, js::max(m.1 * per_m / 2.0, 0.1), 12),
+                m.0 * per_m,
+                ground,
+                None,
+                tr,
+            );
         }
         for hd in js::arr(ls.get("hedges")) {
             let m = mature(sp_of(hd.get("key")));
@@ -123,7 +141,17 @@ pub fn landscape_obstacles(ls: &Value, o: &Opts) -> Vec<Value> {
             }
             let mut ring_pts = pts.clone();
             ring_pts.push(pts[0]);
-            push(&mut out, format!("ls:bed:{}", js::string_of(b.get("id"))), "bed", js::string_or_empty(b.get("name")), ring_pts, h * per_m, None, None, tr);
+            push(
+                &mut out,
+                format!("ls:bed:{}", js::string_of(b.get("id"))),
+                "bed",
+                js::string_or_empty(b.get("name")),
+                ring_pts,
+                h * per_m,
+                None,
+                None,
+                tr,
+            );
         }
     }
     if let Some(wl) = walls.filter(|t| js::truthy(Some(t))) {
@@ -148,7 +176,17 @@ pub fn landscape_obstacles(ls: &Value, o: &Opts) -> Vec<Value> {
                 top = fin(w.get("top"));
             }
             let h = fin(w.get("height")).unwrap_or(0.0);
-            push(&mut out, format!("ls:wall:{}", js::string_of(w.get("id"))), "wall", js::string_or_empty(w.get("name")), pts, h, None, top, wl);
+            push(
+                &mut out,
+                format!("ls:wall:{}", js::string_of(w.get("id"))),
+                "wall",
+                js::string_or_empty(w.get("name")),
+                pts,
+                h,
+                None,
+                top,
+                wl,
+            );
         }
     }
     out

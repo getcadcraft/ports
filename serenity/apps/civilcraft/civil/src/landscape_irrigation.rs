@@ -81,7 +81,17 @@ impl HeadType {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn gh(key: &str, kind: &str, name: &str, radius: f64, pr: Option<f64>, flow: Option<f64>, p: (f64, f64, f64), arcs: &[f64], adjustable: bool) -> HeadType {
+fn gh(
+    key: &str,
+    kind: &str,
+    name: &str,
+    radius: f64,
+    pr: Option<f64>,
+    flow: Option<f64>,
+    p: (f64, f64, f64),
+    arcs: &[f64],
+    adjustable: bool,
+) -> HeadType {
     HeadType {
         key: key.into(),
         kind: kind.into(),
@@ -123,8 +133,17 @@ pub struct PipeSize {
 
 /// `PIPE_SIZES`: inside diameters from the standard outside diameters and the dimension ratio (ID = OD - 2 OD / SDR).
 pub fn pipe_sizes() -> Vec<PipeSize> {
-    let ips: [(&str, f64); 9] =
-        [("1/2", 0.84), ("3/4", 1.05), ("1", 1.315), ("1-1/4", 1.66), ("1-1/2", 1.9), ("2", 2.375), ("2-1/2", 2.875), ("3", 3.5), ("4", 4.5)];
+    let ips: [(&str, f64); 9] = [
+        ("1/2", 0.84),
+        ("3/4", 1.05),
+        ("1", 1.315),
+        ("1-1/4", 1.66),
+        ("1-1/2", 1.9),
+        ("2", 2.375),
+        ("2-1/2", 2.875),
+        ("3", 3.5),
+        ("4", 4.5),
+    ];
     let metric = [16.0, 20.0, 25.0, 32.0, 40.0, 50.0, 63.0, 75.0, 90.0, 110.0];
     let mut v = Vec::new();
     for (n, od) in ips {
@@ -137,7 +156,12 @@ pub fn pipe_sizes() -> Vec<PipeSize> {
         });
     }
     for od in metric {
-        v.push(PipeSize { key: format!("pe-{}", js::num_to_string(od)), label: format!("{} mm PE SDR 11", js::num_to_string(od)), id: (od - (2.0 * od) / 11.0) / 1000.0, system: "m" });
+        v.push(PipeSize {
+            key: format!("pe-{}", js::num_to_string(od)),
+            label: format!("{} mm PE SDR 11", js::num_to_string(od)),
+            id: (od - (2.0 * od) / 11.0) / 1000.0,
+            system: "m",
+        });
     }
     v
 }
@@ -218,7 +242,13 @@ fn xy_json(p: (f64, f64)) -> Value {
 }
 impl Head {
     pub fn to_json(&self) -> Value {
-        let mut m = crate::js::Obj::new().set("id", &self.id).set("x", self.x).set("y", self.y).set("type", &self.type_).set("arc", self.arc).set("rot", self.rot);
+        let mut m = crate::js::Obj::new()
+            .set("id", &self.id)
+            .set("x", self.x)
+            .set("y", self.y)
+            .set("type", &self.type_)
+            .set("arc", self.arc)
+            .set("rot", self.rot);
         m.put("radius", self.radius);
         m.done()
     }
@@ -406,7 +436,19 @@ pub fn read_heads(list: Option<&Value>) -> (Vec<HeadType>, Vec<String>) {
             },
             _ => crate::jo! { "kind" => "own", "note" => str_n(src_v.get("note"), 200) },
         };
-        out.push(HeadType { key, kind, name, radius, flow, pr, pressure, arcs, adjustable: Some(h.get("adjustable") == Some(&Value::Bool(true))), nozzle_mm, source });
+        out.push(HeadType {
+            key,
+            kind,
+            name,
+            radius,
+            flow,
+            pr,
+            pressure,
+            arcs,
+            adjustable: Some(h.get("adjustable") == Some(&Value::Bool(true))),
+            nozzle_mm,
+            source,
+        });
     }
     (out, notes)
 }
@@ -499,7 +541,15 @@ pub fn spacing_pr(ty: &HeadType, spacing: f64, pattern: &str) -> f64 {
 
 /// `cleanIrrigation(obj)` (untrusted: the project file).
 pub fn clean_irrigation(obj: &Value) -> Irrigation {
-    let mut s = Irrigation { supply: None, heads: vec![], pipes: vec![], valves: vec![], drips: vec![], catalog: vec![], settings: DEFAULT_SETTINGS };
+    let mut s = Irrigation {
+        supply: None,
+        heads: vec![],
+        pipes: vec![],
+        valves: vec![],
+        drips: vec![],
+        catalog: vec![],
+        settings: DEFAULT_SETTINGS,
+    };
     if !obj.is_object() {
         return s;
     }
@@ -765,7 +815,10 @@ pub fn analyse(irr: &Irrigation, units: &str, z_at: Option<&dyn Fn(f64, f64) -> 
                 if parent.contains_key(&e.to) {
                     let pn = parent.get(&n).copied().flatten().map(|x| x.1);
                     let pt = parent.get(&e.to).copied().flatten().map(|x| x.1);
-                    if Some(e.p) != pn && Some(e.p) != pt && !zone.problems.iter().any(|x| x.get("key").and_then(Value::as_str) == Some("loop")) {
+                    if Some(e.p) != pn
+                        && Some(e.p) != pt
+                        && !zone.problems.iter().any(|x| x.get("key").and_then(Value::as_str) == Some("loop"))
+                    {
                         zone.problems.push(crate::jo! { "key" => "loop" });
                     }
                     continue;
@@ -997,7 +1050,9 @@ pub struct Coverage {
 impl Coverage {
     pub fn to_json(&self) -> Value {
         let o = crate::js::Obj::new().set("cells", self.cells).set("dry", self.dry).set("single", self.single).set("double", self.double);
-        o.opt("cell", self.cell).set("far", Value::Array(self.far.iter().map(|f| crate::jo! { "id" => f.0, "gap" => f.1, "r" => f.2 }).collect())).done()
+        o.opt("cell", self.cell)
+            .set("far", Value::Array(self.far.iter().map(|f| crate::jo! { "id" => f.0, "gap" => f.1, "r" => f.2 }).collect()))
+            .done()
     }
 }
 
@@ -1014,8 +1069,11 @@ pub fn coverage(irr: &Irrigation, units: &str, area: Option<&[(f64, f64)]>, cell
         rot: f64,
         r: f64,
     }
-    let heads: Vec<H> =
-        irr.heads.iter().map(|h| H { id: h.id.clone(), x: h.x, y: h.y, arc: h.arc, rot: h.rot, r: head_radius(h.radius, find(&cat, &h.type_)) / k }).collect();
+    let heads: Vec<H> = irr
+        .heads
+        .iter()
+        .map(|h| H { id: h.id.clone(), x: h.x, y: h.y, arc: h.arc, rot: h.rot, r: head_radius(h.radius, find(&cat, &h.type_)) / k })
+        .collect();
     if heads.is_empty() {
         return Coverage { cells: 0, dry: 0, single: 0, double: 0, cell: None, far: vec![] };
     }

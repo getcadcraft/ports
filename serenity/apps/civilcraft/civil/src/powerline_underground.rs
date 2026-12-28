@@ -97,7 +97,19 @@ pub fn trench_of<'a>(route: Option<&Value>, lib: &'a HashMap<String, Value>) -> 
             cover = Some(js::max(0.0, d - bedding - band));
         }
     }
-    Trench { tr, cab, depth, bedding, ducts, duct_d, cab_d, band, cover, clearance: t("clearance_m").unwrap_or(DEFAULT_CLEAR_M), width: t("width_m") }
+    Trench {
+        tr,
+        cab,
+        depth,
+        bedding,
+        ducts,
+        duct_d,
+        cab_d,
+        band,
+        cover,
+        clearance: t("clearance_m").unwrap_or(DEFAULT_CLEAR_M),
+        width: t("width_m"),
+    }
 }
 
 fn num(x: f64) -> Value {
@@ -109,7 +121,14 @@ fn opt(x: Option<f64>) -> Value {
 
 /// `routeProfile(route, { groundAt, lib, units, step, rules })`: samples every `step` project units (default: length /
 /// 100) and at both ends; `ground` = the surface (null off it), `cable` = the top of the cable = ground - cover.
-pub fn route_profile(route: &Value, ground_at: Option<GroundAt>, lib: &HashMap<String, Value>, units: &str, step: Option<f64>, rules: Option<&Value>) -> Value {
+pub fn route_profile(
+    route: &Value,
+    ground_at: Option<GroundAt>,
+    lib: &HashMap<String, Value>,
+    units: &str,
+    step: Option<f64>,
+    rules: Option<&Value>,
+) -> Value {
     let um = unit_m(units);
     let p = good_pts(Some(route));
     let mut samples: Vec<Value> = Vec::new();
@@ -177,7 +196,12 @@ pub fn hits_on_route(pl: &[(f64, f64)], cum: &[f64], p: (f64, f64), q: (f64, f64
     let mut out: Vec<Hit> = Vec::new();
     for i in 1..pl.len() {
         let Some((t, u)) = seg_hit(pl[i - 1], pl[i], p, q) else { continue };
-        out.push(Hit { ch: cum[i - 1] + t * (cum[i] - cum[i - 1]), x: pl[i - 1].0 + (pl[i].0 - pl[i - 1].0) * t, y: pl[i - 1].1 + (pl[i].1 - pl[i - 1].1) * t, u });
+        out.push(Hit {
+            ch: cum[i - 1] + t * (cum[i] - cum[i - 1]),
+            x: pl[i - 1].0 + (pl[i].0 - pl[i - 1].0) * t,
+            y: pl[i - 1].1 + (pl[i].1 - pl[i - 1].1) * t,
+            u,
+        });
     }
     let all = out.clone();
     out.into_iter().enumerate().filter(|(k, h)| !all[..*k].iter().any(|o| (o.ch - h.ch).abs() < 1e-9)).map(|(_, h)| h).collect()
@@ -210,7 +234,14 @@ fn sid(v: Option<&Value>) -> String {
 
 /// `routeCrossings(route, state, network, { groundAt, lib, units })`: `[{ kind: 'pipe'|'route'|'line', id, at_ch,
 /// sep_m, need_m, ok }]` by `at_ch` (a line also has `span`).
-pub fn route_crossings(route: &Value, state: &Value, network: Option<&Value>, ground_at: Option<GroundAt>, lib: &HashMap<String, Value>, units: &str) -> Vec<Value> {
+pub fn route_crossings(
+    route: &Value,
+    state: &Value,
+    network: Option<&Value>,
+    ground_at: Option<GroundAt>,
+    lib: &HashMap<String, Value>,
+    units: &str,
+) -> Vec<Value> {
     let mut out: Vec<(f64, Value)> = Vec::new();
     let um = unit_m(units);
     let p = good_pts(Some(route));
@@ -291,7 +322,14 @@ fn present(v: Option<&Value>) -> Option<&Value> {
 
 /// `lineUnderground(line, state, network, { groundAt, lib, units })`: the cable routes and pipes an overhead line's
 /// spans cross in plan, at the line's chainage: `[{ kind, id, name, ch, z }]` by `ch`.
-pub fn line_underground(line: &Value, state: &Value, network: Option<&Value>, ground_at: Option<GroundAt>, lib: &HashMap<String, Value>, units: &str) -> Vec<Value> {
+pub fn line_underground(
+    line: &Value,
+    state: &Value,
+    network: Option<&Value>,
+    ground_at: Option<GroundAt>,
+    lib: &HashMap<String, Value>,
+    units: &str,
+) -> Vec<Value> {
     let um = unit_m(units);
     let s = good_pts_of(line.get("supports"));
     if s.len() < 2 {
@@ -311,7 +349,10 @@ pub fn line_underground(line: &Value, state: &Value, network: Option<&Value>, gr
                     _ => None,
                 };
                 let name = if js::truthy(r.get("name")) { r.get("name").cloned() } else { r.get("id").cloned() };
-                out.push((h.ch, crate::jo! { "kind" => "route", "id" => r.get("id").cloned(), "name" => name, "ch" => h.ch, "z" => opt(zz) }));
+                out.push((
+                    h.ch,
+                    crate::jo! { "kind" => "route", "id" => r.get("id").cloned(), "name" => name, "ch" => h.ch, "z" => opt(zz) },
+                ));
             }
         }
     }
@@ -326,7 +367,10 @@ pub fn line_underground(line: &Value, state: &Value, network: Option<&Value>, gr
                     _ => None,
                 };
                 let name = if js::truthy(p.get("name")) { p.get("name").cloned() } else { p.get("id").cloned() };
-                out.push((h.ch, crate::jo! { "kind" => "pipe", "id" => p.get("id").cloned(), "name" => name, "ch" => h.ch, "z" => opt(z) }));
+                out.push((
+                    h.ch,
+                    crate::jo! { "kind" => "pipe", "id" => p.get("id").cloned(), "name" => name, "ch" => h.ch, "z" => opt(z) },
+                ));
             }
         }
     }
@@ -387,5 +431,5 @@ pub fn trench_quantities(route: &Value, lib: &HashMap<String, Value>, units: &st
         back = Some(js::max(0.0, e - b - duct_vol));
     }
     crate::jo! { "length_m" => length, "trench_m" => length, "excavation_m3" => opt(exc), "bedding_m3" => opt(bed), "backfill_m3" => opt(back), "duct_m" => duct_m, "cable_m" => opt(cable),
-        "joints" => j.get("count").cloned() }
+    "joints" => j.get("count").cloned() }
 }

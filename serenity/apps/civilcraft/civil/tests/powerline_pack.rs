@@ -24,7 +24,9 @@ fn items() -> Value {
 fn packs() {
     let o = oracle();
     let rules = cc_civil::powerline_model::example_rules("mild");
-    let w1 = pk::write_pack(&json!({"name":" My pack ","region":"Fr\u{1}ance","description":"d","author":"a","license":"MIT","rules":rules,"items":items()}));
+    let w1 = pk::write_pack(
+        &json!({"name":" My pack ","region":"Fr\u{1}ance","description":"d","author":"a","license":"MIT","rules":rules,"items":items()}),
+    );
     let item0 = items()[0].clone();
     let w3 = pk::write_pack(&json!({"name":5,"license":"bad license!","rules":{"cases":[{"id":"a"}]},"items":[item0]}));
     assert_same(&o["write"], &json!([w1, pk::write_pack(&Value::Null), w3, pk::write_pack(&json!({}))]), "write");
@@ -39,11 +41,19 @@ fn packs() {
         m.remove("version");
     }
     let got = json!([
-        pk::read_pack(&file), pk::read_pack(&with("version", json!(2))), pk::read_pack(&nov), pk::read_pack(&json!({"format":"cadcraft-line-pack","version":1})),
-        pk::read_pack(&json!({"format":"cadcraft-line-rules","rules":rules})), pk::read_pack(&json!({"cases":[{"id":"q"}],"clearances":[{"id":"z"}]})),
+        pk::read_pack(&file),
+        pk::read_pack(&with("version", json!(2))),
+        pk::read_pack(&nov),
+        pk::read_pack(&json!({"format":"cadcraft-line-pack","version":1})),
+        pk::read_pack(&json!({"format":"cadcraft-line-rules","rules":rules})),
+        pk::read_pack(&json!({"cases":[{"id":"q"}],"clearances":[{"id":"z"}]})),
         pk::read_pack(&json!({"format":"cadcraft-lines","version":1,"name":"Lib","description":"D","items":items()})),
-        pk::read_pack(&json!({"format":"cadcraft-lines","version":3,"items":[{"kind":"x"}]})), pk::read_pack(&json!([])), pk::read_pack(&Value::Null), pk::read_pack(&json!("x")),
-        pk::read_pack(&json!({})), pk::read_pack(&json!({"format":"cadcraft-line-pack","version":1,"library":{"format":"zz"},"rules":{"cases":[]}})),
+        pk::read_pack(&json!({"format":"cadcraft-lines","version":3,"items":[{"kind":"x"}]})),
+        pk::read_pack(&json!([])),
+        pk::read_pack(&Value::Null),
+        pk::read_pack(&json!("x")),
+        pk::read_pack(&json!({})),
+        pk::read_pack(&json!({"format":"cadcraft-line-pack","version":1,"library":{"format":"zz"},"rules":{"cases":[]}})),
     ]);
     assert_same(&o["read"], &got, "read");
 }
@@ -69,13 +79,24 @@ fn obstacles() {
         if x > 40.0 { None } else { Some(100.0 + x * 0.1) }
     };
     let wl = |w: &Value| -> Value {
-        if w["id"] == json!("l13") { json!({"stations":[{"x":0,"y":0,"ground":100,"top":103},{"x":5,"y":0,"ground":100,"top":105.5},{"top":"x"}]}) } else { json!({"stations":null}) }
+        if w["id"] == json!("l13") {
+            json!({"stations":[{"x":0,"y":0,"ground":100,"top":103},{"x":5,"y":0,"ground":100,"top":105.5},{"top":"x"}]})
+        } else {
+            json!({"stations":null})
+        }
     };
     let name_of = |sp: &Value| format!("N:{}", sp["key"].as_str().unwrap_or("undefined"));
     let empty: HashMap<String, Value> = HashMap::new();
     let mut got: Vec<Value> = Vec::new();
     for units in ["m", "ft"] {
-        let base = |rules: &'static Value| ob::Opts { index: Some(&index), units, rules: Some(rules), ground_at: Some(&gnd), wall_layout: Some(&wl), name_of: None };
+        let base = |rules: &'static Value| ob::Opts {
+            index: Some(&index),
+            units,
+            rules: Some(rules),
+            ground_at: Some(&gnd),
+            wall_layout: Some(&wl),
+            name_of: None,
+        };
         let r1: &'static Value = Box::leak(Box::new(json!({"lsTrees":"veg","lsWalls":"bld"})));
         let r2: &'static Value = Box::leak(Box::new(json!({"lsTrees":"veg","lsWalls":null})));
         let r3: &'static Value = Box::leak(Box::new(json!({"lsTrees":null,"lsWalls":"bld"})));
@@ -88,7 +109,10 @@ fn obstacles() {
         let mut named = base(r5);
         named.name_of = Some(&name_of);
         got.push(Value::Array(ob::landscape_obstacles(&ls, &named)));
-        got.push(Value::Array(ob::landscape_obstacles(&ls, &ob::Opts { index: Some(&empty), units, rules: Some(r5), ..Default::default() })));
+        got.push(Value::Array(ob::landscape_obstacles(
+            &ls,
+            &ob::Opts { index: Some(&empty), units, rules: Some(r5), ..Default::default() },
+        )));
         got.push(Value::Array(ob::landscape_obstacles(&Value::Null, &ob::Opts::default())));
         got.push(Value::Array(ob::landscape_obstacles(&json!("x"), &ob::Opts::default())));
         let r6: &'static Value = Box::leak(Box::new(json!({"lsTrees":"v"})));
