@@ -68,6 +68,11 @@ fn report_json(r: &sol::AddSolidReport, exact: Option<bool>) -> Value {
         "maxGap": s.max_gap, "volume": s.volume, "area": s.area, "triangles": s.triangles, "tol": s.tol });
     if let Some(t) = &r.topology {
         o["topology"] = json!({ "ok": t.ok, "why": t.why });
+        for (k, v) in [("edges", t.edges), ("exact", t.exact), ("fitted", t.fitted)] {
+            if let Some(v) = v {
+                o["topology"][k] = json!(v);
+            }
+        }
     }
     if let Some(e) = exact {
         o["exact"] = json!(e);
@@ -180,10 +185,16 @@ fn solids_like_the_js() {
     assert_eq!(ci, "c1");
     let with_c = dc::add(&d0, Geom::Curve(cv::line([0.0; 3], [1.0, 0.0, 0.0])), "c", None).0;
     same("curve", &try_add(&with_c, &["c1"]), &want_err(&ad["curve"]));
-    // derive: the topology of faces needs step.js, which is not loaded: `no_step`, document unchanged
+    // derive: the topology of faces is found with step.js's shellOf (the oracle loads step.js)
     let t = &o["topologyOn"];
     let (dd, rep) = sol::derive_topology(&nt, &nid, sol::TOL).expect("derive");
-    same("derive", &json!({ "report": { "ok": rep.ok, "why": rep.why }, "same": doc_out(&dd) == doc_out(&nt) }), &t["derive"]);
+    let mut rj = json!({ "ok": rep.ok, "why": rep.why });
+    for (k, v) in [("edges", rep.edges), ("exact", rep.exact), ("fitted", rep.fitted)] {
+        if let Some(v) = v {
+            rj[k] = json!(v);
+        }
+    }
+    same("derive", &json!({ "report": rj, "same": doc_out(&dd) == doc_out(&nt) }), &t["derive"]);
     same("deriveNo", &err_of(sol::derive_topology(&nt, "zz", sol::TOL).map(|_| Value::Null)), &want_err(&t["deriveNo"]));
 }
 

@@ -1660,13 +1660,31 @@ pub struct TopologyReport {
     pub fitted: Option<usize>,
 }
 
-/// `deriveTopology(doc, id, { tol })` as it behaves while no `shellOf` has been handed to `useShellOf` (the JS before step.js is
-/// loaded): the document unchanged and `{ ok: false, why: 'no_step' }`. Step.js's sewing of faces into a shell is not ported, so
-/// the topology of a solid made from faces is not derived here.
-pub fn derive_topology(doc: &Doc, id: &str, _tol: f64) -> Result<(Doc, TopologyReport), Fail> {
+/// `deriveTopology(doc, id, { tol })`: the exact topology of a solid made from faces, found by sewing the faces into a shell
+/// (`nurbs_step::shell_of`) and reading edges and vertices off it (`nurbs_brep::from_shell`). The document is returned
+/// unchanged, with `ok: false` and the reason, when that cannot be done.
+pub fn derive_topology(doc: &Doc, id: &str, tol: f64) -> Result<(Doc, TopologyReport), Fail> {
     solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
-    faces_of(doc, id)?;
-    Ok((doc.clone(), TopologyReport { ok: false, why: Some("no_step".to_string()), edges: None, exact: None, fitted: None }))
+    let faces = faces_of(doc, id)?;
+    let its = br_items(&faces);
+    let refused = |why: String| (doc.clone(), TopologyReport { ok: false, why: Some(why), edges: None, exact: None, fitted: None });
+    let sh = match crate::nurbs_step::shell_of(&its, tol) {
+        Ok(x) => x,
+        Err(why) => return Ok(refused(why)),
+    };
+    let mut size = 0.0f64;
+    for it in &its {
+        size = js::max(size, s::size(&it.surface));
+    }
+    let Some(r) = br::from_shell(&sh.shell, 1e-9 * size, js::max(tol, 1e-6 * size)) else { return Ok(refused("topology".to_string())) };
+    let brep = Brep { tol: Some(tol), ..br::with_sig(&r.brep, &its) };
+    let json = br::brep_to_json(&brep);
+    let n_edges = brep.edges.len();
+    let list = solids(doc)
+        .iter()
+        .map(|x| if x.id == id { SolidRec { brep: Some(brep.clone()), brep_json: Some(json.clone()), ..x.clone() } } else { x.clone() })
+        .collect();
+    Ok((with_solids(doc, list), TopologyReport { ok: true, why: None, edges: Some(n_edges), exact: Some(r.exact), fitted: Some(r.fitted) }))
 }
 
 /// The options of `addSolid`.
@@ -1676,7 +1694,7 @@ pub struct AddSolidOpts<'a> {
     pub tol: f64,
     pub weld: Option<f64>,
     pub gap: Option<f64>,
-    /// Find the topology of the solid from its faces (needs `step.js`; see [`derive_topology`]).
+    /// Find the topology of the solid from its faces (see [`derive_topology`]).
     pub topology: bool,
     pub brep: Option<&'a Brep>,
 }
