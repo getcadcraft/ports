@@ -343,6 +343,12 @@ pub struct Current {
     pub lineweight: Option<f64>,
     /// EXTRUDE's Delete originals (commands3d.js `doc.current.delobj`; absent until first set)
     pub delobj: Option<bool>,
+    /// `doc.current.textStyle`: the current text style's name (None: Standard / not set)
+    pub text_style: Option<String>,
+    /// `doc.current.revcloud`: REVCLOUD's arc choice `{ scale: 'f' | 'a', arc?, paper? }` (revcloud-scale.js); None until set
+    pub revcloud: Option<Value>,
+    /// `doc.current.dimstyle`: the current dimension style's name (None: Standard)
+    pub dimstyle: Option<String>,
 }
 impl Current {
     pub fn to_value(&self) -> Value {
@@ -355,6 +361,15 @@ impl Current {
         m.insert("lineweight".into(), self.lineweight.map_or(Value::Null, num));
         if let Some(d) = self.delobj {
             m.insert("delobj".into(), Value::Bool(d));
+        }
+        if let Some(t) = &self.text_style {
+            m.insert("textStyle".into(), Value::String(t.clone()));
+        }
+        if let Some(r) = &self.revcloud {
+            m.insert("revcloud".into(), r.clone());
+        }
+        if let Some(d) = &self.dimstyle {
+            m.insert("dimstyle".into(), Value::String(d.clone()));
         }
         Value::Object(m)
     }
@@ -658,6 +673,9 @@ impl Doc {
                 linetype: None,
                 lineweight: None,
                 delobj: None,
+                text_style: None,
+                revcloud: None,
+                dimstyle: None,
             },
             meta: default_meta(),
             undo_stack: Vec::new(),
@@ -760,6 +778,10 @@ impl Doc {
     }
     pub fn in_model(&self) -> bool {
         self.space == MODEL
+    }
+    /// `touch()`: the version moves (a setting kept with the drawing changed; it needs saving).
+    pub fn touch(&mut self) {
+        self.version = self.version.saturating_add(1);
     }
     /// The open layout, or None in model space.
     pub fn layout(&self) -> Option<&Layout> {
@@ -1784,6 +1806,11 @@ impl Doc {
                 (n, o)
             })
             .collect();
+        // the file's current dimension style ($DIMSTYLE): only a name the file's table holds, else Standard
+        self.current.dimstyle = match get("dimStyleName") {
+            Some(Value::String(n)) if !n.eq_ignore_ascii_case("standard") && self.dim_styles.contains_key(n) => Some(n.clone()),
+            _ => None,
+        };
         // block parameters ride the drawing in their own `CADCRAFT_BPARAMS` block; the reader kept the payload in
         // `meta.blockParams`, and it is put on the definitions and references here (never kept in `meta`).
         if let Some(v) = self.meta.get("blockParams").cloned() {

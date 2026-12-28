@@ -30,6 +30,7 @@
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 pub mod acis_plan;
+pub mod annoscale;
 #[allow(unused_imports)]
 pub mod arrays;
 pub mod bestfit;
@@ -83,6 +84,7 @@ pub mod pick;
 pub mod plot_tile_grid;
 pub mod qrencode;
 pub mod region2d;
+pub mod revcloud_scale;
 pub mod snapcycle;
 pub mod spline;
 pub mod standards;
