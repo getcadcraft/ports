@@ -336,7 +336,8 @@ pub fn square_move(all: &[SqWall], guid: &str, d: f64, prefer: Option<&str>) -> 
         carry(&mut plan, &walls, p, to, &x.guid, true)?;
         put(&mut plan, &x, end, to);
     }
-    let mine = plan.get(guid).copied().ok_or_else(|| crate::api::JsErr("TypeError: Cannot read properties of undefined (reading 'b')".into()))?;
+    let mine =
+        plan.get(guid).copied().ok_or_else(|| crate::api::JsErr("TypeError: Cannot read properties of undefined (reading 'b')".into()))?;
     if m::dot([mine.b[0] - mine.a[0], mine.b[1] - mine.a[1]], u) < NODE_TOL {
         return Err(short());
     }
@@ -472,7 +473,9 @@ fn connected(walls: &[SqWall], start: &SqWall) -> Vec<SqWall> {
         return walls.iter().filter(|x| seen.contains(&x.guid)).cloned().collect();
     }
     let touch = |x: &SqWall, y: &SqWall| {
-        [x.a, x.b].iter().any(|p| m::dist(*p, y.a) <= NODE_TOL || m::dist(*p, y.b) <= NODE_TOL || host_of(std::slice::from_ref(y), *p, &x.guid).is_some())
+        [x.a, x.b].iter().any(|p| {
+            m::dist(*p, y.a) <= NODE_TOL || m::dist(*p, y.b) <= NODE_TOL || host_of(std::slice::from_ref(y), *p, &x.guid).is_some()
+        })
     };
     let mut seen: Vec<String> = vec![start.guid.clone()];
     let mut todo = vec![start.clone()];
@@ -750,7 +753,10 @@ fn face_stop(walls: &[SqWall], wall: &SqWall, end: char, from: &str) -> f64 {
     let l = m::dist(wall.a, wall.b);
     let base = if end == 'a' { 0.0 } else { l };
     let par = parallel_tol();
-    let mut js: Vec<Jn> = joined_at(walls, end_pt(wall, end), &wall.guid).into_iter().filter(|j| j.w.bulge == 0.0 && m::cross(u, along(&j.w)).abs() >= par).collect();
+    let mut js: Vec<Jn> = joined_at(walls, end_pt(wall, end), &wall.guid)
+        .into_iter()
+        .filter(|j| j.w.bulge == 0.0 && m::cross(u, along(&j.w)).abs() >= par)
+        .collect();
     if js.is_empty() {
         return base;
     }
@@ -793,7 +799,8 @@ pub fn set_length(all: &[SqWall], guid: &str, mm: f64, from: &str) -> R<Plan> {
     let u = along(&wall);
     let delta = mm - length_from(&walls, &wall, from);
     let par = parallel_tol();
-    let mut js: Vec<Jn> = joined_at(&walls, wall.b, guid).into_iter().filter(|x| x.w.bulge == 0.0 && m::cross(u, along(&x.w)).abs() >= par).collect();
+    let mut js: Vec<Jn> =
+        joined_at(&walls, wall.b, guid).into_iter().filter(|x| x.w.bulge == 0.0 && m::cross(u, along(&x.w)).abs() >= par).collect();
     js.sort_by(|p, q| {
         let d = m::cross(u, along(&q.w)).abs() - m::cross(u, along(&p.w)).abs();
         d.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
@@ -829,7 +836,14 @@ fn reversed(walls: &[SqWall], guid: &str) -> Vec<SqWall> {
                     ..x.clone()
                 }
             } else if let Some(js) = &x.joins {
-                SqWall { joins: Some(js.iter().map(|j| if j.other == guid { SqJoin { other_pos: flip_pos(&j.other_pos), ..j.clone() } } else { j.clone() }).collect()), ..x.clone() }
+                SqWall {
+                    joins: Some(
+                        js.iter()
+                            .map(|j| if j.other == guid { SqJoin { other_pos: flip_pos(&j.other_pos), ..j.clone() } } else { j.clone() })
+                            .collect(),
+                    ),
+                    ..x.clone()
+                }
             } else {
                 x.clone()
             }
@@ -932,7 +946,17 @@ pub fn room_size(all: &[SqWall], wall: &SqWall, from: &str) -> Option<RoomSize> 
     let g = m::dot([o.a[0] - wall.a[0], o.a[1] - wall.a[1]], left_of(along(wall)));
     let half = (wall.t + o.t) / 2.0;
     let d = g.abs();
-    Some(RoomSize { value: if from == "inside" { d - half } else if from == "outside" { d + half } else { d }, opposite: o.guid, sign: if g < 0.0 { -1.0 } else { 1.0 } })
+    Some(RoomSize {
+        value: if from == "inside" {
+            d - half
+        } else if from == "outside" {
+            d + half
+        } else {
+            d
+        },
+        opposite: o.guid,
+        sign: if g < 0.0 { -1.0 } else { 1.0 },
+    })
 }
 /// `setRoomSize(walls, guid, mm, from)`
 pub fn set_room_size(all: &[SqWall], guid: &str, mm: f64, from: &str) -> R<Plan> {

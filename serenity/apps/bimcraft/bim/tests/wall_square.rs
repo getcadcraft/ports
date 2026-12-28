@@ -48,7 +48,8 @@ fn s(v: &J) -> &str {
 #[test]
 fn solver_agrees_with_the_javascript() {
     let d = load("wall_square_oracle.json");
-    let scenes: Vec<(String, Vec<sq::SqWall>)> = d["scenes"].as_array().unwrap().iter().map(|x| (s(&x["name"]).to_string(), walls(&x["walls"]))).collect();
+    let scenes: Vec<(String, Vec<sq::SqWall>)> =
+        d["scenes"].as_array().unwrap().iter().map(|x| (s(&x["name"]).to_string(), walls(&x["walls"]))).collect();
     let mut n = 0;
     let mut threw = 0;
     for c in d["cases"].as_array().unwrap() {
@@ -66,12 +67,14 @@ fn solver_agrees_with_the_javascript() {
             "lengthFrom" => Ok(json!(sq::length_from(ws, wall.unwrap(), s(&a[1])))),
             "setLength" => sq::set_length(ws, g, f(&a[1]), s(&a[2])).map(|p| plan_json(&p)).map_err(|e| e.0),
             "setLengthGrow" => sq::set_length_grow(ws, g, f(&a[1]), s(&a[2]), s(&a[3])).map(|p| plan_json(&p)).map_err(|e| e.0),
-            "roomSize" => Ok(sq::room_size(ws, wall.unwrap(), s(&a[1])).map_or(J::Null, |r| json!({"value": r.value, "opposite": r.opposite, "sign": r.sign}))),
+            "roomSize" => Ok(sq::room_size(ws, wall.unwrap(), s(&a[1]))
+                .map_or(J::Null, |r| json!({"value": r.value, "opposite": r.opposite, "sign": r.sign}))),
             "setRoomSize" => sq::set_room_size(ws, g, f(&a[1]), s(&a[2])).map(|p| plan_json(&p)).map_err(|e| e.0),
             "oppositeWall" => Ok(sq::opposite_wall(ws, wall.unwrap()).map_or(J::Null, |w| json!(w.guid))),
             "fixedPoint" => Ok(json!(sq::fixed_point(wall.unwrap(), s(&a[1])))),
             "squareDistance" => Ok(json!(sq::square_distance(wall.unwrap(), v2(&a[1])))),
-            "squareSnap" => Ok(sq::square_snap(ws, wall.unwrap(), v2(&a[1]), v2(&a[2]), 3.0, f(&a[3])).map_or(J::Null, |p| json!({"p": p, "kind": "ortho"}))),
+            "squareSnap" => Ok(sq::square_snap(ws, wall.unwrap(), v2(&a[1]), v2(&a[2]), 3.0, f(&a[3]))
+                .map_or(J::Null, |p| json!({"p": p, "kind": "ortho"}))),
             "moveOutward" => sq::move_outward(ws, g, f(&a[1])).map(|p| plan_json(&p)).map_err(|e| e.0),
             "moveJoined" => {
                 let moves: Vec<(String, [f64; 2])> = a[0].as_array().unwrap().iter().map(|m| (s(&m[0]).to_string(), v2(&m[1]))).collect();
@@ -93,4 +96,3 @@ fn solver_agrees_with_the_javascript() {
     }
     assert!(n > 3000 && threw > 50, "{n} cases, {threw} refusals");
 }
-
