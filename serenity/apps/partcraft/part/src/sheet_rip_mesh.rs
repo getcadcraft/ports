@@ -186,7 +186,7 @@ pub fn keeps_one(ctx: &Ctx, m: &H) -> FR<()> {
 
 /// `solidFaces(B)`: what a solid's named faces say about its triangles (corners, normals, the faces lying behind a face).
 pub struct SolidFaces<'a> {
-    b: &'a BodyFaces,
+    pub b: &'a BodyFaces,
     pub tris_of: Vec<Vec<usize>>,
 }
 
@@ -202,7 +202,7 @@ impl SolidFaces<'_> {
         }
         SolidFaces { b, tris_of }
     }
-    fn pt(&self, i: u32) -> V3 {
+    pub fn pt(&self, i: u32) -> V3 {
         let p = &self.b.mesh.positions;
         let k = (i as usize) * 3;
         [p.get(k).copied().unwrap_or(f64::NAN), p.get(k + 1).copied().unwrap_or(f64::NAN), p.get(k + 2).copied().unwrap_or(f64::NAN)]
@@ -212,7 +212,7 @@ impl SolidFaces<'_> {
         let c = |k: usize| self.pt(i.get(q * 3 + k).copied().unwrap_or(0));
         [c(0), c(1), c(2)]
     }
-    fn verts_of(&self, fi: usize) -> Vec<V3> {
+    pub fn verts_of(&self, fi: usize) -> Vec<V3> {
         self.tris_of.get(fi).map(|l| l.iter().flat_map(|q| self.corners(*q)).collect()).unwrap_or_default()
     }
     pub fn normal_of(&self, fi: usize) -> V3 {
@@ -220,6 +220,10 @@ impl SolidFaces<'_> {
     }
     /// Planar faces lying behind `fi`, facing the other way, that overlap it → their distances.
     pub fn partners(&self, fi: usize) -> Vec<f64> {
+        self.partners_ids(fi).into_iter().map(|(d, _)| d).collect()
+    }
+    /// `partners(fi, true)`: the same with the index of each face (`[d, gi]`).
+    pub fn partners_ids(&self, fi: usize) -> Vec<(f64, usize)> {
         let faces = &self.b.named.faces;
         let (Some(f), n) = (faces.get(fi), self.normal_of(fi)) else { return Vec::new() };
         let x = v::norm(if n[0].abs() < 0.9 { v::cross(n, [1.0, 0.0, 0.0]) } else { v::cross(n, [0.0, 1.0, 0.0]) });
@@ -241,7 +245,7 @@ impl SolidFaces<'_> {
             }
             let o = box_in(&self.verts_of(gi));
             if js::min(mine[1], o[1]) - js::max(mine[0], o[0]) > 1e-3 && js::min(mine[3], o[3]) - js::max(mine[2], o[2]) > 1e-3 {
-                out.push(d);
+                out.push((d, gi));
             }
         }
         out

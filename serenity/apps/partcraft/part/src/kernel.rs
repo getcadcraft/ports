@@ -1825,6 +1825,7 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetform" => crate::sheet_form_mesh::sheet_form(f, ctx)?,
         "sheetcorner" => crate::sheet_corner_mesh::sheet_corner(f, ctx)?,
         "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
+        "sheetconvert" => crate::sheet_convert_mesh::sheet_convert(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
     };
     if let Some(s) = out.solve {
