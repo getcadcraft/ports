@@ -32,6 +32,7 @@
 
 pub mod attrs;
 pub mod backupfile;
+mod cc_chunks;
 pub mod dwg_import;
 pub mod dwg_save;
 pub mod dxf2000;
@@ -46,6 +47,7 @@ pub mod etransmit;
 pub mod geojson;
 pub mod gis_geom;
 pub mod gis_import;
+pub mod guides_file;
 pub mod htmlpage;
 pub mod i18n;
 pub mod jsv;
@@ -61,8 +63,8 @@ pub mod plot;
 pub mod plotstyle;
 pub mod props;
 pub mod raster;
-pub mod shapefile;
 pub mod session_file;
+pub mod shapefile;
 pub mod small;
 pub mod svgin;
 pub mod svgread;
