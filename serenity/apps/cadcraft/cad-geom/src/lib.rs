@@ -29,6 +29,7 @@
 // flat [x, y, x, y, …] loops read pairwise, as the JS loops do
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+pub mod acis_plan;
 #[allow(unused_imports)]
 pub mod arrays;
 pub mod bestfit;

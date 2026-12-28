@@ -231,6 +231,30 @@ pub fn fd_cos(x: f64) -> f64 {
     }
 }
 
+/// V8's three-argument `Math.hypot(a, b, c)`: the Kahan-compensated sum of the squares scaled by the largest.
+pub fn hypot3(a: f64, b: f64, c: f64) -> f64 {
+    let v = [a.abs(), b.abs(), c.abs()];
+    if v.iter().any(|x| x.is_infinite()) {
+        return f64::INFINITY;
+    }
+    if v.iter().any(|x| x.is_nan()) {
+        return f64::NAN;
+    }
+    let max = v.iter().fold(0.0f64, |m, x| if *x > m { *x } else { m });
+    if max == 0.0 {
+        return 0.0;
+    }
+    let (mut sum, mut comp) = (0.0f64, 0.0f64);
+    for x in v {
+        let n = x / max;
+        let summand = n * n - comp;
+        let pre = sum + summand;
+        comp = (pre - sum) - summand;
+        sum = pre;
+    }
+    sum.sqrt() * max
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

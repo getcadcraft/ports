@@ -162,7 +162,7 @@ pub fn fit_spline_control(fit: &[[f64; 3]], degree: f64, t0: Option<[f64; 3]>, t
     let mut u = vec![0.0];
     for i in 1..n {
         let (a, b) = (pt3(i - 1), pt3(i));
-        let mut d = (b[0] - a[0]).hypot3(b[1] - a[1], b[2] - a[2]);
+        let mut d = crate::jsmath::hypot3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         if knot_param == 1.0 {
             d = d.sqrt();
         } else if knot_param == 2.0 {
@@ -334,35 +334,6 @@ pub fn fit_spline_control(fit: &[[f64; 3]], degree: f64, t0: Option<[f64; 3]>, t
         }
     }
     Some((knots, pp))
-}
-
-trait Hypot3 {
-    fn hypot3(self, b: f64, c: f64) -> f64;
-}
-impl Hypot3 for f64 {
-    /// V8's three-argument `Math.hypot`: the compensated sum of the squares scaled by the largest.
-    fn hypot3(self, b: f64, c: f64) -> f64 {
-        let v = [self.abs(), b.abs(), c.abs()];
-        if v.iter().any(|x| x.is_infinite()) {
-            return f64::INFINITY;
-        }
-        if v.iter().any(|x| x.is_nan()) {
-            return f64::NAN;
-        }
-        let max = v.iter().fold(0.0f64, |m, x| if *x > m { *x } else { m });
-        if max == 0.0 {
-            return 0.0;
-        }
-        let (mut sum, mut comp) = (0.0f64, 0.0f64);
-        for x in v {
-            let n = x / max;
-            let summand = n * n - comp;
-            let pre = sum + summand;
-            comp = (pre - sum) - summand;
-            sum = pre;
-        }
-        sum.sqrt() * max
-    }
 }
 
 fn dedup_close(pts: Vec<P2>) -> Vec<P2> {
