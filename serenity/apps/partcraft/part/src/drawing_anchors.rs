@@ -101,10 +101,7 @@ pub fn circ_of(e: &Value) -> Option<Circ> {
     if nn < 1e-24 {
         return None;
     }
-    let c = v::add(
-        a,
-        v::mul(v::add(v::mul(v::cross(n, ab), v::dot(ac, ac)), v::mul(v::cross(ac, n), v::dot(ab, ab))), 1.0 / (2.0 * nn)),
-    );
+    let c = v::add(a, v::mul(v::add(v::mul(v::cross(n, ab), v::dot(ac, ac)), v::mul(v::cross(ac, n), v::dot(ab, ab))), 1.0 / (2.0 * nn)));
     Some(Circ { c, n: v::norm(n), r: dist(a, c) })
 }
 /// `isClosed(e)`.
@@ -229,7 +226,9 @@ fn edge_for<'a>(ix: &'a Index, a: &Value, want: Option<&str>, view_dir: Option<V
         })
         .collect();
     let zi = jv::arr(a.get("zi"));
-    if jv::truthy(a.get("zi")) && let Some(vd) = view_dir {
+    if jv::truthy(a.get("zi"))
+        && let Some(vd) = view_dir
+    {
         let n1 = jv::as_num(zi.get(1)).unwrap_or(f64::NAN);
         if list.len() as f64 == n1 {
             let mut by: Vec<(&Value, f64)> = list.iter().map(|e| (*e, v::dot(get3(e, "at"), vd))).collect();
@@ -308,11 +307,7 @@ pub fn resolve_anchor(ix: &Index, a: &Value, view_dir: Option<V3>) -> Option<Val
         let cands: Vec<&Value> = ix
             .faces
             .iter()
-            .filter(|q| {
-                jv::s(q, "name") == face
-                    && matches!(jv::s(q, "type"), "cylinder" | "cone" | "thread")
-                    && jv::truthy(q.get("axis"))
-            })
+            .filter(|q| jv::s(q, "name") == face && matches!(jv::s(q, "type"), "cylinder" | "cone" | "thread") && jv::truthy(q.get("axis")))
             .collect();
         let f = nearest_by(cands.iter(), get3(a, "p"), |q| get3(q, "at")).copied()?;
         let ax = f.get("axis")?;
@@ -598,13 +593,10 @@ fn item_id(x: Option<&Value>) -> bool {
 }
 fn uv_pair(a: &Value) -> bool {
     let u = jv::arr(a.get("uv"));
-    a.get("uv").is_some_and(Value::is_array)
-        && u.len() == 2
-        && u.iter().all(|p| vecn(Some(p), 2))
-        && {
-            let (p, q) = (p2_of(Some(&u[0])), p2_of(Some(&u[1])));
-            js::hypot2(q[0] - p[0], q[1] - p[1]) > 1e-9
-        }
+    a.get("uv").is_some_and(Value::is_array) && u.len() == 2 && u.iter().all(|p| vecn(Some(p), 2)) && {
+        let (p, q) = (p2_of(Some(&u[0])), p2_of(Some(&u[1])));
+        js::hypot2(q[0] - p[0], q[1] - p[1]) > 1e-9
+    }
 }
 fn int_in(x: Option<&Value>, lo: f64, hi: f64) -> bool {
     // Number.isInteger(x) && x >= lo && x < hi
@@ -711,7 +703,13 @@ fn read_base(a: &Value) -> Option<Value> {
         }
         "ring" => {
             let holes_in = a.get("holes").and_then(Value::as_array)?;
-            if holes_in.len() < 3 || holes_in.len() > MAX_RING || !vecn(a.get("o"), 3) || !vecn(a.get("n"), 3) || !finite(a.get("r")) || num_of(a, "r") <= 0.0 {
+            if holes_in.len() < 3
+                || holes_in.len() > MAX_RING
+                || !vecn(a.get("o"), 3)
+                || !vecn(a.get("n"), 3)
+                || !finite(a.get("r"))
+                || num_of(a, "r") <= 0.0
+            {
                 return None;
             }
             let mut holes = Vec::new();
@@ -746,7 +744,11 @@ fn read_base(a: &Value) -> Option<Value> {
             jv::set(&mut o, "d", copy3("d"));
             jv::set(&mut o, "r", copy_of(a, "r"));
             if jv::truthy(a.get("ends")) {
-                jv::set(&mut o, "ends", Value::Array(jv::arr(a.get("ends")).iter().map(|q| Value::Array(jv::arr(Some(q)).to_vec())).collect()));
+                jv::set(
+                    &mut o,
+                    "ends",
+                    Value::Array(jv::arr(a.get("ends")).iter().map(|q| Value::Array(jv::arr(Some(q)).to_vec())).collect()),
+                );
             }
             Some(o)
         }
@@ -899,8 +901,7 @@ impl Candidates {
                 o
             })
             .collect();
-        let axes: Vec<Value> =
-            self.axes.iter().map(|a| jv::obj(vec![("pts", pts_json(&a.pts)), ("anchor", a.anchor.clone())])).collect();
+        let axes: Vec<Value> = self.axes.iter().map(|a| jv::obj(vec![("pts", pts_json(&a.pts)), ("anchor", a.anchor.clone())])).collect();
         let mut o = jv::obj(vec![("points", Value::Array(points)), ("curves", Value::Array(curves)), ("axes", Value::Array(axes))]);
         if let Some(d) = self.dir {
             jv::set(&mut o, "dir", jv::pt3(d));
@@ -1100,11 +1101,9 @@ pub fn seg_dist(p: P2, a: P2, b: P2) -> SegDist {
 /// `anchorKey(a)`: two hits with the same words are one thing.
 pub fn anchor_key(a: &Value) -> String {
     let q = |x: Option<&Value>| match x {
-        Some(Value::Array(l)) => l
-            .iter()
-            .map(|n| js::num_str(js::round(jv::as_num(Some(n)).unwrap_or(f64::NAN) * 1e4) / 1e4))
-            .collect::<Vec<_>>()
-            .join(","),
+        Some(Value::Array(l)) => {
+            l.iter().map(|n| js::num_str(js::round(jv::as_num(Some(n)).unwrap_or(f64::NAN) * 1e4) / 1e4)).collect::<Vec<_>>().join(",")
+        }
         _ => String::new(),
     };
     if jv::s(a, "k") == "axis" {
@@ -1279,8 +1278,7 @@ fn best_of<'a>(hits: impl IntoIterator<Item = &'a Hit>, tol: f64) -> Option<&'a 
         let take = match best {
             None => true,
             Some(b) => {
-                h.d < b.d - tol * 0.05
-                    || ((h.d - b.d).abs() <= tol * 0.05 && (h.rank < b.rank || (h.rank == b.rank && h.w > b.w + 1e-6)))
+                h.d < b.d - tol * 0.05 || ((h.d - b.d).abs() <= tol * 0.05 && (h.rank < b.rank || (h.rank == b.rank && h.w > b.w + 1e-6)))
             }
         };
         if take {
@@ -1337,8 +1335,7 @@ fn best_index(hits: &[Hit], tol: f64) -> Option<usize> {
             None => true,
             Some(bi) => {
                 let b = &hits[bi];
-                h.d < b.d - tol * 0.05
-                    || ((h.d - b.d).abs() <= tol * 0.05 && (h.rank < b.rank || (h.rank == b.rank && h.w > b.w + 1e-6)))
+                h.d < b.d - tol * 0.05 || ((h.d - b.d).abs() <= tol * 0.05 && (h.rank < b.rank || (h.rank == b.rank && h.w > b.w + 1e-6)))
             }
         };
         if take {
@@ -1504,7 +1501,11 @@ pub fn item_points(q: Option<&Value>) -> Vec<ItemPoint> {
         return if r > 1e-9 { vec![ItemPoint { i: 0, uv: pts[0], r: Some(r) }] } else { Vec::new() };
     }
     let corners: Vec<P2> = if jv::s(q, "shape") == "rect" {
-        if pts.len() > 1 { vec![[pts[0][0], pts[0][1]], [pts[1][0], pts[0][1]], [pts[1][0], pts[1][1]], [pts[0][0], pts[1][1]]] } else { Vec::new() }
+        if pts.len() > 1 {
+            vec![[pts[0][0], pts[0][1]], [pts[1][0], pts[0][1]], [pts[1][0], pts[1][1]], [pts[0][0], pts[1][1]]]
+        } else {
+            Vec::new()
+        }
     } else {
         pts
     };
@@ -1578,7 +1579,10 @@ pub fn drawn_line_at(items: &[Value], view_id: &str, segs: &[[f64; 4]], uv: P2, 
         });
         if !bends {
             d = s.d;
-            best = Some(DrawnLine { anchor: jv::obj(vec![("k", "il".into()), ("uv", Value::Array(vec![jv::pt2(a), jv::pt2(b)]))]), near: s.q });
+            best = Some(DrawnLine {
+                anchor: jv::obj(vec![("k", "il".into()), ("uv", Value::Array(vec![jv::pt2(a), jv::pt2(b)]))]),
+                near: s.q,
+            });
         }
     }
     best
@@ -1657,14 +1661,20 @@ impl FlatParts {
                 o
             })
             .collect();
-        jv::obj(vec![("circles", Value::Array(circles)), ("bends", Value::Array(bends)), ("corners", Value::Array(self.corners.iter().map(|p| jv::pt2(*p)).collect()))])
+        jv::obj(vec![
+            ("circles", Value::Array(circles)),
+            ("bends", Value::Array(bends)),
+            ("corners", Value::Array(self.corners.iter().map(|p| jv::pt2(*p)).collect())),
+        ])
     }
 }
 /// `flatPartsOf(fl)`.
 pub fn flat_parts_of(fl: Option<&Value>) -> FlatParts {
     let mut out = FlatParts::default();
     let Some(fl) = fl else { return out };
-    let arc_end = |c: P2, r: f64, deg: f64| [c[0] + r * js::cos(deg * std::f64::consts::PI / 180.0), c[1] + r * js::sin(deg * std::f64::consts::PI / 180.0)];
+    let arc_end = |c: P2, r: f64, deg: f64| {
+        [c[0] + r * js::cos(deg * std::f64::consts::PI / 180.0), c[1] + r * js::sin(deg * std::f64::consts::PI / 180.0)]
+    };
     for g in jv::arr(fl.get("segs")) {
         match jv::s(g, "type") {
             "line" => {
@@ -1692,7 +1702,11 @@ pub fn flat_parts_of(fl: Option<&Value>) -> FlatParts {
     }
     for b in jv::arr(fl.get("bends")) {
         if !jv::truthy(b.get("arc")) && jv::truthy(b.get("a")) && jv::truthy(b.get("b")) {
-            out.bends.push(FlatBend { a: p2_of(b.get("a")), b: p2_of(b.get("b")), no: if jv::truthy(b.get("no")) { b.get("no").cloned() } else { None } });
+            out.bends.push(FlatBend {
+                a: p2_of(b.get("a")),
+                b: p2_of(b.get("b")),
+                no: if jv::truthy(b.get("no")) { b.get("no").cloned() } else { None },
+            });
         }
     }
     out
@@ -1711,7 +1725,10 @@ fn on_sweep(g: &FlatCircle, p: P2) -> bool {
 pub fn fc_find<'a>(parts: &'a FlatParts, a: &Value) -> Option<&'a FlatCircle> {
     let c = p2_of(a.get("c"));
     let want_arc = jv::truthy(a.get("arc"));
-    parts.circles.iter().find(|g| g.arc == want_arc && js::hypot2(g.c[0] - c[0], g.c[1] - c[1]) <= 0.01 && (g.r - num_of(a, "r")).abs() <= 0.01)
+    parts
+        .circles
+        .iter()
+        .find(|g| g.arc == want_arc && js::hypot2(g.c[0] - c[0], g.c[1] - c[1]) <= 0.01 && (g.r - num_of(a, "r")).abs() <= 0.01)
 }
 /// `fbFind(parts, a)`: the straight bend an 'fb' anchor stands for.
 pub fn fb_find<'a>(parts: &'a FlatParts, a: &Value) -> Option<&'a FlatBend> {
@@ -1769,7 +1786,8 @@ pub fn pick_flat(parts: &FlatParts, segs: &[[f64; 4]], items: &[Value], view_id:
                 if e <= tol && e < d {
                     d = e;
                     let a = js::atan2(uv[1] - g.c[1], uv[0] - g.c[0]);
-                    let mut anchor = jv::obj(vec![("k", "fc".into()), ("c", jv::pt2([r6x(g.c[0]), r6x(g.c[1])])), ("r", jv::num(r6x(g.r)))]);
+                    let mut anchor =
+                        jv::obj(vec![("k", "fc".into()), ("c", jv::pt2([r6x(g.c[0]), r6x(g.c[1])])), ("r", jv::num(r6x(g.r)))]);
                     if g.arc {
                         jv::set(&mut anchor, "arc", true.into());
                     }

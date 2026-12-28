@@ -87,8 +87,12 @@ fn drawing_anchors_match_the_js() {
                     keys.sort_by(|x, y| x.0.cmp(&y.0));
                     let mut verts: Vec<Value> =
                         ix.verts.iter().map(|v| json!({"p": jv::pt3(v.p), "faces": v.faces, "key": v.key})).collect();
-                    verts.sort_by_key(|v| format!("{}{}", jv::s(v, "key"), jv::arr(v.get("p")).iter().map(|n| js_n(n)).collect::<Vec<_>>().join(",")));
-                    Ok(json!({"edges": ix.edges.len(), "faces": ix.faces.len(), "keys": keys.iter().map(|(k, n)| json!([k, n])).collect::<Vec<_>>(), "verts": verts}))
+                    verts.sort_by_key(|v| {
+                        format!("{}{}", jv::s(v, "key"), jv::arr(v.get("p")).iter().map(|n| js_n(n)).collect::<Vec<_>>().join(","))
+                    });
+                    Ok(
+                        json!({"edges": ix.edges.len(), "faces": ix.faces.len(), "keys": keys.iter().map(|(k, n)| json!([k, n])).collect::<Vec<_>>(), "verts": verts}),
+                    )
                 }
             }
             "canon" => Ok(jv::pt3(a::canon(v3(g.get("d"))))),
@@ -139,7 +143,8 @@ fn drawing_anchors_match_the_js() {
                 let mut gone = false;
                 for h in jv::arr(g.get("holes")) {
                     // the oracle resolved the holes first, except for the cases that name them as they are
-                    let r = if g.get("far").is_some() || g.get("twin").is_some() { Some(h.clone()) } else { a::resolve_anchor(&ix, h, None) };
+                    let r =
+                        if g.get("far").is_some() || g.get("twin").is_some() { Some(h.clone()) } else { a::resolve_anchor(&ix, h, None) };
                     match r {
                         Some(x) => holes.push(x),
                         None => gone = true,
@@ -203,7 +208,9 @@ fn drawing_anchors_match_the_js() {
                 let uv = if g.get("uv").is_some() { p2(g.get("uv")) } else { [5.0, 0.04] };
                 Ok(Value::Bool(a::uv_holds(&sg, uv, tol)))
             }
-            "snapUv" => Ok(a::snap_uv(&segs(fx.get("segs")), p2(g.get("uv")), jv::n(g, "tol")).map_or(Value::Null, |p| json!({"uv": jv::pt2(p)}))),
+            "snapUv" => {
+                Ok(a::snap_uv(&segs(fx.get("segs")), p2(g.get("uv")), jv::n(g, "tol")).map_or(Value::Null, |p| json!({"uv": jv::pt2(p)})))
+            }
             "itemSides" => {
                 let q = g.get("item").filter(|x| !x.is_null());
                 Ok(Value::Array(a::item_sides(q).iter().map(|s| json!([jv::pt2(s[0]), jv::pt2(s[1])])).collect()))
@@ -215,7 +222,14 @@ fn drawing_anchors_match_the_js() {
             "itemPoint" => Ok(a::item_point(g.get("item"), g["i"].as_u64().unwrap_or(0) as usize).map_or(Value::Null, |p| ip(&p))),
             "drawnLineAt" => {
                 let items: Vec<Value> = jv::arr(g.get("items")).to_vec();
-                let r = a::drawn_line_at(&items, jv::s(g, "viewId"), &segs(fx.get("segs")), p2(g.get("uv")), jv::n(g, "tol"), g.get("minLen").and_then(Value::as_f64).unwrap_or(0.0));
+                let r = a::drawn_line_at(
+                    &items,
+                    jv::s(g, "viewId"),
+                    &segs(fx.get("segs")),
+                    p2(g.get("uv")),
+                    jv::n(g, "tol"),
+                    g.get("minLen").and_then(Value::as_f64).unwrap_or(0.0),
+                );
                 Ok(r.map_or(Value::Null, |d| json!({"anchor": d.anchor, "near": jv::pt2(d.near)})))
             }
             "flatPartsOf" => Ok(a::flat_parts_of(g.get("flat").filter(|x| !x.is_null())).to_json()),
@@ -250,13 +264,20 @@ fn drawing_anchors_match_the_js() {
                 let items: Vec<Value> = jv::arr(fx.get("items")).to_vec();
                 let want = want_of(g.get("want"));
                 let w: Vec<&str> = want.iter().map(String::as_str).collect();
-                Ok(a::pick_flat(&parts, &segs(fx.get("segs")), &items, "front", p2(g.get("uv")), jv::n(g, "tol"), &w).unwrap_or(Value::Null))
+                Ok(a::pick_flat(&parts, &segs(fx.get("segs")), &items, "front", p2(g.get("uv")), jv::n(g, "tol"), &w)
+                    .unwrap_or(Value::Null))
             }
             "findRings" => Ok(rings_json(&b::find_rings(jv::arr(g.get("holes"))))),
-            "findRingsPlain" => Ok(Value::Array(b::find_rings(jv::arr(g.get("holes"))).iter().map(|r| Value::Bool(b::plain_ring(r))).collect())),
+            "findRingsPlain" => {
+                Ok(Value::Array(b::find_rings(jv::arr(g.get("holes"))).iter().map(|r| Value::Bool(b::plain_ring(r))).collect()))
+            }
             "fitCircle" | "onOneCircle" => {
                 let pts: Vec<[f64; 2]> = jv::arr(g.get("pts")).iter().map(|p| p2(Some(p))).collect();
-                let r = if op == "fitCircle" { b::fit_circle(&pts) } else { b::on_one_circle(&pts, g.get("tol").and_then(Value::as_f64).unwrap_or(b::RING_TOL)) };
+                let r = if op == "fitCircle" {
+                    b::fit_circle(&pts)
+                } else {
+                    b::on_one_circle(&pts, g.get("tol").and_then(Value::as_f64).unwrap_or(b::RING_TOL))
+                };
                 Ok(r.map_or(Value::Null, |c| json!({"c": jv::pt2(c.c), "r": jv::num(c.r)})))
             }
             "consts" => Ok(json!({"RING_TOL": b::RING_TOL, "MAX_RING": b::MAX_RING})),
@@ -264,7 +285,13 @@ fn drawing_anchors_match_the_js() {
         };
         compare(n, op, &c["out"], got, &mut bad, &mut missing);
     }
-    assert!(bad.is_empty(), "{} of {} cases differ:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ:\n{}",
+        bad.len(),
+        cases.len(),
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
 }
 
 fn ip(p: &a::ItemPoint) -> Value {
