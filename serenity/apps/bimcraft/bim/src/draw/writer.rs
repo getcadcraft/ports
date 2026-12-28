@@ -335,8 +335,20 @@ impl<'a> W<'a> {
         if let Some(&id) = c.subs.get(&name.to_lowercase()) {
             return Ok(id);
         }
-        // as ifc-place.js writes it (its six values in the first six places)
-        let args = vec![self.l(name), self.l("Model"), JV::H(c.model), JV::Null, JV::e(view), JV::Null];
+        // as ifc-place.js writes it: the identifier, the type, the four derived attributes (coordinate dimension, precision,
+        // world coordinate system, true north: they come from the parent), then the parent, the scale, the view, the user view
+        let args = vec![
+            self.l(name),
+            self.l("Model"),
+            JV::Derived,
+            JV::Derived,
+            JV::Derived,
+            JV::Derived,
+            JV::H(c.model),
+            JV::Null,
+            JV::e(view),
+            JV::Null,
+        ];
         self.make("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", args)
     }
     /// `ctxOf(key)`: 'body' | 'foot' | 'axis' | another sub-context made on first use.
