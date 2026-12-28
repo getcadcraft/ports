@@ -1243,7 +1243,7 @@ pub fn read_surface(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), String> {
 pub fn sheet_deps(f: &Value) -> Vec<String> {
     let mut d = Vec::new();
     let ty = jv::s(f, "type");
-    if !crate::sheetmetal::SHEET_TYPE_LIST.contains(&ty) {
+    if !crate::sheetmetal::SHEET_TYPE_LIST_017.contains(&ty) {
         return d;
     }
     if let Some(e) = f.get("edge").filter(|e| jv::truthy(Some(e)))
@@ -1258,10 +1258,55 @@ pub fn sheet_deps(f: &Value) -> Vec<String> {
     {
         d.extend(re::name_features(&js::str_of(Some(n))));
     }
+    // the feature that made the bend a shape or a gusset is pressed across (`f.bend` is `<feature>.<n>`)
+    // (`s.slice(0, s.lastIndexOf(c))`: a missing `c` is -1, which drops the last character)
+    let before = |x: &str, c: char| {
+        let chars: Vec<char> = x.chars().collect();
+        let i = chars.iter().rposition(|k| *k == c).unwrap_or(chars.len().saturating_sub(1));
+        chars.get(..i).map(|p| p.iter().collect::<String>()).unwrap_or_default()
+    };
+    if ty == "sheetform"
+        && jv::is_str(f.get("place"), "bend")
+        && let Some(b) = f.get("bend").filter(|b| jv::truthy(Some(b)))
+    {
+        d.push(before(&js::str_of(Some(b)), '.'));
+    }
+    if ty == "sheetgusset"
+        && let Some(b) = f.get("bend").filter(|b| jv::truthy(Some(b)))
+    {
+        d.push(before(&js::str_of(Some(b)), '.'));
+    }
     if ty == "sheetflange"
         && let Some(p) = f.get("profile").filter(|p| jv::truthy(Some(p)))
     {
         d.push(js::str_of(Some(p)));
+    }
+    if ty == "sheetloft" {
+        for k in ["a", "b"] {
+            if let Some(x) = f.get(k).filter(|x| jv::truthy(Some(x))) {
+                d.push(js::str_of(Some(x)));
+            }
+        }
+    }
+    if ty == "sheetflatcut"
+        && let Some(p) = f.get("piece").filter(|p| jv::truthy(Some(p)))
+    {
+        let s = js::str_of(Some(p));
+        d.push(before(&s, ':'));
+    }
+    if ty == "sheetroll"
+        && let Some(ax) = f.get("axis").filter(|a| jv::truthy(Some(a)))
+    {
+        for k in ["sketch", "feature"] {
+            if let Some(x) = ax.get(k).filter(|x| jv::truthy(Some(x))) {
+                d.push(js::str_of(Some(x)));
+            }
+        }
+        if let Some(fs) = jv::as_arr(ax.get("edge").and_then(|e| e.get("faces"))) {
+            for n in fs {
+                d.extend(re::name_features(&js::str_of(Some(n))));
+            }
+        }
     }
     let up = if ty == "sheetflange" { f.get("upTo") } else { None };
     if let Some(up) = up.filter(|u| jv::truthy(Some(u)) && jv::is_obj_like(Some(u))) {

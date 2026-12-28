@@ -305,10 +305,65 @@ conv('conv_proj_cone', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }),
   const sk = sketchOn(part, (s0) => S.addCircle(s0, [14, 10], 3), { kind: 'base', name: 'top' });
   P.addFeature(part, 'sheetprojcut', { sketch: sk.id, through: 'all', flip: true, tol: 0.005 });
 });
+// ---- a shape pressed across a bend (Place = On a bend, or a sketch point that falls on the bend's flat strip)
+{
+  const SH = await import(new URL('sheet-form.js', appDir).href);
+  const fxs = JSON.parse(readFileSync(new URL('./fixtures/sheet_mesh_installers.json', import.meta.url), 'utf8')).cases;
+  const plate = () => JSON.parse(JSON.stringify(fxs.find((c) => c.name === 'plate').part));
+  const flangeF = (extra = {}) => ({ id: 'f3', type: 'sheetflange', name: 'EdgeFlange1', edge: { faces: ['f2.end', 'f2.side:l1'], at: [50, 0, 2] }, angle: 90, length: 20, flip: false, offsets: [0, 0], relief: 'rect', reliefWidth: 2, ...extra });
+  const onb = (name, shape, form = {}, fl = {}, defs = {}) => {
+    const part = plate();
+    let d;
+    try { d = SH.formDefaults(shape); } catch (e) { console.log(name, 'defaults throw', e.message); return; }
+    part.features.push(flangeF(fl), { id: 'f5', type: 'sheetform', name: 'BendForm', sketch: null, face: null, ...d, ...SH.bendPlaceDefaults(), bend: 'f3.0', ...defs, ...form });
+    let r;
+    try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; }
+    const last = [...r.results].pop();
+    console.log(name, last[1].status, last[1].message || '');
+    out.push({ name, part: JSON.parse(P.toJSON(part)) });
+  };
+  for (const sh of ['dimple', 'louver', 'bridge', 'emboss', 'knockout', 'lance', 'flange']) {
+    onb('bf_' + sh, sh);
+    onb('bf_' + sh + '_in', sh, { flip: true });
+    onb('bf_' + sh + '_two', sh, { count: 2, from: 5 });
+  }
+  onb('bf_dimple_angle', 'dimple', { angle: 30 });
+  onb('bf_louver_angle', 'louver', { angle: 90 });
+  onb('bf_louver_angle45', 'louver', { angle: 45 }, {}, {});
+  onb('bf_lance_angle', 'lance', { angle: 60 });
+  onb('bf_dimple_across', 'dimple', { across: 1 });
+  onb('bf_dimple_fixed', 'dimple', { spacing: 8, count: 3, from: 6 });
+  onb('bf_dimple_deep_in', 'dimple', { flip: true, depth: 6 });
+  onb('bf_dimple_wide', 'dimple', { diameter: 70 });
+  onb('bf_dimple_edge', 'dimple', { spacing: 8, count: 1, from: 0.5 });
+  onb('bf_dimple_walls', 'dimple', { diameter: 18 });
+  onb('bf_dimple_two_overlap', 'dimple', { count: 2, spacing: 4, from: 20 });
+  onb('bf_dimple_angle45', 'dimple', {}, { angle: 45 });
+  onb('bf_dimple_angle120', 'dimple', {}, { angle: 120 });
+  onb('bf_dimple_angle20', 'dimple', {}, { angle: 20 });
+  onb('bf_dimple_angle160', 'dimple', {}, { angle: 160 });
+  onb('bf_dimple_tight', 'dimple', {}, { r: 0.1 });
+  onb('bf_dimple_r5', 'dimple', {}, { r: 5 });
+  onb('bf_dimple_nopick', 'dimple', { bend: null });
+  onb('bf_dimple_gone', 'dimple', { bend: 'f3.5' });
+  onb('bf_dimple_badref', 'dimple', { bend: 'f9.0' });
+  onb('bf_dimple_size', 'dimple', { diameter: 0 });
+  // a sketch point on the bend's flat strip (the point lies on the wall's plane over the strip), and one on the wall
+  for (const [nm, at] of [['bf_pt_strip', [49.5, 0]], ['bf_pt_strip2', [50.2, 25]], ['bf_pt_two', [50.2, 15]], ['bf_pt_wall', [30, 25]]]) {
+    const part = plate();
+    const sk = { id: 's5', type: 'sketch', name: 's5', plane: { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 0] }, sketch: { seq: 99, entities: [{ id: 's5q', type: 'point', x: at[0], y: at[1] }], constraints: [] } };
+    part.features.push(flangeF(), sk, { id: 'f5', type: 'sheetform', name: 'Form1', sketch: 's5', face: null, ...SH.formDefaults('dimple') });
+    let r;
+    try { r = regen(part); } catch (e) { console.log(nm, 'THROW', e.message); continue; }
+    const last = [...r.results].pop();
+    console.log(nm, last[1].status, last[1].message || '');
+    out.push({ name: nm, part: JSON.parse(P.toJSON(part)) });
+  }
+}
 // ---- b2 parts that stand on the cut features (a flat cut, a projected cut), rebuilt as they are
 {
   const cases = JSON.parse(readFileSync(new URL('./fixtures/sheet_b2_parts.json', import.meta.url), 'utf8')).cases;
-  for (const c of cases) if (/^(flatcut|projcut)/.test(c.name)) {
+  for (const c of cases) if (/^(flatcut|projcut|onbend|onbent)/.test(c.name)) {
     const part = JSON.parse(JSON.stringify(c.part));
     let r;
     try { r = regen(part); } catch (e) { console.log(c.name, 'THROW', e.message); continue; }
