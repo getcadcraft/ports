@@ -75,7 +75,7 @@ pub fn empty_powerlines() -> Value {
 }
 
 /// `str(v, max)`: only a text counts; control characters become spaces, trimmed, cut to `max`.
-fn str_of(v: Option<&Value>, max: i64) -> String {
+pub fn str_of(v: Option<&Value>, max: i64) -> String {
     match v {
         Some(Value::String(s)) => {
             let s = js::strip_controls(s, " ");
