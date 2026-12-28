@@ -39,5 +39,7 @@ pub mod units;
 pub mod wall_adopt;
 pub mod wall_adopt_shape;
 pub mod wall_assemblies;
+pub mod wall_outlines;
+pub mod wall_taper;
 pub mod walls;
 pub mod writer;
