@@ -66,6 +66,7 @@ pub mod leader;
 pub mod linetypes;
 pub mod linfile;
 pub mod mleaderstyle;
+pub mod mtext;
 pub mod newtemplate;
 mod nfd;
 pub mod outlines;
