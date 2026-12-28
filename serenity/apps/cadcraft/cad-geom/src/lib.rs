@@ -82,6 +82,7 @@ pub mod spline;
 pub mod standards;
 pub mod tables_cad;
 pub mod tcircle;
+pub mod textrecover;
 pub mod tx;
 pub mod ucsicon;
 pub mod units;
