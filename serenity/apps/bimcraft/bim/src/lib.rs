@@ -194,3 +194,8 @@ pub mod plan_turn;
 pub mod sheet_order;
 pub mod sun_shadows_study;
 pub mod viewport_types;
+pub mod hand_lines;
+pub mod plan_regions;
+pub mod sheet_own_notes;
+pub mod stair_plan_graphics;
+pub mod view_display;
