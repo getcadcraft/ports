@@ -66,9 +66,7 @@ pub fn clamped(n: usize, p: usize) -> Vec<f64> {
     for i in 1..n.saturating_sub(p) {
         u.push(i as f64 / (n - p) as f64);
     }
-    for _ in 0..=p {
-        u.push(1.0);
-    }
+    u.extend(std::iter::repeat_n(1.0, p + 1));
     u
 }
 

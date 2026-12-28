@@ -760,13 +760,39 @@ pub fn span_params(s: &Surface, dir: char, tol: f64, max_per_span: usize) -> Vec
                 for j in 0..=6 {
                     let t = a + h * i as f64 / 4.0;
                     let o = oa + (ob - oa) * j as f64 / 6.0;
-                    let d = derivs(s, t, o, 2);
-                    let q = if dir == 'u' { d[2][0] } else { d[0][2] };
+                    let q = if dir == 'u' { derivs(s, t, o, 2)[2][0] } else { derivs(s, o, t, 2)[0][2] };
                     m = m.max(v::len(&q));
                 }
             }
         }
-        let n = if deg > 1 { ((h * (m / (4.0 * tol)).sqrt()).ceil() as usize).clamp(2, max_per_span) } else { 1 };
+        // a chord over parameter step h deviates from the curve by at most h^2*M/8; half the tolerance each way
+        let mut n = if deg > 1 { ((h * (m / (4.0 * tol)).sqrt()).ceil() as usize).clamp(2, max_per_span) } else { 1 };
+        // 0.17: a straight direction of a TWISTED patch (a bilinear one over four corners out of one plane) still leaves its two
+        // triangles: by a quarter of the mixed derivative's part along the normal, times the cell's two steps
+        if deg == 1 {
+            let os: Vec<f64> =
+                crate::nurbs_basis::distinct_knots(if dir == 'u' { &s.knots_v } else { &s.knots_u }, crate::nurbs_basis::KTOL)
+                    .into_iter()
+                    .map(|(u, _)| u)
+                    .collect();
+            let l = os.windows(2).map(|w| w[1] - w[0]).fold(f64::NEG_INFINITY, f64::max);
+            let mut tw = 0.0_f64;
+            for i in 0..=4 {
+                for j in 0..=6 {
+                    let t = a + h * (i as f64 + 0.5) / 5.5;
+                    let o = oa + (ob - oa) * (j as f64 + 0.5) / 7.0;
+                    let d = if dir == 'u' { derivs(s, t, o, 2) } else { derivs(s, o, t, 2) };
+                    let nn = v::cross(d[1][0], d[0][1]);
+                    let ln = v::len(&nn);
+                    if ln > 0.0 {
+                        tw = tw.max((v::dot(&d[1][1], &nn) / ln).abs());
+                    }
+                }
+            }
+            if tw * h * l > 4.0 * tol {
+                n = ((tw * h * l / (4.0 * tol)).sqrt().ceil() as usize).min(max_per_span);
+            }
+        }
         for i in 1..=n {
             out.push(a + h * i as f64 / n as f64);
         }
