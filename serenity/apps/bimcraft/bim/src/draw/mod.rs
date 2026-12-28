@@ -34,6 +34,7 @@ pub mod restakeoff;
 pub mod resterrain;
 pub mod resviews;
 pub mod roof;
+pub mod roof_edges;
 pub mod roof_outline;
 pub mod rooms;
 pub mod section_cut_priority;
