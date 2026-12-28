@@ -1012,3 +1012,14 @@ pub fn edge_curves(doc: &Doc, o: &EdgeCurveOpts, host: Option<&EdgeHost>) -> Res
         EdgeReport { count: ids.len(), closed, edges, radii, fitted: fitted.len(), max_deviation: max_dev, holes_left: left },
     ))
 }
+
+/// `joinSet(doc, ids)`: the surfaces made one solid; any solid that holds one of them is dissolved first.
+pub fn join_set(doc: &Doc, ids: &[String]) -> Result<Doc, Fail> {
+    let mut out = doc.clone();
+    let hold: Vec<String> =
+        crate::nurbs_solid::solids(&out).iter().filter(|b| b.faces.iter().any(|f| ids.contains(f))).map(|b| b.id.clone()).collect();
+    for id in hold {
+        out = crate::nurbs_solid::remove_solid(&out, &id, false)?;
+    }
+    Ok(crate::nurbs_solid::add_solid(&out, ids, &crate::nurbs_solid::AddSolidOpts::default())?.0)
+}

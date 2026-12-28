@@ -187,6 +187,20 @@ fn solids_like_the_js() {
     same("deriveNo", &err_of(sol::derive_topology(&nt, "zz", sol::TOL).map(|_| Value::Null)), &want_err(&t["deriveNo"]));
 }
 
+fn cube_faces(o: &Value) -> Vec<sol::NewFace> {
+    let akas: [Vec<&str>; 6] = [vec![], vec![], vec!["Side1", "Old", "Old", "", "Side2"], vec!["x", "Side3", "y"], vec![], vec![]];
+    list(&o["inputs"]["six"])
+        .iter()
+        .enumerate()
+        .map(|(i, q)| sol::NewFace {
+            surface: planar(q),
+            trim: None,
+            name: if i % 2 == 1 { Some(format!("Side{i}")) } else { None },
+            aka: akas[i].iter().map(|s| s.to_string()).collect(),
+        })
+        .collect()
+}
+
 fn rail_json(r: Result<Option<tl::RailNb>, Fail>) -> Value {
     match r {
         Ok(Some(n)) => json!({ "surface": n.surface, "edge": n.edge }),
@@ -238,6 +252,26 @@ fn tools_like_the_js() {
     assert!(tl::replaced(&doc2, "s1", Geom::Curve(cv::line([0.0; 3], [1.0; 3]))).is_err());
     assert!(o["replaced"]["bad"]["err"].is_string());
     assert!(tl::replaced(&doc2, "zz", Geom::Curve(cv::line([0.0; 3], [1.0; 3]))).is_err());
+    // joinSet
+    let six_ids: Vec<String> = (1..=6).map(|k| format!("s{k}")).collect();
+    let js = &o["joinSet"];
+    let (nt6, _, _) = sol::add_faces(
+        &new_doc(),
+        &cube_faces(&o),
+        "Cube",
+        sol::TOL,
+        &sol::AddFacesOpts { look: (None, Some("#aa5500".to_string())), ..Default::default() },
+    )
+    .expect("cube");
+    same("joinSet again", &doc_out(&tl::join_set(&nt6, &six_ids).expect("again")), &want_doc(&js["again"]));
+    same(
+        "joinSet box",
+        &doc_out(
+            &tl::join_set(&sol::box_(&new_doc(), [1.0, 2.0, 3.0], [10.0, 20.0, 30.0], "Block").expect("box").0, &six_ids).expect("box"),
+        ),
+        &want_doc(&js["fromBox"]),
+    );
+    same("joinSet bad", &err_of(tl::join_set(&nt6, &six_ids[..2]).map(|_| Value::Null)), &want_err(&js["bad"]));
     // extendTarget
     let (b1, _, _, _) = sol::box_(&new_doc(), [1.0, 2.0, 3.0], [10.0, 20.0, 30.0], "Block").expect("box");
     let ext = |d: &Doc, against: &str, at: f64, surface: &str, target: Value| {
