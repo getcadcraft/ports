@@ -221,10 +221,20 @@ pub fn inline_fits(r: &Run, kind: &str, fam: Option<&str>, reg: Option<&OemRegis
 // ---- section ----
 /// `sectionOf(r)`: the section a run is drawn with (mm), or None when that size is not made.
 pub fn section_of(r: &Run, reg: Option<&SpecRegistry>) -> Option<Section> {
+    section_of_fit(r, reg, false)
+}
+/// `sectionOf(r)` for a run that may have fallen back from its spec's fittings table (`noFit`, 0.17): it bends at the spec's factor again.
+pub fn section_of_fit(r: &Run, reg: Option<&SpecRegistry>, no_fit: bool) -> Option<Section> {
     if r.kind == "pipe" {
         let p = pipe_size(&r.mat, &r.cls, &r.size, reg)?;
         let od = p.od * IN;
-        let bend = bend_radius(&p, reg) * IN;
+        let bend = match (no_fit, p.spec.as_deref()) {
+            (true, Some(id)) => {
+                let e = reg.and_then(|g| g.spec_by_id(id)).map_or(0.0, |s| s.elbow);
+                (if e != 0.0 { e } else { 1.5 }) * p.od * IN
+            }
+            _ => bend_radius(&p, reg) * IN,
+        };
         let label = if p.label.is_empty() { format!("{}\"", p.size) } else { p.label.clone() };
         return Some(Section {
             kind: "pipe",

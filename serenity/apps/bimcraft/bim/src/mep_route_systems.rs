@@ -604,6 +604,10 @@ pub fn plan_water_systems(w: &mut W, o: &WaterSystemsOpt) -> R<WaterSystemsOut> 
                     junction: None,
                     ends: [r.ends[0].is_some(), r.ends[1].is_some()],
                     weld_cuts: Vec::new(),
+                    system: r.system.clone(),
+                    mat: r.mat.clone(),
+                    size: r.size.clone(),
+                    ..LayRun::default()
                 });
             }
         }
@@ -630,6 +634,10 @@ pub fn plan_water_systems(w: &mut W, o: &WaterSystemsOpt) -> R<WaterSystemsOut> 
                     junction: None,
                     ends: [false, false],
                     weld_cuts: Vec::new(),
+                    system: run.system.clone(),
+                    mat: run.mat.clone(),
+                    size: run.size.clone(),
+                    ..LayRun::default()
                 });
             }
             all.extend(existing.iter().cloned());
