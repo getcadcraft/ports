@@ -119,12 +119,14 @@ pub struct FaceFrame {
 pub fn face_frame(col: &Value, face: f64, g: &Value) -> FaceFrame {
     let ex = p3(g.get("ex"));
     let ey = p3(g.get("ey"));
-    let n = match face {
-        f if f == 0.0 => ex,
-        f if f == 1.0 => ey,
-        f if f == 2.0 => mul(ex, -1.0),
-        f if f == 3.0 => mul(ey, -1.0),
-        _ => ex,
+    let n = if face == 1.0 {
+        ey
+    } else if face == 2.0 {
+        mul(ex, -1.0)
+    } else if face == 3.0 {
+        mul(ey, -1.0)
+    } else {
+        ex
     };
     FaceFrame {
         n,
