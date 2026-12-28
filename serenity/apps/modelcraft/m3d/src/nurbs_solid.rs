@@ -1,0 +1,1331 @@
+//! nurbs/solid.js — cc-nurbs (0.9 DC.54): solids and sheets in a patch set. Ported from
+//! `modelcraft-v0.17.0/app/nurbs/solid.js` (shipped unchanged by ModelCraft and PartCraft): sewing faces into one closed,
+//! consistently oriented triangle mesh (`sew`, by the exact topology when a brep is given, by nearness otherwise), the
+//! shell orientation (`inward`), the untrusted `solids` / `shells` readers, the sheet and solid id helpers and the
+//! exactness questions on a solid. The operations that need the Boolean engines (`exact.js`, `freeform.js`, `sbool.js`,
+//! `ssi.js`: `exactBoolean`, `surfaceBoolean`, `boolean`, `mesh`, `slab`, `measure`) and the primitives built on `doc.js`
+//! (`box`, `cylinder`, `addSolid`, `addFaces`, `transform`, ...) are not ported: those modules are not in the Rust tree.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::js;
+use crate::nurbs_analytic::{self as an, Refuse};
+use crate::nurbs_brep::{self as br, Brep, Item, Rec};
+use crate::nurbs_surface as s;
+use crate::nurbs_trim::{self as t, Fail, FailVar, TessOpts};
+use crate::nurbs_vec as v;
+
+type P3 = [f64; 3];
+
+/// The default sewing tolerance (mm).
+pub const TOL: f64 = 0.05;
+/// The most solids (or sheets) a document keeps.
+pub const MAX_SOLIDS: usize = 1000;
+/// An exact result's display mesh volume may differ from the exact one by this many times area × tol.
+pub const DISPLAY_VOL: f64 = 2.0;
+/// The exact path's refusals that the surface path takes over by itself.
+pub const SURFACE_WHY: [&str; 2] = ["surface_other", "edge_fitted"];
+const LOOSE: f64 = 0.05;
+const RETRY_FINER: [f64; 3] = [2.0, 4.0, 8.0];
+const RETRY_TRIANGLES: usize = 60000;
+
+fn sub(a: P3, b: P3) -> P3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn add(a: P3, b: P3) -> P3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn mul(a: P3, x: f64) -> P3 {
+    [a[0] * x, a[1] * x, a[2] * x]
+}
+fn dot(a: P3, b: P3) -> f64 {
+    let mut s = 0.0;
+    for i in 0..3 {
+        s += a[i] * b[i];
+    }
+    s
+}
+fn cross(a: P3, b: P3) -> P3 {
+    v::cross(a, b)
+}
+fn vlen(a: P3) -> f64 {
+    dot(a, a).sqrt()
+}
+fn vdist(a: P3, b: P3) -> f64 {
+    v::dist(&a, &b)
+}
+fn lerp(a: P3, b: P3, tt: f64) -> P3 {
+    [a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt, a[2] + (b[2] - a[2]) * tt]
+}
+
+/// A map that iterates in insertion order (a JS `Map`).
+#[derive(Clone, Debug)]
+struct OrdMap<K: std::hash::Hash + Eq + Clone, V> {
+    idx: HashMap<K, usize>,
+    items: Vec<(K, V)>,
+}
+impl<K: std::hash::Hash + Eq + Clone, V> OrdMap<K, V> {
+    fn new() -> Self {
+        OrdMap { idx: HashMap::new(), items: Vec::new() }
+    }
+    fn get(&self, k: &K) -> Option<&V> {
+        self.idx.get(k).map(|i| &self.items[*i].1)
+    }
+    fn entry_or(&mut self, k: K, mk: impl FnOnce() -> V) -> &mut V {
+        let i = match self.idx.get(&k) {
+            Some(i) => *i,
+            None => {
+                self.idx.insert(k.clone(), self.items.len());
+                self.items.push((k, mk()));
+                self.items.len() - 1
+            }
+        };
+        &mut self.items[i].1
+    }
+    fn contains(&self, k: &K) -> bool {
+        self.idx.contains_key(k)
+    }
+}
+
+/// A union-find over vertex ids (`uf(n)`): `find` with path halving, `join` keeps the smaller id.
+#[derive(Clone, Debug)]
+pub struct Uf {
+    p: Vec<usize>,
+}
+/// `uf(n)`.
+pub fn uf(n: usize) -> Uf {
+    Uf { p: (0..n).collect() }
+}
+impl Uf {
+    pub fn find(&mut self, mut a: usize) -> usize {
+        while self.p[a] != a {
+            self.p[a] = self.p[self.p[a]];
+            a = self.p[a];
+        }
+        a
+    }
+    pub fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.find(a), self.find(b));
+        if a != b {
+            self.p[a.max(b)] = a.min(b);
+        }
+    }
+}
+
+/// The box of a flat position list and its diagonal (at least 1e-9).
+fn bbox_of(p: &[f64]) -> (P3, P3, f64) {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for ch in p.chunks(3) {
+        for k in 0..3 {
+            if ch[k] < lo[k] {
+                lo[k] = ch[k];
+            }
+            if ch[k] > hi[k] {
+                hi[k] = ch[k];
+            }
+        }
+    }
+    (lo, hi, js::max(1e-9, js::hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])))
+}
+
+fn ekey(a: usize, b: usize) -> (usize, usize) {
+    (a.min(b), a.max(b))
+}
+
+/// A face given to the sewing: its surface and trim, its id and the stretches of its edges held open (MW.1724).
+#[derive(Clone, Debug)]
+pub struct SewFace {
+    pub item: Item,
+    pub id: String,
+    /// `openAt`: for the neighbouring face `id`, polylines along the edge held open.
+    pub open_at: Option<Vec<(String, Vec<P3>)>>,
+}
+
+/// The options of [`sew`].
+#[derive(Clone, Debug)]
+pub struct SewOpts<'a> {
+    pub tol: f64,
+    pub weld: Option<f64>,
+    pub gap: Option<f64>,
+    pub brep: Option<&'a Brep>,
+}
+impl Default for SewOpts<'_> {
+    fn default() -> Self {
+        SewOpts { tol: TOL, weld: None, gap: None, brep: None }
+    }
+}
+
+/// The sewn mesh.
+#[derive(Clone, Debug)]
+pub struct Sew {
+    pub positions: Vec<f64>,
+    pub tris: Vec<u32>,
+    pub tri_face: Vec<u32>,
+    pub corner_uv: Vec<f64>,
+    pub flipped: Vec<bool>,
+    pub closed: bool,
+    pub open_edges: usize,
+    pub non_manifold: usize,
+    pub orientable: bool,
+    pub max_gap: f64,
+    pub volume: f64,
+    pub area: f64,
+    pub triangles: usize,
+    pub tol: f64,
+    pub weld: f64,
+    pub gap: f64,
+    /// `topology` or `nearness`.
+    pub joined: &'static str,
+}
+
+struct Join {
+    p: Vec<f64>,
+    t3: Vec<usize>,
+    tf: Vec<usize>,
+    tuv: Vec<f64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Ce {
+    li: usize,
+    k: usize,
+    e: usize,
+    fwd: bool,
+}
+
+struct PerFace {
+    ces: Vec<Ce>,
+    loop_len: Vec<usize>,
+    cnt: HashMap<(usize, usize), usize>,
+}
+
+fn push_pt(np: &mut Vec<f64>, p: P3) -> usize {
+    np.extend_from_slice(&p);
+    np.len() / 3 - 1
+}
+
+/// The points to put on a boundary step of a face, a triangle's sides, and the fan that splits a triangle along them.
+type Ins = Option<Vec<(usize, f64)>>;
+
+#[allow(clippy::too_many_arguments)]
+fn split_tri(ids: [usize; 3], uvs: [[f64; 2]; 3], ins: [Ins; 3], fi: usize, t3: &mut Vec<usize>, tf: &mut Vec<usize>, tuv: &mut Vec<f64>) {
+    let k = ins.iter().position(|x| x.as_ref().is_some_and(|l| !l.is_empty()));
+    let Some(k) = k else {
+        if ids[0] == ids[1] || ids[1] == ids[2] || ids[0] == ids[2] {
+            return;
+        }
+        t3.extend_from_slice(&ids);
+        tf.push(fi);
+        tuv.extend_from_slice(&[uvs[0][0], uvs[0][1], uvs[1][0], uvs[1][1], uvs[2][0], uvs[2][1]]);
+        return;
+    };
+    let (i0, i1, i2) = (k, (k + 1) % 3, (k + 2) % 3);
+    let mut chain: Vec<(usize, [f64; 2])> = vec![(ids[i0], uvs[i0])];
+    if let Some(l) = &ins[k] {
+        for q in l {
+            chain.push((q.0, [uvs[i0][0] + (uvs[i1][0] - uvs[i0][0]) * q.1, uvs[i0][1] + (uvs[i1][1] - uvs[i0][1]) * q.1]));
+        }
+    }
+    chain.push((ids[i1], uvs[i1]));
+    for j in 0..chain.len() - 1 {
+        let sides: [Ins; 3] =
+            [None, if j + 2 == chain.len() { ins[i1].clone() } else { None }, if j == 0 { ins[i2].clone() } else { None }];
+        split_tri([chain[j].0, chain[j + 1].0, ids[i2]], [chain[j].1, chain[j + 1].1, uvs[i2]], sides, fi, t3, tf, tuv);
+    }
+}
+
+/// `topoJoin(brep, P, tri, tf, tuv, faceTris, size, tol, loose)`: the faces' triangles joined by the topology.
+#[allow(clippy::too_many_arguments)]
+fn topo_join(
+    brep: &Brep,
+    p: &[f64],
+    tri: &[usize],
+    tuv: &[f64],
+    face_tris: &[Vec<usize>],
+    size: f64,
+    tol: f64,
+    loose: f64,
+) -> Result<Join, Refuse> {
+    let tau = std::f64::consts::TAU;
+    let g_t = js::max(2.0 * tol, 1e-6 * size);
+    let m_t = js::min(tol / 4.0, 2e-5 * size);
+    let mut np: Vec<f64> = p.to_vec();
+    let nv = p.len() / 3;
+    let mut canon: Vec<usize> = (0..nv).collect();
+    let vid: Vec<usize> = brep.vertices.iter().map(|q| push_pt(&mut np, *q)).collect();
+    let mut ept: Vec<Vec<(f64, usize)>> = vec![Vec::new(); brep.edges.len()];
+    let mut where_: HashMap<usize, (Ce, f64)> = HashMap::new();
+    let mut per_face: Vec<PerFace> = Vec::new();
+    let pt = |i: usize| [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+    for (fi, list) in face_tris.iter().enumerate() {
+        let f = &brep.faces[fi];
+        let mut ces: Vec<Ce> = Vec::new();
+        let mut loop_len = Vec::new();
+        for (li, lp) in f.loops.iter().enumerate() {
+            loop_len.push(lp.len());
+            for (k, ce) in lp.iter().enumerate() {
+                ces.push(Ce { li, k, e: br::ce_edge(*ce), fwd: br::ce_fwd(*ce) });
+            }
+        }
+        let uniq: HashSet<usize> = ces.iter().map(|c| c.e).collect();
+        if uniq.len() != ces.len() {
+            return Err(Refuse { why: "seam".into(), vars: vec![("at".into(), "join".into())] });
+        }
+        let mut cnt: HashMap<(usize, usize), usize> = HashMap::new();
+        for &tt in list {
+            for k in 0..3 {
+                let (a, b) = (tri[tt * 3 + k], tri[tt * 3 + (k + 1) % 3]);
+                *cnt.entry(ekey(a, b)).or_insert(0) += 1;
+            }
+        }
+        struct Cand {
+            j: usize,
+            dist: f64,
+            way: i32,
+        }
+        struct Step {
+            a: usize,
+            b: usize,
+            pa: P3,
+            pb: P3,
+            cands: Vec<Cand>,
+        }
+        let mut steps: Vec<Step> = Vec::new();
+        let mut bset: Vec<usize> = Vec::new();
+        let mut bhas: HashSet<usize> = HashSet::new();
+        let mut shorts: Vec<(usize, usize, P3, P3)> = Vec::new();
+        for &tt in list {
+            for k in 0..3 {
+                let (a, b) = (tri[tt * 3 + k], tri[tt * 3 + (k + 1) % 3]);
+                if cnt.get(&ekey(a, b)).copied() != Some(1) {
+                    continue;
+                }
+                for x in [a, b] {
+                    if bhas.insert(x) {
+                        bset.push(x);
+                    }
+                }
+                let (pa, pb) = (pt(a), pt(b));
+                let d = sub(pb, pa);
+                let len = vlen(d);
+                if !(len > m_t) {
+                    shorts.push((a, b, pa, pb));
+                    continue;
+                }
+                let m = lerp(pa, pb, 0.5);
+                let mut cands: Vec<Cand> = Vec::new();
+                for (j, ce) in ces.iter().enumerate() {
+                    let ed = &brep.edges[ce.e];
+                    let dist = an::seg_dist(&ed.c, ed.t[0], ed.t[1], m);
+                    if dist >= js::max(g_t, loose * len) {
+                        continue;
+                    }
+                    let pr = an::in_range(&ed.c, an::cparam(&ed.c, m), ed.t[0], ed.t[1], 1e-9).unwrap_or(ed.t[0]);
+                    let tg = an::cderiv(&ed.c, js::max(ed.t[0], js::min(ed.t[1], pr)));
+                    let cos = dot(tg, d) / (vlen(tg) * len) * if ce.fwd { 1.0 } else { -1.0 };
+                    if cos.abs() > 0.5 {
+                        cands.push(Cand { j, dist, way: if cos > 0.0 { 1 } else { -1 } });
+                    }
+                }
+                if !cands.is_empty() {
+                    cands.sort_by(|x, y| cmp(x.dist - y.dist));
+                    steps.push(Step { a, b, pa, pb, cands });
+                }
+            }
+        }
+        let mut vote = 0;
+        for st in &steps {
+            if st.cands.len() == 1 || st.cands[1].dist > 4.0 * st.cands[0].dist + m_t {
+                vote += st.cands[0].way;
+            }
+        }
+        let way = if vote >= 0 { 1 } else { -1 };
+        let mut put = |vtx: usize, pp: P3, ce: Ce, where_: &mut HashMap<usize, (Ce, f64)>| {
+            if where_.contains_key(&vtx) {
+                return;
+            }
+            let ed = &brep.edges[ce.e];
+            let mut tt = an::cparam(&ed.c, pp);
+            let per = an::period(&ed.c);
+            if per != 0.0 {
+                tt += tau * ((ed.t[0] - tt) / tau).ceil();
+            }
+            if tt > ed.t[1] {
+                let far = if per != 0.0 { per } else { f64::INFINITY };
+                tt = if tt - ed.t[1] < ed.t[0] + far - tt { ed.t[1] } else { ed.t[0] };
+            }
+            if tt < ed.t[0] {
+                tt = ed.t[0];
+            }
+            where_.insert(vtx, (ce, tt));
+            ept[ce.e].push((tt, vtx));
+        };
+        for st in &steps {
+            let Some(c) = st.cands.iter().find(|x| x.way == way) else { continue };
+            put(st.a, st.pa, ces[c.j], &mut where_);
+            put(st.b, st.pb, ces[c.j], &mut where_);
+        }
+        let mut moved = !shorts.is_empty();
+        while moved {
+            moved = false;
+            for st in &shorts {
+                let (wa, wb) = (where_.get(&st.0).copied(), where_.get(&st.1).copied());
+                if let (Some(wa), None) = (wa, wb) {
+                    put(st.1, st.3, wa.0, &mut where_);
+                    moved = true;
+                } else if let (None, Some(wb)) = (wa, wb) {
+                    put(st.0, st.2, wb.0, &mut where_);
+                    moved = true;
+                }
+            }
+        }
+        let free: Vec<usize> = bset.iter().copied().filter(|x| !where_.contains_key(x)).collect();
+        let cell = m_t * 4.0;
+        let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
+        for &vtx in &free {
+            let (ix, iy, iz) =
+                ((p[vtx * 3] / cell).floor() as i64, (p[vtx * 3 + 1] / cell).floor() as i64, (p[vtx * 3 + 2] / cell).floor() as i64);
+            let mut hit: Option<usize> = None;
+            'search: for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        if let Some(l) = grid.get(&(ix + dx, iy + dy, iz + dz)) {
+                            for &w in l {
+                                if js::hypot3(p[vtx * 3] - p[w * 3], p[vtx * 3 + 1] - p[w * 3 + 1], p[vtx * 3 + 2] - p[w * 3 + 2]) <= m_t {
+                                    hit = Some(w);
+                                    break 'search;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            match hit {
+                Some(w) => canon[vtx] = w,
+                None => grid.entry((ix, iy, iz)).or_default().push(vtx),
+            }
+        }
+        per_face.push(PerFace { ces, loop_len, cnt });
+    }
+    // one ordered list of points per edge
+    let mut elist: Vec<Vec<(f64, usize)>> = Vec::new();
+    for (e, ed) in brep.edges.iter().enumerate() {
+        let sc = an::cscale(&ed.c);
+        let mut out: Vec<(f64, usize)> = vec![(ed.t[0], vid[ed.v[0]])];
+        let end = vid[ed.v[1]];
+        let mut pts = ept[e].clone();
+        pts.sort_by(|a, b| cmp(a.0 - b.0));
+        for (tt, vtx) in pts {
+            let last = out[out.len() - 1];
+            if (ed.t[1] - tt) * sc <= m_t {
+                canon[vtx] = end;
+                continue;
+            }
+            if (tt - last.0) * sc <= m_t {
+                canon[vtx] = last.1;
+                continue;
+            }
+            let id = push_pt(&mut np, an::cpoint(&ed.c, tt));
+            out.push((tt, id));
+            canon[vtx] = id;
+        }
+        out.push((ed.t[1], end));
+        elist.push(out);
+    }
+    let (mut t3, mut tf, mut tuv_o): (Vec<usize>, Vec<usize>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
+    for (fi, list) in face_tris.iter().enumerate() {
+        let pf = &per_face[fi];
+        let mut targets: Vec<Vec<(f64, usize)>> = vec![Vec::new(); pf.loop_len.len()];
+        for c in &pf.ces {
+            let ed = &brep.edges[c.e];
+            let span = ed.t[1] - ed.t[0];
+            for x in &elist[c.e] {
+                let fr = if c.fwd { (x.0 - ed.t[0]) / span } else { (ed.t[1] - x.0) / span };
+                if fr < 1.0 - 1e-15 {
+                    targets[c.li].push((c.k as f64 + fr, x.1));
+                }
+            }
+        }
+        let s_of = |vtx: usize| -> Option<(usize, f64)> {
+            let w = where_.get(&vtx)?;
+            let ed = &brep.edges[w.0.e];
+            let span = ed.t[1] - ed.t[0];
+            Some((w.0.li, w.0.k as f64 + if w.0.fwd { (w.1 - ed.t[0]) / span } else { (ed.t[1] - w.1) / span }))
+        };
+        let between = |a: usize, b: usize| -> Vec<(usize, f64)> {
+            let (Some(sa), Some(sb)) = (s_of(a), s_of(b)) else { return Vec::new() };
+            if sa.0 != sb.0 {
+                return Vec::new();
+            }
+            let m = pf.loop_len[sa.0] as f64;
+            let mut d = sb.1 - sa.1;
+            d -= m * js::round(d / m);
+            let sg = if d >= 0.0 { 1.0 } else { -1.0 };
+            let len = d.abs();
+            let mut out: Vec<(usize, f64)> = Vec::new();
+            if !(len > 0.0) {
+                return out;
+            }
+            for x in &targets[sa.0] {
+                let mut off = (x.0 - sa.1) * sg;
+                off -= m * (off / m).floor();
+                if off > 1e-13 && off < len - 1e-13 && x.1 != canon[a] && x.1 != canon[b] {
+                    out.push((x.1, off / len));
+                }
+            }
+            out.sort_by(|x, y| cmp(x.1 - y.1));
+            out
+        };
+        for &tt in list {
+            let raw = [tri[tt * 3], tri[tt * 3 + 1], tri[tt * 3 + 2]];
+            let uvs = [0, 1, 2].map(|j| [tuv[tt * 6 + j * 2], tuv[tt * 6 + j * 2 + 1]]);
+            let ins = [0, 1, 2].map(|k| {
+                let (a, b) = (raw[k], raw[(k + 1) % 3]);
+                if pf.cnt.get(&ekey(a, b)).copied() == Some(1) { Some(between(a, b)) } else { None }
+            });
+            split_tri(raw.map(|x| canon[x]), uvs, ins, fi, &mut t3, &mut tf, &mut tuv_o);
+        }
+    }
+    // a triangle two of whose corners became one point has no area: it goes
+    {
+        let mut w = 0;
+        let n0 = tf.len();
+        for tt in 0..n0 {
+            let (a, b, c) = (t3[tt * 3], t3[tt * 3 + 1], t3[tt * 3 + 2]);
+            if a == b || b == c || a == c {
+                continue;
+            }
+            if w != tt {
+                t3[w * 3] = a;
+                t3[w * 3 + 1] = b;
+                t3[w * 3 + 2] = c;
+                tf[w] = tf[tt];
+                for k in 0..6 {
+                    tuv_o[w * 6 + k] = tuv_o[tt * 6 + k];
+                }
+            }
+            w += 1;
+        }
+        t3.truncate(w * 3);
+        tf.truncate(w);
+        tuv_o.truncate(w * 6);
+    }
+    // slivers: two faces that both keep a chord between two points of their common edge as an inner edge
+    let mut on_edge: HashMap<usize, Vec<(usize, f64)>> = HashMap::new();
+    for (e, l) in elist.iter().enumerate() {
+        for x in l {
+            on_edge.entry(x.1).or_default().push((e, x.0));
+        }
+    }
+    let nt = tf.len();
+    let mut dead = vec![false; nt];
+    let mut uses: OrdMap<(usize, usize), Vec<usize>> = OrdMap::new();
+    for tt in 0..nt {
+        for k in 0..3 {
+            let (a, b) = (t3[tt * 3 + k], t3[tt * 3 + (k + 1) % 3]);
+            uses.entry_or(ekey(a, b), Vec::new).push(tt);
+        }
+    }
+    let mut cut = 0;
+    for (key, l) in uses.items.iter() {
+        if l.len() != 4 {
+            continue;
+        }
+        let mut fs: Vec<usize> = Vec::new();
+        for &tt in l {
+            if !fs.contains(&tf[tt]) {
+                fs.push(tf[tt]);
+            }
+        }
+        if fs.len() != 2 || l.iter().filter(|&&tt| tf[tt] == fs[0]).count() != 2 {
+            continue;
+        }
+        let (pa, pb) = (on_edge.get(&key.0), on_edge.get(&key.1));
+        let mut run: Option<(usize, f64, f64)> = None;
+        if let (Some(pa), Some(pb)) = (pa, pb) {
+            for x in pa {
+                for y in pb {
+                    if x.0 == y.0 && x.1 != y.1 && run.is_none_or(|r| (x.1 - y.1).abs() < r.2 - r.1) {
+                        run = Some((x.0, x.1.min(y.1), x.1.max(y.1)));
+                    }
+                }
+            }
+        }
+        let Some(run) = run else { continue };
+        let in_run = |vtx: usize| on_edge.get(&vtx).is_some_and(|l| l.iter().any(|x| x.0 == run.0 && x.1 >= run.1 && x.1 <= run.2));
+        let all_on = |tt: usize| in_run(t3[tt * 3]) && in_run(t3[tt * 3 + 1]) && in_run(t3[tt * 3 + 2]);
+        let ears: Vec<Option<Vec<usize>>> = fs
+            .iter()
+            .map(|&f| {
+                let start = l.iter().copied().find(|&tt| tf[tt] == f && all_on(tt) && !dead[tt])?;
+                let mut ear = vec![start];
+                let mut seen: HashSet<usize> = HashSet::new();
+                seen.insert(start);
+                let mut i = 0;
+                while i < ear.len() && ear.len() <= 256 {
+                    for k in 0..3 {
+                        let (a, b) = (t3[ear[i] * 3 + k], t3[ear[i] * 3 + (k + 1) % 3]);
+                        let k2 = ekey(a, b);
+                        if k2 == *key {
+                            continue;
+                        }
+                        for &o in uses.get(&k2).map(|x| x.as_slice()).unwrap_or(&[]) {
+                            if tf[o] == f && !seen.contains(&o) {
+                                if !all_on(o) {
+                                    return None;
+                                }
+                                seen.insert(o);
+                                ear.push(o);
+                            }
+                        }
+                    }
+                    i += 1;
+                }
+                if ear.len() <= 256 { Some(ear) } else { None }
+            })
+            .collect();
+        if let (Some(e0), Some(e1)) = (&ears[0], &ears[1]) {
+            for ear in [e0, e1] {
+                for &tt in ear {
+                    dead[tt] = true;
+                }
+            }
+            cut += 1;
+        }
+    }
+    if cut == 0 {
+        return Ok(Join { p: np, t3, tf, tuv: tuv_o });
+    }
+    let (mut o3, mut of, mut ouv) = (Vec::new(), Vec::new(), Vec::new());
+    for tt in 0..nt {
+        if dead[tt] {
+            continue;
+        }
+        o3.extend_from_slice(&t3[tt * 3..tt * 3 + 3]);
+        of.push(tf[tt]);
+        ouv.extend_from_slice(&tuv_o[tt * 6..tt * 6 + 6]);
+    }
+    Ok(Join { p: np, t3: o3, tf: of, tuv: ouv })
+}
+
+fn cmp(d: f64) -> std::cmp::Ordering {
+    if d < 0.0 {
+        std::cmp::Ordering::Less
+    } else if d > 0.0 {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
+
+/// `sew(faces, { tol, weld, gap, brep })`: sew faces into one closed, consistently oriented triangle mesh (or say exactly
+/// what stays open). With the solid's exact topology the faces are joined by it; when that cannot be done, or does not
+/// close, by nearness as before (the result's `joined` says which).
+pub fn sew(faces: &[SewFace], o: &SewOpts) -> Result<Sew, Fail> {
+    if faces.is_empty() {
+        return Err(Fail::new("nurbs.err.solid_none"));
+    }
+    let (tol, weld, gap, brep) = (o.tol, o.weld, o.gap, o.brep);
+    let fits = brep.is_some_and(|b| b.faces.len() == faces.len());
+    if fits {
+        if let Some(by_topo) = sew_now(faces, tol, weld, gap, brep, 0.0) {
+            if by_topo.closed {
+                return Ok(by_topo);
+            }
+        }
+    }
+    let Some(first) = sew_now(faces, tol, weld, gap, None, 0.0) else { return Err(Fail::new("nurbs.err.solid_none")) };
+    if first.closed {
+        return Ok(first);
+    }
+    let coarse = || -> Option<Sew> {
+        let r = if fits { sew_now(faces, tol, weld, gap, brep, LOOSE) } else { None };
+        r.filter(|r| r.closed && r.orientable)
+    };
+    if first.triangles > RETRY_TRIANGLES {
+        return Ok(coarse().unwrap_or(first));
+    }
+    for d in RETRY_FINER {
+        if let Some(again) = sew_now(faces, tol / d, Some(first.weld), Some(first.gap), None, 0.0) {
+            if again.closed {
+                return Ok(Sew { tol, ..again });
+            }
+        }
+    }
+    Ok(coarse().unwrap_or(first))
+}
+
+/// A boundary edge of a triangle during the T-junction passes.
+#[derive(Clone, Copy, Debug)]
+struct OpenEdge {
+    n: usize,
+    t: usize,
+    k: usize,
+}
+
+fn sew_now(faces: &[SewFace], tol: f64, weld: Option<f64>, gap: Option<f64>, brep: Option<&Brep>, loose: f64) -> Option<Sew> {
+    let mut p: Vec<f64> = Vec::new();
+    let (mut tri, mut tf, mut tuv): (Vec<usize>, Vec<usize>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
+    let mut face_tris: Vec<Vec<usize>> = Vec::new();
+    for (fi, f) in faces.iter().enumerate() {
+        let tess = t::tessellate(&f.item.surface, f.item.trim.as_ref(), &TessOpts { tol, ..TessOpts::default() });
+        let base = p.len() / 3;
+        for q in &tess.positions {
+            p.extend_from_slice(q);
+        }
+        let mut mine = Vec::new();
+        for ch in tess.indices.chunks(3) {
+            let (a, b, c) = (ch[0] as usize, ch[1] as usize, ch[2] as usize);
+            mine.push(tri.len() / 3);
+            tri.extend_from_slice(&[base + a, base + b, base + c]);
+            tf.push(fi);
+            tuv.extend_from_slice(&[tess.uvs[a][0], tess.uvs[a][1], tess.uvs[b][0], tess.uvs[b][1], tess.uvs[c][0], tess.uvs[c][1]]);
+        }
+        face_tris.push(mine);
+    }
+    let nv = p.len() / 3;
+    let (blo, bhi, bsize) = bbox_of(&p);
+    let w_tol = weld.unwrap_or_else(|| js::max(tol * 0.25, 1e-7 * bsize));
+    let g_tol = gap.unwrap_or_else(|| js::max(tol * 2.0, 1e-6 * bsize));
+    let mut max_gap = 0.0f64;
+    let (mut t3, mut tfo, mut tuvo): (Vec<usize>, Vec<usize>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
+    if let Some(bp) = brep {
+        match topo_join(bp, &p, &tri, &tuv, &face_tris, bsize, tol, loose) {
+            Ok(j) => {
+                p = j.p;
+                t3 = j.t3;
+                tfo = j.tf;
+                tuvo = j.tuv;
+            }
+            Err(_) => return None,
+        }
+    } else {
+        let pt = |p: &[f64], i: usize| [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+        let mut is_b = vec![false; nv];
+        let mut face_edge: HashSet<(usize, usize)> = HashSet::new();
+        for list in &face_tris {
+            let mut cnt: OrdMap<(usize, usize), usize> = OrdMap::new();
+            for &tt in list {
+                for k in 0..3 {
+                    let (a, b) = (tri[tt * 3 + k], tri[tt * 3 + (k + 1) % 3]);
+                    *cnt.entry_or(ekey(a, b), || 0) += 1;
+                }
+            }
+            for (key, n) in &cnt.items {
+                if *n == 1 {
+                    is_b[key.0] = true;
+                    is_b[key.1] = true;
+                    face_edge.insert(*key);
+                }
+            }
+        }
+        // 1. weld boundary vertices (a hash grid of the weld distance)
+        let mut un = uf(nv);
+        let cell = js::max(w_tol, 1e-12);
+        let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
+        let dist =
+            |p: &[f64], a: usize, b: usize| js::hypot3(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]);
+        for vtx in 0..nv {
+            if !is_b[vtx] {
+                continue;
+            }
+            let (ix, iy, iz) =
+                ((p[vtx * 3] / cell).floor() as i64, (p[vtx * 3 + 1] / cell).floor() as i64, (p[vtx * 3 + 2] / cell).floor() as i64);
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let Some(l) = grid.get(&(ix + dx, iy + dy, iz + dz)) else { continue };
+                        for &w in l {
+                            let d = dist(&p, vtx, w);
+                            if d > w_tol {
+                                continue;
+                            }
+                            if d > 1e-9 * bsize && face_edge.contains(&ekey(vtx, w)) {
+                                continue;
+                            }
+                            un.join(vtx, w);
+                            if d > max_gap {
+                                max_gap = d;
+                            }
+                        }
+                    }
+                }
+            }
+            grid.entry((ix, iy, iz)).or_default().push(vtx);
+        }
+        for tt in 0..tf.len() {
+            let (a, b, c) = (un.find(tri[tt * 3]), un.find(tri[tt * 3 + 1]), un.find(tri[tt * 3 + 2]));
+            if a == b || b == c || a == c {
+                continue;
+            }
+            t3.extend_from_slice(&[a, b, c]);
+            tfo.push(tf[tt]);
+            tuvo.extend_from_slice(&tuv[tt * 6..tt * 6 + 6]);
+        }
+        // 2. split open edges at boundary vertices of other faces lying on them (T-junctions), a few passes
+        for _pass in 0..6 {
+            let mut cnt: OrdMap<(usize, usize), OpenEdge> = OrdMap::new();
+            for tt in 0..tfo.len() {
+                for k in 0..3 {
+                    let (a, b) = (t3[tt * 3 + k], t3[tt * 3 + (k + 1) % 3]);
+                    let key = ekey(a, b);
+                    if cnt.contains(&key) {
+                        let i = cnt.idx[&key];
+                        cnt.items[i].1.n += 1;
+                    } else {
+                        cnt.entry_or(key, || OpenEdge { n: 1, t: tt, k });
+                    }
+                }
+            }
+            let mut open: Vec<OpenEdge> = Vec::new();
+            let mut bverts: Vec<usize> = Vec::new();
+            let mut bseen: HashSet<usize> = HashSet::new();
+            for (_, e) in &cnt.items {
+                if e.n == 1 {
+                    open.push(*e);
+                    for x in [t3[e.t * 3 + e.k], t3[e.t * 3 + (e.k + 1) % 3]] {
+                        if bseen.insert(x) {
+                            bverts.push(x);
+                        }
+                    }
+                }
+            }
+            if open.is_empty() {
+                break;
+            }
+            let h = js::max(g_tol * 4.0, bsize / 512.0);
+            let mut eg: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
+            let ck = |q: P3| ((q[0] / h).floor() as i64, (q[1] / h).floor() as i64, (q[2] / h).floor() as i64);
+            for (i, e) in open.iter().enumerate() {
+                let (a, b) = (t3[e.t * 3 + e.k], t3[e.t * 3 + (e.k + 1) % 3]);
+                let (pa, pb) = (pt(&p, a), pt(&p, b));
+                let n = js::min(100000.0, (vdist(pa, pb) / h).ceil() + 1.0) as usize;
+                let mut seen: HashSet<(i64, i64, i64)> = HashSet::new();
+                for sx in 0..=n {
+                    let q = lerp(pa, pb, sx as f64 / n as f64);
+                    let c0 = ck(q);
+                    for dx in -1..=1 {
+                        for dy in -1..=1 {
+                            for dz in -1..=1 {
+                                let k = (c0.0 + dx, c0.1 + dy, c0.2 + dz);
+                                if !seen.insert(k) {
+                                    continue;
+                                }
+                                eg.entry(k).or_default().push(i);
+                            }
+                        }
+                    }
+                }
+            }
+            // open index → [(vertex, s, off)], in insertion order
+            let mut ins: OrdMap<usize, Vec<(usize, f64, f64)>> = OrdMap::new();
+            for &vtx in &bverts {
+                let pp = pt(&p, vtx);
+                let Some(list) = eg.get(&ck(pp)) else { continue };
+                for &i in list {
+                    let e = open[i];
+                    let (a, b) = (t3[e.t * 3 + e.k], t3[e.t * 3 + (e.k + 1) % 3]);
+                    if vtx == a || vtx == b {
+                        continue;
+                    }
+                    let pa = pt(&p, a);
+                    let d = sub(pt(&p, b), pa);
+                    let l2 = dot(d, d);
+                    if !(l2 > 0.0) {
+                        continue;
+                    }
+                    let sv = dot(sub(pp, pa), d) / l2;
+                    if sv <= 0.0 || sv >= 1.0 {
+                        continue;
+                    }
+                    let off = vdist(pp, add(pa, mul(d, sv)));
+                    if off > g_tol || l2.sqrt() * js::min(sv, 1.0 - sv) <= w_tol {
+                        continue;
+                    }
+                    let l = ins.entry_or(i, Vec::new);
+                    if !l.iter().any(|x| x.0 == vtx) {
+                        l.push((vtx, sv, off));
+                    }
+                }
+            }
+            if ins.items.is_empty() {
+                break;
+            }
+            let mut by_tri: HashMap<usize, (usize, usize)> = HashMap::new();
+            for (i, _) in &ins.items {
+                let e = open[*i];
+                by_tri.entry(e.t).or_insert((e.k, *i));
+            }
+            let (mut nt3, mut ntf, mut nuv): (Vec<usize>, Vec<usize>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
+            for tt in 0..tfo.len() {
+                let Some(&(k, oi)) = by_tri.get(&tt) else {
+                    nt3.extend_from_slice(&t3[tt * 3..tt * 3 + 3]);
+                    ntf.push(tfo[tt]);
+                    nuv.extend_from_slice(&tuvo[tt * 6..tt * 6 + 6]);
+                    continue;
+                };
+                let ids = [0, 1, 2].map(|j| t3[tt * 3 + (k + j) % 3]);
+                let uv = [0, 1, 2].map(|j| [tuvo[tt * 6 + ((k + j) % 3) * 2], tuvo[tt * 6 + ((k + j) % 3) * 2 + 1]]);
+                let mut pts = ins.get(&oi).cloned().unwrap_or_default();
+                pts.sort_by(|x, y| cmp(x.1 - y.1));
+                for q in &pts {
+                    if q.2 > max_gap {
+                        max_gap = q.2;
+                    }
+                }
+                let mut chain: Vec<(usize, [f64; 2])> = vec![(ids[0], uv[0])];
+                for q in &pts {
+                    chain.push((q.0, [uv[0][0] + (uv[1][0] - uv[0][0]) * q.1, uv[0][1] + (uv[1][1] - uv[0][1]) * q.1]));
+                }
+                chain.push((ids[1], uv[1]));
+                for j in 0..chain.len() - 1 {
+                    nt3.extend_from_slice(&[chain[j].0, chain[j + 1].0, ids[2]]);
+                    ntf.push(tfo[tt]);
+                    nuv.extend_from_slice(&[chain[j].1[0], chain[j].1[1], chain[j + 1].1[0], chain[j + 1].1[1], uv[2][0], uv[2][1]]);
+                }
+            }
+            t3 = nt3;
+            tfo = ntf;
+            tuvo = nuv;
+        }
+        // 2b. two triangles on the same three points (one from each of two faces) enclose nothing: both go
+        {
+            let mut first: HashMap<[usize; 3], usize> = HashMap::new();
+            let mut dead: HashSet<usize> = HashSet::new();
+            for tt in 0..tfo.len() {
+                let mut vv = [t3[tt * 3], t3[tt * 3 + 1], t3[tt * 3 + 2]];
+                vv.sort();
+                match first.get(&vv).copied() {
+                    Some(o) if tfo[o] != tfo[tt] => {
+                        dead.insert(o);
+                        dead.insert(tt);
+                        first.remove(&vv);
+                    }
+                    Some(_) => {}
+                    None => {
+                        first.insert(vv, tt);
+                    }
+                }
+            }
+            if !dead.is_empty() {
+                let (mut nt3, mut ntf, mut nuv): (Vec<usize>, Vec<usize>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
+                for tt in 0..tfo.len() {
+                    if dead.contains(&tt) {
+                        continue;
+                    }
+                    nt3.extend_from_slice(&t3[tt * 3..tt * 3 + 3]);
+                    ntf.push(tfo[tt]);
+                    nuv.extend_from_slice(&tuvo[tt * 6..tt * 6 + 6]);
+                }
+                t3 = nt3;
+                tfo = ntf;
+                tuvo = nuv;
+            }
+        }
+    }
+    // 3. closed? orientable? (faces turned as wholes so every shared edge is used once each way)
+    let nt = tfo.len();
+    let mut cnt: OrdMap<(usize, usize), Vec<(usize, bool)>> = OrdMap::new();
+    for tt in 0..nt {
+        for k in 0..3 {
+            let (a, b) = (t3[tt * 3 + k], t3[tt * 3 + (k + 1) % 3]);
+            cnt.entry_or(ekey(a, b), Vec::new).push((tt, a < b));
+        }
+    }
+    let (mut open, mut non_manifold) = (0usize, 0usize);
+    let nf = faces.len();
+    let mut adj: Vec<Vec<(usize, bool)>> = vec![Vec::new(); nf];
+    let any_open = faces.iter().any(|f| f.open_at.is_some());
+    let held_open = |key: (usize, usize), f: usize, g: usize, p: &[f64]| -> bool {
+        let Some(oa) = faces[f].open_at.as_ref() else { return false };
+        let list: Vec<&(String, Vec<P3>)> = oa.iter().filter(|o| o.0 == faces[g].id).collect();
+        if list.is_empty() {
+            return false;
+        }
+        let (a, b) = key;
+        let pp = [0, 1, 2].map(|k| (p[a * 3 + k] + p[b * 3 + k]) / 2.0);
+        list.iter().any(|o| {
+            let near = js::max(g_tol * 4.0, bsize / 200.0);
+            for i in 0..o.1.len().saturating_sub(1) {
+                let d = sub(o.1[i + 1], o.1[i]);
+                let l2 = dot(d, d);
+                let tt = if l2 > 0.0 { js::min(1.0, js::max(0.0, dot(sub(pp, o.1[i]), d) / l2)) } else { 0.0 };
+                if vdist(pp, add(o.1[i], mul(d, tt))) <= near {
+                    return true;
+                }
+            }
+            false
+        })
+    };
+    for (key, e) in &cnt.items {
+        if e.len() == 1 {
+            open += 1;
+            continue;
+        }
+        if e.len() > 2 {
+            non_manifold += 1;
+            continue;
+        }
+        if any_open && tfo[e[0].0] != tfo[e[1].0] && held_open(*key, tfo[e[0].0], tfo[e[1].0], &p) {
+            open += 2;
+            continue;
+        }
+        let (x, y) = (e[0], e[1]);
+        adj[tfo[x.0]].push((tfo[y.0], x.1 == y.1));
+        adj[tfo[y.0]].push((tfo[x.0], x.1 == y.1));
+    }
+    let mut flip: Vec<i8> = vec![-1; nf];
+    let mut orientable = true;
+    if let Some(bp) = brep {
+        let mut acc = vec![0.0f64; nf];
+        for tt in 0..nt {
+            let f = tfo[tt];
+            let pp = [0, 1, 2].map(|j| {
+                let i = t3[tt * 3 + j];
+                [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]
+            });
+            let g = cross(sub(pp[1], pp[0]), sub(pp[2], pp[0]));
+            let rec = &bp.surfaces[bp.faces[f].s];
+            let n = match rec {
+                Rec::Nurbs => s::normal(
+                    &faces[f].item.surface,
+                    (tuvo[tt * 6] + tuvo[tt * 6 + 2] + tuvo[tt * 6 + 4]) / 3.0,
+                    (tuvo[tt * 6 + 1] + tuvo[tt * 6 + 3] + tuvo[tt * 6 + 5]) / 3.0,
+                ),
+                Rec::Analytic(a) => an::normal_at(a, mul(add(add(pp[0], pp[1]), pp[2]), 1.0 / 3.0)),
+            };
+            let d = dot(g, n) * f64::from(bp.faces[f].out);
+            if d.is_finite() {
+                acc[f] += d;
+            }
+        }
+        for f in 0..nf {
+            flip[f] = if acc[f] < 0.0 { 1 } else { 0 };
+        }
+        for (_, e) in &cnt.items {
+            if e.len() == 2 && ((e[0].1 != (flip[tfo[e[0].0]] == 1)) == (e[1].1 != (flip[tfo[e[1].0]] == 1))) {
+                orientable = false;
+            }
+        }
+    } else {
+        for f0 in 0..nf {
+            if flip[f0] >= 0 {
+                continue;
+            }
+            flip[f0] = 0;
+            let mut q = vec![f0];
+            while let Some(f) = q.pop() {
+                for &(g, same) in &adj[f] {
+                    let want = if same { 1 - flip[f] } else { flip[f] };
+                    if flip[g] < 0 {
+                        flip[g] = want;
+                        q.push(g);
+                    } else if flip[g] != want {
+                        orientable = false;
+                    }
+                }
+            }
+        }
+    }
+    let mut out = vec![0u32; nt * 3];
+    let mut uv_out = vec![0.0f64; nt * 6];
+    let put = |tt: usize, rev: bool, out: &mut Vec<u32>, uv_out: &mut Vec<f64>| {
+        let o = if rev { [0, 2, 1] } else { [0, 1, 2] };
+        for j in 0..3 {
+            out[tt * 3 + j] = t3[tt * 3 + o[j]] as u32;
+            uv_out[tt * 6 + j * 2] = tuvo[tt * 6 + o[j] * 2];
+            uv_out[tt * 6 + j * 2 + 1] = tuvo[tt * 6 + o[j] * 2 + 1];
+        }
+    };
+    for tt in 0..nt {
+        put(tt, flip[tfo[tt]] == 1, &mut out, &mut uv_out);
+    }
+    let c = [(blo[0] + bhi[0]) / 2.0, (blo[1] + bhi[1]) / 2.0, (blo[2] + bhi[2]) / 2.0];
+    let vol = |out: &[u32], p: &[f64]| {
+        let mut vv = 0.0;
+        for tt in 0..nt {
+            let pp = [0, 1, 2].map(|j| {
+                let i = out[tt * 3 + j] as usize;
+                [p[i * 3] - c[0], p[i * 3 + 1] - c[1], p[i * 3 + 2] - c[2]]
+            });
+            vv += dot(pp[0], cross(pp[1], pp[2])) / 6.0;
+        }
+        vv
+    };
+    let mut volume = vol(&out, &p);
+    if brep.is_none() {
+        let turned = if open == 0 && non_manifold == 0 && orientable { inward(&out, &tfo, &adj, &p) } else { None };
+        if let Some(turned) = turned {
+            for f in 0..nf {
+                if turned[f] {
+                    flip[f] = if flip[f] == 1 { 0 } else { 1 };
+                }
+            }
+            for tt in 0..nt {
+                put(tt, flip[tfo[tt]] == 1, &mut out, &mut uv_out);
+            }
+            volume = vol(&out, &p);
+        } else if volume < 0.0 {
+            for f in 0..nf {
+                flip[f] = if flip[f] == 1 { 0 } else { 1 };
+            }
+            for tt in 0..nt {
+                put(tt, flip[tfo[tt]] == 1, &mut out, &mut uv_out);
+            }
+            volume = -volume;
+        }
+    }
+    let mut area = 0.0;
+    for tt in 0..nt {
+        let pp = [0, 1, 2].map(|j| {
+            let i = out[tt * 3 + j] as usize;
+            [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]
+        });
+        area += vlen(cross(sub(pp[1], pp[0]), sub(pp[2], pp[0]))) / 2.0;
+    }
+    Some(Sew {
+        positions: p,
+        tris: out,
+        tri_face: tfo.iter().map(|x| *x as u32).collect(),
+        corner_uv: uv_out,
+        flipped: flip.iter().map(|x| *x == 1).collect(),
+        closed: open == 0 && non_manifold == 0 && orientable,
+        open_edges: open,
+        non_manifold,
+        orientable,
+        max_gap,
+        volume,
+        area,
+        triangles: nt,
+        tol,
+        weld: w_tol,
+        gap: g_tol,
+        joined: if brep.is_some() { "topology" } else { "nearness" },
+    })
+}
+
+/// `inward(tris, triFace, adj, P)`: per face, whether it has to be turned over (a shell inside an odd number of the others
+/// is a void and faces into itself); None for a single shell.
+fn inward(tris: &[u32], tri_face: &[usize], adj: &[Vec<(usize, bool)>], p: &[f64]) -> Option<Vec<bool>> {
+    let nf = adj.len();
+    let mut shell_of_face = vec![-1i64; nf];
+    let mut n = 0i64;
+    for f0 in 0..nf {
+        if shell_of_face[f0] >= 0 {
+            continue;
+        }
+        let mut q = vec![f0];
+        shell_of_face[f0] = n;
+        while let Some(f) = q.pop() {
+            for &(g, _) in &adj[f] {
+                if shell_of_face[g] < 0 {
+                    shell_of_face[g] = n;
+                    q.push(g);
+                }
+            }
+        }
+        n += 1;
+    }
+    struct Shell {
+        tris: Vec<usize>,
+        lo: P3,
+        hi: P3,
+        volume: f64,
+    }
+    let mut shells: Vec<Shell> =
+        (0..n).map(|_| Shell { tris: Vec::new(), lo: [f64::INFINITY; 3], hi: [f64::NEG_INFINITY; 3], volume: 0.0 }).collect();
+    let at = |vtx: u32| [p[vtx as usize * 3], p[vtx as usize * 3 + 1], p[vtx as usize * 3 + 2]];
+    for (tt, f) in tri_face.iter().enumerate() {
+        shells[shell_of_face[*f] as usize].tris.push(tt);
+    }
+    let used: Vec<usize> = (0..shells.len()).filter(|i| !shells[*i].tris.is_empty()).collect();
+    if used.len() < 2 {
+        return None;
+    }
+    for &si in &used {
+        let sh = &mut shells[si];
+        let o = at(tris[sh.tris[0] * 3]);
+        for &tt in &sh.tris.clone() {
+            let pp = [0, 1, 2].map(|j| at(tris[tt * 3 + j]));
+            for q in &pp {
+                for k in 0..3 {
+                    sh.lo[k] = js::min(sh.lo[k], q[k]);
+                    sh.hi[k] = js::max(sh.hi[k], q[k]);
+                }
+            }
+            sh.volume += dot(sub(pp[0], o), cross(sub(pp[1], o), sub(pp[2], o))) / 6.0;
+        }
+    }
+    let dir = [0.5377, 0.6229, 0.5683];
+    let holds = |sh: &Shell, pt: P3| -> bool {
+        if (0..3).any(|k| pt[k] < sh.lo[k] || pt[k] > sh.hi[k]) {
+            return false;
+        }
+        let mut hits = 0;
+        for &tt in &sh.tris {
+            let a = at(tris[tt * 3]);
+            let e1 = sub(at(tris[tt * 3 + 1]), a);
+            let e2 = sub(at(tris[tt * 3 + 2]), a);
+            let h = cross(dir, e2);
+            let det = dot(e1, h);
+            if det.abs() < 1e-300 {
+                continue;
+            }
+            let r = sub(pt, a);
+            let u = dot(r, h) / det;
+            if !(0.0..=1.0).contains(&u) {
+                continue;
+            }
+            let q = cross(r, e1);
+            let vv = dot(dir, q) / det;
+            if vv >= 0.0 && u + vv <= 1.0 && dot(e2, q) / det > 0.0 {
+                hits += 1;
+            }
+        }
+        hits % 2 == 1
+    };
+    let turn: Vec<bool> = (0..shells.len())
+        .map(|si| {
+            let sh = &shells[si];
+            if sh.tris.is_empty() {
+                return false;
+            }
+            let tries: Vec<P3> = (0..5usize).map(|i| at(tris[sh.tris[i * sh.tris.len() / 5] * 3])).collect();
+            let mut depth = 0;
+            for &oi in &used {
+                if oi == si {
+                    continue;
+                }
+                let o = &shells[oi];
+                if (0..3).all(|k| sh.lo[k] >= o.lo[k]) && (0..3).all(|k| sh.hi[k] <= o.hi[k]) && tries.iter().all(|pt| holds(o, *pt)) {
+                    depth += 1;
+                }
+            }
+            (sh.volume < 0.0) != (depth % 2 == 1)
+        })
+        .collect();
+    Some(shell_of_face.iter().map(|i| turn[*i as usize]).collect())
+}
+
+/// The numbers of a sewn mesh (`sewReport`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SewReport {
+    pub joined: &'static str,
+    pub closed: bool,
+    pub open_edges: usize,
+    pub non_manifold: usize,
+    pub orientable: bool,
+    pub max_gap: f64,
+    pub volume: f64,
+    pub area: f64,
+    pub triangles: usize,
+    pub tol: f64,
+}
+/// `sewReport(sw)`.
+pub fn sew_report(sw: &Sew) -> SewReport {
+    SewReport {
+        joined: sw.joined,
+        closed: sw.closed,
+        open_edges: sw.open_edges,
+        non_manifold: sw.non_manifold,
+        orientable: sw.orientable,
+        max_gap: sw.max_gap,
+        volume: sw.volume,
+        area: sw.area,
+        triangles: sw.triangles,
+        tol: sw.tol,
+    }
+}
+/// `round(x, d)`: to `d` decimals.
+fn round_to(x: f64, d: i32) -> f64 {
+    js::round(x * 10f64.powi(d)) / 10f64.powi(d)
+}
+/// `mustClose(sw, name)`: refuse with `nurbs.err.solid_open` when the mesh is not closed. (The JS reads `sw.gap`, the
+/// weld gap the sewing used; it is the `gap` figure here.)
+pub fn must_close(sw: &Sew, name: &str) -> Result<(), Fail> {
+    if sw.closed {
+        return Ok(());
+    }
+    Err(Fail::with(
+        "nurbs.err.solid_open",
+        vec![
+            ("name", FailVar::Text(name.to_string())),
+            ("edges", FailVar::Num((sw.open_edges + sw.non_manifold + if sw.orientable { 0 } else { 1 }) as f64)),
+            ("gap", FailVar::Num(round_to(sw.gap, 4))),
+            ("tol", FailVar::Num(sw.tol)),
+        ],
+    ))
+}
+
+/// `volumeInBounds(op, va, vb, v, slack)`: whether the volume `v` of the result of `op` on volumes `va` and `vb` is possible.
+pub fn volume_in_bounds(op: &str, va: f64, vb: f64, vv: f64, slack: f64) -> bool {
+    let sl = slack + 1e-6 * (va.abs() + vb.abs());
+    let lo = match op {
+        "union" => js::max(va, vb),
+        "subtract" => va - vb,
+        _ => 0.0,
+    };
+    let hi = match op {
+        "union" => va + vb,
+        "subtract" => va,
+        _ => js::min(va, vb),
+    };
+    vv.is_finite() && vv >= lo - sl && vv <= hi + sl
+}
+
+/// `cleanId(x)`: an id is 1 to 64 of `A-Za-z0-9_.-`.
+pub fn clean_id(x: &serde_json::Value) -> Option<String> {
+    let s = x.as_str()?;
+    let n = s.len();
+    let ok = (1..=64).contains(&n) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'-');
+    ok.then(|| s.to_string())
+}
+
+/// `cleanName(x)`: control and bidi-control characters removed, at most 200 UTF-16 units; "" for a non-string.
+pub fn clean_name(x: &serde_json::Value) -> String {
+    let Some(s) = x.as_str() else { return String::new() };
+    let kept: String = s
+        .chars()
+        .filter(|c| {
+            let u = *c as u32;
+            !(u <= 0x1f
+                || (0x7f..=0x9f).contains(&u)
+                || u == 0x200e
+                || u == 0x200f
+                || (0x202a..=0x202e).contains(&u)
+                || (0x2066..=0x2069).contains(&u))
+        })
+        .collect();
+    let units: Vec<u16> = kept.encode_utf16().take(200).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// One opened edge of a sheet: two face ids (sorted) and an optional index 0 to 63.
+pub type OpenPair = (String, String, Option<i64>);
+
+/// `cleanOpen(x, faces)` (MW.1724): a sheet's opened edges, two different faces of the sheet, each entry once.
+pub fn clean_open(x: &serde_json::Value, faces: &[String]) -> Vec<OpenPair> {
+    let Some(arr) = x.as_array() else { return Vec::new() };
+    let mut out: OrdMap<String, OpenPair> = OrdMap::new();
+    for r in arr.iter().take(5000) {
+        let Some(row) = r.as_array() else { continue };
+        let (Some(a), Some(b)) = (row.first().and_then(|x| x.as_str()), row.get(1).and_then(|x| x.as_str())) else { continue };
+        if !faces.iter().any(|f| f == a) || !faces.iter().any(|f| f == b) || a == b {
+            continue;
+        }
+        let (lo, hi) = if a.encode_utf16().cmp(b.encode_utf16()) == std::cmp::Ordering::Greater { (b, a) } else { (a, b) };
+        let k = row.get(2).and_then(|x| x.as_f64()).filter(|k| k.fract() == 0.0 && *k >= 0.0 && *k < 64.0).map(|k| k as i64);
+        let key = match k {
+            Some(k) => format!("{lo}|{hi}|{k}"),
+            None => format!("{lo}|{hi}"),
+        };
+        let pair = (lo.to_string(), hi.to_string(), k);
+        if out.contains(&key) {
+            let i = out.idx[&key];
+            out.items[i].1 = pair;
+        } else {
+            out.entry_or(key, || pair);
+        }
+    }
+    out.items.into_iter().map(|(_, p)| p).collect()
+}

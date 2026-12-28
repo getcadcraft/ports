@@ -150,11 +150,14 @@ pub struct ASurf {
     pub a: f64,
     pub big_r: f64,
     pub pc: f64,
+    /// A torus's TUBE chart (0.17, s-3329: a face between two circles that go round the tube): the turned angle is φ
+    /// (round the tube) and the other coordinate is −θ. Only `nurbs_brep::to_faces` makes such a record.
+    pub tube: bool,
 }
 
 impl ASurf {
     fn blank(kind: SurfKind, o: V3, x: V3, y: V3) -> ASurf {
-        ASurf { kind, o, x, y, z: [0.0; 3], n: [0.0; 3], r: 0.0, a: 0.0, big_r: 0.0, pc: 0.0 }
+        ASurf { kind, o, x, y, z: [0.0; 3], n: [0.0; 3], r: 0.0, a: 0.0, big_r: 0.0, pc: 0.0, tube: false }
     }
     pub fn plane(o: V3, x: V3, y: V3, n: V3) -> ASurf {
         ASurf { n, ..ASurf::blank(SurfKind::Plane, o, x, y) }
@@ -211,6 +214,8 @@ pub struct Spline {
     pub curve: Curve,
     pub dev: f64,
     pub sc: f64,
+    /// A fitted edge (the JS `fitted: true`); false = a patch's own iso-curve, in closed form (brep.js `cleanBrep`).
+    pub fitted: bool,
 }
 
 /// A curve record: line `{p, d}`, circle / ellipse `{c, x, y, a, b}`, `ssi`, `bspline`.
@@ -516,7 +521,7 @@ pub fn ssi_curve(a: ASurf, b: ASurf, sg: f64, mode: SsiMode, m: f64, d: f64, lo:
 pub fn bspline_curve(curve: Curve, dev: f64) -> ACurve {
     let (a, b) = c::domain(&curve);
     let sc = jmax(1e-12, c::arc_length(&curve, None, None) / (b - a));
-    ACurve::Bspline(Box::new(Spline { curve, dev, sc }))
+    ACurve::Bspline(Box::new(Spline { curve, dev, sc, fitted: true }))
 }
 
 pub fn cpoint(cv: &ACurve, t: f64) -> V3 {
@@ -724,6 +729,7 @@ pub fn at(r: &ASurf, a: f64, b: f64) -> V3 {
         SurfKind::Plane => add(r.o, comb(r.x, a, r.y, b)),
         SurfKind::Cylinder => add(r.o, comb(e3(r, a), r.r, r.z, b)),
         SurfKind::Cone => add(r.o, comb(r.z, b * r.a.jcos(), e3(r, a), b * r.a.jsin())),
+        SurfKind::Torus if r.tube => add(r.o, comb(e3(r, -b), r.big_r + r.r * a.jcos(), r.z, r.r * a.jsin())),
         SurfKind::Torus => add(r.o, comb(e3(r, a), r.big_r + r.r * b.jcos(), r.z, r.r * b.jsin())),
         SurfKind::Sphere => add(r.o, comb(e3(r, a), r.r * b.jcos(), r.z, r.r * b.jsin())),
     }
@@ -742,6 +748,10 @@ pub fn chart(r: &ASurf, p: V3) -> [f64; 2] {
     match r.kind {
         SurfKind::Cylinder => [th, h],
         SurfKind::Cone => [th, h * r.a.jcos() + hypot(qx, qy) * r.a.jsin()],
+        SurfKind::Torus if r.tube => {
+            let pc = r.pc;
+            [h.jatan2(hypot(qx, qy) - r.big_r), pc + wrap_pi(-th - pc)]
+        }
         SurfKind::Torus => {
             let pc = r.pc;
             [th, pc + wrap_pi(h.jatan2(hypot(qx, qy) - r.big_r) - pc)]
@@ -2583,6 +2593,22 @@ pub fn plane_patch(rec: &ASurf, r: [f64; 4]) -> Patch {
 /// The patch θa…θb (at most one turn) × w0…w1 of a cylinder (w = h), cone (w = s ≥ 0), sphere or torus (w = φ).
 pub fn rev_patch(rec: &ASurf, r: [f64; 4]) -> Result<Patch, &'static str> {
     let [ta, tb, w0, w1] = r;
+    if rec.kind == SurfKind::Torus && rec.tube {
+        // the tube chart: φ = ta … tb round the tube (u), θ = −w1 … −w0 round the axis (v)
+        let xt = e3(rec, -w1);
+        let surface = k::revolve(&c::arc(add(rec.o, mul(xt, rec.big_r)), xt, rec.z, rec.r, ta, tb)?, rec.o, rec.z, w1 - w0)?;
+        let map = UvMap {
+            swap: true,
+            ath: ArcMap { sweep: tb - ta, n: (surface.cvs.len() as f64 - 1.0) / 2.0, dom: [0.0, 1.0] },
+            th0: ta,
+            dir: 1.0,
+            aph: ArcMap { sweep: w1 - w0, n: (surface.cvs.first().map_or(0.0, |q| q.len() as f64) - 1.0) / 2.0, dom: [0.0, 1.0] },
+            ph0: w1,
+            sig: -1.0,
+            ..UvMap::blank(MapType::Sph)
+        };
+        return Ok(Patch { surface, map });
+    }
     let sweep = tb - ta;
     let xx = e3(rec, ta);
     let yy = cross(rec.z, xx);
