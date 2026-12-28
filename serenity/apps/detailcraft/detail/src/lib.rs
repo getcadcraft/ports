@@ -62,6 +62,7 @@ pub mod fem_stories;
 pub mod fem_tet10;
 pub mod field_details;
 pub mod foundation;
+pub mod freeroom;
 pub mod frame_concrete;
 pub mod frame_design;
 pub mod frame_design_aisc;
