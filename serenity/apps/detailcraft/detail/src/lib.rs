@@ -124,6 +124,7 @@ pub mod plate_shape;
 pub mod plate_solve;
 pub mod prep;
 pub mod profiles;
+pub mod purlin;
 pub mod rc;
 pub mod rc_design;
 pub mod rc_detail;
