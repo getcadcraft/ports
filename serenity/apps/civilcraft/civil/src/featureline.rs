@@ -106,17 +106,22 @@ pub fn clean_feature(o: &Value, units: &str) -> Option<Feature> {
         pts.push(P3 { x, y, z: fin(p.get("z")).filter(|z| z.abs() < 1e6).unwrap_or(0.0) });
         bulges.push(ok_bulge(fin(p.get("b"))));
     }
-    // the last vertex of an open line has no segment: no bulge (featureline.js clean)
-    if o.get("closed") != Some(&Value::Bool(true))
-        && let Some(l) = bulges.last_mut()
-    {
-        *l = 0.0;
-    }
     if pts.len() < 2 {
         return None;
     }
     let d = feature_defaults(units);
-    let closed = o.get("closed") == Some(&Value::Bool(true)) && pts.len() >= 3;
+    // two arcs make a circle (0.6 WL.24)
+    let closed = o.get("closed") == Some(&Value::Bool(true)) && (pts.len() >= 3 || (pts.len() == 2 && bulges.iter().all(|b| *b != 0.0)));
+    // a bulge needs a segment with length after it (and none after the last vertex of an open line)
+    let n_pts = pts.len();
+    for i in 0..n_pts {
+        let (a, q) = (pt_of(&pts, i), pt_of(&pts, (i + 1) % n_pts));
+        if bulges.get(i).is_some_and(|b| *b != 0.0) && ((!closed && i == n_pts - 1) || !(seg_len(&a, &q) > 1e-12)) {
+            if let Some(b) = bulges.get_mut(i) {
+                *b = 0.0;
+            }
+        }
+    }
     let id_s = crate::js::string_of(o.get("id"));
     let id_ok = id_s.len() >= 2
         && id_s.len() <= 10
@@ -143,6 +148,9 @@ pub fn clean_feature(o: &Value, units: &str) -> Option<Feature> {
     })
 }
 
+fn pt_of(pts: &[P3], i: usize) -> P3 {
+    pts.get(i).copied().unwrap_or(P3 { x: f64::NAN, y: f64::NAN, z: f64::NAN })
+}
 fn seg_len(a: &P3, b: &P3) -> f64 {
     hypot(b.x - a.x, b.y - a.y)
 }
