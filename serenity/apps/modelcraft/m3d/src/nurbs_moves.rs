@@ -263,6 +263,7 @@ pub enum Kept {
     Error { key: &'static str, vars: Vec<(&'static str, String)> },
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Found {
     Item(Item),
     Stale(Doc),

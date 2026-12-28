@@ -99,6 +99,7 @@ pub struct UvPt {
     pub off: f64,
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Mode {
     Exact(ASurf, UvMap),
     Table { t0: f64, t1: f64, tab: Vec<[f64; 2]> },

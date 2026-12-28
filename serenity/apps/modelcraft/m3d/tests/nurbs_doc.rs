@@ -365,7 +365,9 @@ fn kept_moves_match_the_js() {
     let mut second = copy["items"][0].clone();
     second["id"] = json!("m2");
     second["name"] = json!("");
-    copy["items"].as_array_mut().map(|a| a.push(second));
+    if let Some(a) = copy["items"].as_array_mut() {
+        a.push(second);
+    }
     let t = mv::tidy(&doc_of(&copy));
     same("tidyCopy", &json!({ "doc": to_json(&t.0), "baked": t.1 }), &m["tidyCopy"]);
     let mut face = raw_cur.clone();

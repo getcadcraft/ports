@@ -559,3 +559,456 @@ pub fn edge_curve_of(e: &EdgeIn, tol: f64) -> Result<EdgePiece, Fail> {
     let (curve, dev) = f::curve_from_polyline(&e.points, tol, std::f64::consts::PI / 6.0).map_err(code)?;
     Ok(EdgePiece { curve, kind: "fit", radius: None, deviation: Some(dev) })
 }
+
+// ------------------------------------------------------------------------------------------------ commands on a patch set (nurbs/doc.js)
+
+use crate::nurbs_doc::{self as dc, Doc, Geom};
+use crate::nurbs_onsurface as os;
+use serde_json::{Value, json};
+
+fn no_item(id: &str) -> Fail {
+    Fail::with("nurbs.err.no_item", vec![("id", FailVar::Text(id.to_string()))])
+}
+/// `addNew(doc, kind, g, name)`: the geometry added as a new item; the new document and its id.
+pub fn add_new(doc: &Doc, geom: Geom, name: &str) -> (Doc, String) {
+    dc::add(doc, geom, name, None)
+}
+/// `replaced(doc, id, g)`: the item's geometry replaced.
+pub fn replaced(doc: &Doc, id: &str, geom: Geom) -> Result<Doc, Fail> {
+    dc::replace(doc, id, geom)
+}
+/// `geo(doc, id, 'curve')`: the curve of an item (`nurbs.err.no_item` when there is none or it is a surface).
+pub fn geo_curve<'a>(doc: &'a Doc, id: &str) -> Result<&'a Curve, Fail> {
+    dc::item(doc, id).and_then(|i| i.curve()).ok_or_else(|| no_item(id))
+}
+/// `geo(doc, id, 'surface')`.
+pub fn geo_surface<'a>(doc: &'a Doc, id: &str) -> Result<&'a Surface, Fail> {
+    dc::item(doc, id).and_then(|i| i.surface()).ok_or_else(|| no_item(id))
+}
+
+/// A neighbour of a rail: a surface and one of its edges.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RailNb {
+    pub surface: String,
+    pub edge: String,
+}
+
+/// `railNeighbour(doc, id, rail, given, tol)` (MW.1379): the given neighbour, or the first surface of the document with an edge
+/// lying on the rail (both ways round); `None` when there is none.
+pub fn rail_neighbour(doc: &Doc, id: &str, rail: &Curve, given: Option<(&str, &str)>, tol: f64) -> Result<Option<RailNb>, Fail> {
+    if let Some((gs, ge)) = given {
+        match dc::item(doc, gs) {
+            Some(it) if it.is_surface() && gs != id => {}
+            _ => return Err(no_item(gs)),
+        }
+        if !crate::nurbs_continuity::EDGES.contains(&ge) {
+            return Err(Fail::new("nurbs.err.edge"));
+        }
+        return Ok(Some(RailNb { surface: gs.to_string(), edge: ge.to_string() }));
+    }
+    for it in dc::surfaces(doc) {
+        if it.id == id {
+            continue;
+        }
+        let Some(sf) = it.surface() else { continue };
+        for e in crate::nurbs_continuity::EDGES {
+            let cv = s::edge_curve(sf, e).map_err(code)?;
+            if farthest(rail, &cv) <= tol && farthest(&cv, rail) <= tol {
+                return Ok(Some(RailNb { surface: it.id.clone(), edge: e.to_string() }));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// A face Extend surface goes up to: a surface and its trim.
+#[derive(Clone, Debug)]
+pub struct ExtendFace {
+    pub surface: Surface,
+    pub trim: Option<Trim>,
+}
+/// What Extend surface is to go up to.
+#[derive(Clone, Debug)]
+pub enum ExtendTarget {
+    Plane { o: [f64; 3], n: [f64; 3] },
+    Surfaces(Vec<ExtendFace>),
+    Curve(Curve),
+}
+/// The options `extendTarget` reads.
+#[derive(Clone, Debug)]
+pub struct ExtendOpts<'a> {
+    /// `x`, `y`, `z` or `pick`.
+    pub against: &'a str,
+    /// `Number(o.planeAt)`.
+    pub plane_at: f64,
+    /// The surface being extended.
+    pub surface: &'a str,
+    /// `o.target`: an item or solid id, `{ surfaces: [{ surface, trim }] }` or `{ plane: { o, n } }`.
+    pub target: &'a Value,
+}
+
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+fn vec3_of(v: &Value) -> Option<[f64; 3]> {
+    let a = v.as_array()?;
+    if a.len() != 3 {
+        return None;
+    }
+    let mut o = [0.0; 3];
+    for k in 0..3 {
+        let x = a[k].as_f64()?;
+        if !x.is_finite() {
+            return None;
+        }
+        o[k] = x;
+    }
+    Some(o)
+}
+
+/// `extendTarget(doc, o)` (MW.1624): what Extend surface is to go up to.
+pub fn extend_target(doc: &Doc, o: &ExtendOpts) -> Result<ExtendTarget, Fail> {
+    if o.against != "pick" {
+        let i = ["x", "y", "z"].iter().position(|a| *a == o.against);
+        let at = o.plane_at;
+        let Some(i) = i.filter(|_| at.is_finite() && at.abs() <= 1e6) else { return Err(Fail::new("nurbs.err.extend_opt")) };
+        let mut axis = [0.0; 3];
+        let mut point = [0.0; 3];
+        axis[i] = 1.0;
+        point[i] = at;
+        return Ok(ExtendTarget::Plane { o: point, n: axis });
+    }
+    let t = o.target;
+    if let Some(ts) = t.as_str() {
+        if ts == o.surface {
+            return Err(Fail::new("nurbs.err.extend_self"));
+        }
+        let face = |i: &dc::Item| -> Option<ExtendFace> { i.surface().map(|sf| ExtendFace { surface: sf.clone(), trim: i.trim.clone() }) };
+        let it = dc::item(doc, ts);
+        let body = crate::nurbs_solid::solid(doc, ts).or_else(|| it.and_then(|_| crate::nurbs_solid::solid_of(doc, ts)));
+        if let Some(b) = body {
+            if b.faces.iter().any(|f| f == o.surface) {
+                return Err(Fail::new("nurbs.err.extend_self"));
+            }
+            let faces = crate::nurbs_solid::faces_of(doc, &b.id)?;
+            return Ok(ExtendTarget::Surfaces(faces.into_iter().filter_map(face).collect()));
+        }
+        if let Some(it) = it {
+            if let Some(cv) = it.curve() {
+                return Ok(ExtendTarget::Curve(cv.clone()));
+            }
+            if let Some(f) = face(it) {
+                return Ok(ExtendTarget::Surfaces(vec![f]));
+            }
+        }
+        return Err(Fail::new("nurbs.err.extend_target"));
+    }
+    if let Some(list) = t.get("surfaces").and_then(|x| x.as_array())
+        && !list.is_empty()
+        && list.len() <= 2000
+    {
+        let mut out = Vec::new();
+        for f in list {
+            let surface = crate::nurbs_json::clean_surface(&f["surface"], c::MAX_CVS)?;
+            let trim = if truthy(&f["trim"]) { crate::nurbs_json::clean_trim(&f["trim"], &surface)? } else { None };
+            out.push(ExtendFace { surface, trim });
+        }
+        return Ok(ExtendTarget::Surfaces(out));
+    }
+    if let Some(p) = t.get("plane")
+        && let (Some(po), Some(pn)) = (vec3_of(&p["o"]), vec3_of(&p["n"]))
+        && js::hypot(&pn) > 1e-9
+    {
+        return Ok(ExtendTarget::Plane { o: po, n: pn });
+    }
+    if truthy(&t["mesh"]) {
+        return Err(Fail::new("nurbs.err.extend_mesh"));
+    }
+    Err(Fail::new("nurbs.err.extend_target"))
+}
+
+/// `closingSet(doc)`: the shown surfaces when together they close into one solid, else `None`.
+pub fn closing_set(doc: &Doc) -> Option<Vec<String>> {
+    let list: Vec<&dc::Item> = dc::surfaces(doc).into_iter().filter(|i| !i.hidden).collect();
+    if list.len() < 2 || list.len() > 120 {
+        return None;
+    }
+    let faces: Vec<crate::nurbs_solid::SewFace> = list
+        .iter()
+        .filter_map(|i| {
+            i.surface().map(|sf| crate::nurbs_solid::SewFace {
+                item: crate::nurbs_brep::Item { surface: sf.clone(), trim: i.trim.clone() },
+                id: i.id.clone(),
+                open_at: None,
+            })
+        })
+        .collect();
+    match crate::nurbs_solid::sew(&faces, &crate::nurbs_solid::SewOpts::default()) {
+        Ok(sw) if sw.closed => Some(list.iter().map(|i| i.id.clone()).collect()),
+        _ => None,
+    }
+}
+
+/// The picked face of `onSurfaceCurve`'s `o.face`: a part face handed over by the host.
+#[derive(Clone, Debug)]
+pub struct HostFace {
+    pub surface: Surface,
+    pub trim: Option<Trim>,
+    pub name: Option<String>,
+}
+/// The options `onSurfaceCurve` reads.
+#[derive(Clone, Debug, Default)]
+pub struct OnSurfaceOpts {
+    pub surface: Option<String>,
+    pub face: Option<HostFace>,
+    /// An item made this way: it is rebuilt in place.
+    pub curve: Option<String>,
+    pub uv: Vec<[f64; 2]>,
+    pub tol: f64,
+    pub closed: bool,
+    pub start_to: Option<String>,
+    pub start_match: Option<String>,
+    pub end_to: Option<String>,
+    pub end_match: Option<String>,
+    pub name: Option<String>,
+}
+/// `report` of `onSurfaceCurve`.
+#[derive(Clone, Debug)]
+pub struct OnSurfaceReport {
+    pub points: usize,
+    pub closed: bool,
+    pub deviation: f64,
+    pub tol: f64,
+    pub length: f64,
+    pub face: bool,
+    pub joints: Vec<os::Joint>,
+}
+
+/// `onSurfaceCurve(doc, o, words)` (MW.755): a curve drawn on a surface of the set, or on a part face handed over by the host
+/// (added to the set in the same step). `words`: the name template (`Curve on {surface}`).
+pub fn on_surface_curve(doc: &Doc, o: &OnSurfaceOpts, words: Option<&str>) -> Result<(Doc, String, OnSurfaceReport), Fail> {
+    let template = words.unwrap_or("Curve on {surface}");
+    let mut out = doc.clone();
+    let mut sid = o.surface.clone().filter(|x| !x.is_empty());
+    let mut face = false;
+    if sid.is_none()
+        && let Some(f) = &o.face
+    {
+        let nm = f.name.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| "Face".to_string());
+        let (d1, id) = dc::add(&out, Geom::Surface(f.surface.clone()), &nm, None);
+        out = match &f.trim {
+            Some(tr) => dc::set_trim(&d1, &id, Some(&crate::nurbs_json::trim_json(tr)))?,
+            None => d1,
+        };
+        sid = Some(id);
+        face = true;
+    }
+    let Some(sid) = sid else {
+        return Err(Fail::with("nurbs.err.need", vec![("kind", FailVar::Text("surface".to_string())), ("n", FailVar::Num(1.0))]));
+    };
+    let surf = geo_surface(&out, &sid)?.clone();
+    let own = o.curve.as_deref();
+    let end = |to: &Option<String>, cont: &Option<String>| -> Result<Option<(Curve, String, &'static str)>, Fail> {
+        let Some(to) = to.as_deref().filter(|x| !x.is_empty()) else { return Ok(None) };
+        let mut parts = to.split('.');
+        let (id, sub) = (parts.next().unwrap_or(""), parts.next());
+        if Some(id) == own || !matches!(sub, Some("start" | "end")) {
+            return Err(Fail::new("nurbs.err.onsurf_match_self"));
+        }
+        let cv = geo_curve(&out, id)?.clone();
+        let cont = match cont.as_deref() {
+            Some("G0") => "G0",
+            Some("G2") => "G2",
+            _ => "G1",
+        };
+        Ok(Some((cv, sub.unwrap_or("").to_string(), cont)))
+    };
+    let st = end(&o.start_to, &o.start_match)?;
+    let en = end(&o.end_to, &o.end_match)?;
+    let sm = st.as_ref().map(|(cv, e, ct)| os::EndMatch { curve: cv, end: e, cont: ct });
+    let em = en.as_ref().map(|(cv, e, ct)| os::EndMatch { curve: cv, end: e, cont: ct });
+    let r = os::fit_on_surface(&surf, &o.uv, o.tol, o.closed, sm.as_ref(), em.as_ref())?;
+    let existing = own.filter(|id| dc::item(&out, id).is_some_and(|i| i.is_curve()));
+    let id = match existing {
+        Some(id) => {
+            out = replaced(&out, id, Geom::Curve(r.curve.clone()))?;
+            id.to_string()
+        }
+        None => {
+            let sname = dc::item(&out, &sid).map(|i| i.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| sid.clone());
+            let nm = match &o.name {
+                Some(n) if !n.is_empty() => n.clone(),
+                _ => template.replace("{surface}", &sname),
+            };
+            let (d2, id) = add_new(&out, Geom::Curve(r.curve.clone()), &nm);
+            out = d2;
+            id
+        }
+    };
+    let on = json!({ "surface": sid, "uv": r.uv, "closed": r.closed, "tol": o.tol, "startTo": o.start_to, "startMatch": o.start_match, "endTo": o.end_to, "endMatch": o.end_match });
+    out = dc::set_on(&out, &id, &on)?;
+    let report = OnSurfaceReport {
+        points: r.uv.len(),
+        closed: r.closed,
+        deviation: r.deviation,
+        tol: o.tol,
+        length: r.length,
+        face,
+        joints: r.joints.clone(),
+    };
+    Ok((out, id, report))
+}
+
+/// One face a host hands over to Edge curves: whether it is flat and its edges.
+#[derive(Clone, Debug)]
+pub struct HostFaceEdges {
+    pub flat: bool,
+    pub edges: Vec<EdgeIn>,
+}
+/// What a host hands to `edgeCurves`: loose edges, faces and the words for the names.
+#[derive(Clone, Debug, Default)]
+pub struct EdgeHost {
+    pub edges: Vec<EdgeIn>,
+    pub faces: Vec<HostFaceEdges>,
+    /// Overrides of the default words (`line`, `arc`, `circle`, `fit`, `side`, `joined`, `border`).
+    pub names: Vec<(String, String)>,
+}
+/// The options `edgeCurves` reads.
+#[derive(Clone, Debug)]
+pub struct EdgeCurveOpts {
+    pub tol: f64,
+    pub holes: bool,
+    /// Surfaces of the set whose borders are taken.
+    pub surfaces: Vec<String>,
+}
+/// `report` of `edgeCurves`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeReport {
+    pub count: usize,
+    pub closed: usize,
+    pub edges: usize,
+    pub radii: Vec<f64>,
+    pub fitted: usize,
+    pub max_deviation: f64,
+    pub holes_left: usize,
+}
+
+/// `edgeCurves(doc, o, host)` (MW.259): plain curves from the borders of picked surfaces and from the edges and faces a host
+/// hands over; edges that meet end to end become one curve. The new document, the ids made and the report.
+pub fn edge_curves(doc: &Doc, o: &EdgeCurveOpts, host: Option<&EdgeHost>) -> Result<(Doc, Vec<String>, EdgeReport), Fail> {
+    let word = |k: &str, d: &str| -> String {
+        host.and_then(|h| h.names.iter().rev().find(|(n, _)| n == k).map(|(_, v)| v.clone())).unwrap_or_else(|| d.to_string())
+    };
+    let names = [
+        ("line", word("line", "Line")),
+        ("arc", word("arc", "Arc")),
+        ("circle", word("circle", "Circle")),
+        ("fit", word("fit", "Edge curve")),
+        ("side", word("side", "Border")),
+    ];
+    let joined = word("joined", "Joined edges");
+    let border = word("border", "Border");
+    let name_of = |k: &str| names.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()).unwrap_or_default();
+    let tol = o.tol;
+    let join_tol = js::max(tol, 1e-3);
+    let mut made: Vec<(Curve, String)> = Vec::new();
+    let mut radii: Vec<f64> = Vec::new();
+    let mut fitted: Vec<f64> = Vec::new();
+    let mut edges = 0usize;
+    let mut left = 0usize;
+    let mut note = |pieces: &[&EdgePiece]| {
+        for p in pieces {
+            edges += 1;
+            if let Some(r) = p.radius.filter(|r| *r != 0.0) {
+                let rr = round4(r);
+                if !radii.contains(&rr) {
+                    radii.push(rr);
+                }
+            }
+            if p.kind == "fit" {
+                fitted.push(p.deviation.unwrap_or(f64::NAN));
+            }
+        }
+    };
+    let named = |p: &EdgePiece| -> String {
+        match p.radius.filter(|r| *r != 0.0) {
+            Some(r) => format!("{} R{}", name_of(p.kind), js::num_str(round4(r))),
+            None => name_of(p.kind),
+        }
+    };
+    let mut loose: Vec<EdgePiece> = Vec::new();
+    for e in host.map(|h| h.edges.as_slice()).unwrap_or(&[]) {
+        loose.push(edge_curve_of(e, tol)?);
+    }
+    note(&loose.iter().collect::<Vec<_>>());
+    let curves: Vec<Curve> = loose.iter().map(|p| p.curve.clone()).collect();
+    for run in chain(&curves, join_tol)? {
+        let nm = if run.members.len() > 1 { joined.clone() } else { named(&loose[run.members[0]]) };
+        made.push((run.curve, nm));
+    }
+    for face in host.map(|h| h.faces.as_slice()).unwrap_or(&[]) {
+        let mut pieces: Vec<EdgePiece> = Vec::new();
+        for e in &face.edges {
+            pieces.push(edge_curve_of(e, tol)?);
+        }
+        let pc: Vec<Curve> = pieces.iter().map(|p| p.curve.clone()).collect();
+        let mut runs = chain(&pc, join_tol)?;
+        if face.flat && !o.holes && runs.len() > 1 {
+            let area: Vec<f64> = runs.iter().map(|r| loop_area(&r.curve)).collect();
+            let mx = area.iter().copied().fold(f64::NEG_INFINITY, js::max);
+            let big = area.iter().position(|a| *a == mx).unwrap_or(0);
+            left += runs.len() - 1;
+            runs = vec![runs.swap_remove(big)];
+        }
+        for run in runs {
+            note(&run.members.iter().map(|&i| &pieces[i]).collect::<Vec<_>>());
+            let nm = if run.members.len() > 1 { border.clone() } else { named(&pieces[run.members[0]]) };
+            made.push((run.curve, nm));
+        }
+    }
+    for id in &o.surfaces {
+        let it = dc::item(doc, id).filter(|i| i.is_surface()).ok_or_else(|| no_item(id))?;
+        let sf = it.surface().ok_or_else(|| no_item(id))?;
+        let pieces = surface_border(sf, it.trim.as_ref(), tol, o.holes)?;
+        for p in &pieces {
+            edges += 1;
+            if p.kind == "fit" {
+                fitted.push(p.deviation.unwrap_or(f64::NAN));
+            }
+        }
+        let base = if it.name.is_empty() { it.id.clone() } else { it.name.clone() };
+        for (i, p) in pieces.iter().enumerate() {
+            let suffix = if pieces.len() > 1 { format!(" {}", i + 1) } else { String::new() };
+            made.push((p.curve.clone(), format!("{border} {base}{suffix}")));
+        }
+    }
+    if made.is_empty() {
+        return Err(Fail::new("nurbs.err.edges_none"));
+    }
+    let mut out = doc.clone();
+    let mut ids = Vec::new();
+    for (cv, nm) in &made {
+        let (d2, id) = dc::add(&out, Geom::Curve(cv.clone()), nm, None);
+        out = d2;
+        ids.push(id);
+    }
+    let closed = made
+        .iter()
+        .filter(|(cv, _)| {
+            let (a0, b0) = c::ends_of(cv);
+            v::dist(&a0, &b0) <= join_tol
+        })
+        .count();
+    let max_dev = if fitted.is_empty() { 0.0 } else { fitted.iter().copied().fold(f64::NEG_INFINITY, js::max) };
+    Ok((
+        out,
+        ids.clone(),
+        EdgeReport { count: ids.len(), closed, edges, radii, fitted: fitted.len(), max_deviation: max_dev, holes_left: left },
+    ))
+}
