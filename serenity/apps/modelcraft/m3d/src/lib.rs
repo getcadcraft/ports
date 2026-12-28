@@ -213,6 +213,7 @@ pub mod shelf_stair;
 pub mod similar_solids;
 pub mod size_map;
 pub mod size_tree;
+pub mod smlib_index;
 pub mod smlib_offset_round;
 pub mod smlib_profile2d;
 pub mod smlib_sides;
