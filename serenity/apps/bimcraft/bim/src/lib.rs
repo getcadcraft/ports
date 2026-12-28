@@ -186,3 +186,11 @@ pub mod vis;
 pub mod wapi;
 pub mod wind_seismic_asce7;
 pub mod xml;
+
+// FP19 slice f: views, sheets, plans (JavaScript 0.17.0)
+pub mod jsv;
+pub mod phase_scene;
+pub mod plan_turn;
+pub mod sheet_order;
+pub mod sun_shadows_study;
+pub mod viewport_types;
