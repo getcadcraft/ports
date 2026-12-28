@@ -61,6 +61,7 @@ pub mod intersection;
 pub mod js;
 pub mod junction;
 pub mod junction_corner;
+pub mod landscape_irrigation;
 pub mod masshaul;
 pub mod massing;
 pub mod measure_tools;
