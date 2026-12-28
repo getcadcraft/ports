@@ -67,6 +67,7 @@ pub mod cam_bore;
 pub mod cam_cycle;
 pub mod cam_finish;
 pub mod cam_finished;
+pub mod cam_fixcheck;
 pub mod cam_fixes;
 pub mod cam_fixtures;
 pub mod cam_fmt;
