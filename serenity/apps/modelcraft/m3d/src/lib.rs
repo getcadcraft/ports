@@ -148,6 +148,7 @@ pub mod nurbs_curve;
 pub mod nurbs_doc;
 pub mod nurbs_fit;
 pub mod nurbs_formula;
+pub mod nurbs_freeform;
 pub mod nurbs_json;
 pub mod nurbs_moves;
 pub mod nurbs_onsurface;
