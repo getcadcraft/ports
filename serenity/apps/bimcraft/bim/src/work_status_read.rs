@@ -141,7 +141,7 @@ pub fn read_csv(input: &str) -> Result<(Vec<Vec<String>>, char), String> {
 }
 
 /// JS `Object.entries` order: the keys that are array indexes (ascending), then the rest as they were added.
-fn entries(m: &Map<String, J>) -> Vec<(&String, &J)> {
+pub fn js_entries(m: &Map<String, J>) -> Vec<(&String, &J)> {
     let idx = |k: &str| -> Option<u64> {
         (k == "0" || (!k.starts_with('0') && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())))
             .then(|| k.parse::<u64>().ok())
@@ -160,7 +160,7 @@ pub fn json_rows(text: &str) -> Result<J, String> {
     let data: J = serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text)).map_err(|_| "json".to_string())?;
     let (list, keyed): (Vec<(Option<String>, J)>, bool) = match &data {
         J::Array(a) => (a.iter().map(|v| (None, v.clone())).collect(), false),
-        J::Object(m) => (entries(m).into_iter().map(|(k, v)| (Some(k.clone()), v.clone())).collect(), true),
+        J::Object(m) => (js_entries(m).into_iter().map(|(k, v)| (Some(k.clone()), v.clone())).collect(), true),
         _ => return Err("json".into()),
     };
     if list.len() > MAX_ROWS {
@@ -177,7 +177,7 @@ pub fn json_rows(text: &str) -> Result<J, String> {
                 cols.push("id".into());
             }
         }
-        for (k, x) in entries(o) {
+        for (k, x) in js_entries(o) {
             if matches!(x, J::Array(_) | J::Object(_)) {
                 continue;
             }
