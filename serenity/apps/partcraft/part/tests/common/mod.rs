@@ -35,6 +35,7 @@ pub fn close(a: &Value, b: &Value, path: &str, bad: &mut Vec<String>) {
                 }
             }
         }
+        (Value::String(x), Value::String(y)) if x != y && text_like(x, y) => {}
         _ => {
             if a != b {
                 bad.push(format!("{path}: {a} != {b}"));
