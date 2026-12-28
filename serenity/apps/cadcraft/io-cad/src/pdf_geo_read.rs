@@ -2,6 +2,7 @@
 //! writes it). A small reader that follows the file itself: Root, Pages, the page, /VP, the one viewport with a GEO measure.
 //! Only plainly stored objects are read (not object streams or encrypted files). The file is untrusted: depth, counts and the
 //! number of pages walked are bounded.
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)] // the JS `>>> 0`, `& 0xff` and `| 0` narrowings, on values already bounded
 #![allow(clippy::arithmetic_side_effects)]
 
 use std::collections::HashMap;

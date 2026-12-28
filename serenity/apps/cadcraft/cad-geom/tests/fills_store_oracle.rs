@@ -99,7 +99,7 @@ fn fills_store_against_javascript() {
             "consts" => json!({"PATTERN_KEY": PATTERN_KEY, "GRAD_KEY": GRAD_KEY, "MAX_MINE": MAX_MINE}),
             other => panic!("unknown {other}"),
         };
-        let want = if name == "saveMinePatterns" || name == "saveGrads" { &c["out"] } else { &c["out"] };
+        let want = &c["out"];
         same(&got, want, &tag);
     }
 }

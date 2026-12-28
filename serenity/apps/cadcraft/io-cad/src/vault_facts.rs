@@ -5,6 +5,7 @@
 //! The JS builds a local date with `new Date(y, m, d, h, mi, s)`: the machine's time zone. A caller here hands that conversion in as a
 //! [`LocalClock`] (wall-clock milliseconds, counted as if UTC → the instant); [`utc_clock`] is the identity (a machine on UTC).
 //! The DWG header reader (`readDwgHeader`) is not in this crate: [`vault_facts`] takes a function that gives a DWG's TDCREATE.
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)] // the JS `>>> 0`, `& 0xff` and `| 0` narrowings, on values already bounded
 #![allow(clippy::arithmetic_side_effects)]
 
 use cc_cad::js;
@@ -38,7 +39,7 @@ pub struct Facts {
 /// none (`''` in the JS). `local` = the number is the writer's wall clock (TDCREATE).
 pub fn julian_to_ms(v: f64, local: Option<LocalClock>) -> Option<f64> {
     let jd = v;
-    if !(jd >= 2_440_588.0 && jd < 2_816_788.0) {
+    if !(2_440_588.0..2_816_788.0).contains(&jd) {
         return None;
     }
     let ms = js::round((jd - 2_440_588.0) * 86_400_000.0);
@@ -102,8 +103,7 @@ pub fn dxf_facts(text: &str, local: LocalClock) -> Option<Facts> {
             layouts.push(l);
         }
     }
-    loop {
-        let Some(c) = line() else { break };
+    while let Some(c) = line() {
         let Some(v) = line() else { break };
         let code = js::to_number(&Value::String(c));
         if !(code.is_finite() && code == code.trunc()) {

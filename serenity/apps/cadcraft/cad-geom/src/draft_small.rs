@@ -373,7 +373,7 @@ pub fn loop_to_poly(flat: &[f64], circles: &[Circ], tol: f64) -> Option<Value> {
     let start = (0..n).find(|&i| !same(edge_at((i + n - 1) % n), edge_at(i)));
     let vx = |p: P2, b: f64| json!({"x": cc_cad::entity::num(p.x), "y": cc_cad::entity::num(p.y), "b": cc_cad::entity::num(b)});
     let Some(start) = start else {
-        let Some(e0) = edge_at(0) else { return None };
+        let e0 = edge_at(0)?;
         let c = circ(e0.ci);
         let b = if e0.da > 0.0 { 1.0 } else { -1.0 };
         let a = (p_at(&pts, 0).y - c.cy).jatan2(p_at(&pts, 0).x - c.cx);

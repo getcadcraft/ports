@@ -171,7 +171,7 @@ pub fn fit_spline_control(
 ) -> Option<(Vec<f64>, Vec<[f64; 3]>)> {
     let n = fit.len();
     let p = js::or(Some(degree), 3.0);
-    if p != 3.0 || n < 2 || n > MAX_FIT {
+    if p != 3.0 || !(2..=MAX_FIT).contains(&n) {
         return None;
     }
     let pt3 = |i: usize| fit.get(i).copied().unwrap_or([f64::NAN; 3]);
@@ -195,6 +195,8 @@ pub fn fit_spline_control(
     knots.extend([l; 4]);
     let m = n + 2;
     let mut span = 3usize;
+    // the arrays are 4 long and j, r stay below 4 by their loop bounds
+    #[allow(clippy::indexing_slicing)]
     let mut basis = |t: f64| -> (usize, [f64; 4]) {
         while span < m - 1 && t >= g(&knots, span + 1) {
             span += 1;
@@ -637,10 +639,11 @@ pub fn move_ctrl(e: &Obj, i: f64, to: P2) -> Obj {
     if js::truthy(e.get("periodic")) {
         let n = s.ctrl.len() as f64 - s.degree as f64;
         let set = |ctrl: &mut Vec<Value>, k: f64| {
-            if k >= 0.0 && k < ctrl.len() as f64 {
-                if let Some(c) = ctrl.get_mut(k as usize) {
-                    *c = pt(to);
-                }
+            if k >= 0.0
+                && k < ctrl.len() as f64
+                && let Some(c) = ctrl.get_mut(k as usize)
+            {
+                *c = pt(to);
             }
         };
         if i < s.degree as f64 {
@@ -662,10 +665,11 @@ pub fn set_weight(e: &Obj, i: f64, w: f64) -> Obj {
     }
     let mut weights = s.weights.clone().unwrap_or_else(|| vec![1.0; s.ctrl.len()]);
     let mut put = |k: f64, v: f64| {
-        if k >= 0.0 && k < weights.len() as f64 {
-            if let Some(c) = weights.get_mut(k as usize) {
-                *c = v;
-            }
+        if k >= 0.0
+            && k < weights.len() as f64
+            && let Some(c) = weights.get_mut(k as usize)
+        {
+            *c = v;
         }
     };
     put(i, w);
@@ -822,7 +826,7 @@ pub fn to_model(e: &Obj) -> Obj {
 /// `fromFile(d)`: a spline as a file holds it (`d` = { degree, closed, periodic, ctrl, weights, knots, fit, st, et }) → a spline
 /// object, or None. Control points + knots win when they agree; else the fit points make the curve; else a lone control polygon.
 pub fn from_file(d: &Obj) -> Option<Obj> {
-    let dg = js::int32(d.get("degree").map_or(f64::NAN, |v| js::to_number(v)));
+    let dg = js::int32(d.get("degree").map_or(f64::NAN, js::to_number));
     let p = js::max(1.0, js::min(5.0, if dg == 0.0 { 3.0 } else { dg })) as usize;
     let ctrl = clean_value(d.get("ctrl"));
     let fit = clean_value(d.get("fit"));

@@ -6,6 +6,7 @@
 //! in model space), [`frame_sources`] (what the two pickers offer), [`order_windows`] (`rows`: left to right, top to bottom; `picked`: as
 //! they are), [`window_sheets`] (one sheet per window, made by `model_sheet` as a single window is, then clipped to the window itself).
 //! A window is a [`Bounds`] in model units. (`cleanWindows` is plotstyle.js's.)
+#![allow(clippy::arithmetic_side_effects)]
 
 use cc_cad::doc::Doc;
 use cc_cad::entity::{Entity, Geo};
@@ -131,10 +132,8 @@ pub fn frame_sources(doc: &Doc) -> (Vec<String>, Vec<String>) {
                     layers.push(l);
                 }
             }
-            Geo::Insert(i) if !i.block.starts_with('*') => {
-                if !blocks.contains(&i.block) {
-                    blocks.push(i.block.clone());
-                }
+            Geo::Insert(i) if !i.block.starts_with('*') && !blocks.contains(&i.block) => {
+                blocks.push(i.block.clone());
             }
             _ => {}
         }

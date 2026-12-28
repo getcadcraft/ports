@@ -85,7 +85,7 @@ pub fn make_conic(p0: P2, apex: P2, p2: P2, spec: ConicSpec) -> Result<Obj, &'st
         w
     } else {
         let r = spec.rho.unwrap_or(0.5);
-        if !(r >= RHO_MIN && r <= RHO_MAX) {
+        if !(RHO_MIN..=RHO_MAX).contains(&r) {
             return Err("rho");
         }
         rho_to_w(r)
@@ -166,7 +166,7 @@ fn with_spline(e: &Obj, r: Result<Obj, &'static str>) -> Obj {
 /// `withRho(e, rho)`: the conic with another shoulder number (`e` itself when it is no conic or rho is out of range).
 pub fn with_rho(e: &Obj, rho: f64) -> Obj {
     let Some(c) = conic_of(e) else { return e.clone() };
-    if !(rho >= RHO_MIN && rho <= RHO_MAX) {
+    if !(RHO_MIN..=RHO_MAX).contains(&rho) {
         return e.clone();
     }
     with_spline(e, make_conic(c.p0, c.apex, c.p2, ConicSpec { rho: Some(rho), ..ConicSpec::default() }))

@@ -128,14 +128,17 @@ pub fn colour_matrix(adj: &Adjust) -> ([[f64; 3]; 3], f64) {
     let cf = if a.contrast <= 50.0 { a.contrast / 50.0 } else { 1.0 + ((a.contrast - 50.0) / 50.0) * 3.0 };
     let sh = ((a.brightness - 50.0) / 50.0) * 128.0;
     let l = [0.2126, 0.7152, 0.0722];
-    let sat: [[f64; 3]; 3] = core::array::from_fn(|i| core::array::from_fn(|j| (1.0 - s) * l[j] + if i == j { s } else { 0.0 }));
+    let at = |a: &[f64; 3], k: usize| a.get(k).copied().unwrap_or(0.0);
+    let sat: [[f64; 3]; 3] = core::array::from_fn(|i| core::array::from_fn(|j| (1.0 - s) * at(&l, j) + if i == j { s } else { 0.0 }));
     let r = [
         [l[0] + co * (1.0 - l[0]) - si * l[0], l[1] - co * l[1] - si * l[1], l[2] - co * l[2] + si * (1.0 - l[2])],
         [l[0] - co * l[0] + si * 0.143, l[1] + co * (1.0 - l[1]) + si * 0.14, l[2] - co * l[2] - si * 0.283],
         [l[0] - co * l[0] - si * (1.0 - l[0]), l[1] - co * l[1] + si * l[1], l[2] + co * (1.0 - l[2]) + si * l[2]],
     ];
-    let m: [[f64; 3]; 3] =
-        core::array::from_fn(|i| core::array::from_fn(|j| cf * (r[i][0] * sat[0][j] + r[i][1] * sat[1][j] + r[i][2] * sat[2][j])));
+    let m: [[f64; 3]; 3] = core::array::from_fn(|i| {
+        let ri = r.get(i).copied().unwrap_or([0.0; 3]);
+        core::array::from_fn(|j| cf * (at(&ri, 0) * at(&sat[0], j) + at(&ri, 1) * at(&sat[1], j) + at(&ri, 2) * at(&sat[2], j)))
+    });
     (m, 128.0 - 128.0 * cf + sh)
 }
 
@@ -148,13 +151,7 @@ fn adjust_obj(a: &Adjust) -> Obj {
 }
 
 fn clamp(v: f64) -> f64 {
-    if v < 0.0 {
-        0.0
-    } else if v > 255.0 {
-        255.0
-    } else {
-        v
-    }
+    v.clamp(0.0, 255.0)
 }
 
 /// `colourFn(adj)`: rgb → rgb (levels 0 to 255, rounded).
@@ -171,7 +168,12 @@ pub fn colour_fn(adj: &Adjust) -> Box<dyn Fn(f64, f64, f64) -> [f64; 3]> {
         });
     }
     let (a, t) = colour_matrix(adj);
-    Box::new(move |r, g, b| core::array::from_fn(|i| js::round(clamp(a[i][0] * r + a[i][1] * g + a[i][2] * b + t))))
+    Box::new(move |r, g, b| {
+        core::array::from_fn(|i| {
+            let m = a.get(i).copied().unwrap_or([0.0; 3]);
+            js::round(clamp(m[0] * r + m[1] * g + m[2] * b + t))
+        })
+    })
 }
 
 /// `adjustPixels(data, adj)`: RGBA bytes changed in place (alpha untouched), the screen and plot path. The bytes clamp to 0 to 255
@@ -186,7 +188,7 @@ pub fn adjust_pixels(data: &mut [u8], adj: &Adjust) {
         return;
     }
     let (a, t) = colour_matrix(adj);
-    for px in data.chunks_exact_mut(4) {
+    for px in data.as_chunks_mut::<4>().0 {
         let (r, g, b) = (
             f64::from(px.first().copied().unwrap_or(0)),
             f64::from(px.get(1).copied().unwrap_or(0)),

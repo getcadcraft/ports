@@ -5,6 +5,7 @@
 //! [`decode_dxf_bytes`] (the file as text and the encoding used), [`unescape_text`] (\U+XXXX and \M+ escapes → characters),
 //! [`codepage_key`], [`dxf_header_info`]. The DOS code pages a browser's TextDecoder lacks are tables here, as in the JS; johab has no
 //! decoder (as in a browser), so text in it reads as windows-1252.
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)] // the JS `>>> 0`, `& 0xff` and `| 0` narrowings, on values already bounded
 #![allow(clippy::arithmetic_side_effects)]
 
 use cc_cad::js;
@@ -331,10 +332,7 @@ pub fn unescape_text(s: &str, codepage: &str) -> String {
                 Some(3) => "euc-kr",
                 Some(4) => "johab",
                 Some(_) => "gbk",
-                None => match cp_label {
-                    Some(l @ ("shift_jis" | "gbk" | "euc-kr" | "big5")) => l,
-                    _ => "gbk",
-                },
+                None => cp_label.unwrap_or("gbk"),
             };
             match dbcs(label, (h >> 8) as u8, (h & 0xff) as u8) {
                 Some(r) => out.extend(r),
