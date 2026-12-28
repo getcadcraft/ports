@@ -63,6 +63,7 @@ pub mod bom;
 pub mod cam;
 pub mod cam_2d;
 pub mod cam_adaptive;
+pub mod cam_blend;
 pub mod cam_bore;
 pub mod cam_cycle;
 pub mod cam_finish;
