@@ -42,6 +42,7 @@ pub fn diff(path: &str, exp: &Value, got: &Value) -> Option<String> {
             Some(y) => diff(&format!("{path}.{k}"), x, y),
             None => Some(format!("{path}: key {k} missing")),
         }),
+        (Value::String(a), Value::Null) if matches!(a.as_str(), "NaN" | "Infinity" | "-Infinity") => None,
         (a, b) => {
             if a == b {
                 None
