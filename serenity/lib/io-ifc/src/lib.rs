@@ -21,6 +21,7 @@
 )]
 #![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
+pub mod conform;
 pub mod engine_geom;
 pub mod engine_step;
 pub mod geo;
@@ -31,6 +32,8 @@ pub mod places;
 pub mod props;
 pub mod schema;
 pub mod step;
+pub mod upgrade;
+pub mod upgrade23;
 pub mod util;
 pub mod value;
 pub mod view;
