@@ -33,6 +33,7 @@ pub mod corridor_parts;
 pub mod delaunator;
 pub mod desckeys;
 pub mod design_points;
+pub mod detention;
 pub mod drive;
 pub mod e57;
 pub mod erosion;
