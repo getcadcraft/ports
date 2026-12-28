@@ -23,17 +23,21 @@ use crate::jv;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Tool kinds: key, label key, mills, lathe, probe.
-pub const KINDS: [(&str, &str, bool, bool, bool); 9] = [
-    ("flat", "mfg.tool.kind.flat", true, false, false),
-    ("ball", "mfg.tool.kind.ball", true, false, false),
-    ("bull", "mfg.tool.kind.bull", true, false, false),
-    ("drill", "mfg.tool.kind.drill", false, false, false),
-    ("chamfer", "mfg.tool.kind.chamfer", true, false, false),
-    ("face", "mfg.tool.kind.face", true, false, false),
-    ("turn", "mfg.tool.kind.turn", false, true, false),
-    ("groove", "mfg.tool.kind.groove", false, true, false),
-    ("probe", "mfg.tool.kind.probe", false, false, true),
+/// Tool kinds: key, label key, mills, lathe, probe, holes (the tools that finish a drilled hole: tap, reamer, bore; MW.1751).
+pub const KINDS: [(&str, &str, bool, bool, bool, bool); 13] = [
+    ("flat", "mfg.tool.kind.flat", true, false, false, false),
+    ("ball", "mfg.tool.kind.ball", true, false, false, false),
+    ("bull", "mfg.tool.kind.bull", true, false, false, false),
+    ("drill", "mfg.tool.kind.drill", false, false, false, false),
+    ("chamfer", "mfg.tool.kind.chamfer", true, false, false, false),
+    ("face", "mfg.tool.kind.face", true, false, false, false),
+    ("turn", "mfg.tool.kind.turn", false, true, false, false),
+    ("groove", "mfg.tool.kind.groove", false, true, false, false),
+    ("probe", "mfg.tool.kind.probe", false, false, true, false),
+    ("tap", "mfg.tool.kind.tap", false, false, false, true),
+    ("reamer", "mfg.tool.kind.reamer", false, false, false, true),
+    ("bore", "mfg.tool.kind.bore", false, false, false, true),
+    ("threadmill", "mfg.tool.kind.threadmill", false, false, false, false),
 ];
 /// Starting feeds per revolution (mm/rev) for lathe tools, and the probing feed (mm/min).
 pub const LATHE_FEED: [(&str, f64); 2] = [("turn", 0.2), ("groove", 0.08)];
@@ -116,6 +120,8 @@ pub const LIBRARY_MAX: usize = 500;
 pub const LIBRARY_BYTES: usize = 2_000_000;
 /// Where a person's own tools are kept between parts.
 pub const LIBRARY_KEY: &str = "partcraft.toollib";
+/// MW.1751: my saved taps, reamers and boring bars (an older build cannot read these kinds, and would lose the whole list).
+pub const HOLE_LIBRARY_KEY: &str = "partcraft.toollib.holes";
 /// Where the tool cribs are kept, beside my saved tools.
 pub const CRIB_KEY: &str = "partcraft.toolcribs";
 pub const CRIB_MAX: usize = 50;
@@ -125,16 +131,19 @@ pub fn speeds_source() -> String {
     t("mfg.tool.speeds_source", &[])
 }
 
-/// `KINDS` as the panel and the workers read it: `{label, mills, lathe?, probe?}` per kind.
+/// `KINDS` as the panel and the workers read it: `{label, mills, lathe?, probe?, holes?}` per kind.
 pub fn kinds_json() -> Value {
     let mut o = jv::Obj::new();
-    for (key, label_key, mills, lathe, probe) in KINDS {
+    for (key, label_key, mills, lathe, probe, holes) in KINDS {
         let mut k = vec![("label", t(label_key, &[]).into()), ("mills", Value::Bool(mills))];
         if lathe {
             k.push(("lathe", Value::Bool(true)));
         }
         if probe {
             k.push(("probe", Value::Bool(true)));
+        }
+        if holes {
+            k.push(("holes", Value::Bool(true)));
         }
         o.insert(key.to_string(), jv::obj(k));
     }
@@ -160,10 +169,10 @@ pub fn materials_json() -> Value {
     Value::Object(o)
 }
 
-fn kind_def(kind: &str) -> Option<&'static (&'static str, &'static str, bool, bool, bool)> {
+fn kind_def(kind: &str) -> Option<&'static (&'static str, &'static str, bool, bool, bool, bool)> {
     KINDS.iter().find(|(k, ..)| *k == kind)
 }
-/// Is `kind` one of the nine tool kinds?
+/// Is `kind` one of the thirteen tool kinds?
 pub fn kind_known(kind: &str) -> bool {
     kind_def(kind).is_some()
 }
@@ -178,6 +187,10 @@ pub fn kind_lathe(kind: &str) -> bool {
 /// Is the kind the touch probe?
 pub fn kind_probe(kind: &str) -> bool {
     kind_def(kind).is_some_and(|k| k.4)
+}
+/// Is the kind a hole-finishing tool (tap, reamer, bore)?
+pub fn kind_holes(kind: &str) -> bool {
+    kind_def(kind).is_some_and(|k| k.5)
 }
 /// The translated label of a kind (`t('mfg.tool.kind.<kind>')`).
 pub fn kind_label(kind: &str) -> String {
@@ -312,6 +325,32 @@ pub fn new_tool(kind: &str, props: Option<&Value>) -> Value {
             set(&mut t, "flutes", 1.0);
             set(&mut t, "fluteLen", 50.0);
         }
+        "tap" => {
+            set(&mut t, "d", 8.0);
+            set(&mut t, "pitch", 1.25);
+            set(&mut t, "flutes", 3.0);
+            set(&mut t, "fluteLen", 25.0);
+            jv::set(&mut t, "material", "hss".into());
+        }
+        "reamer" => {
+            set(&mut t, "d", 10.0);
+            set(&mut t, "flutes", 6.0);
+            set(&mut t, "fluteLen", 40.0);
+            jv::set(&mut t, "material", "hss".into());
+        }
+        "bore" => {
+            set(&mut t, "d", 30.0);
+            set(&mut t, "flutes", 1.0);
+            set(&mut t, "fluteLen", 60.0);
+        }
+        "threadmill" => {
+            // 0.16 MW.1752: pitch 0 = a single point, any pitch
+            set(&mut t, "d", 12.0);
+            set(&mut t, "flutes", 3.0);
+            set(&mut t, "fluteLen", 30.0);
+            set(&mut t, "pitch", 0.0);
+            set(&mut t, "rows", 1.0);
+        }
         _ => {}
     }
     if let Some(p) = props.and_then(Value::as_object) {
@@ -355,6 +394,21 @@ pub fn describe_tool(tool: &Value) -> String {
     }
     if kind == "probe" {
         return format!("⌀{} touch probe", fmt3(d));
+    }
+    if kind == "tap" {
+        let left = if jv::truthy(tool.get("leftHand")) { " left hand" } else { "" };
+        return format!("⌀{} tap x{}{left}", fmt3(d), fmt3(js_num(tool.get("pitch"))));
+    }
+    if kind == "reamer" {
+        return format!("⌀{} reamer", fmt3(d));
+    }
+    if kind == "bore" {
+        return format!("⌀{} boring bar", fmt3(d));
+    }
+    if kind == "threadmill" {
+        let pitch = jv::n(tool, "pitch");
+        let p = if pitch > 0.0 { format!(" P{}", fmt3(pitch)) } else { String::new() };
+        return format!("⌀{} thread mill{p}", fmt3(d));
     }
     format!("⌀{} {}", fmt3(d), k)
 }
@@ -413,6 +467,23 @@ pub fn validate_tool(tool: &Value) -> Option<String> {
     }
     if kind == "groove" && !(corner_r >= 0.0 && corner_r <= d / 2.0) {
         return Some(t("mfg.tool.err.groove_corner", &[]));
+    }
+    if kind == "threadmill" {
+        // `(T.pitch || 0)` and `T.rows ?? 1`
+        let pitch = if jv::truthy(tool.get("pitch")) { jv::n(tool, "pitch") } else { 0.0 };
+        let rows = match tool.get("rows") {
+            None | Some(Value::Null) => 1.0,
+            Some(v) => jv::as_num(Some(v)).unwrap_or(f64::NAN),
+        };
+        if !(pitch >= 0.0 && pitch <= 50.0 && crate::js::is_integer(rows) && rows >= 1.0 && rows <= 50.0) {
+            return Some(t("mfg.tool.err.thread_teeth", &[]));
+        }
+    }
+    if kind == "tap" {
+        let pitch = jv::n(tool, "pitch");
+        if !(pitch >= 0.05 && pitch <= 10.0) {
+            return Some(t("mfg.tool.err.pitch", &[]));
+        }
     }
     if let Some(h) = tool.get("holder").filter(|v| jv::truthy(Some(v)))
         && let Err(e) = crate::cam_holder::read_holder(Some(h))
@@ -516,6 +587,23 @@ pub fn read_tool(j: &Value) -> Result<Value, String> {
         let holder = crate::cam_holder::read_holder(Some(h))?;
         jv::set(&mut tool, "holder", holder);
     }
+    if kind == "tap" {
+        // MW.1751
+        let pitch = num_value(j.get("pitch"), 0.05, 10.0, &w("pitch"))?;
+        jv::set(&mut tool, "pitch", jv::num(pitch));
+        if jv::truthy(j.get("leftHand")) {
+            jv::set(&mut tool, "leftHand", Value::Bool(true));
+        }
+    }
+    if kind == "threadmill" {
+        // 0.16 MW.1752
+        let pv = nullish_or(j, "pitch", 0.0);
+        let pitch = num_value(Some(&pv), 0.0, 50.0, &t("mfg.param.pitch", &[]))?;
+        let rv = nullish_or(j, "rows", 1.0);
+        let rows = num_value(Some(&rv), 1.0, 50.0, &t("mfg.tools.rows", &[]))?;
+        jv::set(&mut tool, "pitch", jv::num(pitch));
+        jv::set(&mut tool, "rows", jv::num(rows));
+    }
     if !crate::js::is_integer(number) || !crate::js::is_integer(flutes) {
         return Err(t("mfg.tool.err.whole", &[]));
     }
@@ -531,6 +619,14 @@ pub fn read_tool(j: &Value) -> Result<Value, String> {
 
 fn round1(v: f64) -> f64 {
     crate::js::round(v * 10.0) / 10.0
+}
+/// `Number(v)` of a record field: absent is NaN, null is 0.
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(x) => jv::as_num(Some(x)).unwrap_or(f64::NAN),
+    }
 }
 /// `tool[k] ?? fallback` as a number (None when `null`/absent).
 fn opt_field(o: &Value, k: &str) -> Option<f64> {
@@ -571,6 +667,9 @@ pub fn speeds(tool: &Value, material: Option<&Value>, machine: Option<&Value>) -
         return lathe_speeds(tool, material, machine, 50.0);
     }
     let m = mat_of(material);
+    if kind_holes(kind) {
+        return hole_speeds(tool, &m, machine);
+    }
     let drill = kind == "drill";
     let hss = if jv::s(tool, "material") == "hss" { HSS_FACTOR } else { 1.0 };
     let vc = opt_field(tool, "vc").unwrap_or(mf(&m, "vc") * hss * if drill { mf(&m, "drillVc") } else { 1.0 });
@@ -603,6 +702,47 @@ pub fn speeds(tool: &Value, material: Option<&Value>, machine: Option<&Value>) -
         ("fz", jv::num(fz)),
         ("clamped", clamped),
         ("source", src_of(&m).into()),
+    ])
+}
+
+/// `holeSpeeds(tool, M, machine)` (MW.1751): starting speeds of a tap, a reamer and a boring bar: a share of the material's
+/// milling speed; a tap feeds its pitch each turn (not rounded), a reamer as much as a drill of its size, a boring bar (one
+/// point) 0.08 mm a turn.
+fn hole_speeds(tool: &Value, m: &Value, machine: Option<&Value>) -> Value {
+    let kind = jv::s(tool, "kind");
+    let share = match kind {
+        "tap" => 0.25,
+        "reamer" => 0.4,
+        _ => 0.6,
+    };
+    let hss = if jv::s(tool, "material") == "hss" { HSS_FACTOR } else { 1.0 };
+    let d = jv::n(tool, "d");
+    let vc = opt_field(tool, "vc").unwrap_or(mf(m, "vc") * hss * share);
+    let max_rpm = machine_num(machine, "maxRpm", 24000.0);
+    let min_rpm = machine_num(machine, "minRpm", 0.0);
+    let mut rpm = opt_field(tool, "rpm").unwrap_or((1000.0 * vc) / (std::f64::consts::PI * d));
+    let mut clamped = Value::Null;
+    if rpm > max_rpm {
+        rpm = max_rpm;
+        clamped = "max".into();
+    } else if rpm < min_rpm {
+        rpm = min_rpm;
+        clamped = "min".into();
+    }
+    rpm = crate::js::max(1.0, crate::js::round(rpm));
+    // a tap's `fz` is its pitch as it stands in the record (null stays null)
+    let fz_raw = if kind == "tap" { tool.get("pitch").cloned() } else { Some(jv::num(opt_field(tool, "fz").unwrap_or(if kind == "reamer" { mf(m, "frk") * d } else { 0.08 }))) };
+    let fz = js_num(fz_raw.as_ref());
+    let feed = if kind == "tap" { rpm * fz } else { round1(opt_field(tool, "feed").unwrap_or(rpm * fz)) };
+    jv::obj(vec![
+        ("rpm", jv::num(rpm)),
+        ("feed", jv::num(feed)),
+        ("plunge", jv::num(feed)),
+        ("ramp", jv::num(feed)),
+        ("vc", jv::num((std::f64::consts::PI * d * rpm) / 1000.0)),
+        ("fz", fz_raw.unwrap_or(Value::Null)),
+        ("clamped", clamped),
+        ("source", src_of(m).into()),
     ])
 }
 
@@ -718,6 +858,8 @@ pub fn profile(tool: &Value) -> ToolProfile {
         "chamfer" => ProfileKind::Chamfer,
         _ => ProfileKind::Flat,
     };
+    // MW.1751: in the stock a tap clears its core only (the thread is cut into the wall of the tap-drill hole)
+    let r = if jv::s(tool, "kind") == "tap" { r - 0.6134 * js_num(tool.get("pitch")) } else { r };
     ToolProfile { r, kind, corner_r: jv::n(tool, "cornerR"), angle: jv::n(tool, "angle"), tip_d: jv::n(tool, "tipD") }
 }
 
@@ -803,9 +945,12 @@ pub fn read_library(src: &Value) -> Result<Vec<Value>, String> {
 
 /// `sameTool(a, b)`: the same size, kind, flutes, overrides and holder.
 pub fn same_tool(a: &Value, b: &Value) -> bool {
-    const FIELDS: [&str; 13] =
-        ["kind", "d", "flutes", "fluteLen", "cornerR", "angle", "tipD", "material", "vc", "fz", "rpm", "feed", "lead"];
+    const FIELDS: [&str; 15] =
+        ["kind", "d", "flutes", "fluteLen", "cornerR", "angle", "tipD", "material", "vc", "fz", "rpm", "feed", "lead", "pitch", "leftHand"];
     if !FIELDS.iter().all(|k| jv::strict_eq(a.get(*k), b.get(*k))) {
+        return false;
+    }
+    if jv::s(a, "kind") == "threadmill" && !(jv::strict_eq(a.get("pitch"), b.get("pitch")) && jv::strict_eq(a.get("rows"), b.get("rows"))) {
         return false;
     }
     let ha = a.get("holder").filter(|v| jv::truthy(Some(v))).cloned().unwrap_or(Value::Null);
@@ -900,9 +1045,37 @@ pub trait Storage {
 
 /// My saved tools (empty where the browser keeps nothing; never throws).
 pub fn saved_library(storage: Option<&dyn Storage>) -> Vec<Value> {
-    let Some(st) = storage else { return Vec::new() };
-    let Some(raw) = st.get(LIBRARY_KEY).filter(|r| !r.is_empty()) else { return Vec::new() };
-    read_library(&Value::String(raw)).unwrap_or_default()
+    let read = |key: &str| -> Vec<Value> {
+        let Some(st) = storage else { return Vec::new() };
+        let Some(raw) = st.get(key).filter(|r| !r.is_empty()) else { return Vec::new() };
+        read_library(&Value::String(raw)).unwrap_or_default()
+    };
+    let mut out = read(LIBRARY_KEY);
+    for (k, x) in read(HOLE_LIBRARY_KEY).into_iter().enumerate() {
+        let mut x = x;
+        jv::set(&mut x, "id", Value::String(format!("libh{k}")));
+        out.push(x);
+    }
+    out
+}
+
+/// MW.1752: a thread mill is kept with the hole tools, for the same reason.
+fn apart(x: &Value) -> bool {
+    let k = jv::s(x, "kind");
+    kind_holes(k) || k == "threadmill"
+}
+
+/// `writeLibrary(list, storage)`: the hole tools and the thread mills to their own key, the rest to the main one; false where
+/// the store refuses (the JS's thrown error, caught by its callers).
+pub fn write_library(list: &[Value], storage: &dyn Storage) -> bool {
+    let holes: Vec<Value> = list.iter().filter(|x| apart(x)).cloned().collect();
+    if !holes.is_empty() || storage.get(HOLE_LIBRARY_KEY).is_some_and(|v| !v.is_empty()) {
+        if !storage.set(HOLE_LIBRARY_KEY, &export_library(&holes, "")) {
+            return false;
+        }
+    }
+    let rest: Vec<Value> = list.iter().filter(|x| !apart(x)).cloned().collect();
+    storage.set(LIBRARY_KEY, &export_library(&rest, ""))
 }
 
 fn lib_result(ok: bool, added: Vec<Value>, skipped: Vec<Value>, renumbered: Vec<Value>) -> Value {
@@ -921,8 +1094,7 @@ pub fn save_to_library(tools: &[Value], storage: Option<&dyn Storage>) -> Result
     let take = |k: &str| m.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
     let Some(st) = storage else { return Ok(lib_result(false, Vec::new(), Vec::new(), Vec::new())) };
     let all: Vec<Value> = take("tools");
-    let text = export_library(&all, "");
-    if !st.set(LIBRARY_KEY, &text) {
+    if !write_library(&all, st) {
         return Ok(lib_result(false, Vec::new(), Vec::new(), Vec::new()));
     }
     Ok(lib_result(true, take("added"), take("skipped"), take("renumbered")))
@@ -937,8 +1109,7 @@ pub fn remove_from_library(index: f64, storage: Option<&dyn Storage>) -> bool {
     let i = index.trunc() as usize;
     list.remove(i);
     let Some(st) = storage else { return false };
-    let text = export_library(&list, "");
-    st.set(LIBRARY_KEY, &text)
+    write_library(&list, st)
 }
 
 // ---------------------------------------------------------------- tool cribs (0.15 MW.863)

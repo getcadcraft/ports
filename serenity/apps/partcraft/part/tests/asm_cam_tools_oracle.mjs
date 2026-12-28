@@ -31,7 +31,7 @@ const normMerge = (m) => ({ tools: m.tools.map(normTool), added: m.added.map(nor
 const normCribs = (c) => ({ list: c.list.map((e) => ({ ...e, tools: e.tools.map(normTool) })), damaged: c.damaged });
 
 out.consts = {
-  KINDS: Object.fromEntries(Object.entries(CT.KINDS).map(([k, v]) => [k, { label: v.label, mills: v.mills, ...(v.lathe ? { lathe: true } : {}), ...(v.probe ? { probe: true } : {}) }])),
+  KINDS: Object.fromEntries(Object.entries(CT.KINDS).map(([k, v]) => [k, { label: v.label, mills: v.mills, ...(v.lathe ? { lathe: true } : {}), ...(v.probe ? { probe: true } : {}), ...(v.holes ? { holes: true } : {}) }])),
   LATHE_FEED: CT.LATHE_FEED, PROBE_FEED: CT.PROBE_FEED,
   MATERIALS: Object.fromEntries(Object.entries(CT.MATERIALS).map(([k, v]) => [k, { label: v.label, vc: v.vc, fzk: v.fzk, fzMin: v.fzMin, fzMax: v.fzMax, drillVc: v.drillVc, frk: v.frk }])),
   SPEEDS_SOURCE: CT.SPEEDS_SOURCE, speedsSource: CT.speedsSource(), HSS_FACTOR: CT.HSS_FACTOR,
