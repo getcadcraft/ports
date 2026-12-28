@@ -105,6 +105,7 @@ pub mod fdlibm;
 pub mod fillet_second_words;
 pub mod font;
 pub mod form;
+pub mod form_report;
 pub mod gdt;
 pub mod gear;
 pub mod gear_math;
