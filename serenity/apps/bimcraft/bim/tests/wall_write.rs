@@ -29,6 +29,13 @@ const MISSING: [(&str, &str); 6] = [
         "Walls of this type may not vary in thickness. Turn on \"Walls of this type may vary in thickness\" in the wall type first.",
     ),
 ];
+/// The oracle's `pin(text, id)`: the wall made Pinned (CadCraft_Pin) by three lines before the end of the file.
+fn pin_wall(text: &str, id: f64) -> String {
+    let add = format!(
+        "#90000=IFCPROPERTYSINGLEVALUE('Pinned',$,IFCBOOLEAN(.T.),$);\n#90001=IFCPROPERTYSET('0Pin0000000000000001',$,'CadCraft_Pin',$,(#90000));\n#90002=IFCRELDEFINESBYPROPERTIES('0Pin0000000000000002',$,$,$,(#{id}),#90001);\nENDSEC;\nEND-ISO"
+    );
+    text.replacen("ENDSEC;\nEND-ISO", &add, 1)
+}
 fn text_of(e: &JsErr) -> String {
     MISSING.iter().find(|(k, _)| *k == e.0).map_or_else(|| e.0.clone(), |(_, t)| (*t).to_string())
 }
@@ -231,7 +238,10 @@ fn scenarios(file: &str) {
     for sc in d["scenarios"].as_array().unwrap() {
         let base = sc["base"].as_str().unwrap();
         let info = &bases["info"][base];
-        let text = sc.get("text").and_then(J::as_str).unwrap_or_else(|| info["text"].as_str().unwrap()).to_string();
+        let mut text = info["text"].as_str().unwrap().to_string();
+        if let Some(n) = sc["pinWall"].as_u64() {
+            text = pin_wall(&text, f(&info["wallIds"][n as usize]));
+        }
         let guids: Vec<String> = info["walls"].as_array().unwrap().iter().map(|g| g.as_str().unwrap().to_string()).collect();
         let levels: Vec<f64> = info["levels"].as_array().unwrap().iter().map(|l| f(&l["id"])).collect();
         let steps = sc["steps"].as_array().unwrap().clone();

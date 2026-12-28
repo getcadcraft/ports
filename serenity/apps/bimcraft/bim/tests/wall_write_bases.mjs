@@ -24,5 +24,15 @@ const room = await (async () => {
   quiet(() => ed.modelChange(OPS.drawWalls({ storey: st2, segs: [{ a: [0, 0], b: [4000, 0], bulge: 0.3 }, { a: [4000, 0], b: [4000, 3000] }], typeKey: 'cmu-8', height: 2800 }), { label: 'walls', verb: 'draw' }));
   return text.decode(ed.save());
 })();
-fs.writeFileSync(path.join(process.argv[2], 'wall_write_bases.json'), JSON.stringify({ ab, room }));
+// `open` = no closed loop anywhere (so no room is made): a chain of three walls with a T, a lone curved wall, and a short chain on level 2
+const open = await (async () => {
+  const src = N.newBuilding({ name: 'Open', levels: N.stackLevels(3, 3000, (i) => 'Level ' + (i + 1)), fileName: 'o.ifc', now: new Date('2026-12-13T12:00:00Z') });
+  const ed = await load(src);
+  const w0 = new ModelWriter(B.WebIFC, ed.api, ed.mid);
+  const levels = (await imp('model-levels.js')).readLevels(w0);
+  quiet(() => ed.modelChange(OPS.drawWalls({ storey: levels[0].guid, segs: [{ a: [0, 0], b: [6000, 0] }, { a: [6000, 0], b: [6000, 4000] }, { a: [6000, 4000], b: [2000, 4000] }, { a: [2000, 4000], b: [2000, 1000] }, { a: [3000, 0], b: [3000, 3000], typeKey: 'int-2x4' }], typeKey: 'ext-2x6' }), { label: 'walls', verb: 'draw' }));
+  quiet(() => ed.modelChange(OPS.drawWalls({ storey: levels[1].guid, segs: [{ a: [0, 0], b: [4000, 0], bulge: 0.3 }, { a: [4000, 0], b: [4000, 3000] }], typeKey: 'cmu-8', height: 2800 }), { label: 'walls', verb: 'draw' }));
+  return text.decode(ed.save());
+})();
+fs.writeFileSync(path.join(process.argv[2], 'wall_write_bases.json'), JSON.stringify({ ab, room, open }));
 console.log('ab', ab.length, 'room', room.length, 'walls ab', (ab.match(/IFCWALL\(/g) || []).length, 'room', (room.match(/IFCWALL\(/g) || []).length);

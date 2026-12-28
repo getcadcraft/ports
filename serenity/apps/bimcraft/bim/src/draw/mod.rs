@@ -52,6 +52,7 @@ pub mod wall_assemblies;
 pub mod wall_geom;
 pub mod wall_host;
 pub mod wall_model;
+pub mod wall_ops;
 pub mod wall_outlines;
 pub mod wall_shape;
 pub mod wall_square;

@@ -42,9 +42,9 @@ const run = (w, base, s, guids, levels) => {
   }
 };
 const scenarios = [];
-const sc = async (name, base, steps, { edit = null } = {}) => {
+const sc = async (name, base, steps, { pinWall = null } = {}) => {
   const i = info[base]; let text = i.text;
-  if (edit) text = edit(text, i);
+  if (pinWall !== null) text = pin(text, i.wallIds[pinWall]);
   const o = await B.runOp(name, text, (w) => {
     const results = [];
     for (const s of steps) {
@@ -52,7 +52,7 @@ const sc = async (name, base, steps, { edit = null } = {}) => {
     }
     return { results };
   });
-  scenarios.push({ name, base, edit: edit ? edit.name : null, steps, ...(edit ? { text } : {}), op: o });
+  scenarios.push({ name, base, pinWall, steps, op: o });
 };
 const upd = (wall, changes, opts) => ({ fn: 'updateWall', wall, changes, ...(opts ? { opts } : {}) });
 const add = (spec, extra) => ({ fn: 'addWall', spec, ...(extra || {}) });
@@ -115,9 +115,8 @@ await sc('upd-taper-bad', 'room', [upd(0, { taper: { ts: 5, te: 200 } }), upd(0,
 await sc('upd-taper-just', 'room', [upd(0, { taper: { ts: 300, te: 200 }, justification: 'exterior' }), upd(1, { taper: { ts: 200, te: 300 }, extSide: 'right' }, { carryJoined: false })]);
 await sc('upd-taper-on-tapered', 'room', [upd(0, { taper: { ts: 300, te: 200 } }), upd(0, { taper: { ts: 150, te: 250 } }), upd(0, { taper: { ts: 200, te: 200 } })]);
 // pins
-const pinWall = (n) => (text, i) => pin(text, i.wallIds[n]);
-for (const [nm, steps] of [['move', [upd(1, { a: [6000, 100] })]], ['type', [upd(1, { typeKey: 'int-2x4' })]], ['heights', [upd(1, { baseOffset: 50 }), upd(1, { topOffset: 5 }), upd(1, { height: 2000 }), upd(1, { topLevel: info.room.levels[1].guid })]], ['same-heights', [upd(1, { baseOffset: 0, topLevel: '', height: 2438.4 })]], ['neighbour', [upd(0, { b: [6500, 0] })]], ['neighbour-square', [upd(0, { justification: 'exterior' })]]]) await sc('pin-' + nm, 'room', steps, { edit: pinWall(1) });
-await sc('pin-delete', 'room', [{ fn: 'deleteWalls', walls: [1] }], { edit: pinWall(1) });
+for (const [nm, steps] of [['move', [upd(1, { a: [6000, 100] })]], ['type', [upd(1, { typeKey: 'int-2x4' })]], ['heights', [upd(1, { baseOffset: 50 }), upd(1, { topOffset: 5 }), upd(1, { height: 2000 }), upd(1, { topLevel: info.room.levels[1].guid })]], ['same-heights', [upd(1, { baseOffset: 0, topLevel: '', height: 2438.4 })]], ['neighbour', [upd(0, { b: [6500, 0] })]], ['neighbour-square', [upd(0, { justification: 'exterior' })]]]) await sc('pin-' + nm, 'room', steps, { pinWall: 1 });
+await sc('pin-delete', 'room', [{ fn: 'deleteWalls', walls: [1] }], { pinWall: 1 });
 // ----- delete / regen
 await sc('del-one', 'room', [{ fn: 'deleteWalls', walls: [4] }]);
 await sc('del-many', 'room', [{ fn: 'deleteWalls', walls: [0, 1, 'nope', 5] }]);
