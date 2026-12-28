@@ -7,6 +7,7 @@ pub mod clip;
 pub mod clipjob;
 pub mod editor;
 pub mod job;
+pub mod joins_model;
 pub mod levels;
 pub mod m;
 pub mod newmodel;
