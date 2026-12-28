@@ -60,6 +60,7 @@ pub mod asm_states;
 pub mod asm_sub;
 pub mod asm_tree;
 pub mod asm_unload;
+pub mod bodies_rows;
 pub mod bom;
 pub mod cam;
 pub mod cam_cycle;

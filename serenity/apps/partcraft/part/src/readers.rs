@@ -721,54 +721,9 @@ pub fn good_body(v: Option<&Value>) -> bool {
     v.and_then(Value::as_str).is_some_and(|s| js::len16(s) <= 300 && re::body_id(s))
 }
 
-/// `bodiesDeps(f)`.
+/// `bodiesDeps(f)` (the 0.17 one: Weld, Split, Cells, Slide pocket, sides and the frames of Move and Scale body too; `bodies_rows`).
 pub fn bodies_deps(f: &Value) -> Vec<String> {
-    let mut d: Vec<String> = Vec::new();
-    let mut add = |x: &str| {
-        if !d.iter().any(|y| y == x) {
-            d.push(x.to_string());
-        }
-    };
-    let ty = jv::s(f, "type");
-    let mut ids: Vec<&Value> = Vec::new();
-    ids.extend(jv::arr(f.get("bodies")).iter());
-    ids.extend(jv::arr(f.get("tools")).iter());
-    if let Some(tg) = f.get("target").filter(|v| v.is_string()) {
-        ids.push(tg);
-    }
-    if is_body_type(ty) || ty == "lpattern" || ty == "cpattern" {
-        for b in ids {
-            if good_body(Some(b)) {
-                for x in re::body_features(jv::as_str(Some(b)).unwrap_or("")) {
-                    add(&x);
-                }
-            }
-        }
-    }
-    if ty == "movebody" || ty == "scalebody" {
-        for k in ["axis", "from", "to", "point"] {
-            let Some(r) = f.get(k).filter(|r| jv::truthy(Some(r)) && jv::is_obj_like(Some(r))) else { continue };
-            let kind = r.get("kind").and_then(Value::as_str);
-            let s = |k: &str| r.get(k).map(|v| js::string_of(Some(v))).unwrap_or_else(|| "undefined".into());
-            if matches!(kind, Some("ref" | "axis")) {
-                add(&s("feature"));
-            }
-            if matches!(kind, Some("line" | "sketch")) {
-                add(&s("sketch"));
-            }
-            if kind == Some("vertex")
-                && let Some(e) = r.get("edge").filter(|e| jv::truthy(Some(e)))
-                && let Some(fs) = jv::as_arr(e.get("faces"))
-            {
-                for n in fs {
-                    for x in re::body_features(&js::string_of(Some(n))) {
-                        add(&x);
-                    }
-                }
-            }
-        }
-    }
-    d
+    crate::bodies_rows::bodies_deps_full(f)
 }
 
 /// `readBodies(f, g, c, R)` → handled the type.

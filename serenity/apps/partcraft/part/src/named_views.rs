@@ -542,7 +542,7 @@ mod tests {
             })),
             rm(json!({"joint": "j1", "stop": false, "stopSets": true, "stopIgnore": "x"})),
         ]);
-        check("motion", &motion, "d2a10966e3acdb6c");
+        check("motion", &motion, "5f2d28a01353065e");
 
         let trace1 = json!({
             "id": "t1", "name": "Path 1", "point": {"inst": "i2", "at": [1, 2, 3], "face": "f1", "off": [0, 1, 0]},
