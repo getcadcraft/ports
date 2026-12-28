@@ -175,6 +175,7 @@ pub mod part_notes;
 pub mod part_units;
 pub mod pattern_extent;
 pub mod pcscript;
+pub mod plainbearing;
 pub mod print_lists;
 pub mod re;
 pub mod readers;
