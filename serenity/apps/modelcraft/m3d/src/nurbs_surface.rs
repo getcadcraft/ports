@@ -745,7 +745,7 @@ pub fn closest_point(s: &Surface, p: [f64; 3], uv0: Option<(f64, f64)>) -> (f64,
 }
 
 /// The parameter lines of a grid per knot span from the second-derivative bound (n >= h·sqrt(M/(4·tol))).
-fn span_params(s: &Surface, dir: char, tol: f64, max_per_span: usize) -> Vec<f64> {
+pub fn span_params(s: &Surface, dir: char, tol: f64, max_per_span: usize) -> Vec<f64> {
     let knots = if dir == 'u' { &s.knots_u } else { &s.knots_v };
     let ks: Vec<f64> = crate::nurbs_basis::distinct_knots(knots, crate::nurbs_basis::KTOL).into_iter().map(|(u, _)| u).collect();
     let (oa, ob) = if dir == 'u' { domain_v(s) } else { domain_u(s) };
@@ -791,6 +791,11 @@ pub struct Tess {
 pub fn tessellate(s: &Surface, tol: f64, max_per_span: usize, with_k: bool) -> Tess {
     let up = span_params(s, 'u', tol, max_per_span);
     let vp = span_params(s, 'v', tol, max_per_span);
+    tessellate_with(s, up, vp, with_k)
+}
+
+/// `tessellate(s, {uParams, vParams, curvature})`: the same grid on parameter lines the caller gives.
+pub fn tessellate_with(s: &Surface, up: Vec<f64>, vp: Vec<f64>, with_k: bool) -> Tess {
     let (nu, nv) = (up.len(), vp.len());
     let mut positions = Vec::with_capacity(nu * nv);
     let mut normals = Vec::with_capacity(nu * nv);
