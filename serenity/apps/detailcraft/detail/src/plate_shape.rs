@@ -624,6 +624,116 @@ pub fn canonical_plate(outline: &Value, holes: &Value, tol: f64) -> Value {
     }
     json!({ "sig": sig.unwrap_or_default() })
 }
+/// One of a shaped plate's canonical ways of lying (`canonicalPlate` `maps`): mirrored or not, then moved to the base edge.
+#[derive(Clone, Copy, Debug)]
+pub struct PlateMap {
+    pub flip: bool,
+    a: V2,
+    c: f64,
+    s: f64,
+}
+impl PlateMap {
+    /// `map.at(x, y)`: a point of the plate in the canonical frame.
+    pub fn at(&self, x: f64, y: f64) -> V2 {
+        let (x, y) = if self.flip { (x, -y) } else { (x, y) };
+        [(x - self.a[0]) * self.c + (y - self.a[1]) * self.s, -(x - self.a[0]) * self.s + (y - self.a[1]) * self.c]
+    }
+}
+/// What `canonicalPlate` returns in full: the signature and every way of lying that gives it.
+#[derive(Clone, Debug)]
+pub struct Canon {
+    pub sig: String,
+    pub maps: Vec<PlateMap>,
+}
+/// `canonicalPlate(outline, holes, tol)` of 0.17: slotted holes count by their ends; the ways of lying come with it.
+pub fn canonical_plate_maps(outline: &Value, holes: &[crate::slot::SlotHole], tol: f64) -> Canon {
+    let tidy = |lp: &[Pt]| tidy_loop(lp.to_vec(), true);
+    let (outer0, inner0) = outline_loops(outline);
+    let outer0 = tidy(&outer0);
+    let inner0: Vec<Vec<Pt>> = inner0.iter().map(|l| tidy(l)).collect();
+    let q = |v: f64, g: f64| -> i64 { cc_civil::js::i64_of(round(v / g)).unwrap_or(0) };
+    let mut longest = 0.0;
+    each(&outer0, |a, b, _| {
+        longest = f64::max(longest, hypot(b[0] - a[0], b[1] - a[1]));
+    });
+    let mut sig: Option<String> = None;
+    let mut maps: Vec<PlateMap> = Vec::new();
+    for flip in [false, true] {
+        let mir = |p: Pt| -> Pt { if flip { [p[0], -p[1], -p[2]] } else { p } };
+        let lp = |l: &[Pt]| -> Vec<Pt> {
+            let m: Vec<Pt> = l.iter().map(|p| mir(*p)).collect();
+            if flip { reverse_loop(&m) } else { m }
+        };
+        let outer = lp(&outer0);
+        let inner: Vec<Vec<Pt>> = inner0.iter().map(|l| lp(l)).collect();
+        let n = outer.len();
+        for i in 0..n {
+            let Some(a) = outer.get(i).copied() else { continue };
+            let Some(b) = outer.get((i + 1) % n).copied() else { continue };
+            let len = hypot(b[0] - a[0], b[1] - a[1]);
+            if len < longest - tol {
+                continue;
+            }
+            let (c, s) = ((b[0] - a[0]) / len, (b[1] - a[1]) / len);
+            let at = |x: f64, y: f64| -> V2 { [(x - a[0]) * c + (y - a[1]) * s, -(x - a[0]) * s + (y - a[1]) * c] };
+            let pto = |p: Pt| -> String {
+                let r = at(p[0], p[1]);
+                format!("{},{},{}", q(r[0], tol), q(r[1], tol), q(p[2], 0.001))
+            };
+            let mut ins_list: Vec<String> = Vec::new();
+            for l in &inner {
+                let rows: Vec<String> = l.iter().map(|p| pto(*p)).collect();
+                let mut m: Option<String> = None;
+                for k in 0..rows.len() {
+                    let t = (0..rows.len()).filter_map(|j| rows.get((k + j) % rows.len()).cloned()).collect::<Vec<_>>().join(";");
+                    if m.as_ref().is_none_or(|old| t < *old) {
+                        m = Some(t);
+                    }
+                }
+                ins_list.push(m.unwrap_or_default());
+            }
+            ins_list.sort();
+            let mut hs: Vec<String> = holes
+                .iter()
+                .map(|h| {
+                    let m = mir([h.x, h.y, 0.0]);
+                    let r = at(m[0], m[1]);
+                    let mut e: Vec<String> = crate::slot::slot_ends(h)
+                        .iter()
+                        .map(|c| {
+                            let k = mir([c[0], c[1], 0.0]);
+                            let v = at(k[0], k[1]);
+                            format!("{},{}", q(v[0], tol), q(v[1], tol))
+                        })
+                        .collect();
+                    e.sort();
+                    let mut parts = vec![q(r[0], tol).to_string(), q(r[1], tol).to_string(), q(h.d, 0.1).to_string()];
+                    if h.slot.is_some() {
+                        parts.extend(e);
+                    }
+                    parts.join(",")
+                })
+                .collect();
+            hs.sort();
+            let text = format!(
+                "{}#{}#{}",
+                (0..n).filter_map(|k| outer.get((i + k) % n).map(|p| pto(*p))).collect::<Vec<_>>().join(";"),
+                ins_list.join("|"),
+                hs.join(";")
+            );
+            let map = PlateMap { flip, a: [a[0], a[1]], c, s };
+            match &sig {
+                Some(old) if text > *old => {}
+                Some(old) if text == *old => maps.push(map),
+                _ => {
+                    sig = Some(text);
+                    maps = vec![map];
+                }
+            }
+        }
+    }
+    Canon { sig: sig.unwrap_or_default(), maps }
+}
 /// A direction made to point the "positive" way (kept for `plateFromWorld` ports).
 pub fn positive_dir(d: [f64; 3]) -> [f64; 3] {
     for i in [2usize, 0, 1] {

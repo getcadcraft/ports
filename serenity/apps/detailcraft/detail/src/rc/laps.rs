@@ -62,7 +62,91 @@ pub fn clean_lap_plan(x: &Value) -> Value {
             }
         }
     }
-    json!({ "mode": mode, "at": at, "free": free, "draw": draw })
+    let mut o = json!({ "mode": mode, "at": at, "free": free, "draw": draw });
+    if let Some(by) = clean_by(x.get("by").unwrap_or(&Value::Null)) {
+        o["by"] = by;
+    }
+    o
+}
+/// The most bars a layer's places can be given for.
+pub const MAX_BARS_BY: usize = 200;
+fn places(v: Option<&Value>) -> Vec<f64> {
+    let mut a: Vec<f64> = v.and_then(Value::as_array).into_iter().flatten().filter_map(|q| fin(Some(q), 0.0, 1e6)).collect();
+    a.sort_by(|p, q| p.total_cmp(q));
+    a.dedup();
+    a.truncate(MAX_AT);
+    a
+}
+fn bar_key(n: f64) -> Option<usize> {
+    (n.fract() == 0.0 && n >= 0.0 && n < MAX_BARS_BY as f64).then_some(n as usize)
+}
+/// The per-layer and per-bar places of a plan (MW.1410), cleaned; None when there are none (then the plan reads as before).
+fn clean_by(x: &Value) -> Option<Value> {
+    let mut out = serde_json::Map::new();
+    for layer in ["top", "bottom"] {
+        let Some(src) = x.get(layer).filter(|s| s.is_object()) else { continue };
+        let mut o = serde_json::Map::new();
+        let at = places(src.get("at"));
+        let mut bars = serde_json::Map::new();
+        if let Some(b) = src.get("bars").filter(|b| b.is_object()).and_then(Value::as_object) {
+            for (k, v) in b {
+                let a = places(Some(v));
+                if let (Some(i), false) = (bar_key(crate::js::str_to_number(k)), a.is_empty()) {
+                    bars.insert(i.to_string(), json!(a));
+                }
+            }
+        }
+        if !at.is_empty() {
+            o.insert("at".into(), json!(at));
+        }
+        if !bars.is_empty() {
+            // a JS object keeps integer keys in ascending order
+            let mut keyed: Vec<(usize, Value)> = bars.into_iter().filter_map(|(k, v)| k.parse().ok().map(|i| (i, v))).collect();
+            keyed.sort_by_key(|(i, _)| *i);
+            o.insert("bars".into(), Value::Object(keyed.into_iter().map(|(i, v)| (i.to_string(), v)).collect()));
+        }
+        let mut gone: Vec<usize> =
+            src.get("gone").and_then(Value::as_array).into_iter().flatten().filter_map(|v| bar_key(to_number(v))).collect();
+        gone.sort_unstable();
+        gone.dedup();
+        if !gone.is_empty() {
+            o.insert("gone".into(), json!(gone));
+        }
+        if !o.is_empty() {
+            out.insert(layer.into(), Value::Object(o));
+        }
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+/// `layerKey(role)`.
+pub fn layer_key(role: &str) -> Option<&'static str> {
+    match role {
+        "bot" => Some("bottom"),
+        "top" => Some("top"),
+        _ => None,
+    }
+}
+/// `barPlaces(plan, role, index)`: the places bar `index` of a layer was given, or None (then the mode places them).
+pub fn bar_places(plan: &Value, role: &str, index: f64) -> Option<Vec<f64>> {
+    let b = plan.get("by")?.get(layer_key(role)?)?;
+    let nums = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().filter_map(Value::as_f64).collect() };
+    if let Some(v) = b.get("bars").and_then(|m| m.get(crate::js::num_to_string(index))) {
+        return Some(nums(v));
+    }
+    b.get("at").map(nums)
+}
+/// `lapShareAt(c, centres, L)`: the share (%) of a layer's bars lapped at the section c (MW.1410): the bars with a lap centre no
+/// further than one lap length L from c.
+pub fn lap_share_at(c: f64, centres: &[Vec<f64>], l: f64) -> f64 {
+    let n = centres.len();
+    if n == 0 {
+        return 100.0;
+    }
+    100.0 * centres.iter().filter(|list| list.iter().any(|q| (q - c).abs() <= l + TOL)).count() as f64 / n as f64
+}
+/// `runPieces(x0, x1, centres, lens)`: the pieces of one bar lapped at `centres` (sorted), lap j being lens[j] long.
+pub fn run_pieces(x0: f64, x1: f64, centres: &[f64], lens: &[f64]) -> Vec<Value> {
+    build(x0, x1, centres, &|j| lens.get(j).copied().unwrap_or(f64::NAN))
 }
 /// `lapShare(plan, n)`.
 pub fn lap_share(plan: &Value, n: f64) -> f64 {
@@ -79,12 +163,12 @@ fn hit(c: f64, l: f64, zones: &[Value]) -> Option<&Value> {
         c - l / 2.0 < to - TOL && c + l / 2.0 > from + TOL
     })
 }
-fn build(x0: f64, x1: f64, cs: &[f64], l: f64) -> Vec<Value> {
+fn build(x0: f64, x1: f64, cs: &[f64], len: &dyn Fn(usize) -> f64) -> Vec<Value> {
     let mut out = Vec::new();
     let n = cs.len();
     for j in 0..=n {
-        let s = if j == 0 { x0 } else { cs.get(j - 1).copied().unwrap_or(x0) - l / 2.0 };
-        let e = if j == n { x1 } else { cs.get(j).copied().unwrap_or(x1) + l / 2.0 };
+        let s = if j == 0 { x0 } else { cs.get(j - 1).copied().unwrap_or(x0) - len(j - 1) / 2.0 };
+        let e = if j == n { x1 } else { cs.get(j).copied().unwrap_or(x1) + len(j) / 2.0 };
         out.push(json!({ "s": s, "e": e, "first": j == 0, "last": j == n }));
     }
     out
@@ -148,10 +232,16 @@ pub fn plan_run(o: &Value) -> Value {
     }
     let mut cs: Vec<f64> = Vec::new();
     let mode = plan.get("mode").and_then(Value::as_str).unwrap_or("equal");
-    if mode == "at" {
+    // MW.1410: places given to this bar or its layer; no stagger shift for those
+    let own = bar_places(&plan, &role, index);
+    if own.is_some() || mode == "at" {
         let lo = x0 + lap_l / 2.0;
         let hi = x1 - lap_l / 2.0;
-        for c in plan.get("at").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_f64) {
+        let list: Vec<f64> = match own {
+            Some(v) => v,
+            None => plan.get("at").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_f64).collect(),
+        };
+        for c in list {
             if c < lo - TOL || c > hi + TOL {
                 issues.push(json!({ "code": "lap-out", "at": r1(c) }));
             } else {
@@ -237,7 +327,7 @@ pub fn plan_run(o: &Value) -> Value {
             j += 1;
         }
     }
-    let ps = build(x0, x1, &cs, lap_l);
+    let ps = build(x0, x1, &cs, &|_| lap_l);
     for p in &ps {
         let pl = piece_len(p, h0, h1);
         if pl > stock + 1e-6 {

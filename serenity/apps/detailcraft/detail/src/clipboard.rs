@@ -378,3 +378,56 @@ mod shape_copy_tests {
         assert_eq!(mv["members"].as_array().map_or(0, |a| a.iter().filter(|x| x.get("outline").is_some()).count()), 4);
     }
 }
+
+/// `rcPoints(e)`: the corner points of a concrete member (for the clip's base and ghost).
+pub fn rc_points(e: &Value) -> Vec<[f64; 3]> {
+    let n = |v: Option<&Value>| v.map_or(f64::NAN, crate::js::to_number);
+    let p3 = |v: Option<&Value>| [n(v.and_then(|a| a.get(0))), n(v.and_then(|a| a.get(1))), n(v.and_then(|a| a.get(2)))];
+    match e.get("kind").and_then(Value::as_str) {
+        Some("beam") => vec![p3(e.get("a")), p3(e.get("b"))],
+        Some("column") => vec![[n(e.get("x")), n(e.get("y")), n(e.get("z0"))], [n(e.get("x")), n(e.get("y")), n(e.get("z1"))]],
+        Some("wall") => {
+            let (a, b) = (e.get("a"), e.get("b"));
+            vec![
+                [n(a.and_then(|v| v.get(0))), n(a.and_then(|v| v.get(1))), n(e.get("z0"))],
+                [n(b.and_then(|v| v.get(0))), n(b.and_then(|v| v.get(1))), n(e.get("z1"))],
+            ]
+        }
+        _ => vec![[n(e.get("x")), n(e.get("y")), n(e.get("z"))]],
+    }
+}
+/// `moveRc(e, [dx, dy, dz])`: the member moved.
+pub fn move_rc(e: &Value, d: [f64; 3]) -> Value {
+    let n = |v: Option<&Value>| v.map_or(f64::NAN, crate::js::to_number);
+    let mut m = e.as_object().cloned().unwrap_or_default();
+    let sum = |k: &str, by: f64| json!(n(e.get(k)) + by);
+    let pt = |k: &str, three: bool| -> Value {
+        let a = e.get(k);
+        let g = |i: usize, by: f64| n(a.and_then(|v| v.get(i))) + by;
+        if three { json!([g(0, d[0]), g(1, d[1]), g(2, d[2])]) } else { json!([g(0, d[0]), g(1, d[1])]) }
+    };
+    match e.get("kind").and_then(Value::as_str) {
+        Some("beam") => {
+            m.insert("a".into(), pt("a", true));
+            m.insert("b".into(), pt("b", true));
+        }
+        Some("column") => {
+            m.insert("x".into(), sum("x", d[0]));
+            m.insert("y".into(), sum("y", d[1]));
+            m.insert("z0".into(), sum("z0", d[2]));
+            m.insert("z1".into(), sum("z1", d[2]));
+        }
+        Some("wall") => {
+            m.insert("a".into(), pt("a", false));
+            m.insert("b".into(), pt("b", false));
+            m.insert("z0".into(), sum("z0", d[2]));
+            m.insert("z1".into(), sum("z1", d[2]));
+        }
+        _ => {
+            m.insert("x".into(), sum("x", d[0]));
+            m.insert("y".into(), sum("y", d[1]));
+            m.insert("z".into(), sum("z", d[2]));
+        }
+    }
+    Value::Object(m)
+}

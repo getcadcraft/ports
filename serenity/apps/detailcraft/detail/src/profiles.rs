@@ -443,10 +443,16 @@ fn with_derived(p: Shape) -> Profile {
     Profile { s: p, loops, area, mass, mass_from, width: bb.w, depth: bb.h, perimeter }
 }
 
-/// `holeFaces(p)`.
+/// `missesSteel(p, h)`: is this hole on a face the section does not have, like a top flange hole left on a beam that became an angle?
+pub fn misses_steel(p: &Profile, face: &str) -> bool {
+    !hole_faces(Some(p)).contains(&face)
+}
+/// `holeFaces(p)`: the faces of a section that take holes (a round tube as a square one: web = across through both walls, top and
+/// bottom = one wall; an angle's legs: web = the leg along v, bottom = the leg along u).
 pub fn hole_faces(p: Option<&Profile>) -> Vec<&'static str> {
     match p.map(|p| p.kind.as_str()) {
-        Some("I" | "C" | "RHS") => vec!["web", "top", "bottom"],
+        Some("I" | "C" | "RHS" | "CHS") => vec!["web", "top", "bottom"],
+        Some("L") => vec!["web", "bottom"],
         Some("PL") => vec!["plate"],
         _ => vec![],
     }

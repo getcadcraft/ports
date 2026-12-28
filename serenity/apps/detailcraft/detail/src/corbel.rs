@@ -148,7 +148,9 @@ pub fn clean_corbel(c: Option<&Value>) -> Option<Value> {
         _ => Value::String("monolithic".into()),
     };
     let prevented = Value::Bool(matches!(get("prevented"), Some(Value::Bool(true))));
-    Some(json!({
+    let host = clean_corbel_host(get("host"));
+    let bw_own = matches!(get("bwOwn"), Some(Value::Bool(true)));
+    let mut o = json!({
         "id": id,
         "name": name,
         "bw": num_in("bw", 50.0, 5000.0, 400.0),
@@ -170,7 +172,29 @@ pub fn clean_corbel(c: Option<&Value>) -> Option<Value> {
         "mainBar": main_bar,
         "tieN": tie_n,
         "tieBar": tie_bar,
-    }))
+    });
+    if let (Some(h), Some(m)) = (host, o.as_object_mut()) {
+        m.insert("host".into(), h); // MW.1506: placed on a column face of the model
+    }
+    if let (true, Some(m)) = (bw_own, o.as_object_mut()) {
+        m.insert("bwOwn".into(), Value::Bool(true));
+    }
+    Some(o)
+}
+/// `cleanCorbelHost(h)`: where a corbel stands (MW.1506): { el: the column's id, face 0..3, z: the bearing surface }, else None.
+pub fn clean_corbel_host(h: Option<&Value>) -> Option<Value> {
+    let h = h?;
+    let o = h.as_object()?;
+    let el = o.get("el")?.as_str()?;
+    let ok_id = !el.is_empty()
+        && el.encode_utf16().count() <= 60
+        && el.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+    let face = o.get("face").and_then(Value::as_f64).filter(|f| matches!(*f as i64, 0..=3) && f.fract() == 0.0)?;
+    if !ok_id {
+        return None;
+    }
+    let z = o.get("z").map_or(f64::NAN, crate::js::to_number);
+    (z.is_finite() && z.abs() <= 1e6).then(|| json!({ "el": el, "face": face, "z": z }))
 }
 
 /// `cleanCorbels(list)`: up to 50 cleaned corbels; a repeated id gains an `x`; non-records are skipped.

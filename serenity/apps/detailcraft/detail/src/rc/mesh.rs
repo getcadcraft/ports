@@ -201,8 +201,77 @@ fn wires_in(t: &Value, r: [f64; 4]) -> (Vec<f64>, Vec<f64>) {
     }
     (bs, aa)
 }
+/// The parts of [s, e] left when the intervals [a, b] are taken out.
+fn left_over(s: f64, e: f64, holes: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut runs = vec![[s, e]];
+    for [a, b] in holes {
+        runs = runs
+            .into_iter()
+            .flat_map(|[p, q]| {
+                if *b <= p + EPS || *a >= q - EPS {
+                    vec![[p, q]]
+                } else {
+                    [[p, *a], [*b, q]].into_iter().filter(|[x, y]| y - x > EPS).collect()
+                }
+            })
+            .collect();
+    }
+    runs
+}
+/// What `wireRuns` gives: the wire positions and their runs with the cut-outs taken out.
+struct Runs {
+    bs: Vec<f64>,
+    ass: Vec<f64>,
+    /// `[b, a0, a1]`
+    l: Vec<[f64; 3]>,
+    /// `[a, b0, b1]`
+    c: Vec<[f64; 3]>,
+}
+/// `wireRuns(T, local, list)`: the runs of a sheet's wires with its cut-outs taken out (local rectangles).
+fn wire_runs(t: &Value, local: [f64; 4], list: &[[f64; 4]]) -> Runs {
+    let (bs, ass) = wires_in(t, local);
+    let [a0, b0, a1, b1] = local;
+    // a cut-out that reaches the sheet's edge takes the wire that runs along that edge too
+    let cuts: Vec<[f64; 4]> = list
+        .iter()
+        .map(|h| {
+            let mut o = *h;
+            for i in 0..4 {
+                if (h[i] - local[i]).abs() < EPS {
+                    o[i] = if i < 2 { f64::NEG_INFINITY } else { f64::INFINITY };
+                }
+            }
+            o
+        })
+        .collect();
+    let l = bs
+        .iter()
+        .flat_map(|b| {
+            let holes: Vec<[f64; 2]> = cuts.iter().filter(|h| *b > h[1] + EPS && *b < h[3] - EPS).map(|h| [h[0], h[2]]).collect();
+            left_over(a0, a1, &holes).into_iter().map(|[s, e]| [*b, s, e]).collect::<Vec<_>>()
+        })
+        .collect();
+    let c = ass
+        .iter()
+        .flat_map(|a| {
+            let holes: Vec<[f64; 2]> = cuts.iter().filter(|h| *a > h[0] + EPS && *a < h[2] - EPS).map(|h| [h[1], h[3]]).collect();
+            left_over(b0, b1, &holes).into_iter().map(|[s, e]| [*a, s, e]).collect::<Vec<_>>()
+        })
+        .collect();
+    Runs { bs, ass, l, c }
+}
 fn wire_area(d: f64) -> f64 {
     std::f64::consts::PI * d * d / 4.0
+}
+thread_local! {
+    static LEGACY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// `layMesh` as 0.16 made it (an opening is cut out of the sheet whole, the sheet's wires stop at it): for the 0.16-level callers.
+pub fn lay_mesh_016(f: &Value, el: &Value, key: &str) -> Value {
+    LEGACY.with(|l| l.set(true));
+    let r = lay_mesh(f, el, key);
+    LEGACY.with(|l| l.set(false));
+    r
 }
 /// `layMesh(F, el, key)` where F is the panel frame JSON `{U,V,t,openings,O,eu,ev,en}`.
 pub fn lay_mesh(f: &Value, el: &Value, key: &str) -> Value {
@@ -353,18 +422,46 @@ pub fn lay_mesh(f: &Value, el: &Value, key: &str) -> Value {
         if clip[2] - clip[0] <= EPS || clip[3] - clip[1] <= EPS {
             continue;
         }
+        // an opening right across the sheet leaves separate pieces; any other is cut out of it and its wires run on round the opening
+        let across = |p: &[f64; 4], h: &[f64; 4]| (h[0] <= p[0] + EPS && h[2] >= p[2] - EPS) || (h[1] <= p[1] + EPS && h[3] >= p[3] - EPS);
+        let overlaps = |a: &[f64; 4], b: &[f64; 4]| !(b[0] >= a[2] - EPS || b[2] <= a[0] + EPS || b[1] >= a[3] - EPS || b[3] <= a[1] + EPS);
         let mut parts = vec![clip];
-        for hh in &holes {
-            parts = parts.into_iter().flat_map(|p| rect_minus(p, *hh)).collect();
+        let legacy = LEGACY.with(std::cell::Cell::get);
+        if legacy {
+            for hh in &holes {
+                parts = parts.into_iter().flat_map(|p| rect_minus(p, *hh)).collect();
+            }
         }
-        let intact = parts.len() == 1
-            && parts.first().is_some_and(|p| {
-                (p[0] - whole[0]).abs() < EPS
-                    && (p[1] - whole[1]).abs() < EPS
-                    && (p[2] - whole[2]).abs() < EPS
-                    && (p[3] - whole[3]).abs() < EPS
-            });
+        loop {
+            if legacy {
+                break;
+            }
+            // a piece left by one opening may be crossed by another
+            let mut replaced = false;
+            let mut next: Vec<[f64; 4]> = Vec::new();
+            for p in &parts {
+                match holes.iter().find(|q| across(p, q) && overlaps(p, q)) {
+                    Some(h) => {
+                        replaced = true;
+                        next.extend(rect_minus(*p, *h));
+                    }
+                    None => next.push(*p),
+                }
+            }
+            parts = next;
+            if !replaced {
+                break;
+            }
+        }
+        let n_parts = parts.len();
         for p in parts {
+            let cut: Vec<[f64; 4]> = holes
+                .iter()
+                .filter(|_| !legacy)
+                .map(|h| [max(h[0], p[0]), max(h[1], p[1]), min(h[2], p[2]), min(h[3], p[3])])
+                .filter(|h| h[2] - h[0] > EPS && h[3] - h[1] > EPS)
+                .collect();
+            let intact = cut.is_empty() && n_parts == 1 && (0..4).all(|i| (p[i] - whole[i]).abs() < EPS);
             let len = p[2] - p[0];
             let wid = p[3] - p[1];
             if len < g(&t, "pC") - EPS || wid < g(&t, "pL") - EPS {
@@ -372,21 +469,35 @@ pub fn lay_mesh(f: &Value, el: &Value, key: &str) -> Value {
                 continue;
             }
             let local = [p[0] - sa, p[1] - sb, p[2] - sa, p[3] - sb];
-            let (bs, ass) = wires_in(&t, local);
-            if bs.is_empty() || ass.is_empty() {
+            let lc: Vec<[f64; 4]> = cut.iter().map(|h| [h[0] - sa, h[1] - sb, h[2] - sa, h[3] - sb]).collect();
+            let runs = wire_runs(&t, local, &lc);
+            if runs.bs.is_empty() || runs.ass.is_empty() {
                 dropped_n += 1.0;
                 continue;
             }
-            let wire_length = (bs.len() as f64) * len + (ass.len() as f64) * wid;
-            let wgt = ((bs.len() as f64) * len * wire_area(g(&t, "dL")) + (ass.len() as f64) * wid * wire_area(g(&t, "dC")))
-                * STEEL_DENSITY
-                * 1e-9;
-            pieces.push(json!({
+            let sum = |r: &[[f64; 3]]| r.iter().fold(0.0, |s, w| s + w[2] - w[1]);
+            let (len_l, len_c) = (sum(&runs.l), sum(&runs.c));
+            let wire_length = len_l + len_c;
+            let wgt = (len_l * wire_area(g(&t, "dL")) + len_c * wire_area(g(&t, "dC"))) * STEEL_DENSITY * 1e-9;
+            let mut rs = vec![p];
+            for h in &cut {
+                rs = rs.into_iter().flat_map(|q| rect_minus(q, *h)).collect();
+            }
+            let area: f64 = rs.iter().fold(0.0, |s, q| s + (q[2] - q[0]) * (q[3] - q[1]));
+            let mut piece = json!({
                 "sheet": k, "row": c.row, "col": c.col, "rect": to_panel(p), "local": local,
-                "length": len, "width": wid, "full": intact, "nL": bs.len(), "nC": ass.len(),
-                "wireLength": wire_length, "weight": wgt, "mark": ""
-            }));
-            area_laid += len * wid;
+                "length": len, "width": wid, "full": intact, "nL": runs.bs.len(), "nC": runs.ass.len(),
+                "wireLength": wire_length, "weight": wgt, "area": area, "mark": ""
+            });
+            if legacy && let Some(m) = piece.as_object_mut() {
+                m.remove("area");
+            }
+            if !cut.is_empty() {
+                piece["cuts"] = json!(cut.iter().map(|h| to_panel(*h)).collect::<Vec<_>>());
+                piece["localCuts"] = json!(lc);
+            }
+            pieces.push(piece);
+            area_laid += area;
             weight += wgt;
         }
     }
@@ -415,6 +526,30 @@ fn size_key(t: &Value) -> String {
         g("ohC1"),
         g("outer")
     )
+}
+/// `cutKey(p)`: where the openings are cut in a piece: two sheets of one size with different cut-outs are different pieces.
+fn cut_key(p: &Value) -> String {
+    let Some(lc) = p.get("localCuts").and_then(Value::as_array) else { return String::new() };
+    let local: Vec<f64> = p.get("local").and_then(Value::as_array).into_iter().flatten().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect();
+    let mut parts: Vec<String> = lc
+        .iter()
+        .map(|h| {
+            h.as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(i, v)| {
+                    crate::js::num_to_string(round(v.as_f64().unwrap_or(f64::NAN) - local.get(i % 2).copied().unwrap_or(f64::NAN)))
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect();
+    parts.sort_by(|a, b| {
+        let (x, y): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), b.encode_utf16().collect());
+        x.cmp(&y)
+    });
+    format!("|{}", parts.join(";"))
 }
 fn letters(n: usize) -> String {
     let mut n = n + 1;
@@ -473,11 +608,12 @@ pub fn assign_marks(mut laids: Value) -> Value {
                     let len = round(p.get("length").and_then(Value::as_f64).unwrap_or(0.0));
                     let wid = round(p.get("width").and_then(Value::as_f64).unwrap_or(0.0));
                     let ck = format!(
-                        "{}x{}:{}/{}",
+                        "{}x{}:{}/{}{}",
                         crate::js::num_to_string(len),
                         crate::js::num_to_string(wid),
                         p.get("nL").cloned().unwrap_or(json!(0)),
-                        p.get("nC").cloned().unwrap_or(json!(0))
+                        p.get("nC").cloned().unwrap_or(json!(0)),
+                        cut_key(p)
                     );
                     let m = if let Some((_, mm)) = cm.iter().find(|(kk, _)| *kk == ck) {
                         mm.clone()
@@ -509,6 +645,7 @@ pub fn mesh_list(laids: &Value) -> Value {
             let mark = p.get("mark").and_then(Value::as_str).unwrap_or("");
             let len = p.get("length").and_then(Value::as_f64).unwrap_or(0.0);
             let wid = p.get("width").and_then(Value::as_f64).unwrap_or(0.0);
+            let area = p.get("area").and_then(Value::as_f64).unwrap_or(len * wid);
             let key = format!(
                 "{}|{}x{}|{}/{}",
                 mark,
@@ -520,7 +657,7 @@ pub fn mesh_list(laids: &Value) -> Value {
             if let Some(i) = keys.iter().position(|k| *k == key) {
                 if let Some(r) = rows.get_mut(i) {
                     let count = r.get("count").and_then(Value::as_f64).unwrap_or(0.0) + 1.0;
-                    let al = r.get("areaLaid").and_then(Value::as_f64).unwrap_or(0.0) + len * wid;
+                    let al = r.get("areaLaid").and_then(Value::as_f64).unwrap_or(0.0) + area;
                     let ab = r.get("areaBought").and_then(Value::as_f64).unwrap_or(0.0) + full;
                     let wt =
                         r.get("weight").and_then(Value::as_f64).unwrap_or(0.0) + p.get("weight").and_then(Value::as_f64).unwrap_or(0.0);
@@ -539,7 +676,7 @@ pub fn mesh_list(laids: &Value) -> Value {
                 r.insert("nL".into(), p.get("nL").cloned().unwrap_or(json!(0)));
                 r.insert("nC".into(), p.get("nC").cloned().unwrap_or(json!(0)));
                 r.insert("count".into(), json!(1.0));
-                r.insert("areaLaid".into(), json!(len * wid));
+                r.insert("areaLaid".into(), json!(area));
                 r.insert("areaBought".into(), json!(full));
                 r.insert("weight".into(), json!(p.get("weight").and_then(Value::as_f64).unwrap_or(0.0)));
                 keys.push(key);
@@ -578,7 +715,17 @@ pub fn mesh_wires(f: &Value, l: &Value, piece: &Value) -> Vec<Value> {
     let g = |a: &[Value], i: usize| a.get(i).and_then(Value::as_f64).unwrap_or(0.0);
     let (a0, b0) = (g(&local_a, 0), g(&local_a, 1));
     let (u0, v0, u1, v1) = (g(&rect_a, 0), g(&rect_a, 1), g(&rect_a, 2), g(&rect_a, 3));
-    let (bs, ass) = wires_in(&t, [a0, b0, g(&local_a, 2), g(&local_a, 3)]);
+    let cuts: Vec<[f64; 4]> = piece
+        .get("localCuts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|h| {
+            let a = h.as_array().cloned().unwrap_or_default();
+            [g(&a, 0), g(&a, 1), g(&a, 2), g(&a, 3)]
+        })
+        .collect();
+    let runs = wire_runs(&t, [a0, b0, g(&local_a, 2), g(&local_a, 3)], &cuts);
     let o = f.get("O").and_then(Value::as_array).cloned().unwrap_or_default();
     let eu = f.get("eu").and_then(Value::as_array).cloned().unwrap_or_default();
     let ev = f.get("ev").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -607,21 +754,19 @@ pub fn mesh_wires(f: &Value, l: &Value, piece: &Value) -> Vec<Value> {
     let map_u = |a: f64| if fu { u1 - (a - a0) } else { u0 + (a - a0) };
     let map_v = |b: f64| if fv { v1 - (b - b0) } else { v0 + (b - b0) };
     let mut out = Vec::new();
-    for b in bs {
-        let m = map_v(b);
+    for [b, s0, e] in runs.l {
         out.push(json!([
-            p(if fu { u1 } else { u0 }, m, n_l),
-            p(if fu { u0 } else { u1 }, m, n_l),
+            p(map_u(s0), map_v(b), n_l),
+            p(map_u(e), map_v(b), n_l),
             t.get("dL").cloned().unwrap_or(Value::Null),
             "L",
             outer_l
         ]));
     }
-    for a in ass {
-        let m = map_u(a);
+    for [a, s0, e] in runs.c {
         out.push(json!([
-            p(m, if fv { v1 } else { v0 }, n_c),
-            p(m, if fv { v0 } else { v1 }, n_c),
+            p(map_u(a), map_v(s0), n_c),
+            p(map_u(a), map_v(e), n_c),
             t.get("dC").cloned().unwrap_or(Value::Null),
             "C",
             !outer_l

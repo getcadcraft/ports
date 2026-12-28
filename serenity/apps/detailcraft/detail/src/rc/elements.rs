@@ -855,7 +855,7 @@ impl Collector {
         Collector { keys: Vec::new(), list: Vec::new() }
     }
     fn add(&mut self, role: &str, b: &crate::rebar::Bar, shape: &str, pts: &[[f64; 3]], rc: f64, meta: Option<(&str, Value)>) {
-        let dims = crate::rc::bars::out_dims(shape, pts, b, rc);
+        let dims = crate::rc::bars::out_dims_016(shape, pts, b, rc);
         let length = crate::rc::bars::cut_length(shape, pts, b, rc);
         let mut parts: Vec<String> = vec![role.to_string(), b.name.clone(), shape.to_string()];
         if let Some(o) = dims.as_object() {
@@ -1435,7 +1435,7 @@ fn panel_bars(
         info.insert("meshReplaces".into(), Value::Array(repl));
         let mut laids: Vec<Value> = Vec::new();
         for key in if wall { ["near", "far"].as_slice() } else { ["bottom", "top"].as_slice() } {
-            let l = crate::rc::mesh::lay_mesh(&f, el, key);
+            let l = crate::rc::mesh::lay_mesh_016(&f, el, key);
             if !l.is_null() {
                 laids.push(l);
             }

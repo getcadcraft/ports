@@ -12,6 +12,41 @@ fn r6(v: f64) -> f64 {
     round(v * 1e6) / 1e6
 }
 
+/// `lineElements(dash)`: a linetype's elements: the lengths of a dash pattern, every second one a gap (negative).
+pub fn line_elements(dash: &[f64]) -> Vec<Value> {
+    dash.iter().enumerate().map(|(i, v)| json!({ "length": jnum(if i % 2 == 1 { -v } else { *v }) })).collect()
+}
+/// `dimRec(dir, from, value, len)`: what a dimension measures, kept on its dimension line.
+pub fn dim_rec(dir: &str, from: f64, value: f64, len: f64) -> Value {
+    cc_detail::dim_adjust::dim_rec(dir, from, value, len)
+}
+/// `styleVars(lfac, h)`: a dimension style's variables: the look of the sheet's dimensions (oblique ticks, the figure over the
+/// line, Arial, whole millimeters), in the JS key order.
+pub fn style_vars(lfac: f64, h: f64) -> Value {
+    let mut m = Map::new();
+    m.insert("DIMLFAC".into(), jnum(lfac));
+    m.insert("DIMSCALE".into(), json!(1));
+    m.insert("DIMTXT".into(), jnum(r6(h * CAP)));
+    for (k, v) in [
+        ("DIMTSZ", 1.27),
+        ("DIMASZ", 1.27),
+        ("DIMEXO", 0.0),
+        ("DIMEXE", 1.5),
+        ("DIMGAP", 0.8),
+        ("DIMTAD", 1.0),
+        ("DIMTIH", 0.0),
+        ("DIMTOH", 0.0),
+        ("DIMDEC", 0.0),
+        ("DIMZIN", 8.0),
+        ("DIMDLE", 0.0),
+    ] {
+        m.insert(k.into(), jnum(v));
+    }
+    m.insert("DIMTXSTY".into(), json!("DetailCraft"));
+    m.insert("DIMLUNIT".into(), json!(2));
+    Value::Object(m)
+}
+
 /// A pen: layer name, lineweight (1/100 mm), dash pattern, linetype name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pen {

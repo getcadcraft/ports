@@ -16,9 +16,15 @@ pub struct HoleS {
     pub x: f64,
     pub y: f64,
     pub d: f64,
+    /// a countersink (prep.js `cleanCone`), as stored
+    pub cone: Option<Value>,
+    /// a slotted hole (slot.js)
+    pub slot: Option<crate::slot::Slot>,
+    /// -1, 0 (none) or 1: a tube drilled on one side only
+    pub wall: f64,
 }
-/// A stored cope: `{ kind, end, side, length, depth, id }`.
-#[derive(Clone, Debug, PartialEq)]
+/// A stored cope: `{ kind, end, side, length, depth, id }`; an end cut (`plumb`, `skew`, `saddle`) keeps its own numbers.
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Cut {
     pub id: Option<String>,
     pub kind: String,
@@ -26,6 +32,17 @@ pub struct Cut {
     pub side: String,
     pub length: f64,
     pub depth: f64,
+    /// a cope's depth at the inside corner (0: none), and its inside corner's radius
+    pub depth_in: f64,
+    pub r: f64,
+    /// plumb and skew cuts: how far back from the longest point, and the angles
+    pub back: f64,
+    pub web: f64,
+    pub flange: f64,
+    /// a saddle cut's numbers
+    pub saddle: Option<crate::saddle::Saddle>,
+    /// a connection cut it (`conn: true`), it is not stored in the model
+    pub conn: bool,
 }
 impl Cut {
     pub fn from_value<T: Jsv>(v: &T) -> Cut {
@@ -36,7 +53,22 @@ impl Cut {
             side: s(v.js_get("side")).into(),
             length: f(v.js_get("length")),
             depth: f(v.js_get("depth")),
+            depth_in: f(v.js_get("depthIn")),
+            r: f(v.js_get("r")),
+            back: f(v.js_get("back")),
+            web: f(v.js_get("web")),
+            flange: f(v.js_get("flange")),
+            conn: false,
+            saddle: if v.js_get("kind").and_then(Jsv::js_str) == Some("saddle") {
+                crate::saddle::clean_saddle(&v.js_value())
+            } else {
+                None
+            },
         }
+    }
+    /// A plumb, skew or saddle cut: an end cut, not a cope.
+    pub fn is_end_cut(&self) -> bool {
+        self.kind == "plumb" || self.kind == "skew" || self.kind == "saddle"
     }
     /// `{ ...c }` in the stored key order.
     pub fn j(&self) -> Value {
@@ -46,8 +78,17 @@ impl Cut {
         m.insert("side".into(), Value::from(self.side.clone()));
         m.insert("length".into(), Value::from(self.length));
         m.insert("depth".into(), Value::from(self.depth));
+        if self.depth_in > 0.0 {
+            m.insert("depthIn".into(), Value::from(self.depth_in));
+        }
+        if self.r > 0.0 {
+            m.insert("r".into(), Value::from(self.r));
+        }
         if let Some(id) = &self.id {
             m.insert("id".into(), Value::from(id.clone()));
+        }
+        if self.conn {
+            m.insert("conn".into(), Value::from(true));
         }
         Value::Object(m)
     }
@@ -83,6 +124,12 @@ pub struct Mem {
     pub asm_as: Option<JStr>,
     pub role: Option<JStr>,
     pub builtup: Option<Value>,
+    /// rolled to an arc over its line (curve.js)
+    pub curve: Option<crate::curve::Curve>,
+    /// prepared edges of a plate (prep.js records), as stored
+    pub preps: Vec<Value>,
+    /// a plate bent on a press brake (bend.js)
+    pub bends: Vec<crate::bend::Bend>,
 }
 impl Mem {
     pub fn from_value<T: Jsv>(v: &T) -> Mem {
@@ -105,6 +152,12 @@ impl Mem {
                     x: f(h.js_get("x")),
                     y: f(h.js_get("y")),
                     d: f(h.js_get("d")),
+                    cone: h.js_get("cone").filter(|x| x.js_composite()).map(|x| x.js_value().into_owned()),
+                    slot: h.js_get("slot").and_then(|x| crate::slot::clean_slot(Some(&x.js_value()))),
+                    wall: match h.js_get("wall").and_then(Jsv::js_f64) {
+                        Some(w) if w == 1.0 || w == -1.0 => w,
+                        _ => 0.0,
+                    },
                 })
                 .collect(),
             phase: f(v.js_get("phase")),
@@ -114,6 +167,9 @@ impl Mem {
             asm_as: v.js_get("asmAs").and_then(Jsv::js_str).map(JStr::new),
             role: v.js_get("role").and_then(Jsv::js_str).map(JStr::new),
             builtup: v.js_get("builtup").filter(|x| x.js_composite()).map(|x| x.js_value().into_owned()),
+            preps: v.js_get("preps").and_then(|x| x.js_value().as_array().cloned()).unwrap_or_default(),
+            curve: v.js_get("curve").filter(|x| x.js_composite()).and_then(|x| crate::curve::clean_curve(&x.js_value())),
+            bends: v.js_get("bends").filter(|x| x.js_composite()).map_or_else(Vec::new, |x| crate::bend::clean_bends(&x.js_value())),
         }
     }
     /// `m[end]` ('start' | anything else = 'end').

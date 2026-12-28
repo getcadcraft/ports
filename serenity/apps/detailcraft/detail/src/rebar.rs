@@ -460,6 +460,22 @@ fn unreachable_bar() -> &'static Bar {
 }
 
 /// `footingProblems(f)`.
+/// `startersAt(s)`: where a footing's starter bars stand, from its middle along L and B.
+pub fn starters_at(s: &Starters) -> Vec<[f64; 2]> {
+    let n = s.nx * s.ny;
+    let count = if n.is_finite() && n >= 1.0 { n.floor() as usize } else { 0 };
+    (0..count)
+        .map(|k| {
+            let k = k as f64;
+            [((k / s.ny).floor() - (s.nx - 1.0) / 2.0) * s.sx, (k % s.ny - (s.ny - 1.0) / 2.0) * s.sy]
+        })
+        .collect()
+}
+/// `starterWay(lx, ly)`: the way a starter's hook points, [along L, along B]: outward along L, or along B when the bar is further out that
+/// way.
+pub fn starter_way(lx: f64, ly: f64) -> [f64; 2] {
+    if lx.abs() >= ly.abs() { [if lx >= 0.0 { 1.0 } else { -1.0 }, 0.0] } else { [0.0, if ly >= 0.0 { 1.0 } else { -1.0 }] }
+}
 pub fn footing_problems(f: &Footing) -> Vec<Problem> {
     let mut out = Vec::new();
     let (bx, by, c) = (bar_or_first(&f.mat.bar_x), bar_or_first(&f.mat.bar_y), f.mat.cover);
@@ -512,7 +528,13 @@ pub fn footing_problems(f: &Footing) -> Vec<Problem> {
         if ex > f.l / 2.0 - c || ey > f.b / 2.0 - c {
             out.push(Problem { hard: true, text: t("rebar.warn.starters-fit", &[("cover", F::N(c))]) });
         }
-        if s.hook && max(ex, ey) + hook_leg(sb) - sb.db / 2.0 > max(f.l, f.b) / 2.0 - c {
+        // each hook the way it points: how far its end is past the footing's side (negative: inside)
+        let past = crate::js::max_of(starters_at(s).iter().map(|[lx, ly]| {
+            (if starter_way(*lx, *ly)[0] != 0.0 { lx.abs() - f.l / 2.0 } else { ly.abs() - f.b / 2.0 }) + hook_leg(sb) - sb.db / 2.0
+        }));
+        if s.hook && past > 1e-6 {
+            out.push(Problem { hard: false, text: t("rebar.warn.starter-hooks-out", &[("over", F::N(fixed_num(past, 1)))]) });
+        } else if s.hook && past + c > 1e-6 {
             out.push(Problem { hard: false, text: t0("rebar.warn.starter-hooks") });
         }
         if s.nx > 1.0 && s.sx - sb.db < min_clear(sb) {

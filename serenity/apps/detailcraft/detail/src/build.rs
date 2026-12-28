@@ -8,6 +8,7 @@ use crate::connections::{
 };
 use crate::geom::{Frame, V3, add, dot, frame, mul, sub, to_local, voff_for};
 use crate::i18n::{F, t, t0};
+use crate::js::num_to_string;
 use crate::js::{Obj, Res, or, p3v};
 use crate::jv::JStr;
 use crate::profiles::{P, get_profile_str};
@@ -47,6 +48,12 @@ pub struct Hole {
     pub id: Option<String>,
     /// the connection that made it (one shared copy of its id for all its holes)
     pub conn: Option<std::sync::Arc<str>>,
+    /// a countersink (prep.js)
+    pub cone: Option<Value>,
+    /// a slotted hole (slot.js)
+    pub slot: Option<crate::slot::Slot>,
+    /// -1, 0 (none) or 1: a tube drilled on one side only
+    pub wall: f64,
 }
 impl Hole {
     pub fn j(&self) -> Value {
@@ -57,6 +64,9 @@ impl Hole {
             .set("d", self.d)
             .opt("id", self.id.clone())
             .opt("conn", self.conn.as_deref())
+            .opt("cone", self.cone.clone())
+            .opt("slot", self.slot.map(|q| Obj::new().set("run", q.run).set("a", q.a).done()))
+            .opt("wall", if self.wall != 0.0 { Some(self.wall) } else { None })
             .done()
     }
 }
@@ -67,10 +77,47 @@ pub struct Face {
     pub x0: f64,
     pub ku: f64,
     pub kv: f64,
+    /// a saddle cut (saddle.js) is no plane: the other tube's cylinder, and the cut it came from
+    pub saddle: Option<SaddleEnd>,
+}
+/// A saddle-cut end: `{ ...saddleFace, cut }`, `P` measured from the part's start.
+#[derive(Clone, Debug)]
+pub struct SaddleEnd {
+    pub face: crate::saddle::SaddleFace,
+    pub cut: crate::saddle::Saddle,
 }
 impl Face {
+    /// A plane face.
+    pub fn plane(x0: f64, ku: f64, kv: f64) -> Face {
+        Face { x0, ku, kv, saddle: None }
+    }
     pub fn j(&self) -> Value {
-        Obj::new().set("x0", self.x0).set("ku", self.ku).set("kv", self.kv).done()
+        let mut o = Obj::new().set("x0", self.x0).set("ku", self.ku).set("kv", self.kv);
+        if let Some(s) = &self.saddle {
+            o = o.set(
+                "saddle",
+                Obj::new()
+                    .set("R", s.face.r)
+                    .set("A", p3v(s.face.a))
+                    .set("P", p3v(s.face.p))
+                    .set("s", s.face.s)
+                    .set(
+                        "cut",
+                        Obj::new()
+                            .set("kind", "saddle")
+                            .set("end", s.cut.end.as_str())
+                            .set("d", s.cut.d)
+                            .set("angle", s.cut.angle)
+                            .set("turn", s.cut.turn)
+                            .set("offset", s.cut.offset)
+                            .set("shift", s.cut.shift)
+                            .set("gap", s.cut.gap)
+                            .done(),
+                    )
+                    .done(),
+            );
+        }
+        o.done()
     }
 }
 /// The cut faces of a member part's ends (`part.endCuts`); a square end is null.
@@ -86,6 +133,27 @@ impl EndCuts {
             .set("end", self.end.as_ref().map_or(Value::Null, Face::j))
             .done()
     }
+}
+
+/// A bent plate part: its bends and where they fall (bend.js `layout`).
+#[derive(Clone, Debug)]
+pub struct PartBends {
+    pub list: Vec<crate::bend::Bend>,
+    pub layout: crate::bend::Layout,
+}
+/// What 0.17 parts carry besides their section: a rolled arc, bends, prepared edges, bevels a groove weld cut on the ends.
+#[derive(Clone, Debug, Default)]
+pub struct Shaped {
+    /// a member rolled to an arc (curve.js)
+    pub curve: Option<crate::curve::PartCurve>,
+    /// a plate bent on a press brake (bend.js)
+    pub bends: Option<PartBends>,
+    /// prepared edges of a plate (prep.js `cleanPrep` records)
+    pub preps: Vec<Value>,
+    /// the end faces of a member beveled for a groove weld: `[start, end]`, each `{ kind, angle, depth, double }`
+    pub end_bevels: Option<[Option<Value>; 2]>,
+    /// a part's own mark family (`hr`, `ld`: guard rails and ladders)
+    pub mark_as: Option<String>,
 }
 
 /// A part.
@@ -123,6 +191,32 @@ pub struct Part {
     /// a built-up main part's assembly mark family (`beam` / `column`, FX.852 `asmAs`)
     pub asm_as: Option<String>,
     pub weight: f64,
+    /// the 0.17 shapes: rolled, bent, prepared, beveled ends
+    pub shaped: Shaped,
+}
+impl Part {
+    /// `endX(part, end, u, v)`: where a part's end face is along the part at section point (u, v): a saddle cut is no plane, a
+    /// square end is at 0 / length, a plane cut is `x0 + ku·u + kv·v`.
+    pub fn end_x(&self, end: &str, u: f64, v: f64) -> f64 {
+        let c = self.end_cuts.as_ref().and_then(|e| if end == "start" { e.start.as_ref() } else { e.end.as_ref() });
+        match c {
+            None => {
+                if end == "start" {
+                    0.0
+                } else {
+                    self.length
+                }
+            }
+            Some(f) => match &f.saddle {
+                Some(s) => crate::saddle::saddle_x(&s.face, u, v),
+                None => f.x0 + f.ku * u + f.kv * v,
+            },
+        }
+    }
+    /// `cutLength(part)`: the length a part is cut to: a rolled one by its developed length.
+    pub fn cut_length(&self) -> f64 {
+        crate::curve::cut_length(self.length, self.shaped.curve.as_ref())
+    }
 }
 
 /// A build problem.
@@ -169,7 +263,88 @@ fn null_name() -> String {
     "Cannot read properties of null (reading 'name')".into()
 }
 
+/// `build(state)` as 0.16 made it: no shared bolts, no hole-on-missing-face check and no AISC bolt limits (what the 0.16 oracle tests pin).
 pub fn build(state: &crate::store::State) -> Res<Built> {
+    build_with(state, false)
+}
+/// `build(state)` of 0.17.0: two connections back to back on one web share their bolts, a hole on a face the section does not have is
+/// reported, and the AISC bolt spacing and edge limits are checked where AISC applies.
+pub fn build_017(state: &crate::store::State) -> Res<Built> {
+    build_with(state, true)
+}
+const SAME: f64 = 0.1;
+/// `shareBolts(bolts, problems)`: two connections back to back on one web (a beam each side of a column or a girder) share their bolts: one
+/// bolt goes through both plates. The first is kept, its grip and length taken over both (`also`: the other connection); the other goes.
+/// Bolts of another size or grade are left as they are.
+pub fn share_bolts(mut bolts: Vec<Bolt>, problems: &mut Vec<BProblem>) -> Vec<Bolt> {
+    let mut told: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut at: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    let mut order: Vec<[i64; 3]> = Vec::new();
+    let cell = |p: V3| -> [i64; 3] { p.map(|v| (v / 300.0).floor() as i64) };
+    for (i, b) in bolts.iter().enumerate() {
+        if b.conn.is_some() && b.kind == "BOLT" {
+            let k = cell(b.head);
+            if !at.contains_key(&k) {
+                order.push(k);
+            }
+            at.entry(k).or_default().push(i);
+        }
+    }
+    let mut gone: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    if at.is_empty() {
+        return bolts;
+    }
+    for i in 0..bolts.len() {
+        let Some(b) = bolts.get(i).cloned() else { continue };
+        if b.conn.is_none() || b.kind != "BOLT" || gone.contains(&i) {
+            continue;
+        }
+        let [x, y, z] = cell(b.head);
+        let mut near: Vec<usize> = Vec::new();
+        for p in -1..=1 {
+            for q in -1..=1 {
+                for s in -1..=1 {
+                    if let Some(l) = at.get(&[x + p, y + q, z + s]) {
+                        near.extend(l.iter().copied());
+                    }
+                }
+            }
+        }
+        for j in near {
+            let Some(q) = bolts.get(j) else { continue };
+            if j <= i || gone.contains(&j) || q.conn == b.conn || q.d != b.d || q.grade != b.grade || dot(b.axis, q.axis) > -0.999 {
+                continue;
+            }
+            let d = sub(q.head, b.head);
+            let s = dot(d, b.axis);
+            let off = crate::geom::len(sub(d, mul(b.axis, s)));
+            let (bc, qc) = (b.conn.clone().unwrap_or_default(), q.conn.clone().unwrap_or_default());
+            if off > 0.5 && off < 2.4 * b.d && s >= 0.0 && s <= b.length + q.length && !told.contains(&format!("{bc}{qc}")) {
+                told.insert(format!("{bc}{qc}"));
+                problems.push(BProblem {
+                    r#ref: b.conn.clone(),
+                    text: t("build.warn.bolts-across", &[("e", F::from(num_to_string(crate::js::round(off * 10.0) / 10.0)))]),
+                    hard: None,
+                });
+            }
+            if s <= crate::js::max(b.grip, q.grip) || s >= b.grip + q.grip || off > SAME {
+                continue;
+            }
+            let also = q.conn.clone();
+            if let Some(slot) = bolts.get_mut(i) {
+                *slot = Bolt { grip: s, length: ((s + b.length - b.grip) / 5.0 - 1e-9).ceil() * 5.0, also, ..b.clone() };
+            }
+            gone.insert(j);
+            break;
+        }
+    }
+    if gone.is_empty() {
+        return bolts;
+    }
+    bolts.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, b)| b).collect()
+}
+
+fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
     let custom = crate::js::arr(state.get("profiles"));
     let members = crate::state::members(state);
     let conns = crate::state::conns(state);
@@ -188,21 +363,44 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
         };
         let f = frame(m.start, m.end, m.rotation);
         let voff = voff_for(&m.position, profile.depth);
-        drafts.insert(Draft { m, profile, frame: f, voff, setback: [0.0, 0.0], plane: [None, None] });
+        drafts.insert(Draft {
+            m,
+            profile,
+            frame: f,
+            voff,
+            setback: [0.0, 0.0],
+            plane: [None, None],
+            bevels: [None, None],
+            cuts: Vec::new(),
+        });
     }
     let mut plates: Vec<(PlateDraft, String)> = Vec::new();
     let mut world_holes: Vec<(WHole, std::sync::Arc<str>)> = Vec::new();
     let mut bolts: Vec<Bolt> = Vec::new();
     let mut welds: Vec<Weld> = Vec::new();
     // each connection is made from the drafts alone (in parallel on the desktop), then applied in order
-    let made: Vec<Made> = crate::js::par_map(&conns, |c| match c.kind.as_str() {
-        "endplate" => build_end_plate(c, &drafts),
-        "sheartab" => build_shear_tab(c, &drafts),
-        "baseplate" => build_base_plate(c, &drafts),
-        "splice" => build_splice(c, &drafts),
-        "gusset" => build_gusset(c, &drafts, &conns),
-        "mitre" => build_mitre(c, &drafts),
-        _ => Made { built: false, problems: vec![t0("build.err.connection")], ..Made::default() },
+    let design =
+        state.get("analysis").and_then(|a| a.get("design")).and_then(|d| d.get("code")).and_then(Value::as_str).map(str::to_string);
+    let made: Vec<Made> = crate::js::par_map(&conns, |c| {
+        // 0.17: under AISC the finished parts are checked against the AISC limits (bolt_limits) instead of the EN minimums
+        let code = if v017 {
+            let grade = {
+                let g = c.pv("fpGrade");
+                if g.is_empty() || !crate::js::truthy(c.params.get("fpGrade")) { c.pv("grade") } else { g }
+            };
+            crate::bolt_limits::bolt_code(design.as_deref(), &grade, &c.pv("boltClass"))
+        } else {
+            crate::bolt_limits::Code::En
+        };
+        crate::bolt_limits::under_code(code, || match c.kind.as_str() {
+            "endplate" => build_end_plate(c, &drafts),
+            "sheartab" => build_shear_tab(c, &drafts),
+            "baseplate" => build_base_plate(c, &drafts),
+            "splice" => build_splice(c, &drafts),
+            "gusset" => build_gusset(c, &drafts, &conns),
+            "mitre" => build_mitre(c, &drafts),
+            _ => Made { built: false, problems: vec![t0("build.err.connection")], ..Made::default() },
+        })
     });
     // room for what the connections made, at once
     let total = |f: fn(&Made) -> usize| made.iter().filter(|r| r.built).map(f).sum::<usize>();
@@ -239,6 +437,21 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 }
             }
         }
+        for mc in r.cuts.drain(..) {
+            if let Some(d) = drafts.get_mut(&mc.member)
+                && !d.m.cuts.iter().any(|x| x.kind == mc.cut.kind && x.end == mc.cut.end && x.side == mc.cut.side)
+            {
+                d.cuts.push(mc.cut);
+            }
+        }
+        for g in r.bevels.drain(..) {
+            if let Some(d) = drafts.get_mut(&g.member) {
+                let i = if g.end == "start" { 0 } else { 1 };
+                if let Some(slot) = d.bevels.get_mut(i) {
+                    *slot = Some(g.groove);
+                }
+            }
+        }
         for p in r.plates.drain(..) {
             plates.push((p, c.id.clone()));
         }
@@ -258,6 +471,9 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
         spent.push(r);
     }
     drop(spent);
+    if v017 {
+        bolts = share_bolts(bolts, &mut problems);
+    }
 
     out.parts.reserve(drafts.list.len().saturating_add(plates.len()));
     out.by_id.reserve(drafts.list.len().saturating_add(plates.len()));
@@ -272,9 +488,56 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
         let w2 = d.profile.width / 2.0;
         let h2 = d.profile.depth / 2.0;
         let box_ = [[-w2, -h2], [w2, -h2], [w2, h2], [-w2, h2]];
-        let mut faces: [Option<(f64, f64, f64)>; 2] = [None, None];
+        let mut faces: [Option<Face>; 2] = [None, None];
         for (i, end) in ["start", "end"].iter().enumerate() {
-            let Some(pl) = &d.plane[i] else { continue };
+            let pl = d.plane[i].as_ref();
+            // an end cut plumb or at an angle (geom.js cutFace), or a saddle (saddle.js), where no connection cut a plane
+            let cut_here =
+                if pl.is_none() && d.m.curve.is_none() { d.m.cuts.iter().find(|c| c.is_end_cut() && c.end == *end) } else { None };
+            let sad = cut_here.filter(|c| c.kind == "saddle");
+            let own = if sad.is_some() { None } else { cut_here };
+            if let Some(sc) = sad {
+                if d.profile.kind != "CHS" {
+                    problems.push(BProblem { r#ref: Some(d.m.id.clone()), text: t0("build.err.saddle-round"), hard: None });
+                } else if let Some(cut) = &sc.saddle {
+                    let sf = crate::saddle::saddle_face(cut, if i == 0 { a } else { b });
+                    let xs: Vec<f64> = d.profile.loops.iter().flatten().map(|q| crate::saddle::saddle_x(&sf, q[0], q[1])).collect();
+                    if cut.d + 2.0 * cut.gap < d.profile.depth - 1e-6 {
+                        problems.push(BProblem {
+                            r#ref: Some(d.m.id.clone()),
+                            text: t(
+                                "build.warn.saddle-wider",
+                                &[
+                                    ("d", F::from(num_to_string(crate::js::round(d.profile.depth)))),
+                                    ("on", F::from(num_to_string(crate::js::round(cut.d)))),
+                                ],
+                            ),
+                            hard: None,
+                        });
+                    }
+                    if d.profile.loops.first().is_some_and(|l| l.iter().any(|q| crate::saddle::saddle_misses(&sf, q[0], q[1]))) {
+                        problems.push(BProblem { r#ref: Some(d.m.id.clone()), text: t0("build.warn.saddle-miss"), hard: None });
+                    }
+                    if i == 0 {
+                        a = crate::js::min_of(xs);
+                    } else {
+                        b = crate::js::max_of(xs);
+                    }
+                    let c = if i == 0 { a } else { b };
+                    faces[i] = Some(Face { x0: c, ku: 0.0, kv: 0.0, saddle: Some(SaddleEnd { face: sf, cut: cut.clone() }) });
+                }
+            }
+            if let Some(oc) = own {
+                if i == 0 {
+                    a += oc.back;
+                } else {
+                    b -= oc.back;
+                }
+                let rec = serde_json::json!({ "kind": oc.kind, "end": oc.end, "web": oc.web, "flange": oc.flange, "back": 0 });
+                faces[i] = crate::geom::cut_face(&rec, &d.frame, d.profile.width, d.profile.depth, if i == 0 { a } else { b })
+                    .map(|c| Face::plane(c.c, c.ku, c.kv));
+            }
+            let Some(pl) = pl else { continue };
             let nx = dot(pl.n, d.frame.x);
             if if *end == "start" { nx > -0.1 } else { nx < 0.1 } {
                 problems.push(BProblem { r#ref: Some(d.m.id.clone()), text: t0("build.err.cut-plane"), hard: Some(true) });
@@ -289,7 +552,7 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
             } else {
                 b = crate::js::max_of(xs);
             }
-            faces[i] = Some((c, ku, kv));
+            faces[i] = Some(Face::plane(c, ku, kv));
         }
         if b - a < 1.0 {
             problems.push(BProblem { r#ref: Some(d.m.id.clone()), text: t0("build.err.cut-to-nothing"), hard: Some(true) });
@@ -297,11 +560,20 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
         }
         let o = add(d.frame.o, mul(d.frame.x, a));
         let f = Frame { o, len: b - a, ..d.frame };
-        let end_cuts = if faces[0].is_some() || faces[1].is_some() {
-            Some(EndCuts {
-                start: faces[0].map(|(c, ku, kv)| Face { x0: c - a, ku, kv }),
-                end: faces[1].map(|(c, ku, kv)| Face { x0: c - a, ku, kv }),
+        // faces are kept from the part's start: x0 = c - a (a saddle's P moves the same way)
+        let from_start = |fc: &Option<Face>| -> Option<Face> {
+            fc.as_ref().map(|q| Face {
+                x0: q.x0 - a,
+                ku: q.ku,
+                kv: q.kv,
+                saddle: q.saddle.as_ref().map(|s| SaddleEnd {
+                    face: crate::saddle::SaddleFace { p: [s.face.p[0] - a, s.face.p[1], s.face.p[2]], ..s.face },
+                    cut: s.cut.clone(),
+                }),
             })
+        };
+        let end_cuts = if faces[0].is_some() || faces[1].is_some() {
+            Some(EndCuts { start: from_start(&faces[0]), end: from_start(&faces[1]) })
         } else {
             None
         };
@@ -331,9 +603,25 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 holes: m
                     .holes
                     .iter()
-                    .map(|h| Hole { face: crate::jv::JStr::new(&h.face), x: h.x, y: h.y, d: h.d, id: h.id.clone(), conn: None })
+                    .map(|h| Hole {
+                        face: crate::jv::JStr::new(&h.face),
+                        x: h.x,
+                        y: h.y,
+                        d: h.d,
+                        id: h.id.clone(),
+                        conn: None,
+                        cone: h.cone.clone(),
+                        slot: h.slot,
+                        wall: h.wall,
+                    })
                     .collect(),
-                cuts: m.cuts.clone(),
+                cuts: m
+                    .cuts
+                    .iter()
+                    .filter(|c| !c.is_end_cut())
+                    .cloned()
+                    .chain(d.cuts.iter().cloned().map(|c| Cut { conn: true, ..c }))
+                    .collect(),
                 setback: d.setback,
                 end_cuts,
                 attach_to: m.attach.clone(),
@@ -341,6 +629,17 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 outline: m.outline.clone(),
                 asm_as: m.asm_as.as_ref().map(|v| v.to_string()).filter(|s| !s.is_empty()),
                 weight: 0.0,
+                shaped: Shaped {
+                    curve: crate::curve::part_curve(m.curve.as_ref(), l0, a, f.len),
+                    bends: if m.bends.is_empty() || d.profile.kind != "PL" {
+                        None
+                    } else {
+                        Some(PartBends { list: m.bends.clone(), layout: crate::bend::layout(&m.bends, d.profile.t(), a) })
+                    },
+                    preps: m.preps.clone(),
+                    end_bevels: if d.bevels[0].is_some() || d.bevels[1].is_some() { Some(d.bevels.clone()) } else { None },
+                    mark_as: None,
+                },
             },
         );
     }
@@ -355,9 +654,9 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 member: None,
                 conn: Some(cid.clone()),
                 stair: None,
-                kind: "plate".into(),
+                kind: p.kind.map_or_else(|| "plate".into(), |k| k.0.into()),
                 role: Some(p.role.clone()),
-                ifc: Some("IfcPlate"),
+                ifc: Some(p.kind.map_or("IfcPlate", |k| k.1)),
                 name: Some(JStr::new(&p.role)),
                 profile_name: profile.name.clone(),
                 profile,
@@ -379,6 +678,7 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 outline: p.outline.clone(),
                 asm_as: None,
                 weight: 0.0,
+                shaped: Shaped { preps: p.preps.clone(), ..Shaped::default() },
             },
         );
     }
@@ -394,6 +694,7 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
             axis: crate::js::p3_of(b.get("axis")),
             kind: crate::js::s(b.get("kind")).to_string(),
             phase: or(crate::js::f(b.get("phase")), 1.0),
+            also: None,
         });
     }
     for sv in crate::js::arr(state.get("stairs")) {
@@ -443,6 +744,7 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                     outline: None,
                     asm_as: None,
                     weight: 0.0,
+                    shaped: Shaped::default(),
                 },
             );
         }
@@ -456,6 +758,10 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                 length: w.length,
                 r#where: w.r#where.clone(),
                 all_round: false,
+                open: false,
+                both: false,
+                groove: 0.0,
+                pending: false,
             });
         }
     }
@@ -481,6 +787,9 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
             d: h.d,
             id: None,
             conn: Some(cid.clone()),
+            cone: None,
+            slot: None,
+            wall: 0.0,
         });
     }
     for p in &mut out.parts {
@@ -490,7 +799,7 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
         });
         p.weight = match &p.outline {
             Some(o) => crate::plate_shape::outline_area(o) * p.profile.t() * crate::sections::STEEL_DENSITY * 1e-9,
-            None => p.profile.mass * p.length / 1000.0,
+            None => p.profile.mass * p.cut_length() / 1000.0,
         };
         for h in &p.holes {
             if h.x < -0.5 || h.x > p.length + 0.5 {
@@ -501,6 +810,17 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
                     hard: None,
                 });
             }
+        }
+        if v017
+            && p.member.is_some()
+            && p.holes.iter().any(|h| h.conn.is_none() && crate::profiles::misses_steel(&p.profile, h.face.as_str()))
+        {
+            let label = format!("{} {}", p.role.as_deref().unwrap_or("undefined"), p.name.as_deref().unwrap_or(""));
+            problems.push(BProblem {
+                r#ref: p.member.clone(),
+                text: t("build.err.hole-face", &[("part", F::from(label)), ("profile", F::from(p.profile_name.clone()))]),
+                hard: None,
+            });
         }
     }
     for fv in state.list("footings") {
@@ -515,7 +835,59 @@ pub fn build(state: &crate::store::State) -> Res<Built> {
     out.bolts = bolts;
     out.welds = welds;
     out.problems = problems;
+    if v017 {
+        for (r, text) in bolt_limits_of(state, &out) {
+            out.problems.push(BProblem { r#ref: r, text, hard: None });
+        }
+    }
     Ok(out)
+}
+
+/// `boltLimits(state, { parts, bolts })`: the AISC bolt spacing and edge notes of a built model.
+fn bolt_limits_of(state: &crate::store::State, b: &Built) -> Vec<(Option<String>, String)> {
+    use crate::bolt_limits::{LimBolt, LimHole, LimPart};
+    let design =
+        state.get("analysis").and_then(|a| a.get("design")).and_then(|d| d.get("code")).and_then(Value::as_str).map(str::to_string);
+    let classes: HashMap<String, String> = crate::state::conns(state)
+        .iter()
+        .map(|c| (c.id.clone(), c.params.get("boltClass").and_then(crate::jv::Jsv::js_str).unwrap_or("").to_string()))
+        .collect();
+    let lim: Vec<LimPart> = b
+        .parts
+        .iter()
+        .map(|p| LimPart {
+            part: p,
+            holes: p
+                .holes
+                .iter()
+                .map(|h| LimHole {
+                    face: h.face.as_str().to_string(),
+                    x: h.x,
+                    y: h.y,
+                    d: h.d,
+                    slot: h.slot,
+                    conn: h.conn.as_deref().map(str::to_string),
+                })
+                .collect(),
+            curve: p.shaped.curve.is_some(),
+            bends: p.shaped.bends.is_some(),
+        })
+        .collect();
+    let bolts: Vec<LimBolt> = b
+        .bolts
+        .iter()
+        .map(|x| LimBolt {
+            conn: x.conn.clone(),
+            stair: None,
+            d: x.d,
+            length: x.length,
+            grade: x.grade.clone(),
+            head: x.head,
+            axis: x.axis,
+            kind: x.kind.clone(),
+        })
+        .collect();
+    crate::bolt_limits::bolt_limits(design.as_deref(), &|c: &str| classes.get(c).cloned().unwrap_or_default(), &bolts, &lim)
 }
 
 fn fills_f(v: Option<&Value>) -> Vec<(String, F)> {
@@ -608,8 +980,8 @@ fn build_gen_stair(sv: &Value, custom: &[Value], out: &mut Built, problems: &mut
                 end_p = add(start_p, mul(f.x, b - a));
                 end_cuts = if faces[0].is_some() || faces[1].is_some() {
                     Some(EndCuts {
-                        start: faces[0].map(|(c, ku, kv)| Face { x0: c - a, ku, kv }),
-                        end: faces[1].map(|(c, ku, kv)| Face { x0: c - a, ku, kv }),
+                        start: faces[0].map(|(c, ku, kv)| Face::plane(c - a, ku, kv)),
+                        end: faces[1].map(|(c, ku, kv)| Face::plane(c - a, ku, kv)),
                     })
                 } else {
                     None
@@ -626,6 +998,9 @@ fn build_gen_stair(sv: &Value, custom: &[Value], out: &mut Built, problems: &mut
                 d: crate::js::f(h.get("d")),
                 id: None,
                 conn: None,
+                cone: None,
+                slot: None,
+                wall: 0.0,
             })
             .collect();
         let ifc = if qtype == "stringer" {
@@ -668,6 +1043,7 @@ fn build_gen_stair(sv: &Value, custom: &[Value], out: &mut Built, problems: &mut
             outline: None,
             asm_as: None,
             weight: 0.0,
+            shaped: Shaped::default(),
         });
     }
     for w in crate::js::arr(g.get("welds")) {
@@ -682,6 +1058,10 @@ fn build_gen_stair(sv: &Value, custom: &[Value], out: &mut Built, problems: &mut
             length: crate::js::f(w.get("length")),
             r#where: crate::js::string_of(w.get("where")),
             all_round: false,
+            open: false,
+            both: false,
+            groove: 0.0,
+            pending: false,
         });
     }
     Ok(())
@@ -754,7 +1134,23 @@ pub fn weld_json(w: &Weld) -> Value {
         .set("between", vec![w.between[0].clone(), w.between[1].clone()])
         .set("length", w.length)
         .set("where", w.r#where.as_str());
-    if w.all_round { o.set("allRound", true).done() } else { o.done() }
+    let mut o = o;
+    if w.all_round {
+        o = o.set("allRound", true);
+    }
+    if w.open {
+        o = o.set("open", true);
+    }
+    if w.both {
+        o = o.set("both", true);
+    }
+    if w.groove != 0.0 {
+        o = o.set("groove", w.groove);
+    }
+    if w.pending {
+        o = o.set("pending", true);
+    }
+    o.done()
 }
 /// The JSON of a build (parts, bolts, welds, footings with bars, problems).
 pub fn built_json(b: &Built) -> Value {

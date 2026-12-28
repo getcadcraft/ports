@@ -91,6 +91,54 @@ pub fn clean_crane(c: &Value, i: usize) -> Value {
         "releaseMin": numd(c.get("releaseMin"), g("releaseMin"), 0.0, 600.0)
     })
 }
+/// `freeCraneId(cranes)`: an id no crane in the list has.
+pub fn free_crane_id(cranes: &[Value]) -> String {
+    let mut n = cranes.len() + 1;
+    while cranes.iter().any(|c| c.get("id").and_then(Value::as_str) == Some(&format!("c{n}"))) {
+        n += 1;
+    }
+    format!("c{n}")
+}
+/// `ownIds(cranes)`: the cranes with ids of their own: a lift names its crane by id, so two with the same one would be taken for one.
+pub fn own_ids(cranes: Vec<Value>) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for c in &cranes {
+        let id = c.get("id").and_then(Value::as_str);
+        if out.iter().any(|x| x.get("id").and_then(Value::as_str) == id) {
+            let all: Vec<Value> = cranes.iter().chain(out.iter()).cloned().collect();
+            let mut renamed = c.clone();
+            if let Some(o) = renamed.as_object_mut() {
+                o.insert("id".into(), Value::String(free_crane_id(&all)));
+            }
+            out.push(renamed);
+        } else {
+            out.push(c.clone());
+        }
+    }
+    out
+}
+
+/// A part's box as the picks draw it: its line from `a` to `b`, the section's turn `u`, `v`, its width `w` and depth `d`, and `voff`.
+#[derive(Clone, Copy, Debug)]
+pub struct ErBox {
+    pub a: [f64; 3],
+    pub b: [f64; 3],
+    pub u: [f64; 3],
+    pub v: [f64; 3],
+    pub w: f64,
+    pub d: f64,
+    pub voff: f64,
+}
+/// `middleOf(boxes)`: the middle of a part's boxes: a rolled part's is off the line between its ends, toward its arc.
+pub fn middle_of(boxes: &[ErBox]) -> [f64; 3] {
+    let n = boxes.len() as f64;
+    [0, 1, 2].map(|i| boxes.iter().fold(0.0, |t, b| t + (b.a[i] + b.b[i]) / 2.0) / n)
+}
+/// `topOf(b)`: the highest point of a part's box: its line can be along the section's middle or bottom, not only its top.
+pub fn top_of(b: &ErBox) -> f64 {
+    b.a[2].max(b.b[2]) + b.v[2] * b.voff + b.u[2].abs() * b.w / 2.0 + b.v[2].abs() * b.d / 2.0
+}
+
 /// `cleanSetup(s)`: cranes (at most 8), laydown, rigging and limit clean.
 pub fn clean_setup(s: Option<&Value>) -> Value {
     let s = s.unwrap_or(&Value::Null);
@@ -107,6 +155,7 @@ pub fn clean_setup(s: Option<&Value>) -> Value {
     let g = |k: &str| d.get(k).and_then(Value::as_f64).unwrap_or(0.0);
     let cranes: Vec<Value> =
         s.get("cranes").and_then(Value::as_array).into_iter().flatten().take(8).enumerate().map(|(i, c)| clean_crane(c, i)).collect();
+    let cranes = own_ids(cranes);
     json!({
         "cranes": cranes,
         "laydown": ld,

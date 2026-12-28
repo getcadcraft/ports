@@ -63,6 +63,67 @@ impl Opt {
         self.rules.iter().any(|x| x == r)
     }
 }
+/// What `laps` reads of a part: its section and where it lies.
+#[derive(Debug, Clone)]
+pub struct LapPart {
+    pub kind: String,
+    pub t: f64,
+    pub width: f64,
+    pub depth: f64,
+    pub tw: f64,
+    pub o: V3,
+    pub x: V3,
+    pub u: V3,
+    pub v: V3,
+    pub length: f64,
+    pub voff: f64,
+}
+impl From<&crate::build::Part> for LapPart {
+    fn from(p: &crate::build::Part) -> LapPart {
+        let pr = &p.profile;
+        LapPart {
+            kind: pr.kind.to_string(),
+            t: pr.t.unwrap_or(f64::NAN),
+            width: pr.width,
+            depth: pr.depth,
+            tw: pr.tw.unwrap_or(f64::NAN),
+            o: p.frame.o,
+            x: p.frame.x,
+            u: p.frame.u,
+            v: p.frame.v,
+            length: p.length,
+            voff: p.voff,
+        }
+    }
+}
+
+/// `laps(a, b)`: do two welded parts lie face on face? AISC 360 J2.2b (b) limits a fillet along the edge of a part, which is a lap
+/// joint; a T joint (an end plate, a base plate, a shear tab on a flange, a stiffener) has no such limit. An angle is taken to lie on
+/// its leg.
+pub fn laps(a: &LapPart, b: &LapPart) -> bool {
+    if a.kind == "L" || b.kind == "L" {
+        return true;
+    }
+    let flat = |p: &LapPart| p.kind == "PL" || p.kind == "FLAT";
+    let (a, b) = if flat(a) { (a, b) } else { (b, a) };
+    if !flat(a) {
+        return false;
+    }
+    let n = a.v;
+    let t2 = a.t / 2.0;
+    let mid = |p: &LapPart| -> V3 { [0, 1, 2].map(|i| p.o[i] + p.x[i] * p.length / 2.0 + p.v[i] * p.voff) };
+    let d = sub(mid(a), mid(b));
+    let touch = |at: f64, half: f64| (at.abs() - half - t2).abs() < 2.0;
+    if flat(b) {
+        return dot(n, b.v).abs() > 0.999 && touch(dot(d, b.v), b.t / 2.0);
+    }
+    let (u, v) = (dot(d, b.u), dot(d, b.v));
+    if dot(n, b.v).abs() > 0.999 {
+        return touch(v, b.depth / 2.0);
+    }
+    dot(n, b.u).abs() > 0.999 && v.abs() < b.depth / 2.0 && (touch(u, b.width / 2.0) || (b.kind == "I" && touch(u, b.tw / 2.0)))
+}
+
 fn unit(a: V3) -> V3 {
     let n = hypot3(a[0], a[1], a[2]);
     let n = if n == 0.0 { 1.0 } else { n };
@@ -96,6 +157,16 @@ fn jn(v: f64) -> Value {
 
 /// `constructability(state, built, opts)` → the shared problems.
 pub fn constructability(state: &crate::store::State, built: &Built, opts: Option<&Value>) -> Vec<Value> {
+    constructability_with(state, built, opts, false)
+}
+
+/// `constructability(state, built, opts)` as 0.17 has it: a fillet over its plate's edge limit is flagged only where the two parts
+/// lie face on face ([`laps`]); [`constructability`] keeps the 0.16 reading (every such fillet), which the 0.16 parity data holds.
+pub fn constructability_017(state: &crate::store::State, built: &Built, opts: Option<&Value>) -> Vec<Value> {
+    constructability_with(state, built, opts, true)
+}
+
+fn constructability_with(state: &crate::store::State, built: &Built, opts: Option<&Value>, lap_rule: bool) -> Vec<Value> {
     let o = Opt::new(opts);
     let mut out: Vec<Value> = Vec::new();
     let source = json!({ "kind": "engine", "name": "detailcraft.constructability" });
@@ -274,9 +345,17 @@ pub fn constructability(state: &crate::store::State, built: &Built, opts: Option
                 8.0
             };
             let max_lim = if thin < 6.35 { thin } else { thin - 1.6 };
+            // a fillet is limited by the edge it runs along only where the parts lie face on face
+            let lapped = || -> bool {
+                let part = |id: &String| built.by_id.get(id).and_then(|&i| built.parts.get(i)).map(LapPart::from);
+                match (w.between.first().and_then(part), w.between.get(1).and_then(part)) {
+                    (Some(a), Some(b)) => laps(&a, &b),
+                    _ => false,
+                }
+            };
             let which = if w.size < min_lim - 1e-6 {
                 "min"
-            } else if w.size > max_lim + 1e-6 {
+            } else if w.size > max_lim + 1e-6 && (!lap_rule || lapped()) {
                 "max"
             } else {
                 continue;

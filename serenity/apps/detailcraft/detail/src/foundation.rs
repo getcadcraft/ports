@@ -227,6 +227,68 @@ fn mk(id: &str, clause: &str, demand: f64, capacity: f64, unit: &str, vars: Valu
 fn note(id: &str, clause: &str, vars: Value) -> Value {
     json!({ "id": id, "clause": clause, "status": "note", "unit": "", "demand": 0, "capacity": 0, "ratio": 0, "vars": vars })
 }
+/// `columnOnFooting([w, d], way, rotationDeg)`: the column's size along the footing's L and B, mm: size = [width, depth] of its profile, way =
+/// where its depth points on plan. At an odd angle, the largest square of the footing's directions inside it: never more column than there is.
+pub fn column_on_footing(size: [f64; 2], way: [f64; 2], rotation_deg: f64) -> [f64; 2] {
+    let [w, d] = size;
+    let a = rotation_deg * std::f64::consts::PI / 180.0;
+    let h = way[0].hypot(way[1]);
+    let l = if h == 0.0 || h.is_nan() { 1.0 } else { h };
+    let c = (way[0] * a.cos() + way[1] * a.sin()).abs() / l;
+    let s = (way[1] * a.cos() - way[0] * a.sin()).abs() / l;
+    if s < 0.02 {
+        return [d, w];
+    }
+    if c < 0.02 {
+        return [w, d];
+    }
+    let q = (w.min(d) / (c + s)).floor();
+    [q, q]
+}
+/// `hogging(id, dir, hog, pos, { H, fc, lam }, vars)`: tension on the top face (moments in kN·m/m): the footing has no top bars, so the plain
+/// concrete's flexural strength is the capacity (ACI 318-19 14.5.2, Sm = h²/6 per metre).
+pub fn hogging(id: &str, dir: &str, hog: f64, pos: f64, h: f64, fc: f64, lam: f64, vars: Value) -> Vec<Value> {
+    if !(hog > 0.02 * crate::js::max(1.0, pos)) {
+        return vec![];
+    }
+    let cap = 0.60 * 0.42 * lam * fc.sqrt() * (h * h / 6.0) * 1000.0 / 1e6;
+    let mut v = json!({ "dir": dir, "Mu": crate::js::round(hog * 10.0) / 10.0, "cap": crate::js::round(cap * 10.0) / 10.0 });
+    if let (Some(dst), Some(src)) = (v.as_object_mut(), vars.as_object()) {
+        for (k, x) in src {
+            dst.insert(k.clone(), x.clone());
+        }
+    }
+    vec![mk(id, "ACI 318-19 14.5.2.1", hog, cap, "kN·m/m", v, json!({}))]
+}
+/// `lowLoad(Nu, mxu, myu, P, mx, my, L, B)`: factored loads (kN, kN·mm on an L × B base) under the service ones. Less load is no fault when it tilts
+/// the footing more (0.9 dead with the wind): the corner pressure tells.
+pub fn low_load(nu: f64, mxu: f64, myu: f64, p: f64, mx: f64, my: f64, l: f64, b: f64) -> Vec<Value> {
+    let corner = |n: f64, a: f64, c: f64| n + 6.0 * a.abs() / l + 6.0 * c.abs() / b;
+    if nu < p - 0.05 && corner(nu, mxu, myu) < corner(p, mx, my) {
+        let r1 = |v: f64| crate::js::round(v * 10.0) / 10.0;
+        vec![note("strength-low", "ACI 318-19 13.2.6.1", json!({ "Pu": r1(nu), "P": r1(p) }))]
+    } else {
+        vec![]
+    }
+}
+/// `noStrength(f)`: with no f'c the checks that go by it are not made: one note says so.
+pub fn no_strength(concrete: Option<&str>) -> Value {
+    note("concrete", "ACI 318-19 19.2.1.1", json!({ "conc": concrete.unwrap_or("") }))
+}
+/// `leastSteel(dir, bar, s, H)`: the least steel, which does not go by f'c, checked alone. None where the bar is not in the table.
+pub fn least_steel(dir: &str, bar: &str, s: f64, h: f64) -> Option<Value> {
+    let min = 0.0018 * 1000.0 * h;
+    let prov = crate::rebar::bar(bar)?.area * 1000.0 / s;
+    Some(mk(
+        &format!("least-{dir}"),
+        "ACI 318-19 7.6.1.1",
+        min,
+        prov,
+        "mm²/m",
+        json!({ "dir": dir, "bar": bar, "s": s, "min": crate::js::round(min), "prov": crate::js::round(prov) }),
+        json!({}),
+    ))
+}
 fn r1f(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }

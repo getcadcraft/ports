@@ -100,7 +100,7 @@ pub fn handle(reg: &mut Registry, c: &Call) -> R {
                 let p = part(reg, c)?;
                 Value::from(nc1::write_nc1(p, &info_of(c.arg(2), "1")))
             }
-            "nc.read" => nc1::read_nc1(c.str(0))?,
+            "nc.read" => crate::nc1_read::read_nc1_lenient(c.str(0))?,
             "nc.set" => {
                 let b: &Built = built_arg(reg, c.raw(0))?;
                 let m = get::<Marks>(reg, c.raw(1).and_then(Value::as_str))?;

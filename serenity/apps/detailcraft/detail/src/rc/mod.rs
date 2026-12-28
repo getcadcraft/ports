@@ -4,11 +4,18 @@
 
 pub mod aci318;
 pub mod anchorage;
+pub mod barends;
+pub mod barlaps;
+pub mod barops;
 pub mod bars;
+pub mod crossties;
 pub mod elements;
+pub mod handbars;
 pub mod laps;
 pub mod loose;
 pub mod mesh;
+pub mod placed;
 pub mod schedule;
 pub mod section;
 pub mod setout;
+pub mod v3;

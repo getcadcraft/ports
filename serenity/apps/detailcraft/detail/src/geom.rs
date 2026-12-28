@@ -141,3 +141,73 @@ mod tests {
         assert_eq!(c.v, [1.0, 0.0, 0.0]);
     }
 }
+
+/// The face of an end that is cut at an angle: x = c + ku·u + kv·v along the line of the member, u and v from the section's middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CutFace {
+    pub c: f64,
+    pub ku: f64,
+    pub kv: f64,
+}
+/// `cutFace(cut, f, w, h, x)`: the face of an end cut at an angle. `cut` is the JS record { kind: "plumb" | other, end: "start" | "end",
+/// flange, web, back }. x is where the square end was. A cut only takes steel off: its longest point stays there, or `back` mm short of
+/// it. None for a plumb cut on a level or nearly vertical member.
+pub fn cut_face(cut: &serde_json::Value, f: &Frame, w: f64, h: f64, x: f64) -> Option<CutFace> {
+    let s = if cut.get("end").and_then(serde_json::Value::as_str) == Some("start") { 1.0 } else { -1.0 };
+    let num = |k: &str| cut.get(k).map_or(f64::NAN, crate::js::to_number);
+    let (ku, kv);
+    if cut.get("kind").and_then(serde_json::Value::as_str) == Some("plumb") {
+        let flat = crate::js::hypot(f.x[0], f.x[1]);
+        if f.x[2].abs() < 1e-4 || flat < 0.17 {
+            return None;
+        }
+        let n = [f.x[0] / flat, f.x[1] / flat, 0.0];
+        let nx = dot(n, f.x);
+        ku = -dot(n, f.u) / nx;
+        kv = -dot(n, f.v) / nx;
+    } else {
+        ku = s * libm::tan(num("flange") * std::f64::consts::PI / 180.0);
+        kv = s * libm::tan(num("web") * std::f64::consts::PI / 180.0);
+    }
+    let back = match cut.get("back") {
+        Some(b) if crate::js::truthy(Some(b)) => crate::js::to_number(b),
+        _ => 0.0,
+    };
+    Some(CutFace { c: x + s * (ku.abs() * w / 2.0 + kv.abs() * h / 2.0 + back), ku, kv })
+}
+/// What `faceCut` answers.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FaceCut {
+    /// null: the face is not a cut that can be made
+    No,
+    /// undefined: square, nothing to cut
+    Square,
+    /// the cut it is
+    Cut(serde_json::Value),
+}
+/// `faceCut(F, end, f, w, h, x)`: the other way round: the cut a face is, or `No` when its longest point is not on the square end or short
+/// of it.
+pub fn face_cut(face: &CutFace, end: &str, f: &Frame, w: f64, h: f64, x: f64) -> FaceCut {
+    use serde_json::json;
+    let s = if end == "start" { 1.0 } else { -1.0 };
+    let back = s * (face.c - x) - face.ku.abs() * w / 2.0 - face.kv.abs() * h / 2.0;
+    let deg = |k: f64| crate::js::round(crate::js::atan(s * k) * 180.0 / std::f64::consts::PI * 1e4) / 1e4 + 0.0;
+    let b = crate::js::max(0.0, crate::js::round(back * 100.0) / 100.0);
+    if back < -0.5 {
+        return FaceCut::No;
+    }
+    if let Some(p) = cut_face(&json!({ "kind": "plumb", "end": end }), f, w, h, x)
+        && (p.ku - face.ku).abs() < 1e-3
+        && (p.kv - face.kv).abs() < 1e-3
+    {
+        return FaceCut::Cut(json!({ "kind": "plumb", "end": end, "back": b }));
+    }
+    let (web, flange) = (deg(face.kv), deg(face.ku));
+    if web.abs() < 0.01 && flange.abs() < 0.01 {
+        return if b > 0.5 { FaceCut::No } else { FaceCut::Square };
+    }
+    if web.abs() > 75.0 || flange.abs() > 75.0 {
+        return FaceCut::No;
+    }
+    FaceCut::Cut(json!({ "kind": "skew", "end": end, "web": web, "flange": flange, "back": b }))
+}

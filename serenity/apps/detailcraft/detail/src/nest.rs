@@ -38,6 +38,8 @@ pub struct Group {
     pub material: String,
     pub bars: Vec<Bar>,
     pub pieces: f64,
+    /// cuts that are one piece of a spliced member (none: this nesting does not splice)
+    pub splices: f64,
     pub bought: f64,
     pub used: f64,
     pub waste: f64,
@@ -49,6 +51,7 @@ pub struct Group {
 pub struct Nest {
     pub groups: Vec<Group>,
     pub bars: usize,
+    pub splices: f64,
     pub bought: f64,
     pub used: f64,
     pub waste: f64,
@@ -59,6 +62,85 @@ pub enum Stock {
     Per(Vec<(String, Vec<f64>)>),
 }
 
+/// `squeeze(s)`: upper case, no white space.
+fn squeeze(s: &str) -> String {
+    upper(s).chars().filter(|c| !is_js_space(*c)).collect()
+}
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+    )
+}
+/// `stockFor(stock, profile)`: the stock lengths of a profile: its own name's, else those of the longest name ending in * that it starts
+/// with ("W16*" before "W*" before "*").
+pub fn stock_for(stock: &Stock, profile: &str) -> Vec<f64> {
+    let m = match stock {
+        Stock::All(v) => return v.clone(),
+        Stock::Per(m) => m,
+    };
+    let p = squeeze(profile);
+    // new Map(entries): a name given twice keeps its first place and its last value
+    let mut by: Vec<(String, &Vec<f64>)> = Vec::new();
+    for (k, v) in m {
+        let k = squeeze(k);
+        match by.iter_mut().find(|(b, _)| *b == k) {
+            Some(e) => e.1 = v,
+            None => by.push((k, v)),
+        }
+    }
+    if let Some((_, v)) = by.iter().find(|(k, _)| *k == p) {
+        return (*v).clone();
+    }
+    // the longest wildcard name (by UTF-16 length) that fits; the first of equals
+    let mut best: Option<&(String, &Vec<f64>)> = None;
+    for e in &by {
+        let k = &e.0;
+        if let Some(pre) = k.strip_suffix('*')
+            && p.starts_with(pre)
+            && best.is_none_or(|b| k.encode_utf16().count() > b.0.encode_utf16().count())
+        {
+            best = Some(e);
+        }
+    }
+    best.map_or_else(|| vec![12000.0], |e| e.1.clone())
+}
+/// A key as a JS object orders it: whole numbers (as written, below 2^32 - 1) first, ascending; then the rest as they were added.
+fn array_index(k: &str) -> Option<u32> {
+    let ok = !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()) && (k == "0" || !k.starts_with('0'));
+    ok.then(|| k.parse::<u32>().ok().filter(|v| *v != u32::MAX)).flatten()
+}
+/// `readStockBy(text)`: "W* C*: 12000; HSS6x6x1/4: 6000 9000" -> { by: { "W*": [12000], "C*": [12000], "HSS6X6X1/4": [6000, 9000] }, bad: [what
+/// could not be read] }. Lengths 100 to 30000 mm, up to eight a rule, as the stock lengths of every other profile.
+pub fn read_stock_by(text: &str) -> (Vec<(String, Vec<f64>)>, Vec<String>) {
+    let split_ws =
+        |s: &str| -> Vec<String> { s.split(|c: char| is_js_space(c) || c == ',').filter(|p| !p.is_empty()).map(str::to_string).collect() };
+    let mut by: Vec<(String, Vec<f64>)> = Vec::new();
+    let mut bad: Vec<String> = Vec::new();
+    for rule in text.split([';', '\n']).map(crate::js::trim).filter(|r| !r.is_empty()) {
+        let mut parts = rule.split(':');
+        let names = parts.next().unwrap_or("");
+        let lengths = parts.next();
+        let more = parts.next().is_some();
+        let ns = split_ws(&upper(names));
+        let ls: Vec<f64> = split_ws(lengths.unwrap_or("")).iter().map(|v| crate::js::str_to_number(v)).collect();
+        if more || ns.is_empty() || ls.is_empty() || ls.len() > 8 || !ls.iter().all(|v| *v >= 100.0 && *v <= 30000.0) {
+            bad.push(rule.to_string());
+            continue;
+        }
+        for n in ns {
+            match by.iter_mut().find(|(k, _)| *k == n) {
+                Some(e) => e.1 = ls.clone(),
+                None => by.push((n, ls.clone())),
+            }
+        }
+    }
+    let mut ordered: Vec<(String, Vec<f64>)> = by.iter().filter(|(k, _)| array_index(k).is_some()).cloned().collect();
+    ordered.sort_by_key(|(k, _)| array_index(k));
+    ordered.extend(by.into_iter().filter(|(k, _)| array_index(k).is_none()));
+    (ordered, bad)
+}
 fn sum(a: impl IntoIterator<Item = f64>) -> f64 {
     a.into_iter().fold(0.0, |s, v| s + v)
 }
@@ -101,16 +183,7 @@ pub fn nest_bars(pieces: &[Piece], stock: &Stock, kerf: f64, trim: f64, keep: f6
     }
     let mut groups = Vec::new();
     for (_, mut g) in by {
-        let mut lengths: Vec<f64> = match stock {
-            Stock::All(v) => v.clone(),
-            Stock::Per(m) => {
-                let u = upper(&g.profile);
-                m.iter()
-                    .find(|(k, _)| *k == u)
-                    .or_else(|| m.iter().find(|(k, _)| k == "*"))
-                    .map_or_else(|| vec![12000.0], |(_, v)| v.clone())
-            }
-        };
+        let mut lengths: Vec<f64> = stock_for(stock, &g.profile);
         lengths.retain(|v| *v > 0.0);
         lengths.sort_by(|a, b| crate::js::ord(a - b));
         let mx = lengths.last().copied().unwrap_or(f64::NAN);
@@ -162,6 +235,7 @@ pub fn nest_bars(pieces: &[Piece], stock: &Stock, kerf: f64, trim: f64, keep: f6
             material: g.material,
             bars,
             pieces: pieces_n,
+            splices: 0.0,
             bought,
             used,
             waste: if bought != 0.0 && !bought.is_nan() { 1.0 - used / bought } else { 0.0 },
@@ -173,7 +247,7 @@ pub fn nest_bars(pieces: &[Piece], stock: &Stock, kerf: f64, trim: f64, keep: f6
     let bought = sum(groups.iter().map(|g| g.bought));
     let used = sum(groups.iter().map(|g| g.used));
     let bars = groups.iter().fold(0usize, |s, g| s.saturating_add(g.bars.len()));
-    Nest { groups, bars, bought, used, waste: if bought != 0.0 && !bought.is_nan() { 1.0 - used / bought } else { 0.0 } }
+    Nest { groups, bars, splices: 0.0, bought, used, waste: if bought != 0.0 && !bought.is_nan() { 1.0 - used / bought } else { 0.0 } }
 }
 
 /// `piecesFromMarks(marks)`.
@@ -229,6 +303,7 @@ pub fn nest_json(r: &Nest) -> Value {
                 .set("material", g.material.as_str())
                 .set("bars", Value::Array(bars))
                 .set("pieces", g.pieces)
+                .set("splices", g.splices)
                 .set("bought", g.bought)
                 .set("used", g.used)
                 .set("waste", g.waste)
@@ -239,7 +314,16 @@ pub fn nest_json(r: &Nest) -> Value {
         .collect();
     Obj::new()
         .set("groups", Value::Array(groups))
-        .set("totals", Obj::new().set("bars", r.bars).set("bought", r.bought).set("used", r.used).set("waste", r.waste).done())
+        .set(
+            "totals",
+            Obj::new()
+                .set("bars", r.bars)
+                .set("splices", r.splices)
+                .set("bought", r.bought)
+                .set("used", r.used)
+                .set("waste", r.waste)
+                .done(),
+        )
         .done()
 }
 
@@ -403,9 +487,9 @@ pub struct PlateRow<'a> {
     pub weight: f64,
 }
 
-/// `plateCutTable(built, marks)` (FX.852): the plates to cut, one row per plate mark (header first, total last).
-pub fn plate_cut_table(built: &crate::build::Built, marks: &Marks) -> Vec<Vec<String>> {
-    let rows: Vec<PlateRow> = marks
+/// The plate marks of the marks: what `plateCutTable` and `plateSheetTable` read of each mark's row and its first part.
+pub fn plate_rows_of<'a>(built: &'a crate::build::Built, marks: &'a Marks) -> Vec<PlateRow<'a>> {
+    marks
         .parts
         .iter()
         .filter(|p| p.kind == "plate")
@@ -420,8 +504,21 @@ pub fn plate_cut_table(built: &crate::build::Built, marks: &Marks) -> Vec<Vec<St
             outline: p.outline.as_ref(),
             weight: p.weight,
         })
-        .collect();
-    plate_rows_table(&rows)
+        .collect()
+}
+/// `plateCutTable(built, marks)` (FX.852): the plates to cut, one row per plate mark (header first, total last).
+pub fn plate_cut_table(built: &crate::build::Built, marks: &Marks) -> Vec<Vec<String>> {
+    plate_rows_table(&plate_rows_of(built, marks))
+}
+/// `plateSheetTable(built, marks, { sheet, kerf, trim })` (FX.1358): see `plate_sheet_rows_table`.
+pub fn plate_sheet_table(
+    built: &crate::build::Built,
+    marks: &Marks,
+    sheet: [f64; 2],
+    kerf: f64,
+    trim: f64,
+) -> (Vec<Vec<String>>, Vec<String>, usize) {
+    plate_sheet_rows_table(&plate_rows_of(built, marks), sheet, kerf, trim)
 }
 
 /// The table `plateCutTable` makes of its rows: thickness, material, the blank (the plate's box) and the true face area and weight.
@@ -472,4 +569,60 @@ pub fn plate_rows_table(rows: &[PlateRow]) -> Vec<Vec<String>> {
         to_fixed(weight, 2),
     ]);
     out
+}
+
+/// `plateSheetTable(built, marks, { sheet, kerf, trim })` (FX.1358) from the plate rows of the marks (`plate_cut_table` makes them): the
+/// plates laid out on sheets. Returns the table (header first, empty when nothing is laid out), the marks too big for the sheet and the
+/// number of sheets.
+pub fn plate_sheet_rows_table(rows: &[PlateRow], sheet: [f64; 2], kerf: f64, trim: f64) -> (Vec<Vec<String>>, Vec<String>, usize) {
+    use crate::nest_sheet::{SheetPlate, nest_sheets};
+    use crate::sheet_units::{head_text, len_text, size_text};
+    let plates: Vec<SheetPlate> = rows
+        .iter()
+        .map(|r| SheetPlate {
+            mark: r.mark.clone(),
+            thickness: r.t.unwrap_or(f64::NAN),
+            material: r.material.clone(),
+            w: r.length,
+            h: r.b.unwrap_or(f64::NAN),
+            count: r.count,
+        })
+        .collect();
+    let res = nest_sheets(&plates, sheet, kerf, trim);
+    if res.sheets.is_empty() {
+        return (Vec::new(), res.too_big, 0);
+    }
+    let st = |v: f64| size_text(v, &num_to_string(v));
+    let mut out: Vec<Vec<String>> = vec![
+        ["no", "thickness", "material", "size", "pieces", "used", "layout"]
+            .iter()
+            .map(|k| head_text(&t0(&format!("nest.sheet.{k}"))))
+            .collect(),
+    ];
+    for (i, s) in res.sheets.iter().enumerate() {
+        let layout: Vec<String> = s
+            .items
+            .iter()
+            .map(|p| {
+                format!(
+                    "{} @ {},{}{}",
+                    p.mark,
+                    crate::sheet_units::len_text(p.x),
+                    len_text(p.y),
+                    if p.turned { format!(" {}", t0("nest.sheet.turned")) } else { String::new() }
+                )
+            })
+            .collect();
+        out.push(vec![
+            (i + 1).to_string(),
+            st(s.thickness),
+            s.material.clone(),
+            format!("{} x {}", st(s.w), st(s.h)),
+            s.items.len().to_string(),
+            to_fixed(s.used * 100.0, 1),
+            layout.join("; "),
+        ]);
+    }
+    let n = res.sheets.len();
+    (out, res.too_big, n)
 }
