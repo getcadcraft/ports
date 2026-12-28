@@ -67,6 +67,7 @@ pub mod pdf_vector;
 pub mod pick;
 pub mod qrencode;
 pub mod snapcycle;
+pub mod spline;
 pub mod standards;
 pub mod tables_cad;
 pub mod tcircle;
