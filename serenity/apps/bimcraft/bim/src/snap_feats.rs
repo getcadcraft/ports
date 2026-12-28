@@ -164,6 +164,10 @@ impl WallGeom {
     pub fn length(&self) -> f64 {
         self.l
     }
+    /// The radius of a curved wall (`wallGeom(wall).arc.R`), None for a straight one.
+    pub fn arc_radius(&self) -> Option<f64> {
+        self.arc.as_ref().map(|k| k.r)
+    }
 }
 
 /// `wallGeom(wall)`

@@ -188,12 +188,16 @@ pub mod wind_seismic_asce7;
 pub mod xml;
 
 // FP19 slice f: views, sheets, plans (JavaScript 0.17.0)
+pub mod cost5d;
 pub mod depth_cue;
 pub mod explode_trade;
+pub mod family_recipe;
 pub mod hand_lines;
+pub mod ifc_4d;
 pub mod jsv;
 pub mod pens;
 pub mod phase_scene;
+pub mod plan_annos;
 pub mod plan_regions;
 pub mod plan_turn;
 pub mod services_row;
@@ -203,6 +207,3 @@ pub mod stair_plan_graphics;
 pub mod sun_shadows_study;
 pub mod view_display;
 pub mod viewport_types;
-pub mod ifc_4d;
-pub mod cost5d;
-pub mod family_recipe;
