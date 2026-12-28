@@ -51,7 +51,33 @@ pub fn bends(pts: &[V3]) -> Vec<f64> {
     }
     o
 }
-/// `classify(pts)` → S | L | U | T | K.
+/// One bend of `bendKey`: its angle and how far its plane is turned from the one before (to half a degree).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BendKey {
+    pub a: f64,
+    pub d: f64,
+}
+/// `bendKey(pts)`: each bend's angle and how far its plane is turned from the one before (to half a degree): tells apart bars whose
+/// legs are the same and whose bends are not.
+pub fn bend_key(pts: &[V3]) -> Vec<BendKey> {
+    let half = |v: f64| round(v * 2.0) / 2.0 + 0.0;
+    let g = |k: usize| pts.get(k).copied().unwrap_or([f64::NAN; 3]);
+    let n: Vec<V3> = (1..pts.len().saturating_sub(1)).map(|i| norm(cross(sub(g(i), g(i - 1)), sub(g(i + 1), g(i))))).collect();
+    bends(pts)
+        .into_iter()
+        .enumerate()
+        .map(|(i, a)| {
+            if i == 0 {
+                return BendKey { a: half(a), d: 0.0 };
+            }
+            let leg = norm(sub(g(i + 1), g(i)));
+            let (n0, n1) = (n.get(i - 1).copied().unwrap_or([f64::NAN; 3]), n.get(i).copied().unwrap_or([f64::NAN; 3]));
+            let d = half(crate::js::atan2(dot(cross(n0, n1), leg), dot(n0, n1)) * 180.0 / std::f64::consts::PI);
+            BendKey { a: half(a), d: if d == -180.0 { 180.0 } else { d } }
+        })
+        .collect()
+}
+/// `classify(pts)` → S | L | U | T | T90 | K.
 pub fn classify(pts: &[V3]) -> &'static str {
     let bd = bends(pts);
     if bd.is_empty() {
@@ -71,6 +97,9 @@ pub fn classify(pts: &[V3]) -> &'static str {
         if dot(norm(n1), norm(n2)) > 0.99 {
             return "U";
         }
+    }
+    if bd.len() == 5 && bd.iter().all(|v| near(*v, 90.0)) && pts.len() > 5 && len(sub(pts[1], pts[5])) < 0.2 * len(sub(pts[2], pts[1])) {
+        return "T90";
     }
     if bd.len() == 5
         && near(bd.first().copied().unwrap_or(0.0), 135.0)
@@ -173,6 +202,13 @@ pub fn clean_loose(b: &Value, bars: &[BarSize]) -> Option<Value> {
     out.insert("rc".into(), json!(rc));
     out.insert("bar".into(), size.map_or(Value::Null, Value::from));
     out.insert("mark".into(), json!(text(b.get("mark"), 20)));
+    // MW.1645: one radius per inner corner when they differ
+    if let Some(r) = b.get("radii").and_then(Value::as_array)
+        && r.len() == pts.len() - 2
+        && r.iter().all(|v| v.as_f64().is_some_and(|x| (0.0..=1e6).contains(&x)))
+    {
+        out.insert("radii".into(), Value::Array(r.clone()));
+    }
     if let Some(h) = b.get("host").filter(|h| h.is_object()) {
         out.insert(
             "host".into(),
