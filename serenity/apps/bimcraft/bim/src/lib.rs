@@ -192,6 +192,7 @@ pub mod cost5d;
 pub mod coves_shape;
 pub mod curves_ifc;
 pub mod depth_cue;
+pub mod dim_ends;
 pub mod explode_read;
 pub mod explode_split;
 pub mod explode_trade;
