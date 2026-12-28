@@ -198,6 +198,7 @@ pub mod family_recipe;
 pub mod hand_lines;
 pub mod ifc_4d;
 pub mod jsv;
+pub mod kind_template_store;
 pub mod mep_model_pure;
 pub mod pens;
 pub mod pens_file;
