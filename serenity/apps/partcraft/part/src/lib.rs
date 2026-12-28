@@ -65,6 +65,7 @@ pub mod cam_2d;
 pub mod cam_adaptive;
 pub mod cam_blend;
 pub mod cam_bore;
+pub mod cam_bore_ops;
 pub mod cam_copy;
 pub mod cam_ctx;
 pub mod cam_cycle;

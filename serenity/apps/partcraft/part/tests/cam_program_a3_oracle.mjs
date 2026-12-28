@@ -45,6 +45,11 @@ function build() {
     for (let k = 0; k < N; k++) { const a = (2 * Math.PI * k) / N; top.push(V(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), zt)); bot.push(V(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), zb)); }
     for (let k = 0; k < N; k++) { const j = (k + 1) % N; Tr(top[k], bot[j], bot[k], fi); Tr(top[k], top[j], bot[j], fi); }
   };
+  const boss = (fi, c, r, zt, zb) => {
+    const top = [], bot = [];
+    for (let k = 0; k < N; k++) { const a = (2 * Math.PI * k) / N; top.push(V(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), zt)); bot.push(V(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), zb)); }
+    for (let k = 0; k < N; k++) { const j = (k + 1) % N; Tr(top[k], bot[k], bot[j], fi); Tr(top[k], bot[j], top[j], fi); }
+  };
   const disk = (fi, c, r, z) => {
     const ctr = V(c[0], c[1], z), ring2 = Array.from({ length: N }, (_, k) => V(c[0] + r * Math.cos((2 * Math.PI * k) / N), c[1] + r * Math.sin((2 * Math.PI * k) / N), z));
     for (let k = 0; k < N; k++) Tr(ctr, ring2[k], ring2[(k + 1) % N], fi);
@@ -83,10 +88,17 @@ function build() {
   line([110, 0, 4], [130, 0, 12], 'f4.top', 'f4.ec'); line([110, 30, 4], [130, 30, 12], 'f4.top', 'f4.ed'); line([110, 0, 4], [110, 0, 10], 'f4.top', 'f4.ee');
   { const fi = plane('f3.wallx', 0, [80, 15, 6], [-1, 0, 0]); const q = [V(80, 0, 0), V(80, 30, 0), V(80, 30, 12), V(80, 0, 12)]; Tr(q[0], q[1], q[2], fi); Tr(q[0], q[2], q[3], fi); }
   { const fi = plane('f3.wally', 0, [90, 0, 6], [0, -1, 0]); const q = [V(80, 0, 0), V(100, 0, 0), V(100, 0, 12), V(80, 0, 12)]; Tr(q[0], q[1], q[2], fi); Tr(q[0], q[2], q[3], fi); }
+  // E: 20 x 30 x 12 with a round boss d 6 on top (z 12 to 16): a thread mill's outside thread
+  const E = [140, 0, 160, 30], bE = [150, 15];
+  ring(plane('f5.top', 12, [142, 15, 12]), 12, E, bE, 3);
+  boss(cyl('f5.boss', bE, 3, [153, 15, 14]), bE, 3, 16, 12);
+  disk(plane('f5.btop', 16, [150, 15, 16]), bE, 3, 16);
+  sides('f5', E);
+  { const fi = plane('f5.bottom', 0, [150, 15, 0], [0, 0, -1]); const q = [[140, 0], [160, 0], [160, 30], [140, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
   // D: a wedge 20 x 30, its top sloping from z 4 (x 110) to z 12 (x 130)
   { const fi = plane('f4.top', 4, [120, 15, 8], [-0.3714, 0, 0.9285]); const q = [V(110, 0, 4), V(130, 0, 12), V(130, 30, 12), V(110, 30, 4)]; Tr(q[0], q[1], q[2], fi); Tr(q[0], q[2], q[3], fi); }
   { const fi = plane('f4.bottom', 0, [120, 15, 0], [0, 0, -1]); const q = [[110, 0], [130, 0], [130, 30], [110, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
-  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [130, 30, 12] } } };
+  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [160, 30, 16] } } };
 }
 const regen = build();
 const rect = (x0, y0, x1, y1, id) => ({ t: 'poly', id, close: true, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
@@ -109,6 +121,7 @@ const loopIds = found.loops.map((l) => l.id), chainIds = found.chains.map((l) =>
 const tools = {
   flat6: T.newTool('flat', { id: 't1', d: 6 }), flat3: T.newTool('flat', { id: 't2', d: 3 }), drill6: T.newTool('drill', { id: 't3', d: 6 }),
   cham: T.newTool('chamfer', { id: 't4' }), face50: T.newTool('face', { id: 't5' }), drill4: T.newTool('drill', { id: 't6', d: 4 }), ball4: T.newTool('ball', { id: 't7', d: 4 }), bull6: T.newTool('bull', { id: 't8', d: 6, cornerR: 1 }), probe: T.newTool('probe', { id: 't9' }),
+  tm: T.newTool('threadmill', { id: 't10', d: 5 }), tmRows: T.newTool('threadmill', { id: 't11', d: 5, pitch: 1.25, rows: 3 }), tmP2: T.newTool('threadmill', { id: 't12', d: 8, pitch: 2 }), tmS: T.newTool('threadmill', { id: 't13', d: 2.5 }), tmSRows: T.newTool('threadmill', { id: 't14', d: 2.5, pitch: 0.8, rows: 3 }),
 };
 const faceRef = (name) => { const f = regen.faces.find((x) => x.name === name); return { name, at: f.at.slice() }; };
 const edgeRef = (key0) => { const key = key0.split('|').sort().join('|'); const e = regen.edges.find((x) => x.key === key); if (!e) throw new Error('no edge ' + key); return { faces: key.split('|'), at: e.at.slice() }; };
@@ -138,6 +151,7 @@ function addCase(name, ops, setupOver, cell = 1) {
   cases.push({ name, study: L.enc({ ...st, tools: '$tools' }), cell, out }); toolsOnce = L.enc(st.tools);
 }
 const op = (type, tool, geo, params = {}, extra = {}) => C.newOp(type, { id: extra.id || 'o_' + type, tool, geo, params, ...extra });
+const E_boss = faceRef('f5.boss');
 const A_top = faceRef('f1.top'), A_floor = faceRef('f1.pfloor'), A_hole = faceRef('f1.hole'), B_hole = faceRef('f2.hole'), C_hole = faceRef('f3.hole'), C_top = faceRef('f3.top'), B_top = faceRef('f2.top');
 
 addCase('face', [op('face', 't5', {})]);
@@ -236,5 +250,24 @@ addCase('scallop_top', [op('scallop', 't7', {}, { height: 0.08, from: 'top', cli
 addCase('scallop_bull', [op('scallop', 't8', {}, { height: 0.05, leave: 0.2, slopeFrom: 5 })]);
 addCase('scallop_flat', [op('scallop', 't1', {}, {})]);
 
+const B_hole_ = B_hole;
+addCase('bore_hole', [op('bore', 't1', { faces: [C_hole] }, { diameter: 15 })]);
+addCase('bore_through_finish', [op('bore', 't1', { faces: [C_hole] }, { diameter: 14.4, finishAllow: 0.2, springPass: true, climb: true, breakthrough: 2 })]);
+addCase('bore_all', [op('bore', 't2', {}, { diaMin: 5, diaMax: 15, stepover: 0.3, pitch: 0.8 })]);
+addCase('bore_blind', [op('bore', 't2', { faces: [B_hole] }, { diameter: 4.4, springPass: true, bottomOff: 0.5 })]);
+addCase('bore_bull', [op('bore', 't8', { faces: [C_hole] }, { finishAllow: 0.3 })]);
+addCase('bore_errors', [op('bore', 't3', { faces: [C_hole] }, {}, { id: 'b1' }), op('bore', 't1', {}, {}, { id: 'b2' }), op('bore', 't1', { faces: [B_hole] }, {}, { id: 'b3' }), op('bore', 't1', { faces: [C_hole] }, { diameter: 10 }, { id: 'b4' }), op('bore', 't1', {}, { diaMin: 8, diaMax: 7 }, { id: 'b5' }), op('bore', 't1', {}, { diaMin: 30 }, { id: 'b6' }), op('bore', 't2', { faces: [A_top] }, {}, { id: 'b7' })]);
+addCase('bore_deep', [op('bore', 't2', { faces: [C_hole] }, { diameter: 14.5, top: 12, bottom: -4 })]);
+addCase('thread_inside', [op('threadmill', 't10', { faces: [C_hole] }, { diameter: 16, pitch: 2 })]);
+addCase('thread_inside_left', [op('threadmill', 't10', { faces: [C_hole] }, { diameter: 15, pitch: 1.5, hand: 'left', climb: true, springPass: true, passes: 3, length: 6 })]);
+addCase('thread_small_hole', [op('threadmill', 't10', { faces: [A_hole] }, { diameter: 8, pitch: 1.25 })]);
+addCase('thread_blind', [op('threadmill', 't13', { faces: [B_hole] }, { diameter: 5, pitch: 0.8, length: 20 })]);
+addCase('thread_rows', [op('threadmill', 't11', { faces: [C_hole] }, { diameter: 16, pitch: 1.25 })]);
+addCase('thread_rows_blind', [op('threadmill', 't14', { faces: [B_hole] }, { diameter: 5, pitch: 0.8, length: 20 })]);
+addCase('thread_outside', [op('threadmill', 't10', { faces: [E_boss] }, { diameter: 6.5, pitch: 1 })]);
+addCase('thread_outside_left', [op('threadmill', 't10', { faces: [E_boss] }, { diameter: 6, pitch: 0.75, hand: 'left', climb: true, passes: 2, springPass: true })]);
+addCase('thread_boss_big_warn', [op('threadmill', 't10', { faces: [E_boss] }, { diameter: 4, pitch: 0.5 })]);
+addCase('thread_errors', [op('threadmill', 't1', { faces: [C_hole] }, { diameter: 16, pitch: 2 }, { id: 'h1' }), op('threadmill', 't10', {}, { diameter: 16, pitch: 2 }, { id: 'h2' }), op('threadmill', 't10', { faces: [C_hole] }, {}, { id: 'h3' }), op('threadmill', 't12', { faces: [C_hole] }, { diameter: 16, pitch: 1.5 }, { id: 'h4' }), op('threadmill', 't10', { faces: [C_hole] }, { diameter: 14, pitch: 2 }, { id: 'h5' }), op('threadmill', 't10', { faces: [E_boss] }, { diameter: 6, pitch: 5 }, { id: 'h6' }), op('threadmill', 't10', { faces: [E_boss] }, { diameter: 3, pitch: 0.5 }, { id: 'h7' }), op('threadmill', 't10', { faces: [A_top] }, { diameter: 6, pitch: 1 }, { id: 'h8' }), op('threadmill', 't12', { faces: [C_hole] }, { diameter: 16, pitch: 2 }, { id: 'h9' })]);
+addCase('thread_big_tool', [op('threadmill', 't12', { faces: [A_hole] }, { diameter: 8, pitch: 2 })]);
 writeFileSync(process.argv[3], JSON.stringify({ regen, tools: toolsOnce, cases }));
 console.log(cases.length, 'cases,', JSON.stringify({ regen, tools: toolsOnce, cases }).length, 'bytes');
