@@ -2,7 +2,7 @@
 //! one operation for another (0.17.0). A "packet" is plain JSON `{kind: "cadcraft-cam-ops", version, from, box, ops, tools,
 //! posts?, setup?}`; whatever is pasted is read back through `read_study`, so a damaged or foreign packet is refused.
 
-use crate::cam::{Spec, STUDY_VERSION, new_op, new_setup, op_params, read_study};
+use crate::cam::{STUDY_VERSION, Spec, new_op, new_setup, op_params, read_study};
 use crate::cam_tools::{merge_tools, same_tool};
 use crate::i18n::t;
 use crate::js;
@@ -374,7 +374,25 @@ pub fn paste_ops(study: &mut Value, packet: &Value, after_id: Option<&Value>, sa
 }
 
 // keys that say what is cut or where it lies on this part: they stay with the operation that has them
-const STAYS: [&str; 17] = ["side", "holes", "openSide", "reverse", "diameter", "z", "zFrom", "zTo", "zStart", "stopZ", "xFrom", "xTo", "axisY", "axisZ", "angleFrom", "angleTo", "length"];
+const STAYS: [&str; 17] = [
+    "side",
+    "holes",
+    "openSide",
+    "reverse",
+    "diameter",
+    "z",
+    "zFrom",
+    "zTo",
+    "zStart",
+    "stopZ",
+    "xFrom",
+    "xTo",
+    "axisY",
+    "axisZ",
+    "angleFrom",
+    "angleTo",
+    "length",
+];
 // settings written only when used (cam.js readParams); they follow their kind
 fn extras(ty: &str) -> &'static [&'static str] {
     match ty {

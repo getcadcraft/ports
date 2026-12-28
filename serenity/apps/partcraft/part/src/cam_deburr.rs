@@ -410,7 +410,8 @@ fn join_runs(runs: &mut [Run], ia: usize, ib: usize) {
 /// `chainPath(chain)`: the tool positions along one chain (None where the edge cannot be reached), corners joined round or
 /// trimmed to their crossing.
 pub fn chain_path(chain: &Chain) -> Vec<Option<P3>> {
-    let mut runs: Vec<Run> = chain.parts.iter().map(|p| Run { pts: p.at.iter().map(|r| r.map(|x| x.t)).collect(), line: p.line.clone() }).collect();
+    let mut runs: Vec<Run> =
+        chain.parts.iter().map(|p| Run { pts: p.at.iter().map(|r| r.map(|x| x.t)).collect(), line: p.line.clone() }).collect();
     for k in 1..runs.len() {
         join_runs(&mut runs, k - 1, k);
     }
@@ -457,13 +458,23 @@ fn key(i: f64, j: f64) -> i64 {
 
 /// `surfaceGuard(model, zones, R, near)`: sample points of the part's surface the tool must not cut: all but those within a
 /// break of a kept edge. `near(x0, y0, x1, y1)` limits the work to where the tool will be.
-pub fn surface_guard(positions: &[f64], indices: &[u32], zones: &[Zone], r: f64, near: &dyn Fn(f64, f64, f64, f64) -> bool) -> SurfaceGuard {
+pub fn surface_guard(
+    positions: &[f64],
+    indices: &[u32],
+    zones: &[Zone],
+    r: f64,
+    near: &dyn Fn(f64, f64, f64, f64) -> bool,
+) -> SurfaceGuard {
     let mut area = 0.0;
     let mut tris: Vec<[P3; 3]> = Vec::new();
     for tri in indices.chunks_exact(3) {
         let v = |e: usize| {
             let k = tri[e] as usize * 3;
-            [positions.get(k).copied().unwrap_or(f64::NAN), positions.get(k + 1).copied().unwrap_or(f64::NAN), positions.get(k + 2).copied().unwrap_or(f64::NAN)]
+            [
+                positions.get(k).copied().unwrap_or(f64::NAN),
+                positions.get(k + 1).copied().unwrap_or(f64::NAN),
+                positions.get(k + 2).copied().unwrap_or(f64::NAN),
+            ]
         };
         let vs = [v(0), v(1), v(2)];
         let mn = |i: usize| js::min(js::min(vs[0][i], vs[1][i]), vs[2][i]);
@@ -494,7 +505,9 @@ pub fn surface_guard(positions: &[f64], indices: &[u32], zones: &[Zone], r: f64,
             i += 1.0;
         }
     }
-    let intended = |p: P3| zgrid.get(&key((p[0] / zc).floor(), (p[1] / zc).floor())).is_some_and(|l| l.iter().any(|z| seg_distance(p, z.a, z.b) <= z.l + 0.03));
+    let intended = |p: P3| {
+        zgrid.get(&key((p[0] / zc).floor(), (p[1] / zc).floor())).is_some_and(|l| l.iter().any(|z| seg_distance(p, z.a, z.b) <= z.l + 0.03))
+    };
     let mut grid: HashMap<i64, Cell> = HashMap::new();
     let mut put = |p: P3| {
         if !near(p[0], p[1], p[0], p[1]) || intended(p) {

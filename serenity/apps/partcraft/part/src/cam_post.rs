@@ -35,7 +35,11 @@ pub fn resolve_post(kind: &str, posts: &[Value]) -> Result<Value, String> {
     let text: &str = match builtin_post(kind) {
         Some(t) => t,
         None => {
-            let found = if kind.starts_with("custom:") { posts.iter().find(|p| format!("custom:{}", js::str_of(p.get("id"))) == kind) } else { None };
+            let found = if kind.starts_with("custom:") {
+                posts.iter().find(|p| format!("custom:{}", js::str_of(p.get("id"))) == kind)
+            } else {
+                None
+            };
             match found {
                 Some(p) => {
                     custom = js::str_of(p.get("text"));
@@ -109,10 +113,13 @@ pub fn post_sides(program: &Value, opts: Option<&Value>) -> Result<Vec<Value>, S
                 })
                 .map(|c| if c == '(' || c == ')' { ' ' } else { c })
                 .collect();
-            let head = [if hh { format!("; {words}") } else { format!("({words})") }, if hh { "STOP".to_string() } else { "M0".to_string() }];
+            let head =
+                [if hh { format!("; {words}") } else { format!("({words})") }, if hh { "STOP".to_string() } else { "M0".to_string() }];
             let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
             let first = lines.first().cloned().unwrap_or_default();
-            let opening = first.starts_with('%') || first.starts_with("BEGIN PGM") || (first.starts_with('O') && first[1..].starts_with(|c: char| c.is_ascii_digit()));
+            let opening = first.starts_with('%')
+                || first.starts_with("BEGIN PGM")
+                || (first.starts_with('O') && first[1..].starts_with(|c: char| c.is_ascii_digit()));
             let at = usize::from(opening);
             for (k, h) in head.into_iter().enumerate() {
                 lines.insert(at + k, h);
@@ -312,8 +319,11 @@ pub fn post_legacy(program: &Value, kind: Option<&str>, name: Option<&str>) -> R
     }
     let setup = program.get("setup").cloned().unwrap_or(Value::Null);
     let mut w = Legacy { out: vec![], n: 0, fanuc, grbl, lcnc, g: None, x: None, y: None, z: None, f: None, cool: false, h: None };
-    let paths: Vec<Value> =
-        jv::arr(program.get("paths")).iter().filter(|p| jv::truthy(p.get("moves")) && !jv::arr(p.get("moves")).is_empty()).cloned().collect();
+    let paths: Vec<Value> = jv::arr(program.get("paths"))
+        .iter()
+        .filter(|p| jv::truthy(p.get("moves")) && !jv::arr(p.get("moves")).is_empty())
+        .cloned()
+        .collect();
     if fanuc || lcnc {
         w.out.push("%".into());
     }
@@ -353,7 +363,12 @@ pub fn post_legacy(program: &Value, kind: Option<&str>, name: Option<&str>) -> R
     }
     for tl in &used {
         let fl = num(jv::n(tl, "fluteLen"), false);
-        w.comment(&format!("T{} {} flutes {} flute length {fl}", js::string_of(tl.get("number")), tool_text(tl), js::string_of(tl.get("flutes"))));
+        w.comment(&format!(
+            "T{} {} flutes {} flute length {fl}",
+            js::string_of(tl.get("number")),
+            tool_text(tl),
+            js::string_of(tl.get("flutes"))
+        ));
     }
     w.comment("Units mm");
     w.line(if fanuc {

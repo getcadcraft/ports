@@ -103,7 +103,13 @@ fn answer(fix: &Value, f: &str, i: &Value) -> Result<Value, String> {
             let opts = &i["opts"];
             let after = i.get("after").filter(|v| !v.is_null());
             let packet = &fix["packets"][pn];
-            let r = k::paste_ops(&mut s, packet, after, opts.get("samePart").is_none_or(|v| jv::truthy(Some(v))), jv::truthy(opts.get("withSetup")))?;
+            let r = k::paste_ops(
+                &mut s,
+                packet,
+                after,
+                opts.get("samePart").is_none_or(|v| jv::truthy(Some(v))),
+                jv::truthy(opts.get("withSetup")),
+            )?;
             let mut m: Vec<(String, String)> = r.ids.iter().enumerate().map(|(n, id)| (id.clone(), format!("N{}", n + 1))).collect();
             let mut n = 0;
             for x in jv::arr(s.get("tools")) {
@@ -131,7 +137,8 @@ fn answer(fix: &Value, f: &str, i: &Value) -> Result<Value, String> {
                     e
                 })
                 .collect();
-            let tools: Vec<Value> = jv::arr(s.get("tools")).iter().map(|x| json!([x.get("id"), x.get("number"), x.get("name"), x.get("d")])).collect();
+            let tools: Vec<Value> =
+                jv::arr(s.get("tools")).iter().map(|x| json!([x.get("id"), x.get("number"), x.get("name"), x.get("d")])).collect();
             let mut setup = jv::obj(vec![]);
             if let Some(sd) = s["setup"].get("sides") {
                 jv::set(&mut setup, "sides", sd.clone());
@@ -139,7 +146,8 @@ fn answer(fix: &Value, f: &str, i: &Value) -> Result<Value, String> {
             jv::set(&mut setup, "post", s["setup"]["machine"]["post"].clone());
             jv::set(&mut setup, "program", s["setup"]["program"].clone());
             jv::set(&mut setup, "material", s["setup"]["material"].clone());
-            let posts: Vec<Value> = jv::arr(s.get("posts")).iter().map(|q| json!([q.get("id"), jv::s(q, "text").encode_utf16().count()])).collect();
+            let posts: Vec<Value> =
+                jv::arr(s.get("posts")).iter().map(|q| json!([q.get("id"), jv::s(q, "text").encode_utf16().count()])).collect();
             let res = jv::obj(vec![
                 ("ids", strs(&r.ids)),
                 ("names", strs(&r.names)),
@@ -147,7 +155,21 @@ fn answer(fix: &Value, f: &str, i: &Value) -> Result<Value, String> {
                 ("added", strs(&r.added)),
                 ("setup", json!(r.setup)),
             ]);
-            remap(&jv::obj(vec![("r", res), ("study", jv::obj(vec![("ops", Value::Array(ops)), ("tools", Value::Array(tools)), ("setup", setup), ("posts", Value::Array(posts))]))]), &m)
+            remap(
+                &jv::obj(vec![
+                    ("r", res),
+                    (
+                        "study",
+                        jv::obj(vec![
+                            ("ops", Value::Array(ops)),
+                            ("tools", Value::Array(tools)),
+                            ("setup", setup),
+                            ("posts", Value::Array(posts)),
+                        ]),
+                    ),
+                ]),
+                &m,
+            )
         }
         "copySettings" => {
             let (a, b) = (&i["a"], &i["b"]);

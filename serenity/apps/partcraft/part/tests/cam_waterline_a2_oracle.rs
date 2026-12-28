@@ -81,7 +81,10 @@ fn grid(kind: &str) -> w::TipGrid {
     w::outline_grid(&dr(kind), a, b, Some(0.5))
 }
 fn rloops(kind: &str, z: f64) -> Vec<w::RLoop> {
-    w::level_outlines(&dr(kind), &grid(kind), z, 0.02).into_iter().map(|l| w::RLoop { sense: if l.closed { w::area_sign(&l.pts) } else { 0.0 }, pts: l.pts, closed: l.closed }).collect()
+    w::level_outlines(&dr(kind), &grid(kind), z, 0.02)
+        .into_iter()
+        .map(|l| w::RLoop { sense: if l.closed { w::area_sign(&l.pts) } else { 0.0 }, pts: l.pts, closed: l.closed })
+        .collect()
 }
 
 fn answer(f: &str, i: &Value) -> Result<Value, String> {
@@ -90,11 +93,28 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
         "outlineGrid" => {
             let small = jv::as_num(i.get("cell")) == Some(0.001);
             let cell = jv::as_num(i.get("cell"));
-            let g = if small { w::outline_grid(&dr(kind), [0.0; 3], [3.0, 2.0, 1.0], cell) } else { let (a, b) = model_box(); w::outline_grid(&dr(kind), a, b, cell) };
-            if small {
-                jv::obj(vec![("nx", nv(g.nx as f64)), ("ny", nv(g.ny as f64)), ("c", nv(g.c)), ("z", Value::Array(g.z.iter().enumerate().filter(|(k, _)| k % 997 == 0).map(|(_, v)| nv(*v)).collect()))])
+            let g = if small {
+                w::outline_grid(&dr(kind), [0.0; 3], [3.0, 2.0, 1.0], cell)
             } else {
-                jv::obj(vec![("nx", nv(g.nx as f64)), ("ny", nv(g.ny as f64)), ("x", fl(&g.x)), ("y", fl(&g.y)), ("z", fl(&g.z)), ("c", nv(g.c))])
+                let (a, b) = model_box();
+                w::outline_grid(&dr(kind), a, b, cell)
+            };
+            if small {
+                jv::obj(vec![
+                    ("nx", nv(g.nx as f64)),
+                    ("ny", nv(g.ny as f64)),
+                    ("c", nv(g.c)),
+                    ("z", Value::Array(g.z.iter().enumerate().filter(|(k, _)| k % 997 == 0).map(|(_, v)| nv(*v)).collect())),
+                ])
+            } else {
+                jv::obj(vec![
+                    ("nx", nv(g.nx as f64)),
+                    ("ny", nv(g.ny as f64)),
+                    ("x", fl(&g.x)),
+                    ("y", fl(&g.y)),
+                    ("z", fl(&g.z)),
+                    ("c", nv(g.c)),
+                ])
             }
         }
         "levelOutlines" => Value::Array(w::level_outlines(&dr(kind), &grid(kind), n(i, "z"), n(i, "tol")).iter().map(ol).collect()),
@@ -115,7 +135,13 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
         }
         "steepPieces" => {
             let (d, g, tol) = (dr(kind), grid(kind), n(i, "tol"));
-            Value::Array(w::level_outlines(&d, &g, n(i, "z"), tol).iter().flat_map(|l| w::steep_pieces(&d, l, n(i, "limit"), tol, g.c)).map(|o| ol(&o)).collect())
+            Value::Array(
+                w::level_outlines(&d, &g, n(i, "z"), tol)
+                    .iter()
+                    .flat_map(|l| w::steep_pieces(&d, l, n(i, "limit"), tol, g.c))
+                    .map(|o| ol(&o))
+                    .collect(),
+            )
         }
         "relate" => {
             let (a, b) = (rloops(kind, n(i, "za")), rloops(kind, n(i, "zb")));
@@ -123,7 +149,19 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             jv::obj(vec![
                 ("a", nv(a.len() as f64)),
                 ("b", nv(b.len() as f64)),
-                ("groups", Value::Array(gs.iter().map(|g| jv::obj(vec![("up", fl(&g.up.iter().map(|x| *x as f64).collect::<Vec<_>>())), ("down", fl(&g.down.iter().map(|x| *x as f64).collect::<Vec<_>>()))])).collect())),
+                (
+                    "groups",
+                    Value::Array(
+                        gs.iter()
+                            .map(|g| {
+                                jv::obj(vec![
+                                    ("up", fl(&g.up.iter().map(|x| *x as f64).collect::<Vec<_>>())),
+                                    ("down", fl(&g.down.iter().map(|x| *x as f64).collect::<Vec<_>>())),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
             ])
         }
         "thin" => pv(&w::thin(&p2s(i.get("pts")), jv::truthy(i.get("closed")), n(i, "eps"))),
@@ -131,7 +169,19 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             let pts = p2s(i.get("pts"));
             let closed = jv::truthy(i.get("closed"));
             let a = w::arc_param(&pts, closed, n(i, "from") as usize);
-            jv::obj(vec![("length", nv(a.length)), ("shares", fl(&a.shares)), ("pts", Value::Array([-1.0, 0.0, 0.1, 0.37, 0.5, 0.99, 1.0, 2.0].iter().map(|u| json!([nv(a.point(*u)[0]), nv(a.point(*u)[1])])).collect()))])
+            jv::obj(vec![
+                ("length", nv(a.length)),
+                ("shares", fl(&a.shares)),
+                (
+                    "pts",
+                    Value::Array(
+                        [-1.0, 0.0, 0.1, 0.37, 0.5, 0.99, 1.0, 2.0]
+                            .iter()
+                            .map(|u| json!([nv(a.point(*u)[0]), nv(a.point(*u)[1])]))
+                            .collect(),
+                    ),
+                ),
+            ])
         }
         "lengthOf" => {
             let pts = p2s(i.get("pts"));

@@ -27,7 +27,12 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
     let mut out = Vec::new();
     for th in [0.0, 0.4, std::f64::consts::PI / 2.0, 2.5, -1.2, std::f64::consts::PI] {
         for x in [-5.0, -0.5, 0.0, 1.3, 2.9, 5.0, 7.7, 10.0, 10.6, 25.0] {
-            out.push(Value::Array(vec![jv::num(x), jv::num(th), jv::num(d.drop(x, th)), jv::num(radial_drop(&pos, &idx, ay, az, rb, x, th))]));
+            out.push(Value::Array(vec![
+                jv::num(x),
+                jv::num(th),
+                jv::num(d.drop(x, th)),
+                jv::num(radial_drop(&pos, &idx, ay, az, rb, x, th)),
+            ]));
         }
     }
     Ok(Value::Array(out))

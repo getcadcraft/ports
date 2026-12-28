@@ -57,7 +57,13 @@ fn grid_case(i: &Value) -> Value {
         [a.first().copied().unwrap_or(0.0), a.get(1).copied().unwrap_or(0.0), a.get(2).copied().unwrap_or(0.0)]
     };
     let c = nums(st.get("c"));
-    let stock = r::GridStock { kind: jv::s(&st, "kind").to_string(), min: arr3("min"), max: arr3("max"), c: [c.first().copied().unwrap_or(0.0), c.get(1).copied().unwrap_or(0.0)], r: n(&st, "r") };
+    let stock = r::GridStock {
+        kind: jv::s(&st, "kind").to_string(),
+        min: arr3("min"),
+        max: arr3("max"),
+        c: [c.first().copied().unwrap_or(0.0), c.get(1).copied().unwrap_or(0.0)],
+        r: n(&st, "r"),
+    };
     let (pos, idx) = mesh(i.get("mesh").unwrap_or(&Value::Null));
     let mut o = r::GridOpts::default();
     let ov = i.get("o").cloned().unwrap_or(Value::Null);
@@ -108,15 +114,25 @@ fn grid_case(i: &Value) -> Value {
     let mut q = Vec::new();
     for j in (0..g.ny).step_by(3) {
         for ii in (0..g.nx).step_by(3) {
-            q.push(json!([nv(g.touch(ii, j)), g.needed(ii, j, z0 - 2.0, 0.2, false), g.needed(ii, j, z0 - 3.0, 0.5, true), g.allowed(ii, j, z0)]));
+            q.push(json!([
+                nv(g.touch(ii, j)),
+                g.needed(ii, j, z0 - 2.0, 0.2, false),
+                g.needed(ii, j, z0 - 3.0, 0.5, true),
+                g.allowed(ii, j, z0)
+            ]));
         }
     }
     jv::set(&mut out, "q", Value::Array(q));
     jv::set(&mut out, "S1", sm(&g.s));
-    let clear: Vec<Value> = [([0.0, 0.0], [10.0, 10.0], 1.0), ([3.0, 3.0], [4.0, 3.0], 20.0), ([-5.0, -5.0], [30.0, 30.0], 0.0), ([5.0, 5.0], [5.0, 5.0], -50.0)]
-        .iter()
-        .map(|(a, b, z)| Value::Bool(g.clear_line(*a, *b, *z)))
-        .collect();
+    let clear: Vec<Value> = [
+        ([0.0, 0.0], [10.0, 10.0], 1.0),
+        ([3.0, 3.0], [4.0, 3.0], 20.0),
+        ([-5.0, -5.0], [30.0, 30.0], 0.0),
+        ([5.0, 5.0], [5.0, 5.0], -50.0),
+    ]
+    .iter()
+    .map(|(a, b, z)| Value::Bool(g.clear_line(*a, *b, *z)))
+    .collect();
     jv::set(&mut out, "clear", Value::Array(clear));
     let ixv: Vec<Value> = [-100.0, 0.0, 5.5, 1e9].iter().map(|v| json!([g.ix(*v), g.iy(*v), nv(g.x(3)), nv(g.y(4))])).collect();
     jv::set(&mut out, "ix", Value::Array(ixv));
@@ -137,7 +153,9 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             let m: Vec<u8> = nums(i.get("mask")).iter().map(|x| *x as u8).collect();
             Value::Array(r::opened(&m, nx, ny, n(i, "r")).iter().map(|x| nv(f64::from(*x))).collect())
         }
-        "isoLines2" => Value::Array(r::iso_lines2(&nums(i.get("G")), nx, ny, 0.5, -1.0, 2.0, n(i, "level")).iter().map(|l| pv(l)).collect()),
+        "isoLines2" => {
+            Value::Array(r::iso_lines2(&nums(i.get("G")), nx, ny, 0.5, -1.0, 2.0, n(i, "level")).iter().map(|l| pv(l)).collect())
+        }
         "simplify2" => pv(&r::simplify2(&p2s(i.get("pts")), n(i, "eps"))),
         "levelsOf" => fl(&r::levels_of(n(i, "top"), n(i, "bottom"), n(i, "step"), &nums(i.get("extra")))),
         "RoughGrid" => grid_case(i),

@@ -144,7 +144,13 @@ pub fn layer_texts(text: &str, layer: &str) -> Vec<DxfText> {
                     out.push(k);
                 }
             }
-            cur = Some(Cur { kind: if v == "TEXT" || v == "MTEXT" { Some(v.to_string()) } else { None }, layer: String::new(), x: 0.0, y: 0.0, s: String::new() });
+            cur = Some(Cur {
+                kind: if v == "TEXT" || v == "MTEXT" { Some(v.to_string()) } else { None },
+                layer: String::new(),
+                x: 0.0,
+                y: 0.0,
+                s: String::new(),
+            });
             i += 2;
             continue;
         }
@@ -166,5 +172,8 @@ pub fn layer_texts(text: &str, layer: &str) -> Vec<DxfText> {
             out.push(k);
         }
     }
-    out.into_iter().filter(|e| e.layer == layer).map(|e| DxfText { kind: e.kind.unwrap_or_default(), layer: e.layer, x: e.x, y: e.y, s: e.s }).collect()
+    out.into_iter()
+        .filter(|e| e.layer == layer)
+        .map(|e| DxfText { kind: e.kind.unwrap_or_default(), layer: e.layer, x: e.x, y: e.y, s: e.s })
+        .collect()
 }

@@ -71,14 +71,13 @@ pub fn machine_place(paths: &[Value], setup: &Value, stock: Option<&Value>) -> R
     for (k, slot) in at.iter_mut().enumerate() {
         *slot = jv::arr(Some(&atv)).get(k).and_then(|v| jv::as_num(Some(v))).filter(|x| !x.is_nan());
     }
-    let (smin, smax) = stock.map_or((Value::Null, Value::Null), |s| (s.get("min").cloned().unwrap_or(Value::Null), s.get("max").cloned().unwrap_or(Value::Null)));
+    let (smin, smax) = stock.map_or((Value::Null, Value::Null), |s| {
+        (s.get("min").cloned().unwrap_or(Value::Null), s.get("max").cloned().unwrap_or(Value::Null))
+    });
     for k in 0..2 {
         if at[k].is_none() {
-            let mid = if jv::truthy(Some(&smin)) && jv::truthy(Some(&smax)) {
-                (v3(Some(&smin))[k] + v3(Some(&smax))[k]) / 2.0
-            } else {
-                0.0
-            };
+            let mid =
+                if jv::truthy(Some(&smin)) && jv::truthy(Some(&smax)) { (v3(Some(&smin))[k] + v3(Some(&smax))[k]) / 2.0 } else { 0.0 };
             at[k] = Some(travel[k] / 2.0 - mid);
         }
     }
@@ -120,8 +119,22 @@ pub fn travel_check(paths: &[Value], setup: &Value, stock: Option<&Value>, fixtu
     let mut worst: Vec<Worst> = Vec::new();
     let mut rot_seen: Vec<String> = Vec::new();
     let kin = jv::obj(vec![
-        ("kin", if jv::truthy(mc.and_then(|m| m.get("kin"))) { mc.and_then(|m| m.get("kin")).cloned().unwrap_or(Value::Null) } else { "none".into() }),
-        ("rotaryIn", if jv::truthy(mc.and_then(|m| m.get("rotaryIn"))) { mc.and_then(|m| m.get("rotaryIn")).cloned().unwrap_or(Value::Null) } else { "table".into() }),
+        (
+            "kin",
+            if jv::truthy(mc.and_then(|m| m.get("kin"))) {
+                mc.and_then(|m| m.get("kin")).cloned().unwrap_or(Value::Null)
+            } else {
+                "none".into()
+            },
+        ),
+        (
+            "rotaryIn",
+            if jv::truthy(mc.and_then(|m| m.get("rotaryIn"))) {
+                mc.and_then(|m| m.get("rotaryIn")).cloned().unwrap_or(Value::Null)
+            } else {
+                "table".into()
+            },
+        ),
         ("tiltMax", jv::num(360.0)),
     ]);
     for (i, s) in segs.iter().enumerate() {
@@ -194,7 +207,8 @@ pub fn travel_check(paths: &[Value], setup: &Value, stock: Option<&Value>, fixtu
             let v = ang.get(a).and_then(|x| jv::as_num(Some(x)));
             let lim = def.get("rotary").and_then(|r| r.get(a)).filter(|l| jv::truthy(Some(l)));
             let (Some(v), Some(l)) = (v, lim) else { continue };
-            let (l0, l1) = (jv::as_num(jv::arr(Some(l)).first()).unwrap_or(f64::NAN), jv::as_num(jv::arr(Some(l)).get(1)).unwrap_or(f64::NAN));
+            let (l0, l1) =
+                (jv::as_num(jv::arr(Some(l)).first()).unwrap_or(f64::NAN), jv::as_num(jv::arr(Some(l)).get(1)).unwrap_or(f64::NAN));
             let (lo, hi) = (v < l0 - 1e-6, v > l1 + 1e-6);
             if !lo && !hi {
                 continue;
@@ -242,7 +256,10 @@ pub fn travel_check(paths: &[Value], setup: &Value, stock: Option<&Value>, fixtu
         }
         let opid = p.get("op").and_then(|o| o.get("id")).cloned().unwrap_or(Value::Null);
         let tool = p.get("tool").filter(|t| jv::truthy(Some(t)));
-        if pockets > 0.0 && tool.is_some_and(|t| jv::n(t, "number") > pockets) && !seen_tool.iter().any(|x| jv::strict_eq(Some(x), Some(&opid))) {
+        if pockets > 0.0
+            && tool.is_some_and(|t| jv::n(t, "number") > pockets)
+            && !seen_tool.iter().any(|x| jv::strict_eq(Some(x), Some(&opid)))
+        {
             seen_tool.push(opid.clone());
             let mut rec = vec![
                 ("kind", Value::from("pockets")),

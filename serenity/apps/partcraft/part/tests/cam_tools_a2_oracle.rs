@@ -48,7 +48,11 @@ fn norm(list: &[Value]) -> Value {
     )
 }
 fn mixed() -> Vec<Value> {
-    ["flat", "tap", "reamer", "bore", "threadmill", "drill"].iter().enumerate().map(|(i, k)| ct::new_tool(k, Some(&json!({"id": format!("m{i}"), "number": i + 1, "d": 5 + i})))).collect()
+    ["flat", "tap", "reamer", "bore", "threadmill", "drill"]
+        .iter()
+        .enumerate()
+        .map(|(i, k)| ct::new_tool(k, Some(&json!({"id": format!("m{i}"), "number": i + 1, "d": 5 + i}))))
+        .collect()
 }
 fn kind_of(v: &Value) -> Value {
     ct::new_tool(jv::s(v, "kind"), v.get("props"))
@@ -119,7 +123,12 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             let hole_only = mem();
             let taps: Vec<Value> = all.iter().filter(|x| jv::s(x, "kind") == "tap").cloned().collect();
             ct::save_to_library(&taps, Some(&hole_only as &dyn ct::Storage))?;
-            let main_empty = hole_only.m.borrow().get("partcraft.toollib").and_then(|t| jv::parse(t)).map_or(f64::NAN, |j| jv::arr(j.get("tools")).len() as f64);
+            let main_empty = hole_only
+                .m
+                .borrow()
+                .get("partcraft.toollib")
+                .and_then(|t| jv::parse(t))
+                .map_or(f64::NAN, |j| jv::arr(j.get("tools")).len() as f64);
             let plain = mem();
             let flats: Vec<Value> = all.iter().filter(|x| jv::s(x, "kind") == "flat").cloned().collect();
             ct::save_to_library(&flats, Some(&plain as &dyn ct::Storage))?;

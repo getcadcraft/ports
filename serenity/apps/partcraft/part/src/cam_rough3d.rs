@@ -285,7 +285,11 @@ pub fn simplify2(pts: &[P2], eps: f64) -> Vec<P2> {
         let (mut md, mut mk) = (0.0, None);
         for k in i + 1..j {
             let p = pt(k);
-            let d = if l < 1e-12 { js::hypot2(p[0] - a[0], p[1] - a[1]) } else { ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])).abs() / l };
+            let d = if l < 1e-12 {
+                js::hypot2(p[0] - a[0], p[1] - a[1])
+            } else {
+                ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])).abs() / l
+            };
             if d > md {
                 md = d;
                 mk = Some(k);
@@ -571,12 +575,15 @@ impl RoughGrid {
         let rr0 = ceil(r / g) as i64;
         let mut off = off_list(rr0, g, |rho| rho <= r, |rho| prof.h(rho));
         off.sort_by(|a, b| {
-            a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal).then_with(|| js::hypot2(a.0 as f64, a.1 as f64).partial_cmp(&js::hypot2(b.0 as f64, b.1 as f64)).unwrap_or(std::cmp::Ordering::Equal))
+            a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal).then_with(|| {
+                js::hypot2(a.0 as f64, a.1 as f64).partial_cmp(&js::hypot2(b.0 as f64, b.1 as f64)).unwrap_or(std::cmp::Ordering::Equal)
+            })
         });
         let shrink = js::max(g / 2.0, o.sim_cell);
         let rr = ceil((r + g) / g) as i64;
         let mut off_need: Off = off.iter().copied().filter(|(di, dj, _)| js::hypot2(*di as f64, *dj as f64) * g <= r - shrink).collect();
-        let mut off_near: Off = off.iter().copied().filter(|(di, dj, _)| js::hypot2(*di as f64, *dj as f64) * g <= r - shrink - 0.71 * g).collect();
+        let mut off_near: Off =
+            off.iter().copied().filter(|(di, dj, _)| js::hypot2(*di as f64, *dj as f64) * g <= r - shrink - 0.71 * g).collect();
         if off_need.is_empty() {
             off_need = vec![(0, 0, 0.0)];
         }
@@ -609,11 +616,7 @@ impl RoughGrid {
     }
     fn cell(&self, i: usize, j: usize, di: i64, dj: i64) -> Option<usize> {
         let (a, b) = (i as i64 + di, j as i64 + dj);
-        if a < 0 || b < 0 || a >= self.nx as i64 || b >= self.ny as i64 {
-            None
-        } else {
-            Some(b as usize * self.nx + a as usize)
-        }
+        if a < 0 || b < 0 || a >= self.nx as i64 || b >= self.ny as i64 { None } else { Some(b as usize * self.nx + a as usize) }
     }
     /// `touch(i, j)`: the tip height at which the cutter at grid point (i, j) first touches the stock (`-inf` in air).
     pub fn touch(&self, i: usize, j: usize) -> f64 {

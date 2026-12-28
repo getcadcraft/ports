@@ -33,14 +33,22 @@ fn edge(v: &Value) -> d::DebEdge {
     d::DebEdge {
         i: n(v, "i") as usize,
         line: jv::arr(v.get("line")).iter().map(|p| p3(Some(p))).collect(),
-        at: jv::arr(v.get("at")).iter().map(|a| if a.is_null() { None } else { Some(d::Placed { t: p3(a.get("T")), l: n(a, "L"), depth: n(a, "depth") }) }).collect(),
+        at: jv::arr(v.get("at"))
+            .iter()
+            .map(|a| if a.is_null() { None } else { Some(d::Placed { t: p3(a.get("T")), l: n(a, "L"), depth: n(a, "depth") }) })
+            .collect(),
     }
 }
 fn edge_json(e: &d::DebEdge) -> Value {
     jv::obj(vec![
         ("i", nv(e.i as f64)),
         ("line", Value::Array(e.line.iter().map(|p| pv(*p)).collect())),
-        ("at", Value::Array(e.at.iter().map(|a| a.map_or(Value::Null, |x| json!({"T": pv(x.t), "L": nv(x.l), "depth": nv(x.depth)}))).collect())),
+        (
+            "at",
+            Value::Array(
+                e.at.iter().map(|a| a.map_or(Value::Null, |x| json!({"T": pv(x.t), "L": nv(x.l), "depth": nv(x.depth)}))).collect(),
+            ),
+        ),
     ])
 }
 fn opt_pts(v: Option<&Value>) -> Vec<Option<d::P3>> {
@@ -51,17 +59,38 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
     Ok(match f {
         "placeAt" => {
             let e = i.get("e").cloned().unwrap_or(Value::Null);
-            match d::place_at(p3(e.get("E")), p3(e.get("tan")), p3(e.get("n1")), p3(e.get("n2")), p3(e.get("u1")), p3(e.get("u2")), n(i, "width"), cutter(i.get("cu").unwrap_or(&Value::Null))) {
+            match d::place_at(
+                p3(e.get("E")),
+                p3(e.get("tan")),
+                p3(e.get("n1")),
+                p3(e.get("n2")),
+                p3(e.get("u1")),
+                p3(e.get("u2")),
+                n(i, "width"),
+                cutter(i.get("cu").unwrap_or(&Value::Null)),
+            ) {
                 d::Place::Why(w) => json!({"why": w}),
                 d::Place::At { t, l, depth } => json!({"T": pv(t), "L": nv(l), "depth": nv(depth)}),
             }
         }
         "helpers" => {
-            let circ = |a: d::P3, b: d::P3, c: d::P3| d::circle_through(a, b, c).map_or(Value::Null, |(c, r, nn)| json!({"c": pv(c), "r": nv(r), "n": pv(nn)}));
-            let tri: Vec<Value> = [[0.2, 0.2, 1.0], [-1.0, -1.0, 0.0], [3.0, 0.0, 0.0], [0.0, 3.0, 0.0], [2.0, 2.0, 0.0], [0.5, 0.5, 4.0], [1.2, -0.5, 0.0], [-0.5, 1.2, 0.0], [5.0, 5.0, 5.0]]
-                .iter()
-                .map(|p| pv(d::closest_on_tri(*p, [0.0; 3], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0])))
-                .collect();
+            let circ = |a: d::P3, b: d::P3, c: d::P3| {
+                d::circle_through(a, b, c).map_or(Value::Null, |(c, r, nn)| json!({"c": pv(c), "r": nv(r), "n": pv(nn)}))
+            };
+            let tri: Vec<Value> = [
+                [0.2, 0.2, 1.0],
+                [-1.0, -1.0, 0.0],
+                [3.0, 0.0, 0.0],
+                [0.0, 3.0, 0.0],
+                [2.0, 2.0, 0.0],
+                [0.5, 0.5, 4.0],
+                [1.2, -0.5, 0.0],
+                [-0.5, 1.2, 0.0],
+                [5.0, 5.0, 5.0],
+            ]
+            .iter()
+            .map(|p| pv(d::closest_on_tri(*p, [0.0; 3], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0])))
+            .collect();
             let l = |s: [f64; 2], e: [f64; 2]| json!({"k": "L", "s": s, "e": e});
             let a = |c: [f64; 2], r: f64, a0: f64, sw: f64| json!({"k": "A", "c": c, "r": r, "a0": a0, "sw": sw});
             let pp = |v: [f64; 2]| json!([nv(v[0]), nv(v[1])]);
@@ -89,21 +118,41 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             let es: Vec<d::DebEdge> = jv::arr(i.get("es")).iter().map(edge).collect();
             let chains = d::chain_edges(&es, n(i, "tol"));
             if f == "chainEdges" {
-                Value::Array(chains.iter().map(|c| jv::obj(vec![("closed", Value::Bool(c.closed)), ("parts", Value::Array(c.parts.iter().map(edge_json).collect()))])).collect())
+                Value::Array(
+                    chains
+                        .iter()
+                        .map(|c| {
+                            jv::obj(vec![
+                                ("closed", Value::Bool(c.closed)),
+                                ("parts", Value::Array(c.parts.iter().map(edge_json).collect())),
+                            ])
+                        })
+                        .collect(),
+                )
             } else {
-                Value::Array(chains.iter().map(|c| Value::Array(d::chain_path(c).into_iter().map(|p| p.map_or(Value::Null, pv)).collect())).collect())
+                Value::Array(
+                    chains
+                        .iter()
+                        .map(|c| Value::Array(d::chain_path(c).into_iter().map(|p| p.map_or(Value::Null, pv)).collect()))
+                        .collect(),
+                )
             }
         }
         "splitPath" => {
             let pts = opt_pts(i.get("pts"));
             let lim = n(i, "lim");
-            let (pieces, cut) = d::split_path(&pts, jv::truthy(i.get("closed")), &|p| p[2] > lim * 1.4, jv::as_num(i.get("minLen")).unwrap_or(1.0));
+            let (pieces, cut) =
+                d::split_path(&pts, jv::truthy(i.get("closed")), &|p| p[2] > lim * 1.4, jv::as_num(i.get("minLen")).unwrap_or(1.0));
             json!({"pieces": pieces.iter().map(|p| json!({"pts": p.pts.iter().map(|q| pv(*q)).collect::<Vec<_>>(), "closed": p.closed})).collect::<Vec<_>>(), "cut": cut})
         }
-        "thin" => Value::Array(d::thin(&jv::arr(i.get("pts")).iter().map(|p| p3(Some(p))).collect::<Vec<_>>(), n(i, "tol")).into_iter().map(pv).collect()),
+        "thin" => Value::Array(
+            d::thin(&jv::arr(i.get("pts")).iter().map(|p| p3(Some(p))).collect::<Vec<_>>(), n(i, "tol")).into_iter().map(pv).collect(),
+        ),
         "deburrCutter" => match d::deburr_cutter(i.get("tool").unwrap_or(&Value::Null), i.get("p").unwrap_or(&Value::Null))? {
             d::Cutter::Ball { r } => json!({"kind": "ball", "R": nv(r)}),
-            d::Cutter::Chamfer { beta, rt, tip_offset } => json!({"kind": "chamfer", "beta": nv(beta), "rt": nv(rt), "tipOffset": nv(tip_offset)}),
+            d::Cutter::Chamfer { beta, rt, tip_offset } => {
+                json!({"kind": "chamfer", "beta": nv(beta), "rt": nv(rt), "tipOffset": nv(tip_offset)})
+            }
         },
         "surfaceGuard" => {
             let (pos, idx) = mesh(jv::s(i, "mn"));
@@ -145,7 +194,9 @@ fn mesh(name: &str) -> (Vec<f64>, Vec<u32>) {
 }
 fn zones(name: &str) -> Vec<d::Zone> {
     match name {
-        "top" => vec![d::Zone { a: [0.0, 0.0, 6.0], b: [20.0, 0.0, 6.0], l: 0.5 }, d::Zone { a: [20.0, 0.0, 6.0], b: [20.0, 12.0, 6.0], l: 0.5 }],
+        "top" => {
+            vec![d::Zone { a: [0.0, 0.0, 6.0], b: [20.0, 0.0, 6.0], l: 0.5 }, d::Zone { a: [20.0, 0.0, 6.0], b: [20.0, 12.0, 6.0], l: 0.5 }]
+        }
         "all" => vec![d::Zone { a: [-5.0, -5.0, 0.0], b: [40.0, 20.0, 9.0], l: 2.0 }],
         _ => vec![],
     }

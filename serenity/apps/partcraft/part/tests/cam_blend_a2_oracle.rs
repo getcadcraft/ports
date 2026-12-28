@@ -90,13 +90,18 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             }
         }
         "gatherLines" => {
-            let pieces: Vec<b::Piece> = jv::arr(i.get("pieces")).iter().map(|p| b::Piece { i: jv::n(p, "i") as i64, pts: pts3(&p["pts"]) }).collect();
-            let prefs: Vec<(i64, bool)> = jv::arr(i.get("prefs")).iter().map(|p| (jv::n(p, "i") as i64, jv::truthy(p.get("rev")))).collect();
+            let pieces: Vec<b::Piece> =
+                jv::arr(i.get("pieces")).iter().map(|p| b::Piece { i: jv::n(p, "i") as i64, pts: pts3(&p["pts"]) }).collect();
+            let prefs: Vec<(i64, bool)> =
+                jv::arr(i.get("prefs")).iter().map(|p| (jv::n(p, "i") as i64, jv::truthy(p.get("rev")))).collect();
             Value::Array(b::gather_lines(&pieces, &prefs).iter().map(gline_json).collect())
         }
         "nearMiss" => {
             let l = b::gather_lines(
-                &[b::Piece { i: 0, pts: vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]] }, b::Piece { i: 1, pts: vec![[5.4, 0.0, 0.0], [9.0, 0.0, 0.0]] }],
+                &[
+                    b::Piece { i: 0, pts: vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]] },
+                    b::Piece { i: 1, pts: vec![[5.4, 0.0, 0.0], [9.0, 0.0, 0.0]] },
+                ],
                 &[],
             );
             b::near_miss(&l, jv::n(i, "gap")).map_or(Value::Null, |(a, c)| json!([a, c]))
@@ -114,7 +119,10 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
         }
         "blendProblem" => {
             let info = &i["info"];
-            let pair = info.get("lines").and_then(Value::as_array).map(|a| (a[0].as_f64().unwrap_or(0.0) as usize, a[1].as_f64().unwrap_or(0.0) as usize));
+            let pair = info
+                .get("lines")
+                .and_then(Value::as_array)
+                .map(|a| (a[0].as_f64().unwrap_or(0.0) as usize, a[1].as_f64().unwrap_or(0.0) as usize));
             let line = info.get("line").and_then(Value::as_f64).unwrap_or(0.0) as usize;
             json!(b::blend_problem(i["e"].as_str().unwrap_or(""), pair, line))
         }

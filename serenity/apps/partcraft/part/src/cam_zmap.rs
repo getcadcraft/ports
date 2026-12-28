@@ -150,10 +150,29 @@ impl Sim {
                 put(&mut z, j * nx + i, if ins { top } else { f64::NEG_INFINITY });
             }
         }
-        let diag = js::hypot3(model.box_max[0] - model.box_min[0], model.box_max[1] - model.box_min[1], model.box_max[2] - model.box_min[2]);
+        let diag =
+            js::hypot3(model.box_max[0] - model.box_min[0], model.box_max[1] - model.box_min[1], model.box_max[2] - model.box_min[2]);
         let tol_lat = o.tol_lat.unwrap_or(2e-4 * diag + 0.01);
         let (x0, y0) = (s.min[0], s.min[1]);
-        Ok(Sim { model: Rc::clone(&model), cell, nx, ny, x0, y0, top, bottom, z, in_stock, tol_v: o.tol_v, tol_lat, hp: None, gouge: vec![0; n], lo: None, allow: None, log: Vec::new() })
+        Ok(Sim {
+            model: Rc::clone(&model),
+            cell,
+            nx,
+            ny,
+            x0,
+            y0,
+            top,
+            bottom,
+            z,
+            in_stock,
+            tol_v: o.tol_v,
+            tol_lat,
+            hp: None,
+            gouge: vec![0; n],
+            lo: None,
+            allow: None,
+            log: Vec::new(),
+        })
     }
 
     /// `centre(i, j)`.
@@ -320,7 +339,8 @@ impl Sim {
             self.allow_breaks(was, jv::arr(Some(zones)));
         }
         let g = self.find_gouges();
-        let res = RunResult { removed: before - self.volume(), gouges: g.0, at: g.1, rapid_cuts, rapid_at: Some(rapid_at), deepest: Some(g.2) };
+        let res =
+            RunResult { removed: before - self.volume(), gouges: g.0, at: g.1, rapid_cuts, rapid_at: Some(rapid_at), deepest: Some(g.2) };
         self.log.push((path.get("op").and_then(|o| o.get("id")).cloned().unwrap_or(Value::Null), res.clone()));
         Ok(res)
     }
@@ -349,7 +369,10 @@ impl Sim {
         for j in 0..self.ny {
             for i in 0..self.nx {
                 let k = j * self.nx + i;
-                if at(&self.z, k) < at(was, k) && at(&hp, k) > f64::NEG_INFINITY && self.eroded_height(i, j) - at(&self.z, k) <= depth + self.tol_v {
+                if at(&self.z, k) < at(was, k)
+                    && at(&hp, k) > f64::NEG_INFINITY
+                    && self.eroded_height(i, j) - at(&self.z, k) <= depth + self.tol_v
+                {
                     let zk = at(&self.z, k);
                     if let Some(a) = self.allow.as_mut() {
                         put(a, k, zk);
@@ -367,8 +390,10 @@ impl Sim {
             let (qa, qb) = (p3(q.get("a")), p3(q.get("b")));
             let (l, depth) = (jv::as_num(q.get("L")).unwrap_or(f64::NAN), jv::as_num(q.get("depth")).unwrap_or(f64::NAN));
             let r = l + self.cell + self.tol_lat;
-            let (i0, i1, oki) = idx_range((js::min(qa[0], qb[0]) - r - self.x0) / self.cell, (js::max(qa[0], qb[0]) + r - self.x0) / self.cell, self.nx);
-            let (j0, j1, okj) = idx_range((js::min(qa[1], qb[1]) - r - self.y0) / self.cell, (js::max(qa[1], qb[1]) + r - self.y0) / self.cell, self.ny);
+            let (i0, i1, oki) =
+                idx_range((js::min(qa[0], qb[0]) - r - self.x0) / self.cell, (js::max(qa[0], qb[0]) + r - self.x0) / self.cell, self.nx);
+            let (j0, j1, okj) =
+                idx_range((js::min(qa[1], qb[1]) - r - self.y0) / self.cell, (js::max(qa[1], qb[1]) + r - self.y0) / self.cell, self.ny);
             if !(oki && okj) {
                 continue;
             }
@@ -453,7 +478,18 @@ impl Sim {
             }
         }
         let a = self.cell * self.cell;
-        Report { remaining: remaining * a, max_left, gouges, deepest, cell: self.cell, nx: self.nx, ny: self.ny, tol_v: self.tol_v, tol_lat: self.tol_lat, volume: self.volume() }
+        Report {
+            remaining: remaining * a,
+            max_left,
+            gouges,
+            deepest,
+            cell: self.cell,
+            nx: self.nx,
+            ny: self.ny,
+            tol_v: self.tol_v,
+            tol_lat: self.tol_lat,
+            volume: self.volume(),
+        }
     }
 
     /// `turnedSim(model, about)` (0.14 MW.476): the stock this side left, turned 180 degrees about the line through the stock's
@@ -477,7 +513,11 @@ impl Sim {
                 if let Some(c) = b.in_stock.get_mut(k) {
                     *c = ins;
                 }
-                put(&mut lo, k, if ins != 0 { js::min(self.top, self.top + self.bottom - js::max(at(&self.z, m), self.bottom)) } else { self.top });
+                put(
+                    &mut lo,
+                    k,
+                    if ins != 0 { js::min(self.top, self.top + self.bottom - js::max(at(&self.z, m), self.bottom)) } else { self.top },
+                );
                 put(&mut b.z, k, if ins != 0 { self.top } else { f64::NEG_INFINITY });
             }
         }
@@ -517,7 +557,19 @@ impl Sim {
     /// The grid [`crate::cam_sim::both_sides`] reads.
     pub fn grid(&mut self) -> SimGrid {
         let ph = self.part_heights();
-        SimGrid { nx: self.nx, ny: self.ny, x0: self.x0, y0: self.y0, cell: self.cell, top: self.top, bottom: self.bottom, tol_v: self.tol_v, z: self.z.clone(), in_stock: self.in_stock.clone(), part_heights: ph }
+        SimGrid {
+            nx: self.nx,
+            ny: self.ny,
+            x0: self.x0,
+            y0: self.y0,
+            cell: self.cell,
+            top: self.top,
+            bottom: self.bottom,
+            tol_v: self.tol_v,
+            z: self.z.clone(),
+            in_stock: self.in_stock.clone(),
+            part_heights: ph,
+        }
     }
 
     /// `toMesh(step, {colors, scale})`: the Z-map as a triangle mesh (work coordinates).

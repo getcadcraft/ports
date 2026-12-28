@@ -126,7 +126,8 @@ pub fn level_outlines(dr: &dyn CutDropper, grid: &TipGrid, z: f64, tol: f64) -> 
                     xs.push((keys[e], v[e]));
                 }
             }
-            let centre_high = xs.len() == 4 && high([(at(&grid.x, i) + at(&grid.x, i + 1)) / 2.0, (at(&grid.y, j) + at(&grid.y, j + 1)) / 2.0]);
+            let centre_high =
+                xs.len() == 4 && high([(at(&grid.x, i) + at(&grid.x, i + 1)) / 2.0, (at(&grid.y, j) + at(&grid.y, j + 1)) / 2.0]);
             for (k, x) in xs.iter().enumerate() {
                 if !x.1 {
                     continue;
@@ -331,7 +332,8 @@ pub fn steep_pieces(dr: &dyn CutDropper, lp: &Outline, limit: f64, tol: f64, cel
         .collect();
     let sb = |k: usize| steep.get(k).copied().unwrap_or(false);
     // one odd point among steep ones does not break the loop
-    let keep: Vec<bool> = steep.iter().enumerate().map(|(i, s)| *s || ((closed || (i > 0 && i + 1 < n)) && sb((i + n - 1) % n) && sb((i + 1) % n))).collect();
+    let keep: Vec<bool> =
+        steep.iter().enumerate().map(|(i, s)| *s || ((closed || (i > 0 && i + 1 < n)) && sb((i + n - 1) % n) && sb((i + 1) % n))).collect();
     if keep.iter().all(|k| *k) {
         return vec![lp.clone()];
     }

@@ -734,7 +734,8 @@ pub fn parse_post(text: &str) -> Result<Value, PostError> {
                 }
                 "dwell-cycles" => {
                     let list: Vec<&str> = split_ws(rest);
-                    if list.is_empty() || !list.iter().all(|k| matches!(*k, "drill" | "peck" | "chipbreak" | "ream" | "bore" | "borestop")) {
+                    if list.is_empty() || !list.iter().all(|k| matches!(*k, "drill" | "peck" | "chipbreak" | "ream" | "bore" | "borestop"))
+                    {
                         return Err(PostError::plain(ln, "cam.post.err.dwell_cycles"));
                     }
                     jv::set(&mut def, "dwellCycles", Value::Array(list.into_iter().map(Value::from).collect()));

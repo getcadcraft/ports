@@ -98,7 +98,15 @@ fn answer(fix: &Value, f: &str, i: &Value) -> Result<Value, String> {
                 Some(s) => jv::obj(vec![
                     ("table", jv::obj(vec![("positions", jv::nums(&s.positions)), ("indices", typed(&s.indices))])),
                     ("outline", Value::Array(s.outline.iter().map(|p| jv::pt3(*p)).collect())),
-                    ("over", Value::Array(s.over.iter().map(|o| jv::obj(vec![("what", o.what.clone().into()), ("side", o.side.into()), ("by", jv::num(o.by))])).collect())),
+                    (
+                        "over",
+                        Value::Array(
+                            s.over
+                                .iter()
+                                .map(|o| jv::obj(vec![("what", o.what.clone().into()), ("side", o.side.into()), ("by", jv::num(o.by))]))
+                                .collect(),
+                        ),
+                    ),
                 ]),
             }
         }

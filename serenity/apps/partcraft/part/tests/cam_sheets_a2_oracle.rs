@@ -15,7 +15,12 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             let b = |r: cs::Box2| json!({"x0": jv::num(r.x0), "y0": jv::num(r.y0), "x1": jv::num(r.x1), "y1": jv::num(r.y1)});
             let names: Vec<String> = jv::arr(i.get("names")).iter().map(|x| jv::s(&json!({"v": x}), "v").to_string()).collect();
             let rect = vec![json!({"x": 0, "y": 0}), json!({"x": 10, "y": 0}), json!({"x": 10, "y": 5}), json!({"x": 0, "y": 5})];
-            let bulged = vec![json!({"x": 0, "y": 0, "b": 0.5}), json!({"x": 10, "y": 0}), json!({"x": 10, "y": 5, "b": -0.3}), json!({"x": 0, "y": 5})];
+            let bulged = vec![
+                json!({"x": 0, "y": 0, "b": 0.5}),
+                json!({"x": 10, "y": 0}),
+                json!({"x": 10, "y": 5, "b": -0.3}),
+                json!({"x": 0, "y": 5}),
+            ];
             match names.first().map(String::as_str) {
                 Some("rect+bulged") => b(cs::bbox_exact(&[rect, bulged])),
                 None => b(cs::bbox_exact(&[])),
@@ -23,7 +28,18 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             }
         }
         "layerTexts" => Value::Array(
-            cs::layer_texts(jv::s(i, "text"), jv::s(i, "layer")).into_iter().map(|t| jv::obj(vec![("type", t.kind.into()), ("layer", t.layer.into()), ("x", jv::num(t.x)), ("y", jv::num(t.y)), ("s", t.s.into())])).collect(),
+            cs::layer_texts(jv::s(i, "text"), jv::s(i, "layer"))
+                .into_iter()
+                .map(|t| {
+                    jv::obj(vec![
+                        ("type", t.kind.into()),
+                        ("layer", t.layer.into()),
+                        ("x", jv::num(t.x)),
+                        ("y", jv::num(t.y)),
+                        ("s", t.s.into()),
+                    ])
+                })
+                .collect(),
         ),
         other => return Err(format!("unknown fn {other}")),
     })

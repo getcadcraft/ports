@@ -73,7 +73,8 @@ pub fn machine_shapes(def: Option<&Value>, place: Option<V3>, stock: Option<&Val
     let thick = js::max(20.0, 0.04 * js::max(t[0], t[1]));
     let z0 = top - thick;
     let positions = vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, top, x1, y0, top, x1, y1, top, x0, y1, top];
-    let indices: Vec<u32> = vec![0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    let indices: Vec<u32> =
+        vec![0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
     let zt = top + t[2];
     let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
     let mut outline: Vec<V3> = Vec::new();

@@ -34,7 +34,13 @@ fn smu(a: &[u8]) -> Value {
     sm(&a.iter().map(|v| f64::from(*v)).collect::<Vec<_>>())
 }
 fn stock(name: &str) -> SimStock {
-    SimStock { kind: if name == "cyl" { "cylinder" } else { "box" }.into(), min: [0.0, 0.0, -10.0], max: [40.0, 30.0, 0.0], c: [20.0, 15.0], r: if name == "cyl" { 15.0 } else { 0.0 } }
+    SimStock {
+        kind: if name == "cyl" { "cylinder" } else { "box" }.into(),
+        min: [0.0, 0.0, -10.0],
+        max: [40.0, 30.0, 0.0],
+        c: [20.0, 15.0],
+        r: if name == "cyl" { 15.0 } else { 0.0 },
+    }
 }
 fn model(sn: &str, hn: &str) -> Rc<SimModel> {
     let h: Box<dyn Fn(f64, f64) -> f64> = match hn {
@@ -84,7 +90,16 @@ fn path(name: &str, tl: &Value) -> Value {
         "deep" => (rows(-6.0, 8.0, 22.0, 4.0), vec![]),
         "gouge" => (rows(-4.5, 10.0, 20.0, 5.0), vec![]),
         "rapid" => (vec![rap(0.0, 15.0, 5.0), rap(0.0, 15.0, -3.0), rap(40.0, 15.0, -3.0), rap(40.0, 15.0, 5.0)], vec![]),
-        "ramp" => (vec![rap(5.0, 5.0, 5.0), fed(5.0, 5.0, -1.0, 500.0), fed(35.0, 5.0, -4.0, 500.0), fed(35.0, 25.0, -4.0, 500.0), fed(5.0, 25.0, -1.0, 500.0)], vec![]),
+        "ramp" => (
+            vec![
+                rap(5.0, 5.0, 5.0),
+                fed(5.0, 5.0, -1.0, 500.0),
+                fed(35.0, 5.0, -4.0, 500.0),
+                fed(35.0, 25.0, -4.0, 500.0),
+                fed(5.0, 25.0, -1.0, 500.0),
+            ],
+            vec![],
+        ),
         "arcs" => (
             vec![
                 rap(20.0, 15.0, 5.0),
@@ -101,7 +116,10 @@ fn path(name: &str, tl: &Value) -> Value {
         "engraveDeep" => (rows(-6.5, 10.0, 20.0, 5.0), vec![("info", json!({"engraveDepth": 1.5}))]),
         "breaks" => (
             vec![rap(5.0, 6.0, 5.0), fed(5.0, 6.0, -4.4, 500.0), fed(35.0, 6.0, -4.4, 500.0), rap(35.0, 6.0, 5.0)],
-            vec![("breaks", json!([{"a": [8, 6, -4], "b": [32, 6, -4], "L": 1.5, "depth": 0.5}, {"a": [8, 6, -4], "b": [8, 24, -4], "L": 1.5, "depth": 0.2}]))],
+            vec![(
+                "breaks",
+                json!([{"a": [8, 6, -4], "b": [32, 6, -4], "L": 1.5, "depth": 0.5}, {"a": [8, 6, -4], "b": [8, 24, -4], "L": 1.5, "depth": 0.2}]),
+            )],
         ),
         "breaksEmpty" => (rows(-4.2, 10.0, 12.0, 2.0), vec![("breaks", json!([]))]),
         _ => (vec![], vec![]),
@@ -123,7 +141,12 @@ fn spots(a: &[[f64; 3]]) -> Value {
     Value::Array(a.iter().map(|p| json!([nv(p[0]), nv(p[1]), nv(p[2])])).collect())
 }
 fn run_json(r: &cc_part::cam_zmap::RunResult) -> Value {
-    let mut o = jv::obj(vec![("removed", nv(r.removed)), ("gouges", nv(r.gouges as f64)), ("at", spots(&r.at)), ("rapidCuts", nv(r.rapid_cuts as f64))]);
+    let mut o = jv::obj(vec![
+        ("removed", nv(r.removed)),
+        ("gouges", nv(r.gouges as f64)),
+        ("at", spots(&r.at)),
+        ("rapidCuts", nv(r.rapid_cuts as f64)),
+    ]);
     if let Some(ra) = &r.rapid_at {
         jv::set(&mut o, "rapidAt", spots(ra));
     }
@@ -143,7 +166,13 @@ fn sim_case(i: &Value) -> Result<Value, String> {
         results.push(run_json(&sim.run(&path(name, &tl), None, None).map_err(|e| format!("{e:?}"))?));
     }
     let rep = sim.report();
-    let mut out = jv::obj(vec![("cell", nv(sim.cell)), ("nx", nv(sim.nx as f64)), ("ny", nv(sim.ny as f64)), ("tolLat", nv(sim.tol_lat)), ("results", Value::Array(results))]);
+    let mut out = jv::obj(vec![
+        ("cell", nv(sim.cell)),
+        ("nx", nv(sim.nx as f64)),
+        ("ny", nv(sim.ny as f64)),
+        ("tolLat", nv(sim.tol_lat)),
+        ("results", Value::Array(results)),
+    ]);
     jv::set(
         &mut out,
         "report",
@@ -161,8 +190,26 @@ fn sim_case(i: &Value) -> Result<Value, String> {
         ]),
     );
     jv::set(&mut out, "volume", nv(sim.volume()));
-    jv::set(&mut out, "at", Value::Array([(-1.0, 0.0), (5.0, 5.0), (20.0, 15.0), (39.9, 29.9), (41.0, 3.0), (10.5, 7.5)].iter().map(|(x, y)| nv(sim.at(*x, *y))).collect()));
-    jv::set(&mut out, "maxIn", Value::Array([(20.0, 15.0, 3.0), (0.0, 0.0, 1.0), (45.0, 45.0, 2.0), (20.0, 15.0, 100.0)].iter().map(|(x, y, r)| nv(sim.max_in(*x, *y, *r))).collect()));
+    jv::set(
+        &mut out,
+        "at",
+        Value::Array(
+            [(-1.0, 0.0), (5.0, 5.0), (20.0, 15.0), (39.9, 29.9), (41.0, 3.0), (10.5, 7.5)]
+                .iter()
+                .map(|(x, y)| nv(sim.at(*x, *y)))
+                .collect(),
+        ),
+    );
+    jv::set(
+        &mut out,
+        "maxIn",
+        Value::Array(
+            [(20.0, 15.0, 3.0), (0.0, 0.0, 1.0), (45.0, 45.0, 2.0), (20.0, 15.0, 100.0)]
+                .iter()
+                .map(|(x, y, r)| nv(sim.max_in(*x, *y, *r)))
+                .collect(),
+        ),
+    );
     jv::set(&mut out, "z", sm(&sim.z));
     let dev = sim.deviation();
     jv::set(&mut out, "dev", smf(&dev));
@@ -185,7 +232,15 @@ fn sim_case(i: &Value) -> Result<Value, String> {
         ]),
     );
     let mesh1 = sim.to_mesh(1, false, 1.0);
-    jv::set(&mut out, "mesh1", jv::obj(vec![("pos", sm(&f64s(&mesh1.positions))), ("n", nv(mesh1.indices.len() as f64)), ("hasColors", Value::Bool(mesh1.colors.is_some()))]));
+    jv::set(
+        &mut out,
+        "mesh1",
+        jv::obj(vec![
+            ("pos", sm(&f64s(&mesh1.positions))),
+            ("n", nv(mesh1.indices.len() as f64)),
+            ("hasColors", Value::Bool(mesh1.colors.is_some())),
+        ]),
+    );
     let mut turned = jv::obj(vec![]);
     for about in ["x", "y"] {
         let mut b = sim.turned_sim(Rc::clone(&m), about)?;
@@ -196,13 +251,25 @@ fn sim_case(i: &Value) -> Result<Value, String> {
             ("z", sm(&b.z)),
             ("lo", sm(b.lo.as_deref().unwrap_or(&[]))),
             ("inStock", smu(&b.in_stock)),
-            ("both", jv::obj(vec![("remaining", nv(both.remaining)), ("maxLeft", nv(both.max_left)), ("volume", nv(both.volume)), ("empty", nv(both.empty as f64))])),
+            (
+                "both",
+                jv::obj(vec![
+                    ("remaining", nv(both.remaining)),
+                    ("maxLeft", nv(both.max_left)),
+                    ("volume", nv(both.volume)),
+                    ("empty", nv(both.empty as f64)),
+                ]),
+            ),
             ("vol", nv(b.volume())),
         ]);
         jv::set(&mut turned, about, t);
     }
     jv::set(&mut out, "turned", turned);
-    jv::set(&mut out, "log", Value::Array(sim.log.iter().map(|(op, r)| json!([op, nv(r.removed), nv(r.gouges as f64), nv(r.rapid_cuts as f64)])).collect()));
+    jv::set(
+        &mut out,
+        "log",
+        Value::Array(sim.log.iter().map(|(op, r)| json!([op, nv(r.removed), nv(r.gouges as f64), nv(r.rapid_cuts as f64)])).collect()),
+    );
     Ok(out)
 }
 
@@ -219,7 +286,13 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
             }
             let mut seen: Vec<Value> = Vec::new();
             let start = json!([0, 0, 5]);
-            let mut after = |s: &Value| seen.push(Value::String(format!("{}{}", jv::s(s, "k"), cc_part::js::num_str(jv::as_num(jv::arr(s.get("b")).first()).unwrap_or(f64::NAN)))));
+            let mut after = |s: &Value| {
+                seen.push(Value::String(format!(
+                    "{}{}",
+                    jv::s(s, "k"),
+                    cc_part::js::num_str(jv::as_num(jv::arr(s.get("b")).first()).unwrap_or(f64::NAN))
+                )))
+            };
             let r = sim.run(&p, Some(&start), Some(Watch { segs: &segs, after: &mut after })).map_err(|e| format!("{e:?}"))?;
             jv::obj(vec![("r", run_json(&r)), ("seen", Value::Array(seen))])
         }
@@ -234,9 +307,20 @@ fn answer(f: &str, i: &Value) -> Result<Value, String> {
                 ("thin", SimOpts::default(), big(0.1, 0.1)),
             ];
             for (name, o, st) in cases {
-                let m = Rc::new(SimModel { stock: st, box_min: [0.0, 0.0, -10.0], box_max: [3.0, 4.0, 0.0], height_at: Box::new(|_, _| f64::NEG_INFINITY) });
+                let m = Rc::new(SimModel {
+                    stock: st,
+                    box_min: [0.0, 0.0, -10.0],
+                    box_max: [3.0, 4.0, 0.0],
+                    height_at: Box::new(|_, _| f64::NEG_INFINITY),
+                });
                 let v = match Sim::new(m, o) {
-                    Ok(s) => jv::obj(vec![("cell", nv(s.cell)), ("nx", nv(s.nx as f64)), ("ny", nv(s.ny as f64)), ("tolV", nv(s.tol_v)), ("tolLat", nv(s.tol_lat))]),
+                    Ok(s) => jv::obj(vec![
+                        ("cell", nv(s.cell)),
+                        ("nx", nv(s.nx as f64)),
+                        ("ny", nv(s.ny as f64)),
+                        ("tolV", nv(s.tol_v)),
+                        ("tolLat", nv(s.tol_lat)),
+                    ]),
                     Err(e) => jv::obj(vec![("error", Value::String(e))]),
                 };
                 jv::set(&mut out, name, v);

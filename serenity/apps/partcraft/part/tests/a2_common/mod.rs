@@ -53,7 +53,9 @@ pub fn dec(v: &Value) -> Value {
         Value::String(s) if s == "$Inf" => jv::num(f64::INFINITY),
         Value::String(s) if s == "$-Inf" => jv::num(f64::NEG_INFINITY),
         Value::Array(a) => Value::Array(a.iter().map(|x| if x.as_str() == Some("$undef") { Value::Null } else { dec(x) }).collect()),
-        Value::Object(m) => Value::Object(m.iter().filter(|(_, x)| x.as_str() != Some("$undef")).map(|(k, x)| (k.clone(), dec(x))).collect()),
+        Value::Object(m) => {
+            Value::Object(m.iter().filter(|(_, x)| x.as_str() != Some("$undef")).map(|(k, x)| (k.clone(), dec(x))).collect())
+        }
         _ => v.clone(),
     }
 }
@@ -73,7 +75,10 @@ pub fn replay(data: &str, answer: &dyn Fn(&str, &Value) -> Result<Value, String>
         let mut b = Vec::new();
         close(&want, &got, "", &mut b);
         for m in b.into_iter().take(3) {
-            bad.push(format!("case {n} {f} {}: {m}", c.get("input").map(|i| i.to_string().chars().take(160).collect::<String>()).unwrap_or_default()));
+            bad.push(format!(
+                "case {n} {f} {}: {m}",
+                c.get("input").map(|i| i.to_string().chars().take(160).collect::<String>()).unwrap_or_default()
+            ));
         }
     }
     (cases.len(), bad)

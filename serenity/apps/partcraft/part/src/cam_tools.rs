@@ -731,7 +731,11 @@ fn hole_speeds(tool: &Value, m: &Value, machine: Option<&Value>) -> Value {
     }
     rpm = crate::js::max(1.0, crate::js::round(rpm));
     // a tap's `fz` is its pitch as it stands in the record (null stays null)
-    let fz_raw = if kind == "tap" { tool.get("pitch").cloned() } else { Some(jv::num(opt_field(tool, "fz").unwrap_or(if kind == "reamer" { mf(m, "frk") * d } else { 0.08 }))) };
+    let fz_raw = if kind == "tap" {
+        tool.get("pitch").cloned()
+    } else {
+        Some(jv::num(opt_field(tool, "fz").unwrap_or(if kind == "reamer" { mf(m, "frk") * d } else { 0.08 })))
+    };
     let fz = js_num(fz_raw.as_ref());
     let feed = if kind == "tap" { rpm * fz } else { round1(opt_field(tool, "feed").unwrap_or(rpm * fz)) };
     jv::obj(vec![

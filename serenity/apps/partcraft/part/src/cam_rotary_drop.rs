@@ -59,7 +59,21 @@ impl RadialDropper {
             }
         }
         let nv = positions.len() / 3;
-        RadialDropper { p: positions.to_vec(), idx: indices.to_vec(), ay, az, rb, x0, x1, bw, nb, bins, theta: None, y: vec![0.0; nv], z: vec![0.0; nv] }
+        RadialDropper {
+            p: positions.to_vec(),
+            idx: indices.to_vec(),
+            ay,
+            az,
+            rb,
+            x0,
+            x1,
+            bw,
+            nb,
+            bins,
+            theta: None,
+            y: vec![0.0; nv],
+            z: vec![0.0; nv],
+        }
     }
 
     /// `turn(theta)`: turn the vertices so the tool direction for angle θ (radians) is +Z'.

@@ -38,7 +38,10 @@ fn len(a: P3) -> f64 {
     js::hypot3(a[0], a[1], a[2])
 }
 fn unit(a: P3) -> P3 {
-    let l = { let l = len(a); if l == 0.0 || l.is_nan() { 1.0 } else { l } };
+    let l = {
+        let l = len(a);
+        if l == 0.0 || l.is_nan() { 1.0 } else { l }
+    };
     [a[0] / l, a[1] / l, a[2] / l]
 }
 fn rot(v: P3, n: P3, ang: f64) -> P3 {
@@ -268,10 +271,7 @@ pub fn gather_lines(pieces: &[Piece], prefs: &[(i64, bool)]) -> Vec<GLine> {
 
 /// `nearMiss(lines, gap)`: two lines whose ends nearly touch (a missed edge between them) as indices, or None.
 pub fn near_miss(lines: &[GLine], gap: f64) -> Option<(usize, usize)> {
-    let ends: Vec<Vec<P3>> = lines
-        .iter()
-        .map(|l| if l.closed { vec![] } else { vec![l.pts[0], l.pts[l.pts.len() - 1]] })
-        .collect();
+    let ends: Vec<Vec<P3>> = lines.iter().map(|l| if l.closed { vec![] } else { vec![l.pts[0], l.pts[l.pts.len() - 1]] }).collect();
     for i in 0..lines.len() {
         for j in i + 1..lines.len() {
             for a in &ends[i] {
@@ -342,7 +342,16 @@ struct Ln {
     off: f64,
 }
 fn place(l: &Ln, u: f64) -> P2 {
-    at(&l.m, if l.closed { wrap(l.off + l.dir * u) } else if l.dir > 0.0 { u } else { 1.0 - u })
+    at(
+        &l.m,
+        if l.closed {
+            wrap(l.off + l.dir * u)
+        } else if l.dir > 0.0 {
+            u
+        } else {
+            1.0 - u
+        },
+    )
 }
 fn sample(l: &Ln, n: usize) -> Vec<P2> {
     (0..n).map(|k| place(l, if l.closed { k as f64 / n as f64 } else { k as f64 / (n as f64 - 1.0) })).collect()
@@ -485,7 +494,13 @@ pub fn blend_passes(input: &[BlendIn], stepover: f64, along: bool, ds: f64) -> B
     let mut shares: Vec<f64> = (0..=evn).map(|k| k as f64 / even).collect();
     for l in &lns {
         for f in &l.m.f {
-            let u = if closed { wrap((f - l.off) * l.dir) } else if l.dir > 0.0 { *f } else { 1.0 - f };
+            let u = if closed {
+                wrap((f - l.off) * l.dir)
+            } else if l.dir > 0.0 {
+                *f
+            } else {
+                1.0 - f
+            };
             shares.push(u);
         }
     }
@@ -515,7 +530,12 @@ pub fn blend_passes(input: &[BlendIn], stepover: f64, along: bool, ds: f64) -> B
             spacing = js::max(spacing, gaps[i] / counts[i] as f64);
             for k in usize::from(i != 0)..=counts[i] {
                 let w = k as f64 / counts[i] as f64;
-                passes.push(r[i].iter().enumerate().map(|(j, p)| [p[0] * (1.0 - w) + r[i + 1][j][0] * w, p[1] * (1.0 - w) + r[i + 1][j][1] * w]).collect());
+                passes.push(
+                    r[i].iter()
+                        .enumerate()
+                        .map(|(j, p)| [p[0] * (1.0 - w) + r[i + 1][j][0] * w, p[1] * (1.0 - w) + r[i + 1][j][1] * w])
+                        .collect(),
+                );
             }
         }
     } else {
