@@ -38,6 +38,7 @@ pub mod dwg_import;
 pub mod dwg_save;
 pub mod dxf2000;
 pub mod dxf_binary;
+pub mod dxf_decode;
 pub mod dxf_keep;
 pub mod dxf_read;
 pub mod dxf_write;
