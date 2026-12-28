@@ -64,6 +64,7 @@ pub mod cam;
 pub mod cam_2d;
 pub mod cam_adaptive;
 pub mod cam_cycle;
+pub mod cam_finished;
 pub mod cam_fixes;
 pub mod cam_fixtures;
 pub mod cam_fmt;
