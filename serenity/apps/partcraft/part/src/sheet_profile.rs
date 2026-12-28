@@ -150,6 +150,21 @@ pub fn flange_outline(sk: &Value, segments: f64, edge_len: f64) -> Result<Value,
     ]))
 }
 
+/// `outlineRectangle(sk, o0, run, length, edgeLen)`: draws the rectangle the flange has now (from `o0`, `run` wide,
+/// `length` high), with the bend line and the edge's two ends as fixed reference lines, into a new sketch.
+pub fn outline_rectangle(sk: &mut Value, o0: f64, run: f64, length: f64, edge_len: f64) -> Result<(), String> {
+    let tick = js::max(1.0, js::min(10.0, length / 4.0));
+    for (a, b) in [([0.0, 0.0], [edge_len, 0.0]), ([0.0, 0.0], [0.0, -tick]), ([edge_len, 0.0], [edge_len, -tick])] {
+        let p = sketch::add_point(sk, a[0], a[1], true);
+        let q = sketch::add_point(sk, b[0], b[1], true);
+        sketch::add_constraint(sk, "fix", &[p.clone()], None, None)?;
+        sketch::add_constraint(sk, "fix", &[q.clone()], None, None)?;
+        sketch::add_line(sk, &sketch::At::Id(p), &sketch::At::Id(q), true)?;
+    }
+    sketch::add_rect(sk, [o0, 0.0], [o0 + run, length], false)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

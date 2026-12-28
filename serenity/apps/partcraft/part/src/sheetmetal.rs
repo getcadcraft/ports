@@ -983,3 +983,173 @@ mod tests {
         assert_eq!(line_chain(&loop_), None);
     }
 }
+
+// ---------------------------------------------------------------- 0.16 / 0.17 additions (FP19)
+
+/// `SHEET_TYPE_LIST` of 0.17: the thirteen above with `sheetloft`, `sheetroll`, `sheetgusset`, `sheetflatcut` and
+/// `sheetprojcut` in the order the JS lists them. (The constant above keeps the 0.15 list its existing test pins.)
+pub const SHEET_TYPE_LIST_017: [&str; 18] = [
+    "sheetbase",
+    "sheetloft",
+    "sheetflange",
+    "sheetcontour",
+    "sheetroll",
+    "sheetmiter",
+    "sheethem",
+    "sheetjog",
+    "sheetbend",
+    "sheetcorner",
+    "sheetseam",
+    "sheetjoin",
+    "sheetrip",
+    "sheetform",
+    "sheetgusset",
+    "sheetconvert",
+    "sheetflatcut",
+    "sheetprojcut",
+];
+/// `SHEET_BASE` of 0.17.
+pub const SHEET_BASE_017: [(&str, &str); 18] = [
+    ("sheetbase", "BaseFlange"),
+    ("sheetloft", "LoftedSheet"),
+    ("sheetflange", "EdgeFlange"),
+    ("sheetcontour", "ContourFlange"),
+    ("sheetroll", "ContourRoll"),
+    ("sheetmiter", "MiterFlange"),
+    ("sheethem", "Hem"),
+    ("sheetjog", "Jog"),
+    ("sheetbend", "SketchedBend"),
+    ("sheetcorner", "Corner"),
+    ("sheetseam", "CornerSeam"),
+    ("sheetjoin", "JoinBend"),
+    ("sheetrip", "Rip"),
+    ("sheetform", "FormedShape"),
+    ("sheetgusset", "BendGusset"),
+    ("sheetconvert", "ConvertSheet"),
+    ("sheetflatcut", "FlatCut"),
+    ("sheetprojcut", "ProjectedCut"),
+];
+/// `SHEET_STARTS` of 0.17: the features that start a sheet.
+pub const SHEET_STARTS_017: [&str; 3] = ["sheetbase", "sheetloft", "sheetconvert"];
+/// `ROLL_UNROLL` (MW.1430).
+pub const ROLL_UNROLL: [&str; 3] = ["middle", "radius", "length"];
+/// `ROLL_AXES`.
+pub const ROLL_AXES: [&str; 5] = ["line", "ref", "axis", "world", "edge"];
+/// `LOFT_OUTPUTS` is in `sheet-loft.js`; see `crate::sheet_loft`.
+
+/// `startsSheet(f)`: does this feature start a sheet? Also a contour roll made as a part's first sheet feature (it
+/// carries its own `t`, `r`, `k`).
+pub fn starts_sheet(f: &Value) -> bool {
+    SHEET_STARTS_017.contains(&jv::s(f, "type")) || (jv::s(f, "type") == "sheetroll" && f.get("t").is_some() && !jv::truthy(f.get("edge")))
+}
+
+/// `LIMITS` of 0.17 (adds `tol`, `seamGap`, `rollAngle`, `rollGap`, `rollRadius` to [`limit`]).
+pub fn limit_017(key: &str) -> (f64, f64) {
+    match key {
+        "tol" => (0.01, 100.0),
+        "seamGap" => (0.001, 1000.0),
+        "rollAngle" => (1.0, 360.0),
+        "rollGap" => (0.0, 1000.0),
+        "rollRadius" => (0.01, 1e5),
+        _ => limit(key),
+    }
+}
+
+/// `BUMP`: the ranges of a bend made as a row of small bends: `radius`, `step`, `count`.
+pub fn bump_range(key: &str) -> (f64, f64) {
+    match key {
+        "radius" => (0.5, 1e5),
+        "step" => (0.1, 1e5),
+        "count" => (2.0, 60.0),
+        _ => (f64::NAN, f64::NAN),
+    }
+}
+
+/// `usesBumpBend(part)` (0.16): an older PartCraft would make one sharp bend.
+pub fn uses_bump_bend(part: &Value) -> bool {
+    features(part).iter().any(|f| jv::s(f, "type") == "sheetbend" && jv::truthy(f.get("bump")))
+}
+
+/// The wanted bend of a [`bump_plan`]: `{ radius, count | step }`.
+#[derive(Clone, Copy, Debug)]
+pub struct Bump {
+    pub radius: f64,
+    /// `None` when asked by `step`
+    pub count: Option<f64>,
+    pub step: f64,
+}
+
+/// The options of [`bump_plan`]: `k` (default 0.44), `minFlange` (0) and `allow(theta)` a small bend's allowance.
+pub struct BumpOpts<'a> {
+    pub k: f64,
+    pub min_flange: f64,
+    pub allow: Option<&'a dyn Fn(f64) -> f64>,
+}
+
+impl Default for BumpOpts<'_> {
+    fn default() -> Self {
+        BumpOpts { k: 0.44, min_flange: 0.0, allow: None }
+    }
+}
+
+/// `bumpPlan(angle, radius, thickness, innerR, bump, { k, minFlange, allow })` (0.16): a wide bend made as a row of
+/// small bends → `{ n, each (degrees), pitch, chordError, straight, strip, max, ok, why: null | 'flange' | 'many' }`.
+pub fn bump_plan(angle: f64, radius: f64, thickness: f64, inner_r: f64, bump: &Bump, o: &BumpOpts) -> Value {
+    let (lo, hi) = bump_range("count");
+    let big_r = radius + o.k * thickness;
+    let at = |n: f64| {
+        let each = angle / n;
+        let th = each * core::f64::consts::PI / 180.0;
+        let pitch = 2.0 * big_r * js::sin(th / 2.0);
+        let ba = match o.allow {
+            Some(f) => f(th),
+            None => th * (inner_r + o.k * thickness),
+        };
+        let straight = pitch - ba;
+        let strip = straight + 2.0 * (inner_r + thickness) * js::tan(th / 2.0);
+        let fits = straight > 1e-6 && strip >= o.min_flange - 1e-9;
+        (n, each, pitch, big_r * (1.0 - js::cos(th / 2.0)), straight, strip, fits)
+    };
+    let mut max = 0.0;
+    let mut n = hi;
+    while n >= lo {
+        if at(n).6 {
+            max = n;
+            break;
+        }
+        n -= 1.0;
+    }
+    let mut n = bump.count.unwrap_or(f64::NAN);
+    let mut many = false;
+    if bump.count.is_none() {
+        n = lo;
+        while n <= hi && at(n).2 > bump.step + 1e-9 {
+            n += 1.0;
+        }
+        if n > hi {
+            n = hi;
+            many = true;
+        }
+    }
+    let (nn, each, pitch, chord, straight, strip, fits) = at(n);
+    jv::obj(vec![
+        ("n", jv::num(nn)),
+        ("each", jv::num(each)),
+        ("pitch", jv::num(pitch)),
+        ("chordError", jv::num(chord)),
+        ("straight", jv::num(straight)),
+        ("strip", jv::num(strip)),
+        ("max", jv::num(max)),
+        ("ok", (fits && !many).into()),
+        (
+            "why",
+            if many {
+                "many".into()
+            } else if fits {
+                Value::Null
+            } else {
+                "flange".into()
+            },
+        ),
+    ])
+}

@@ -94,6 +94,17 @@ pub fn row_of(limits: &Value) -> Value {
     rows.first().cloned().unwrap_or(Value::Null)
 }
 
+/// `STRETCH_LIMIT` (0.16 MW.1430): the most an unrolled contour roll may stretch or shrink before Check lists it, percent.
+pub const STRETCH_LIMIT: f64 = 5.0;
+
+/// `stretchLimit(limits)`: `limits.stretch ?? STRETCH_LIMIT`.
+pub fn stretch_limit(limits: &Value) -> f64 {
+    match limits.get("stretch") {
+        None | Some(Value::Null) => STRETCH_LIMIT,
+        Some(v) => jv::as_num(Some(v)).unwrap_or(f64::NAN),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

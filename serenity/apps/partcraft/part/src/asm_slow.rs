@@ -102,7 +102,7 @@ fn key_eq(a: &Key, b: &Key) -> bool {
 
 /// The JS `localeCompare` of default-locale part names: base letters case-insensitively first, then lowercase
 /// before uppercase ("a" < "A"); the remaining ICU weights are left in code-unit order.
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub(crate) fn locale_compare(a: &str, b: &str) -> Ordering {
     let la = a.to_lowercase();
     let lb = b.to_lowercase();
     la.cmp(&lb).then_with(|| a.cmp(b).reverse())
