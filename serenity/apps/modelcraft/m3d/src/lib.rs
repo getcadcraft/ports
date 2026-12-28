@@ -153,6 +153,7 @@ pub mod nurbs_json;
 pub mod nurbs_moves;
 pub mod nurbs_onsurface;
 pub mod nurbs_reverse;
+pub mod nurbs_sbool;
 pub mod nurbs_solid;
 pub mod nurbs_ssi;
 pub mod nurbs_surface;

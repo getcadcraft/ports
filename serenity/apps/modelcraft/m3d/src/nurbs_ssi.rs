@@ -442,6 +442,13 @@ pub struct Pt {
     sag: f64,
     turn: f64,
 }
+impl Pt {
+    /// A point with its parameters and unit tangent (the evaluations are not kept: `fit` does not read them).
+    pub fn new(p: P3, a: [f64; 2], b: [f64; 2], t: P3) -> Pt {
+        let z = Ev { p, su: [0.0; 3], sv: [0.0; 3] };
+        Pt { p, a, b, t, ea: z, eb: z, sag: 0.0, turn: 0.0 }
+    }
+}
 fn pt_of(c: &Common, t: P3) -> Pt {
     Pt { p: c.p, a: c.a, b: c.b, t, ea: c.ea, eb: c.eb, sag: 0.0, turn: 0.0 }
 }
