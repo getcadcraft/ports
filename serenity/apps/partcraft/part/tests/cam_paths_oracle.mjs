@@ -1,9 +1,9 @@
-// The Node oracle for cam-paths.js (PartCraft 0.16.0): the functions of it that stand alone (Path recorder, levels,
+// The Node oracle for cam-paths.js (PartCraft 0.17.0, refreshed in FP19.126): the functions of it that stand alone (Path recorder, levels,
 // heights, segments, segPoints, segLength, frameKey, kinProblem, entries, leads, tabs, small helpers). Most of cam-paths.js
 // is private to the module, so a copy of its source is made under the OS temp directory with the imports made absolute and
 // the private functions exported; the JS under test is unchanged. Writes tests/data/cam_paths_oracle.json, which
 // tests/cam_paths_oracle.rs reads and compares at 1e-9 (relative).
-//   node tests/cam_paths_oracle.mjs /path/to/js-apps/partcraft-0.16.0/app tests/data/cam_paths_oracle.json
+//   node tests/cam_paths_oracle.mjs /path/to/apps-src/partcraft-0.17.0/app tests/data/cam_paths_oracle.json
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

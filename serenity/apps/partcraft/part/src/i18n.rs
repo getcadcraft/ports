@@ -203,6 +203,22 @@ pub fn t(key: &str, vars: &[(&str, F)]) -> String {
     fill(&text, vars)
 }
 
+/// `locale()`: the language tag now ("en" or "es-MX").
+pub fn locale() -> String {
+    match cc_lang::locale() {
+        cc_lang::Locale::En => "en".to_string(),
+        cc_lang::Locale::EsMx => "es-MX".to_string(),
+    }
+}
+
+/// `RTL`: languages written right to left (by base language subtag).
+pub const RTL: [&str; 15] = ["ar", "arc", "ckb", "dv", "fa", "ha", "he", "khw", "ks", "ku", "ps", "sd", "ug", "ur", "yi"];
+
+/// `isRtl(loc)`: is that language written right to left?
+pub fn is_rtl(loc: &str) -> bool {
+    RTL.contains(&loc.split('-').next().unwrap_or(""))
+}
+
 /// `t(key)` with no fills.
 pub fn t0(key: &str) -> String {
     t(key, &[])

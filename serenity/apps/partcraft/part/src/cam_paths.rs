@@ -10,8 +10,6 @@
 //! cam-turn, cam-probe). Where a ported function used `ctx` or a model query, that query is a closure argument and the
 //! counter the JS kept in `ctx.info` is an `&mut` argument or part of the answer.
 //!
-//! `limitArcs`, `samplePrim`, `distToLoops` are cam-offset.js functions the paths need; they are private copies here
-//! until cam_offset gets them.
 
 use crate::cam_cycle::expand_cycle;
 use crate::cam_kin::{kin_message, mul_mv, output_transform, solve_angles};
@@ -71,62 +69,14 @@ fn mv(k: &str, p: [f64; 3], f: Option<f64>) -> Value {
 
 // ---------------------------------------------------------------- copies of cam-offset.js functions
 
-/// `O.limitArcs(loop, maxSweep)`: split arcs so none sweeps more than `max_sweep`.
 fn limit_arcs(l: &[Value], max_sweep: f64) -> Vec<Value> {
-    let mut out = Vec::new();
-    for p in l {
-        let sw = jv::n(p, "sw");
-        if jv::s(p, "k") != "A" || sw.abs() <= max_sweep + 1e-12 {
-            out.push(p.clone());
-            continue;
-        }
-        let nf = js::max(0.0, (sw.abs() / max_sweep - 1e-12).ceil());
-        let n = js::count(nf, 100_000);
-        let c = pk(p, "c");
-        let r = jv::n(p, "r");
-        let a0 = jv::n(p, "a0");
-        let mut s = pk(p, "s");
-        for i in 0..n {
-            let i_f = js::f(i);
-            let n_f = js::f(n);
-            let e = if i + 1 == n {
-                pk(p, "e")
-            } else {
-                [c[0] + r * js::cos(a0 + sw * (i_f + 1.0) / n_f), c[1] + r * js::sin(a0 + sw * (i_f + 1.0) / n_f)]
-            };
-            out.push(o::arc(c, r, a0 + sw * i_f / n_f, sw / n_f, Some(s), Some(e)));
-            s = e;
-        }
-    }
-    out
+    o::limit_arcs(l, max_sweep)
 }
-
-/// `O.samplePrim(p, tol)`: points along a prim no farther than chord tolerance `tol` from it.
 fn sample_prim(p: &Value, tol: f64) -> Vec<[f64; 2]> {
-    let l = o::length_of(p);
-    let n = if jv::s(p, "k") == "L" {
-        1
-    } else {
-        let r = jv::n(p, "r");
-        let da = if r > tol { 2.0 * js::acos(js::max(-1.0, 1.0 - tol / r)) } else { std::f64::consts::PI / 2.0 };
-        let nf = js::max(2.0, js::max((jv::n(p, "sw").abs() / da).ceil(), (l / f64::INFINITY).ceil()));
-        js::count(nf, 2_000_000)
-    };
-    (0..=n).map(|i| o::point_at(p, js::f(i) / js::f(n))).collect()
+    o::sample_prim(p, tol, f64::INFINITY)
 }
-
-/// `O.distToLoops(q, loops)`: the shortest distance from q to any prim of the loops.
 fn dist_to_loops(q: [f64; 2], loops: &[Vec<Value>]) -> f64 {
-    let mut m = f64::INFINITY;
-    for l in loops {
-        for p in l {
-            let d = o::dist_to_prim(q, p);
-            if d < m {
-                m = d;
-            }
-        }
-    }
-    m
+    o::dist_to_loops(q, loops, f64::NEG_INFINITY)
 }
 
 // ---------------------------------------------------------------- the recorder
@@ -301,9 +251,19 @@ pub fn frame_key(ph: &Value) -> String {
     }
 }
 
-/// `segments(paths, start)`: straight and arc segments of a program, canned cycles expanded:
-/// `[{k rapid|feed|arc, a, b, c?, sw?, f, op, fr?, copy?, ta?, was?}]`.
+/// `segments(paths, start)` (0.17.0): straight and arc segments of a program, canned cycles expanded:
+/// `[{k rapid|feed|arc, a, b, c?, sw?, f, op, fr?, copy?, ta?, was?, halt?, tap?}]`. A dwell or a spindle stop marks the next
+/// segment `halt`, and the feeds of a tapping cycle are marked `tap` (MW.1757).
 pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, PathError> {
+    segments_with(paths, start, true)
+}
+
+/// The same as [`segments`] (kept for the callers that named the 0.17.0 form).
+pub fn segments_017(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, PathError> {
+    segments_with(paths, start, true)
+}
+
+fn segments_with(paths: &[Value], start: Option<&Value>, v17: bool) -> Result<Vec<Value>, PathError> {
     let mut out = Vec::new();
     let mut pos: Option<Value> = start.filter(|v| !v.is_null()).cloned();
     let mut key: Option<String> = None;
@@ -318,6 +278,7 @@ pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, Pa
         }
         key = Some(fk);
         let fr = ph.get("frame").filter(|f| jv::truthy(Some(f)));
+        let mut halt = false; // MW.1757: a dwell or a spindle stop came before the next move
         for m0 in moves {
             if jv::s(m0, "k") == "probeset" {
                 continue;
@@ -325,7 +286,8 @@ pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, Pa
             let list = if jv::s(m0, "k") == "cycle" { expand_cycle(m0) } else { vec![m0.clone()] };
             for m in &list {
                 let mk = jv::s(m, "k");
-                if mk == "dwell" {
+                if mk == "dwell" || (v17 && mk == "spindle") {
+                    halt = v17;
                     continue;
                 }
                 let Some(a) = pos.clone() else {
@@ -367,6 +329,13 @@ pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, Pa
                 }
                 if mk == "probe" || mk == "thread" {
                     jv::set(&mut sg, "was", Value::String(mk.to_string()));
+                }
+                if v17 && halt {
+                    jv::set(&mut sg, "halt", Value::Bool(true));
+                    halt = false;
+                }
+                if v17 && jv::s(m0, "k") == "cycle" && jv::s(m0, "kind") == "tap" && mk == "feed" {
+                    jv::set(&mut sg, "tap", Value::Bool(true)); // MW.1757: fed by the spindle
                 }
                 out.push(sg);
                 pos = if b.is_null() { None } else { Some(b) };

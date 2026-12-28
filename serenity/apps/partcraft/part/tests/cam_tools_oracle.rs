@@ -126,7 +126,7 @@ impl Storage for MapStore {
 
 #[test]
 fn cam_tools_tokens_validate_and_read_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // consts
@@ -164,7 +164,7 @@ fn cam_tools_tokens_validate_and_read_match_the_js_under_node() {
             ]),
         ),
     ]);
-    check(&mut bad, "consts", &consts, "16c1c7460d8ed701");
+    check(&mut bad, "consts", &consts, "079e10910020472e");
 
     // newTool
     let mut new_cases: Vec<Value> = ["flat", "ball", "bull", "drill", "chamfer", "face", "turn", "groove", "probe", "unknown"]
@@ -192,7 +192,7 @@ fn cam_tools_tokens_validate_and_read_match_the_js_under_node() {
 
 #[test]
 fn cam_tools_new_and_describe_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // describeTool
@@ -217,7 +217,7 @@ fn cam_tools_new_and_describe_match_the_js_under_node() {
 
 #[test]
 fn cam_tools_holder_reader_matches_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // readHolder
@@ -257,7 +257,7 @@ fn cam_tools_holder_reader_matches_the_js_under_node() {
 
 #[test]
 fn cam_tools_validate_matches_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // validateTool
@@ -315,7 +315,7 @@ fn cam_tools_validate_matches_the_js_under_node() {
 
 #[test]
 fn cam_tools_read_matches_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // readTool
@@ -391,7 +391,7 @@ fn cam_tools_read_matches_the_js_under_node() {
 
 #[test]
 fn cam_tools_speeds_and_libraries_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // speeds
@@ -443,7 +443,7 @@ fn cam_tools_speeds_and_libraries_match_the_js_under_node() {
 
 #[test]
 fn cam_tools_lathe_matches_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
     let own_alu =
         json!({"name": "My alu", "base": "aluminum", "vc": 150, "fzk": 0.004, "fzMin": 0.01, "fzMax": 0.09, "drillVc": 0.5, "frk": 0.01});
@@ -483,7 +483,7 @@ fn cam_tools_lathe_matches_the_js_under_node() {
 
 #[test]
 fn cam_tools_profile_and_starter_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // profile
@@ -576,7 +576,7 @@ fn cam_tools_profile_and_starter_match_the_js_under_node() {
 
 #[test]
 fn cam_tools_libraries_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
     let lib = starter_library();
 
@@ -604,7 +604,7 @@ fn cam_tools_libraries_match_the_js_under_node() {
 
 #[test]
 fn cam_tools_merge_storage_and_cribs_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
     let lib = starter_library();
 
@@ -654,7 +654,7 @@ fn cam_tools_merge_storage_and_cribs_match_the_js_under_node() {
 
 #[test]
 fn cam_tools_storage_matches_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
     let lib = starter_library();
 
@@ -725,7 +725,7 @@ fn cam_tools_storage_matches_the_js_under_node() {
 
 #[test]
 fn cam_tools_cribs_match_the_js_under_node() {
-    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.16.0>/app`
+    // the hashes of `node tests/asm_cam_tools_oracle.mjs <partcraft-0.17.0>/app` (consts refreshed in FP19: KINDS gained holes)
     let mut bad: Vec<String> = Vec::new();
 
     // cribs

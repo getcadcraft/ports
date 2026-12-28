@@ -1,3 +1,4 @@
+// Refreshed to the 0.17.0 JS (FP19.12x): hashes from `node tests/asm_cam_study_oracle.mjs <0.17.0 app dir>`; cam.rs and cam_postdef.rs now follow 0.17.0.
 use cc_part::cam as C;
 use cc_part::cam_fixtures as FX;
 use cc_part::cam_fmt as FMT;
@@ -82,13 +83,11 @@ fn consts_fresh_newop_manual() {
     let mut can_tilt = vec![];
     let mut op_params = vec![];
     let mut default_params = vec![];
-    for ty in C::OP_TYPE_KEYS {
+    for ty in C::OP_GROUP_KEYS {
         can_tilt.push((ty, Value::Bool(C::can_tilt(ty))));
     }
-    // OP_PARAMS lists `manual` first (the type table and the groups list it last)
-    let mut params_keys: Vec<&str> = vec!["manual"];
-    params_keys.extend(C::OP_TYPE_KEYS.iter().copied().filter(|t| *t != "manual"));
-    for ty in params_keys {
+    // OP_PARAMS has its own key order (0.17.0 JS)
+    for ty in C::OP_PARAM_KEYS {
         op_params.push((ty, C::op_params_json(ty).unwrap_or(Value::Null)));
         default_params.push((ty, C::default_params(ty)));
     }
@@ -112,7 +111,7 @@ fn consts_fresh_newop_manual() {
         ("postLimits", obj(vec![("count", n(C::POST_MAX_COUNT as f64)), ("text", n(C::POST_MAX_TEXT as f64))])),
         ("manualLimits", obj(vec![("lines", n(C::MANUAL_MAX_LINES as f64)), ("chars", n(C::MANUAL_MAX_CHARS as f64))])),
     ]);
-    check(&mut bad, "consts", &consts, "bc54cd5a25b2b8e8");
+    check(&mut bad, "consts", &consts, "ab709a84499abbfa");
 
     // ---------------------------------------------------------------- fresh
     let fresh = obj(vec![("setup", C::new_setup()), ("study", C::new_study())]);
@@ -145,7 +144,7 @@ fn consts_fresh_newop_manual() {
         ("auto", Value::Array(vec![Value::Bool(auto_ok), auto_norm])),
         ("bad", try_val(C::new_op("nope", Some(&op_empty)))),
     ]);
-    check(&mut bad, "newOp", &new_op, "77089d1d4239c5c8");
+    check(&mut bad, "newOp", &new_op, "4168553de9a32829");
 
     // ---------------------------------------------------------------- manual
     let mut padded = String::new();
@@ -295,7 +294,7 @@ fn setup_params_study() {
         ("face", json!({"retract": 0, "feedHeight": 0.1})),
     ];
     let params: Vec<Value> = params_in.iter().map(|(t, p)| Value::Array(vec![s(t), try_val(C::read_params(t, Some(p)))])).collect();
-    check(&mut bad, "params", &Value::Array(params), "7f05fed70bf88b5e");
+    check(&mut bad, "params", &Value::Array(params), "d1c96e3ae34ec8bb");
 
     // ---------------------------------------------------------------- readStudy
     let base = C::new_study();
@@ -520,7 +519,7 @@ fn setup_params_study() {
         ("customOk", try_val(C::read_study(Some(&custom_ok)))),
         ("errs", Value::Array(errs)),
     ]);
-    check(&mut bad, "study", &study, "adf8f94e922344f2");
+    check(&mut bad, "study", &study, "eacd3b0cdb59008f");
 
     if !bad.is_empty() {
         panic!("mismatches: {}", bad.join("; "));
@@ -617,7 +616,7 @@ end
         ("variants", Value::Array(variants.iter().map(|x| try_post(P::parse_post(x))).collect())),
         ("errs", Value::Array(post_errs.iter().map(|(name, x)| Value::Array(vec![s(name), try_post(P::parse_post(x))])).collect())),
     ]);
-    check(&mut bad, "postdef", &postdef, "aafdca13961a236b");
+    check(&mut bad, "postdef", &postdef, "c01c69dd4f1e2a6c");
 
     // ---------------------------------------------------------------- leaf modules
     let fmt_q: Vec<Value> = [-0.0004, 0.0005, 1.23456, -1.0005, 10.0, -10.0, 0.0]
