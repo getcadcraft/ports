@@ -326,13 +326,18 @@ pub fn unescape_text(s: &str, codepage: &str) -> String {
                     }
                 },
             };
+            #[allow(clippy::manual_unwrap_or)] // the lint misreads the or-pattern: other labels (windows-125x) must give gbk
             let label = match g {
                 Some(1) => "shift_jis",
                 Some(2) => "big5",
                 Some(3) => "euc-kr",
                 Some(4) => "johab",
                 Some(_) => "gbk",
-                None => cp_label.unwrap_or("gbk"),
+                // only the four double-byte labels count; any other code page's label falls back to gbk
+                None => match cp_label {
+                    Some(l @ ("shift_jis" | "gbk" | "euc-kr" | "big5")) => l,
+                    _ => "gbk",
+                },
             };
             match dbcs(label, (h >> 8) as u8, (h & 0xff) as u8) {
                 Some(r) => out.extend(r),
