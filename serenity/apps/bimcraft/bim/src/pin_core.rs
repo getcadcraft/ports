@@ -1,6 +1,8 @@
 //! pin-core.js — what the writer needs to know about a pin (0.12.2 FX.716): the property set `CadCraft_Pin`, the test
 //! and the refusal. No imports of the model modules (model-write.js loads this one); the operations are in pin.js.
-//! Ported: `PIN_PSET`, `pinKindOf`, `pinnedAmong`, `isPinned`, `pinGuard`, `pinWho`.
+//! Ported: `PIN_PSET`, `pinKindOf`, `pinnedAmong`, `isPinned`, `pinGuard`, `pinWho`, `pinGuardProps`, `pinGuardGuid`, `pinRefused`,
+//! `pinSkipped`, `takeSkipped`. An error the JavaScript throws with a `key` is a [`PinErr`] here; `From<PinErr> for JsErr` keeps the text
+//! and [`pin_err_key`] tells which pin error a message was (the key the callers of the JavaScript test with `e.key`).
 
 use cc_io_ifc::model::Id;
 
@@ -105,6 +107,75 @@ pub fn pin_guard(w: &mut W<'_>, id: Id) -> Result<(), PinErr> {
     let kind = tr::t(&format!("model.pin.kind.{}", pin_kind_of(w, id)), &[]);
     let msg = tr::t("model.pin.err", &[("kind", &kind)]);
     Err(PinErr { key: "model.pin.err".into(), fill: vec![("kind".into(), kind)], msg })
+}
+
+/// `pinRefused` of pin-core.js: the last refusal of a pinned element's property (the status line offers Unpin for it). `at` is the clock
+/// of the JavaScript's `Date.now()`; this code has no clock of its own, so it stays 0.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PinRefused {
+    pub guid: Option<String>,
+    pub msg: String,
+    pub who: String,
+    pub at: u64,
+}
+thread_local! {
+    static PIN_REFUSED: std::cell::RefCell<PinRefused> = std::cell::RefCell::new(PinRefused::default());
+    static PIN_SKIPPED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static LAST_PIN: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+/// The last `pinRefused` record.
+pub fn pin_refused() -> PinRefused {
+    PIN_REFUSED.with(|p| p.borrow().clone())
+}
+/// `pinSkipped.n = n`
+pub fn set_pin_skipped(n: u32) {
+    PIN_SKIPPED.with(|c| c.set(n));
+}
+/// `takeSkipped()`: how many pinned walls the last change left out, then zero
+pub fn take_skipped() -> u32 {
+    PIN_SKIPPED.with(|c| c.replace(0))
+}
+impl From<PinErr> for crate::api::JsErr {
+    fn from(e: PinErr) -> crate::api::JsErr {
+        LAST_PIN.with(|l| *l.borrow_mut() = Some((e.key.clone(), e.msg.clone())));
+        crate::api::JsErr(e.msg)
+    }
+}
+/// The `key` the pin error with this message carried (`model.pin.err` | `model.pin.err.prop`), when the message is the last one raised.
+pub fn pin_err_key(e: &crate::api::JsErr) -> Option<String> {
+    LAST_PIN.with(|l| l.borrow().as_ref().filter(|(_, m)| *m == e.0).map(|(k, _)| k.clone()))
+}
+/// `pinGuardProps(w, id, props)`: a pinned element also keeps its heights and its level: the refusal names the element and the
+/// properties (`baseOffset`, `topLevel`, `topOffset`, `height`, `heightOffset`, `shape`) and is remembered in [`pin_refused`].
+pub fn pin_guard_props(w: &mut W<'_>, id: Id, props: &[&str]) -> Result<(), PinErr> {
+    if props.is_empty() || !is_pinned(w, id) {
+        return Ok(());
+    }
+    let who = pin_who(w, id);
+    let what = props.iter().map(|k| tr::t(&format!("model.pin.prop.{k}"), &[])).collect::<Vec<_>>().join(", ");
+    let msg = tr::t("model.pin.err.prop", &[("who", &who), ("what", &what)]);
+    let guid = w.guid_of(id).ok().flatten();
+    PIN_REFUSED.with(|p| *p.borrow_mut() = PinRefused { guid, msg: msg.clone(), who: who.clone(), at: 0 });
+    Err(PinErr { key: "model.pin.err.prop".into(), fill: vec![("who".into(), who), ("what".into(), what)], msg })
+}
+/// `pinGuardGuid(w, guid)`: `pinGuard` for a GlobalId (any product).
+pub fn pin_guard_guid(w: &mut W<'_>, guid: &str) -> Result<(), PinErr> {
+    if guid.is_empty() {
+        return Ok(());
+    }
+    let mut found = w.by_guid(guid).ok().flatten();
+    if found.is_none() {
+        for id in w.api.ids("IFCPRODUCT", true) {
+            if w.guid_of(id).ok().flatten().as_deref() == Some(guid) {
+                found = Some(id);
+                break;
+            }
+        }
+    }
+    match found {
+        Some(id) => pin_guard(w, id),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

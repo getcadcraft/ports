@@ -48,8 +48,23 @@ pub struct EdgeSet {
     pub overhang: Option<f64>,
 }
 
+/// A wall as `edgeWalls` reads it: its GlobalId, centre line and thickness.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WallSeg {
+    pub guid: String,
+    pub a: V2,
+    pub b: V2,
+    pub t: f64,
+}
+
 /// The drawn wall under each edge of the building's outline.
 pub fn edge_walls(outline: &[V2], walls: &[Wall]) -> Vec<Option<String>> {
+    let segs: Vec<WallSeg> = walls.iter().map(|w| WallSeg { guid: w.guid.clone(), a: w.a, b: w.b, t: w.t }).collect();
+    edge_walls_seg(outline, &segs)
+}
+
+/// `edgeWalls(outline, walls)` over any rows that carry a GlobalId, a centre line and a thickness (the 0.17 walls too).
+pub fn edge_walls_seg(outline: &[V2], walls: &[WallSeg]) -> Vec<Option<String>> {
     let n = outline.len();
     (0..n)
         .map(|i| {

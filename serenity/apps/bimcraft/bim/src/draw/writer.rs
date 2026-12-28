@@ -335,8 +335,20 @@ impl<'a> W<'a> {
         if let Some(&id) = c.subs.get(&name.to_lowercase()) {
             return Ok(id);
         }
-        // as ifc-place.js writes it (its six values in the first six places)
-        let args = vec![self.l(name), self.l("Model"), JV::H(c.model), JV::Null, JV::e(view), JV::Null];
+        // as ifc-place.js writes it: the identifier, the type, the four derived attributes (coordinate dimension, precision,
+        // world coordinate system, true north: they come from the parent), then the parent, the scale, the view, the user view
+        let args = vec![
+            self.l(name),
+            self.l("Model"),
+            JV::Derived,
+            JV::Derived,
+            JV::Derived,
+            JV::Derived,
+            JV::H(c.model),
+            JV::Null,
+            JV::e(view),
+            JV::Null,
+        ];
         self.make("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", args)
     }
     /// `ctxOf(key)`: 'body' | 'foot' | 'axis' | another sub-context made on first use.
@@ -430,6 +442,9 @@ impl<'a> W<'a> {
         for rid in self.ids("IFCRELDEFINESBYTYPE") {
             let r = self.must(rid)?;
             if r.a("RelatingType").href() == Some(type_id) {
+                if matches!(r.a("RelatedObjects"), JV::L(v) if v.iter().any(|h| h.href() == Some(id))) {
+                    return Ok(rid);
+                }
                 let mut l = self.touch(rid)?;
                 let mut objs = match l.a("RelatedObjects") {
                     JV::L(v) => v.clone(),
@@ -967,6 +982,35 @@ impl<'a> W<'a> {
                 gone_order.push(id);
             }
         }
+        // MW.266: a wall opening takes its lintel with it
+        for id in gone_order.clone() {
+            let lg = self
+                .read_pset(id, "CadCraft_OpeningShape")?
+                .and_then(|m| m.get("Lintel").and_then(|v| v.as_str().map(|c| c.into_owned())))
+                .filter(|g| !g.is_empty());
+            if let Some(beam) = lg.map(|g| self.by_guid(&g)).transpose()?.flatten()
+                && gone.insert(id_key(beam))
+            {
+                gone_order.push(beam);
+            }
+        }
+        // MW.1227: a beam takes its blockout openings with it
+        for rid in self.ids("IFCRELVOIDSELEMENT") {
+            let r = self.must(rid)?;
+            let (Some(o), Some(host)) = (r.a("RelatedOpeningElement").href(), r.a("RelatingBuildingElement").href()) else { continue };
+            if gone.contains(&id_key(host))
+                && (self.def_named(o, "CadCraft_BeamBlockout")?.is_some() || self.def_named(o, "CadCraft_KeptOpening")?.is_some())
+                && gone.insert(id_key(o))
+            {
+                gone_order.push(o);
+            }
+        }
+        // 0.12.2 FX.716: a pinned element is never deleted (pin.js)
+        for &id in &gone_order {
+            if self.def_named(id, crate::pin_core::PIN_PSET)?.is_some() && crate::pin_core::is_pinned(self, id) {
+                crate::pin_core::pin_guard(self, id)?;
+            }
+        }
         let mut own = Vec::new();
         for &id in &gone_order {
             for (d, _) in self.defs(id)? {
@@ -1011,6 +1055,11 @@ impl<'a> W<'a> {
                 {
                     self.touch_only(m)?;
                     self.api.delete(m);
+                }
+                if let Some(cg) = l.a("ConnectionGeometry").href()
+                    && l.a("RelatingSpace").href().is_some()
+                {
+                    self.drop_tree(cg)?; // 0.12 #1987: a space boundary's face goes with it
                 }
             } else if changed {
                 self.touch_only(rid)?;
