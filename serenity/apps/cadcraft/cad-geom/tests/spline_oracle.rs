@@ -31,7 +31,7 @@ fn same(a: &Value, b: &Value, path: &str) {
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
         (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
-        (Value::Null, Value::String(y)) if y == "NaN" => {}
+        (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
 }

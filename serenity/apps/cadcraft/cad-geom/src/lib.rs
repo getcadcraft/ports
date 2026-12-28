@@ -36,6 +36,7 @@ pub mod blockmatch;
 pub mod blockparams;
 pub mod boxjoint;
 pub mod chamfernote;
+pub mod conic;
 pub mod corners;
 pub mod decimalcomma;
 pub mod dimbreak;
