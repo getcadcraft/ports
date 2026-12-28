@@ -189,6 +189,7 @@ pub mod xml;
 
 // FP19 slice f: views, sheets, plans (JavaScript 0.17.0)
 pub mod cost5d;
+pub mod coves_shape;
 pub mod depth_cue;
 pub mod explode_trade;
 pub mod family_recipe;
@@ -201,6 +202,7 @@ pub mod phase_scene;
 pub mod plan_annos;
 pub mod plan_regions;
 pub mod plan_turn;
+pub mod render_bim_pure;
 pub mod res_stair_layout;
 pub mod services_row;
 pub mod sheet_order;
