@@ -13,7 +13,7 @@ use cc_part::jv;
 use serde_json::Value;
 use std::rc::Rc;
 
-const DATA: &str = include_str!("data/cam_program_a3_oracle.json");
+const DATA: [&str; 2] = [include_str!("data/cam_program_a3_oracle.json"), include_str!("data/cam_program_a3b_oracle.json")];
 
 fn close(a: &Value, b: &Value, path: &str, bad: &mut Vec<String>) {
     if bad.len() > 40 {
@@ -159,26 +159,30 @@ fn run_case(regen: &Value, tools: &Value, c: &Value) -> Result<Vec<String>, Stri
 
 #[test]
 fn programs_match_js() {
-    let data: Value = serde_json::from_str(DATA).unwrap_or(Value::Null);
-    let regen = data["regen"].clone();
-    let tools = data["tools"].clone();
     let only = std::env::var("CASE").ok();
     let mut failures = Vec::new();
-    let cases = jv::arr(data.get("cases")).to_vec();
-    assert!(cases.len() >= 30, "oracle data missing");
-    for c in &cases {
-        let name = jv::s(c, "name").to_string();
-        if only.as_deref().is_some_and(|o| o != name) {
-            continue;
-        }
-        if c["out"].get("error").is_some() {
-            continue;
-        }
-        match run_case(&regen, &tools, c) {
-            Ok(bad) if bad.is_empty() => {}
-            Ok(bad) => failures.push(format!("{name}:\n  {}", bad.join("\n  "))),
-            Err(e) => failures.push(format!("{name}: Rust error: {e}")),
+    let mut total = 0;
+    for text in DATA {
+        let data: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+        let regen = data["regen"].clone();
+        let tools = data["tools"].clone();
+        let cases = jv::arr(data.get("cases")).to_vec();
+        assert!(cases.len() >= 10, "oracle data missing");
+        total += cases.len();
+        for c in &cases {
+            let name = jv::s(c, "name").to_string();
+            if only.as_deref().is_some_and(|o| o != name) {
+                continue;
+            }
+            if c["out"].get("error").is_some() {
+                continue;
+            }
+            match run_case(&regen, &tools, c) {
+                Ok(bad) if bad.is_empty() => {}
+                Ok(bad) => failures.push(format!("{name}:\n  {}", bad.join("\n  "))),
+                Err(e) => failures.push(format!("{name}: Rust error: {e}")),
+            }
         }
     }
-    assert!(failures.is_empty(), "{} of {} cases differ:\n{}", failures.len(), cases.len(), failures.join("\n"));
+    assert!(failures.is_empty(), "{} of {} cases differ:\n{}", failures.len(), total, failures.join("\n"));
 }

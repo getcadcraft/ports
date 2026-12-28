@@ -3,6 +3,7 @@
 // grbl and fanuc posts write from them, on small solids built here (a block with a pocket and a hole, a block with a blind
 // hole, a block with a big through hole). The JS under test is the unchanged 0.17.0 modules.
 //   node tests/cam_program_a3_oracle.mjs /path/to/apps-src/partcraft-0.17.0/app tests/data/cam_program_a3_oracle.json
+//   node tests/cam_program_a3_oracle.mjs /path/to/apps-src/partcraft-0.17.0/app tests/data/cam_program_a3b_oracle.json b
 import { start } from './cam_a2_lib.mjs';
 import { writeFileSync } from 'node:fs';
 const L = await start(import.meta, process.argv);
@@ -136,7 +137,10 @@ function study(ops, setupOver = {}, toolList = Object.values(tools)) {
   st.ops = ops;
   return C.readStudy(JSON.parse(JSON.stringify(st)));
 }
+// the cases are split over two data files (size): `node ... <out.json> b` writes the radial, spiral, flats, multi-axis and turning ones
+const SET_B = process.argv[4] === 'b', IN_B = /^(radial|spiral|flats|five|rotary|turn)/;
 function addCase(name, ops, setupOver, cell = 1) {
+  if (IN_B.test(name) !== SET_B) return;
   let st;
   try { st = study(ops, setupOver); } catch (e) { console.log('SKIP', name, e.message); return; }
   let out;
@@ -269,5 +273,19 @@ addCase('thread_outside_left', [op('threadmill', 't10', { faces: [E_boss] }, { d
 addCase('thread_boss_big_warn', [op('threadmill', 't10', { faces: [E_boss] }, { diameter: 4, pitch: 0.5 })]);
 addCase('thread_errors', [op('threadmill', 't1', { faces: [C_hole] }, { diameter: 16, pitch: 2 }, { id: 'h1' }), op('threadmill', 't10', {}, { diameter: 16, pitch: 2 }, { id: 'h2' }), op('threadmill', 't10', { faces: [C_hole] }, {}, { id: 'h3' }), op('threadmill', 't12', { faces: [C_hole] }, { diameter: 16, pitch: 1.5 }, { id: 'h4' }), op('threadmill', 't10', { faces: [C_hole] }, { diameter: 14, pitch: 2 }, { id: 'h5' }), op('threadmill', 't10', { faces: [E_boss] }, { diameter: 6, pitch: 5 }, { id: 'h6' }), op('threadmill', 't10', { faces: [E_boss] }, { diameter: 3, pitch: 0.5 }, { id: 'h7' }), op('threadmill', 't10', { faces: [A_top] }, { diameter: 6, pitch: 1 }, { id: 'h8' }), op('threadmill', 't12', { faces: [C_hole] }, { diameter: 16, pitch: 2 }, { id: 'h9' })]);
 addCase('thread_big_tool', [op('threadmill', 't12', { faces: [A_hole] }, { diameter: 8, pitch: 2 })]);
+addCase('radial_ball', [op('radial', 't7', {}, { stepover: 0.2 })]);
+addCase('radial_params', [op('radial', 't7', {}, { centerX: 20, centerY: 15, radiusIn: 4, radiusOut: 30, spokeAngle: 15, startAngle: 30, sweepAngle: 200, radialDir: 'zigzag', tolerance: 0.05, leave: 0.1 })]);
+addCase('radial_in', [op('radial', 't8', {}, { centerX: 90, centerY: 15, radiusOut: 20, radialDir: 'in', spokeAngle: 30 })]);
+addCase('radial_errors', [op('radial', 't7', {}, { radiusIn: 50, radiusOut: 10 }, { id: 'r1' }), op('radial', 't7', {}, { spokeAngle: 0.001, radiusOut: 1000 }, { id: 'r2' })]);
+addCase('spiral_ball', [op('spiral', 't7', {}, { stepover: 0.3 })]);
+addCase('spiral_params', [op('spiral', 't7', {}, { centerX: 90, centerY: 15, radiusIn: 6, radiusOut: 18, climb: false, spiralDir: 'in', tolerance: 0.05, stepover: 0.4 })]);
+addCase('spiral_bull', [op('spiral', 't8', {}, { centerX: 20, centerY: 15, radiusOut: 25, stepover: 0.5 })]);
+addCase('spiral_errors', [op('spiral', 't7', {}, { radiusIn: 5, radiusOut: 4 }, { id: 's1' }), op('spiral', 't7', {}, { stepover: 0.0001, radiusOut: 1000 }, { id: 's2' })]);
+addCase('flats_all', [op('flats', 't1', {}, {})]);
+addCase('flats_bull', [op('flats', 't8', {}, { leave: 0.2, leaveAxial: 0.1, stepover: 0.5 })]);
+addCase('flats_small', [op('flats', 't2', {}, { rampAngle: 5, feedHeight: 1 })]);
+addCase('flats_after_pocket', [op('pocket', 't1', { faces: [A_floor] }, { finish: false }, { id: 'fp' }), op('flats', 't2', {}, {}, { id: 'ff' })]);
+addCase('flats_ball_error', [op('flats', 't7', {}, {})]);
+addCase('flats_big_tool', [op('flats', 't5', {}, {})]);
 writeFileSync(process.argv[3], JSON.stringify({ regen, tools: toolsOnce, cases }));
 console.log(cases.length, 'cases,', JSON.stringify({ regen, tools: toolsOnce, cases }).length, 'bytes');
