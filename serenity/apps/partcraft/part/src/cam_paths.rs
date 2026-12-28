@@ -254,6 +254,16 @@ pub fn frame_key(ph: &Value) -> String {
 /// `segments(paths, start)`: straight and arc segments of a program, canned cycles expanded:
 /// `[{k rapid|feed|arc, a, b, c?, sw?, f, op, fr?, copy?, ta?, was?}]`.
 pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, PathError> {
+    segments_with(paths, start, false)
+}
+
+/// `segments(paths, start)` as 0.17.0 has it: a dwell or a spindle stop marks the next segment `halt`, and the feeds of a
+/// tapping cycle are marked `tap` (MW.1757). [`segments`] stays as 0.16.0 had it, which `tests/cam_paths_oracle.rs` checks.
+pub fn segments_017(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, PathError> {
+    segments_with(paths, start, true)
+}
+
+fn segments_with(paths: &[Value], start: Option<&Value>, v17: bool) -> Result<Vec<Value>, PathError> {
     let mut out = Vec::new();
     let mut pos: Option<Value> = start.filter(|v| !v.is_null()).cloned();
     let mut key: Option<String> = None;
@@ -268,6 +278,7 @@ pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, Pa
         }
         key = Some(fk);
         let fr = ph.get("frame").filter(|f| jv::truthy(Some(f)));
+        let mut halt = false; // MW.1757: a dwell or a spindle stop came before the next move
         for m0 in moves {
             if jv::s(m0, "k") == "probeset" {
                 continue;
@@ -275,7 +286,8 @@ pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, Pa
             let list = if jv::s(m0, "k") == "cycle" { expand_cycle(m0) } else { vec![m0.clone()] };
             for m in &list {
                 let mk = jv::s(m, "k");
-                if mk == "dwell" {
+                if mk == "dwell" || (v17 && mk == "spindle") {
+                    halt = v17;
                     continue;
                 }
                 let Some(a) = pos.clone() else {
@@ -317,6 +329,13 @@ pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, Pa
                 }
                 if mk == "probe" || mk == "thread" {
                     jv::set(&mut sg, "was", Value::String(mk.to_string()));
+                }
+                if v17 && halt {
+                    jv::set(&mut sg, "halt", Value::Bool(true));
+                    halt = false;
+                }
+                if v17 && jv::s(m0, "k") == "cycle" && jv::s(m0, "kind") == "tap" && mk == "feed" {
+                    jv::set(&mut sg, "tap", Value::Bool(true)); // MW.1757: fed by the spindle
                 }
                 out.push(sg);
                 pos = if b.is_null() { None } else { Some(b) };

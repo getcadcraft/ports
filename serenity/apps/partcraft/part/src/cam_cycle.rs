@@ -11,6 +11,9 @@ use serde_json::Value;
 /// `HOLE_CYCLES` (cam-cycle.js): the cycles of a hole that is drilled already.
 pub const HOLE_CYCLES: [&str; 3] = ["tap", "ream", "bore"];
 
+/// `CYCLE_TOOL`: the kind of tool each hole cycle needs.
+pub const CYCLE_TOOL: [(&str, &str); 3] = [("tap", "tap"), ("ream", "reamer"), ("bore", "bore")];
+
 pub const PECK_BACKOFF: f64 = 0.254;
 
 /// `peckSteps(q, reduce, qmin, total, limit)`: the depth of each peck from the R plane down to z (the last one is what is
@@ -57,6 +60,26 @@ pub fn expand_cycle(m: &Value) -> Vec<Value> {
         let q = jv::n(hl, "q");
         out.push(move_of("rapid", [x, y, z], None));
         out.push(move_of("rapid", [x, y, r], None));
+        if HOLE_CYCLES.contains(&kind) {
+            // MW.1751: in at the feed; out at the same feed (a tap reverses), or the spindle stops and the tool leaves at
+            // rapid (boring bar). The moves of a tap are for the simulation and the checks only.
+            out.push(move_of("feed", [x, y, hz], Some(f)));
+            if dwell > 0.0 {
+                out.push(jv::obj(vec![("k", "dwell".into()), ("s", jv::num(dwell))]));
+            }
+            if kind == "bore" && jv::s(m, "out") == "stop" {
+                out.push(jv::obj(vec![("k", "spindle".into()), ("on", Value::Bool(false))]));
+                out.push(move_of("rapid", [x, y, r], None));
+                out.push(jv::obj(vec![("k", "spindle".into()), ("on", Value::Bool(true))]));
+            } else {
+                out.push(move_of("feed", [x, y, r], Some(f)));
+            }
+            z = if jv::s(hl, "ret") == "r" { r } else { mf("init") };
+            if z != r {
+                out.push(move_of("rapid", [x, y, z], None));
+            }
+            continue;
+        }
         if kind == "drill" || !(q > 0.0) {
             out.push(move_of("feed", [x, y, hz], Some(f)));
         } else {

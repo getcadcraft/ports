@@ -83,6 +83,7 @@ pub mod cam_paths;
 pub mod cam_pattern;
 pub mod cam_postdef;
 pub mod cam_relief;
+pub mod cam_sim;
 pub mod cam_tabs;
 pub mod cam_tools;
 pub mod clipboard;
