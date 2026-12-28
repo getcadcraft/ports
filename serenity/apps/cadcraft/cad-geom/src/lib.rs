@@ -30,6 +30,7 @@
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 pub mod acis_plan;
+pub mod anno_scale_cad;
 #[allow(unused_imports)]
 pub mod arrays;
 pub mod bestfit;
@@ -87,6 +88,7 @@ pub mod tables_cad;
 pub mod tcircle;
 pub mod text_layout;
 pub mod text_para;
+pub mod textstyles;
 pub mod tx;
 pub mod ucat;
 pub mod ucsicon;
