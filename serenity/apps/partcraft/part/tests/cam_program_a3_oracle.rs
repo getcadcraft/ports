@@ -1,5 +1,5 @@
 //! generateProgram and the cam-paths.js operations (0.17.0) against the JS: `tests/cam_program_a3_oracle.mjs` built small
-//! solids (three blocks with a pocket, a through hole, a blind hole and a big hole, and a wedge), ran the unchanged JS on 84 studies and
+//! solids (three blocks with a pocket, a through hole, a blind hole and a big hole, and a wedge), ran the unchanged JS on 92 studies and
 //! saved every path (moves up to 40 per path), the info, warnings, simulation result and holder result, and the grbl and fanuc
 //! G-code (length, FNV-1a hash of the bytes and its first lines). Every case is replayed here. Numbers at 1e-9 (relative), G-code
 //! byte for byte.
@@ -81,8 +81,10 @@ fn fnv(s: &str) -> String {
     format!("{h:x}")
 }
 
-fn run_case(regen: &Value, c: &Value) -> Result<Vec<String>, String> {
-    let study = &c["study"];
+fn run_case(regen: &Value, tools: &Value, c: &Value) -> Result<Vec<String>, String> {
+    let mut study = c["study"].clone();
+    jv::set(&mut study, "tools", tools.clone());
+    let study = &study;
     let cell = jv::n(c, "cell");
     let model = Rc::new(machine_model(regen, &effective_setup(study), None, "a")?);
     let sim = new_sim(&model, cell)?;
@@ -101,6 +103,11 @@ fn run_case(regen: &Value, c: &Value) -> Result<Vec<String>, String> {
         let m = jv::arr(q.get("moves")).to_vec();
         jv::set(&mut q, "nMoves", jv::unum(m.len()));
         jv::del(&mut q, "moves");
+        if let Some(b) = q.get("breaks").cloned() {
+            let list = jv::arr(Some(&b)).to_vec();
+            let sample: Vec<Value> = list.iter().step_by(25).cloned().collect();
+            jv::set(&mut q, "breaks", jv::obj(vec![("n", jv::unum(list.len())), ("sample", Value::Array(sample))]));
+        }
         jv::del(&mut q, "op");
         jv::del(&mut q, "tool");
         paths.push(q);
@@ -154,6 +161,7 @@ fn run_case(regen: &Value, c: &Value) -> Result<Vec<String>, String> {
 fn programs_match_js() {
     let data: Value = serde_json::from_str(DATA).unwrap_or(Value::Null);
     let regen = data["regen"].clone();
+    let tools = data["tools"].clone();
     let only = std::env::var("CASE").ok();
     let mut failures = Vec::new();
     let cases = jv::arr(data.get("cases")).to_vec();
@@ -166,7 +174,7 @@ fn programs_match_js() {
         if c["out"].get("error").is_some() {
             continue;
         }
-        match run_case(&regen, c) {
+        match run_case(&regen, &tools, c) {
             Ok(bad) if bad.is_empty() => {}
             Ok(bad) => failures.push(format!("{name}:\n  {}", bad.join("\n  "))),
             Err(e) => failures.push(format!("{name}: Rust error: {e}")),

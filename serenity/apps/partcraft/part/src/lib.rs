@@ -69,6 +69,7 @@ pub mod cam_copy;
 pub mod cam_ctx;
 pub mod cam_cycle;
 pub mod cam_deburr;
+pub mod cam_deburr_ops;
 pub mod cam_dropper;
 pub mod cam_finish;
 pub mod cam_finish_ops;

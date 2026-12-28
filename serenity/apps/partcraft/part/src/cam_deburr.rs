@@ -19,29 +19,29 @@ pub const EXTRA: f64 = 0.02;
 pub const DEBURR_MAX_POINTS: f64 = 200_000.0;
 pub const DEBURR_MAX_SAMPLES: f64 = 600_000.0;
 
-fn add(a: P3, b: P3) -> P3 {
+pub(crate) fn add(a: P3, b: P3) -> P3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
-fn sub(a: P3, b: P3) -> P3 {
+pub(crate) fn sub(a: P3, b: P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
-fn mul(a: P3, s: f64) -> P3 {
+pub(crate) fn mul(a: P3, s: f64) -> P3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
-fn dot(a: P3, b: P3) -> f64 {
+pub(crate) fn dot(a: P3, b: P3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn cross(a: P3, b: P3) -> P3 {
+pub(crate) fn cross(a: P3, b: P3) -> P3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
-fn len(a: P3) -> f64 {
+pub(crate) fn len(a: P3) -> f64 {
     js::hypot3(a[0], a[1], a[2])
 }
-fn unit(a: P3) -> P3 {
+pub(crate) fn unit(a: P3) -> P3 {
     let l = len(a);
     if l > 0.0 { [a[0] / l, a[1] / l, a[2] / l] } else { [0.0, 0.0, 0.0] }
 }
-fn clamp(v: f64, a: f64, b: f64) -> f64 {
+pub(crate) fn clamp(v: f64, a: f64, b: f64) -> f64 {
     js::max(a, js::min(b, v))
 }
 fn fmt(v: f64) -> String {

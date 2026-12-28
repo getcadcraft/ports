@@ -15,8 +15,8 @@ function build() {
   const V = (x, y, z) => { pos.push(f32(x), f32(y), f32(z)); return pos.length / 3 - 1; };
   const Tr = (a, b, c, fi) => { idx.push(a, b, c); triFace.push(fi); };
   const face = (rec) => { faces.push(rec); return faces.length - 1; };
-  const line = (a, b, f1, f2) => edges.push({ type: 'line', a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], key: [f1, f2].sort().join('|') });
-  const circle = (c, r, z, f1, f2) => edges.push({ type: 'circle', a: [c[0] + r, c[1], z], b: [c[0] + r, c[1], z], at: [c[0] - r, c[1], z], circ: { c: [c[0], c[1], z], n: [0, 0, 1], r }, key: [f1, f2].sort().join('|') });
+  const line = (a, b, f1, f2) => edges.push({ type: 'line', faces: [f1, f2].sort(), a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], key: [f1, f2].sort().join('|') });
+  const circle = (c, r, z, f1, f2) => edges.push({ type: 'circle', faces: [f1, f2].sort(), a: [c[0] + r, c[1], z], b: [c[0] + r, c[1], z], at: [c[0] - r, c[1], z], circ: { c: [c[0], c[1], z], n: [0, 0, 1], r }, key: [f1, f2].sort().join('|') });
   const rectLines = (r, z, f1, tag) => { const [x0, y0, x1, y1] = r; const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; pts.forEach((p, i) => { const q = pts[(i + 1) % 4]; line([p[0], p[1], z], [q[0], q[1], z], f1, tag + 'abcd'[i]); }); };
   // a rectangle with a rectangular opening, facing up
   const frame = (fi, z, o, h) => {
@@ -51,11 +51,21 @@ function build() {
   };
   const plane = (name, z, at, n = [0, 0, 1]) => face({ name, type: 'plane', n, o: [0, 0, z], at });
   const cyl = (name, c, r, at) => face({ name, type: 'cylinder', r, axis: { o: [c[0], c[1], 0], d: [0, 0, 1] }, at });
+  const sides = (pre, r) => {
+    const [x0, y0, x1, y1] = r;
+    const defs = [['a', [0, -1, 0], [x0, y0], [x1, y0]], ['b', [1, 0, 0], [x1, y0], [x1, y1]], ['c', [0, 1, 0], [x1, y1], [x0, y1]], ['d', [-1, 0, 0], [x0, y1], [x0, y0]]];
+    for (const [k, n, p, q] of defs) {
+      const fi = plane(pre + '.w' + k, 0, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 6], n);
+      const v = [V(p[0], p[1], 0), V(q[0], q[1], 0), V(q[0], q[1], 12), V(p[0], p[1], 12)];
+      Tr(v[0], v[1], v[2], fi); Tr(v[0], v[2], v[3], fi);
+    }
+  };
   // A: 40 x 30 x 12 with a pocket 24 x 14 (floor at z 7) and a through hole d 6 in its floor
   const A = [0, 0, 40, 30], pk = [8, 8, 32, 22], hA = [20, 15];
   frame(plane('f1.top', 12, [4, 15, 12]), 12, A, pk);
   ring(plane('f1.pfloor', 7, [10, 15, 7]), 7, pk, hA, 3);
   wall(cyl('f1.hole', hA, 3, [23, 15, 3.5]), hA, 3, 7, 0);
+  sides('f1', A); sides('f2', [50, 0, 70, 30]); sides('f3', [80, 0, 100, 30]);
   rectLines(A, 12, 'f1.top', 'f1.w'); rectLines(pk, 12, 'f1.top', 'f1.p'); rectLines(pk, 7, 'f1.pfloor', 'f1.p'); circle(hA, 3, 7, 'f1.pfloor', 'f1.hole'); circle(hA, 3, 0, 'f1.hole', 'f1.bot');
   // B: 20 x 30 x 12 with a blind hole d 4, floor at z 4, and a bottom
   const B = [50, 0, 70, 30], hB = [60, 15];
@@ -103,6 +113,7 @@ const tools = {
 const faceRef = (name) => { const f = regen.faces.find((x) => x.name === name); return { name, at: f.at.slice() }; };
 const edgeRef = (key0) => { const key = key0.split('|').sort().join('|'); const e = regen.edges.find((x) => x.key === key); if (!e) throw new Error('no edge ' + key); return { faces: key.split('|'), at: e.at.slice() }; };
 const cases = [];
+let toolsOnce = null;
 const fnv = (s) => { let h = 0xcbf29ce484222325n; for (const b of Buffer.from(s, 'utf8')) { h ^= BigInt(b); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; } return h.toString(16); };
 function study(ops, setupOver = {}, toolList = Object.values(tools)) {
   const st = C.newStudy();
@@ -122,9 +133,9 @@ function addCase(name, ops, setupOver, cell = 1) {
     const prog = P.generateProgram(st, regen, { sim, model, simFor: (m) => new S.Sim(m, { cell }) });
     const text = {};
     for (const post of ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
-    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, op: undefined, tool: undefined, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 40 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
+    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, op: undefined, tool: undefined, moves: undefined, breaks: p.breaks ? { n: p.breaks.length, sample: p.breaks.filter((_, i) => i % 25 === 0) } : undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 40 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
   } catch (e) { out = { error: e.message }; }
-  cases.push({ name, study: L.enc(st), cell, out });
+  cases.push({ name, study: L.enc({ ...st, tools: '$tools' }), cell, out }); toolsOnce = L.enc(st.tools);
 }
 const op = (type, tool, geo, params = {}, extra = {}) => C.newOp(type, { id: extra.id || 'o_' + type, tool, geo, params, ...extra });
 const A_top = faceRef('f1.top'), A_floor = faceRef('f1.pfloor'), A_hole = faceRef('f1.hole'), B_hole = faceRef('f2.hole'), C_hole = faceRef('f3.hole'), C_top = faceRef('f3.top'), B_top = faceRef('f2.top');
@@ -212,10 +223,18 @@ addCase('probe_mixed', [op('probe', 't9', { faces: [A_top, faceRef('f3.wallx'), 
 addCase('probe_flat_tool', [op('probe', 't1', { faces: [A_top] }, {})]);
 addCase('probe_pick', [op('probe', 't9', {}, {})]);
 addCase('probe_bad_face', [op('probe', 't9', { faces: [A_floor, faceRef('f4.top')] }, {})]);
+addCase('deburr_chamfer', [op('deburr', 't4', {}, {})]);
+addCase('deburr_ball', [op('deburr', 't7', {}, { breakWidth: 0.3, tolerance: 0.02 })]);
+addCase('deburr_no_holes', [op('deburr', 't4', {}, { holes: false, breakWidth: 0.4, tipOffset: 1 })]);
+addCase('deburr_leave', [op('deburr', 't4', { edges: [edgeRef('f1.top|f1.wa'), edgeRef('f3.top|f3.wb')] }, {})]);
+addCase('deburr_sharp', [op('deburr', 't4', {}, { sharp: 100 })]);
+addCase('deburr_ball_wide', [op('deburr', 't7', {}, { breakWidth: 2 })]);
+addCase('deburr_flat_tool', [op('deburr', 't1', {}, {})]);
+addCase('deburr_then_face', [op('deburr', 't4', {}, {}, { id: 'db1' }), op('face', 't5', {}, {}, { id: 'db2' })]);
 addCase('scallop_ball', [op('scallop', 't7', {}, { height: 0.05 })]);
 addCase('scallop_top', [op('scallop', 't7', {}, { height: 0.08, from: 'top', climb: false })]);
 addCase('scallop_bull', [op('scallop', 't8', {}, { height: 0.05, leave: 0.2, slopeFrom: 5 })]);
 addCase('scallop_flat', [op('scallop', 't1', {}, {})]);
 
-writeFileSync(process.argv[3], JSON.stringify({ regen, cases }));
-console.log(cases.length, 'cases,', JSON.stringify({ regen, cases }).length, 'bytes');
+writeFileSync(process.argv[3], JSON.stringify({ regen, tools: toolsOnce, cases }));
+console.log(cases.length, 'cases,', JSON.stringify({ regen, tools: toolsOnce, cases }).length, 'bytes');
