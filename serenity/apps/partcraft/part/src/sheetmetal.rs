@@ -1031,6 +1031,10 @@ pub const SHEET_BASE_017: [(&str, &str); 18] = [
 ];
 /// `SHEET_STARTS` of 0.17: the features that start a sheet.
 pub const SHEET_STARTS_017: [&str; 3] = ["sheetbase", "sheetloft", "sheetconvert"];
+/// `LOFT_OUTPUTS` (MW.1431).
+pub const LOFT_OUTPUTS: [&str; 2] = ["bends", "formed"];
+/// `PROJCUT_THROUGH` (MW.1801).
+pub const PROJCUT_THROUGH: [&str; 2] = ["all", "first"];
 /// `ROLL_UNROLL` (MW.1430).
 pub const ROLL_UNROLL: [&str; 3] = ["middle", "radius", "length"];
 /// `ROLL_AXES`.

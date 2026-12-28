@@ -69,7 +69,12 @@ fn run(fname: &str, i: &Value) -> Option<Value> {
                             None => Value::Null,
                         })
                         .collect();
-                    jv::obj(vec![("step", jv::num(p.step)), ("rule", p.rule.into()), ("shadow", sum_sh(&p.shadow)), ("back", Value::Array(back))])
+                    jv::obj(vec![
+                        ("step", jv::num(p.step)),
+                        ("rule", p.rule.into()),
+                        ("shadow", sum_sh(&p.shadow)),
+                        ("back", Value::Array(back)),
+                    ])
                 })
                 .collect();
             let es: Vec<Value> = edges.iter().map(|e| jv::obj(vec![("a", jv::pt2(e.a)), ("b", jv::pt2(e.b))])).collect();

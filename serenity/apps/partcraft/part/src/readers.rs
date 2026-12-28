@@ -1727,6 +1727,352 @@ pub fn read_sheet(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
     }
 }
 
+/// `bendPlaceOk(f)` of sheetmetal.js: the numbers of a shape pressed across a bend.
+fn bend_place_ok(f: &Value) -> bool {
+    crate::sheet_gusset::bend_ref_ok(f.get("bend"))
+        && num(f.get("from"), -1e5, 1e5)
+        && num(f.get("across"), -1e5, 1e5)
+        && jv::int(f.get("count")).is_some_and(|c| (1.0..=200.0).contains(&c))
+        && (jv::is_str(f.get("spacing"), "even") || num(f.get("spacing"), 0.1, 1e5))
+}
+
+/// `readSheet(f, g, c, R)` of 0.17: the sheet metal types as the 0.17 file reader takes them. The types whose reading did
+/// not change are read by [`read_sheet`]; the 0.17 additions are the `rule` tag, a bend's `bump`, the formed shapes of a
+/// body or across a bend, a round shell of `sheetconvert`, and `sheetloft`, `sheetroll`, `sheetgusset`, `sheetflatcut`
+/// and `sheetprojcut`.
+pub fn read_sheet_017(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
+    use crate::sheetmetal as sm;
+    let name = js::str_of(g.get("name"));
+    let need = |cond: bool, key: &str| if cond { Ok(()) } else { Err(err(key, &name)) };
+    let bad = "sheet.file.bad_values";
+    let lim = |k: &str, v: Option<&Value>| {
+        let (lo, hi) = sm::limit_017(k);
+        num(v, lo, hi)
+    };
+    let sketch_ref = || -> Result<Value, String> {
+        need(c.has(f.get("sketch")) && c.ty(f.get("sketch")) == Some("sketch"), "model.file.bad.its_sketch")?;
+        Ok(f.get("sketch").cloned().unwrap_or(Value::Null))
+    };
+    let sketch_or_null = || if jv::nullish(f.get("sketch")) { Ok(Value::Null) } else { sketch_ref() };
+    let edge_or_null = |e: Option<&Value>| -> Result<Value, String> { if jv::nullish(e) { Ok(Value::Null) } else { edge_ref(e, c) } };
+    let offsets = || -> Result<Value, String> {
+        need(
+            jv::as_arr(f.get("offsets")).is_some_and(|a| a.len() == 2 && a.iter().all(|o| lim("offset", Some(o)))),
+            "model.file.bad.its_offsets",
+        )?;
+        Ok(arr_copy(f.get("offsets")))
+    };
+    let table = || -> Result<Option<Value>, String> {
+        if jv::nullish(f.get("table")) {
+            return Ok(None);
+        }
+        Ok(Some(sm::clean_table(f.get("table")).ok_or_else(|| err("sheet.file.bad_table", &name))?))
+    };
+    let order = || -> Option<Value> {
+        if jv::nullish(f.get("bendOrder")) {
+            return None;
+        }
+        let o = sm::clean_bend_order(f.get("bendOrder"));
+        if o.is_empty() { None } else { Some(Value::Array(o.into_iter().map(Value::String).collect())) }
+    };
+    let rule = || crate::sheet_rules::clean_rule_tag(f.get("rule"));
+    let cp = |k: &str| f.get(k).cloned().unwrap_or(Value::Null);
+    let put = |g: &mut Value, kv: Vec<(&str, Value)>| {
+        for (k, v) in kv {
+            jv::set(g, k, v);
+        }
+    };
+    match jv::s(f, "type") {
+        "sheetbase" | "sheetbend" | "sheetconvert" => {
+            let ty = jv::s(f, "type").to_string();
+            // the numbers of a bend's bump are read after the rest of the bend, as the JS does
+            read_sheet(f, g, c)?;
+            if ty == "sheetbase" {
+                if let Some(r) = rule() {
+                    jv::set(g, "rule", r);
+                }
+            } else if ty == "sheetbend" {
+                if let Some(b) = f.get("bump").filter(|b| !b.is_null()) {
+                    let by_count = b.get("count").is_some();
+                    let (r0, r1) = sm::bump_range("radius");
+                    let (s0, s1) = sm::bump_range("step");
+                    let (c0, c1) = sm::bump_range("count");
+                    let ok = b.is_object()
+                        && num(b.get("radius"), r0, r1)
+                        && by_count != b.get("step").is_some()
+                        && if by_count {
+                            jv::int(b.get("count")).is_some() && num(b.get("count"), c0, c1)
+                        } else {
+                            num(b.get("step"), s0, s1)
+                        };
+                    need(ok, bad)?;
+                    let bump = if by_count {
+                        jv::obj(vec![("radius", cp_of(b, "radius")), ("count", cp_of(b, "count"))])
+                    } else {
+                        jv::obj(vec![("radius", cp_of(b, "radius")), ("step", cp_of(b, "step"))])
+                    };
+                    jv::set(g, "bump", bump);
+                }
+            } else {
+                if let Some(r) = rule() {
+                    jv::set(g, "rule", r);
+                }
+                if jv::truthy(f.get("round")) {
+                    jv::set(g, "round", true.into());
+                }
+                if jv::as_arr(f.get("rip")).is_some_and(|a| a.len() == 3 && a.iter().all(|x| jv::finite(Some(x)).is_some())) {
+                    jv::set(g, "rip", arr_copy(f.get("rip")));
+                }
+                if lim("gap", f.get("gap")) && jv::finite(f.get("gap")).is_some_and(|x| x > 0.0) {
+                    jv::set(g, "gap", cp("gap"));
+                }
+            }
+            Ok(true)
+        }
+        "sheetloft" => {
+            let prof = |k: &str| -> Result<Value, String> {
+                need(c.has(f.get(k)) && c.ty(f.get(k)) == Some("sketch"), "model.file.bad.its_sketch")?;
+                Ok(cp(k))
+            };
+            need(
+                lim("t", f.get("t"))
+                    && lim("r", f.get("r"))
+                    && lim("k", f.get("k"))
+                    && lim("tol", f.get("tol"))
+                    && in_list(f.get("output"), &sm::LOFT_OUTPUTS)
+                    && lim("t", f.get("reliefWidth")),
+                bad,
+            )?;
+            let (a, b) = (prof("a")?, prof("b")?);
+            let tb = table()?;
+            put(
+                g,
+                vec![
+                    ("a", a),
+                    ("b", b),
+                    ("tol", cp("tol")),
+                    ("output", cp("output")),
+                    ("reverse", jv::is_true(f.get("reverse")).into()),
+                    ("flipB", jv::is_true(f.get("flipB")).into()),
+                    ("t", cp("t")),
+                    ("r", cp("r")),
+                    ("k", cp("k")),
+                    ("reliefWidth", cp("reliefWidth")),
+                ],
+            );
+            if let Some(tb) = tb {
+                jv::set(g, "table", tb);
+            }
+            if let Some(o) = order() {
+                jv::set(g, "bendOrder", Value::Array(jv::arr(Some(&o)).to_vec()));
+            }
+            if let Some(r) = rule() {
+                jv::set(g, "rule", r);
+            }
+            if let Some(sm_) = f.get("seam").filter(|s| !s.is_null()) {
+                need(jv::is_obj_like(Some(sm_)) && num(sm_.get("at"), 0.0, 1.0) && lim("seamGap", sm_.get("gap")), bad)?;
+                jv::set(g, "seam", jv::obj(vec![("at", cp_of(sm_, "at")), ("gap", cp_of(sm_, "gap"))]));
+            }
+            for key in ["startA", "startB"] {
+                if let Some(v) = f.get(key).filter(|v| !v.is_null()) {
+                    need(num(Some(v), 0.0, 1.0), bad)?;
+                    jv::set(g, key, v.clone());
+                }
+            }
+            Ok(true)
+        }
+        "sheetroll" => {
+            need(
+                lim("rollAngle", f.get("angle"))
+                    && lim("rollGap", f.get("gap"))
+                    && lim("rollRadius", f.get("radius"))
+                    && lim("rollRadius", f.get("unrollR"))
+                    && lim("length", f.get("unrollL"))
+                    && in_list(f.get("unroll"), &sm::ROLL_UNROLL)
+                    && in_list(f.get("relief"), &["rect", "none"])
+                    && lim("t", f.get("reliefWidth")),
+                bad,
+            )?;
+            let mut axis = Value::Null;
+            if let Some(a) = f.get("axis").filter(|a| jv::truthy(Some(a))) {
+                need(jv::is_obj_like(Some(a)) && in_list(a.get("kind"), &sm::ROLL_AXES), bad)?;
+                axis = match jv::s(a, "kind") {
+                    "edge" => jv::obj(vec![("kind", "edge".into()), ("edge", edge_ref(a.get("edge"), c)?)]),
+                    "world" => {
+                        need(in_list(a.get("axis"), &["x", "y", "z"]), bad)?;
+                        jv::obj(vec![("kind", "world".into()), ("axis", cp_of(a, "axis"))])
+                    }
+                    "line" => {
+                        need(c.has(a.get("sketch")) && a.get("entity").and_then(Value::as_str).is_some_and(|e| js::len16(e) <= 40), bad)?;
+                        jv::obj(vec![("kind", "line".into()), ("sketch", cp_of(a, "sketch")), ("entity", cp_of(a, "entity"))])
+                    }
+                    _ => {
+                        need(c.has(a.get("feature")), bad)?;
+                        jv::obj(vec![("kind", cp_of(a, "kind")), ("feature", cp_of(a, "feature"))])
+                    }
+                };
+            }
+            let sk = sketch_or_null()?;
+            let edge = edge_or_null(f.get("edge"))?;
+            let offs = offsets()?;
+            put(
+                g,
+                vec![
+                    ("sketch", sk),
+                    ("axis", axis),
+                    ("edge", edge),
+                    ("angle", cp("angle")),
+                    ("reverse", jv::is_true(f.get("reverse")).into()),
+                    ("flip", jv::is_true(f.get("flip")).into()),
+                    ("gap", cp("gap")),
+                    ("radius", cp("radius")),
+                    ("offsets", offs),
+                    ("relief", cp("relief")),
+                    ("reliefWidth", cp("reliefWidth")),
+                    ("unroll", cp("unroll")),
+                    ("unrollR", cp("unrollR")),
+                    ("unrollL", cp("unrollL")),
+                ],
+            );
+            if f.get("t").is_some() {
+                need(
+                    lim("t", f.get("t")) && lim("r", f.get("r")) && lim("k", f.get("k")),
+                    "model.file.bad.its_thickness_radius_k_factor_or_depth",
+                )?;
+                let tb = table()?;
+                put(g, vec![("t", cp("t")), ("r", cp("r")), ("k", cp("k"))]);
+                if let Some(tb) = tb {
+                    jv::set(g, "table", tb);
+                }
+                if let Some(o) = order() {
+                    jv::set(g, "bendOrder", Value::Array(jv::arr(Some(&o)).to_vec()));
+                }
+                if let Some(r) = rule() {
+                    jv::set(g, "rule", r);
+                }
+            }
+            Ok(true)
+        }
+        "sheetform" => {
+            need(crate::sheet_form::form_numbers_ok_017(f), bad)?;
+            let place_bend = jv::is_str(f.get("place"), "bend");
+            let sketch = if place_bend && !jv::truthy(f.get("sketch")) { Value::Null } else { sketch_ref()? };
+            let face = if jv::nullish(f.get("face")) { Value::Null } else { face_ref(f.get("face"), c)? };
+            put(
+                g,
+                vec![
+                    ("sketch", sketch),
+                    ("face", face),
+                    ("shape", cp("shape")),
+                    ("diameter", cp("diameter")),
+                    ("depth", cp("depth")),
+                    ("top", cp("top")),
+                    ("length", cp("length")),
+                    ("width", cp("width")),
+                    ("height", cp("height")),
+                    ("angle", cp("angle")),
+                    ("flip", jv::is_true(f.get("flip")).into()),
+                ],
+            );
+            if jv::is_str(f.get("shape"), "knockout") {
+                put(g, vec![("tabs", cp("tabs")), ("tabWidth", cp("tabWidth")), ("offset", cp("offset"))]);
+            }
+            if jv::is_str(f.get("shape"), "body") {
+                let punch = match f.get("punch").filter(|p| !p.is_null()) {
+                    Some(p) => crate::sheet_punch::Punch::from_json(p).map_or_else(|| p.clone(), |q| q.to_json()),
+                    None => Value::Null,
+                };
+                put(g, vec![("punch", punch), ("form", cp("form"))]);
+            }
+            if place_bend {
+                need(bend_place_ok(f), bad)?;
+                put(
+                    g,
+                    vec![
+                        ("place", "bend".into()),
+                        ("bend", cp("bend")),
+                        ("from", cp("from")),
+                        ("across", cp("across")),
+                        ("count", cp("count")),
+                        ("spacing", cp("spacing")),
+                    ],
+                );
+            }
+            if jv::is_str(f.get("shape"), "own") {
+                let out_ok = match f.get("outline") {
+                    Some(Value::Null) => true,
+                    Some(Value::String(_)) => c.has(f.get("outline")) && c.ty(f.get("outline")) == Some("sketch"),
+                    _ => false,
+                };
+                need(out_ok, "model.file.bad.its_sketch")?;
+                let loops: Vec<Value> = jv::arr(f.get("loops"))
+                    .iter()
+                    .map(|l| {
+                        Value::Array(
+                            jv::arr(Some(l))
+                                .iter()
+                                .map(|p| {
+                                    let q = jv::arr(Some(p));
+                                    Value::Array(vec![q.first().cloned().unwrap_or(Value::Null), q.get(1).cloned().unwrap_or(Value::Null)])
+                                })
+                                .collect(),
+                        )
+                    })
+                    .collect();
+                put(
+                    g,
+                    vec![
+                        ("outline", cp("outline")),
+                        ("form", cp("form")),
+                        ("loops", Value::Array(loops)),
+                        ("lean", cp("lean")),
+                        ("open", cp("open")),
+                    ],
+                );
+            }
+            Ok(true)
+        }
+        "sheetgusset" => {
+            need(crate::sheet_gusset::gusset_numbers_ok(f), bad)?;
+            put(
+                g,
+                vec![
+                    ("bend", cp("bend")),
+                    ("style", cp("style")),
+                    ("width", cp("width")),
+                    ("reach", cp("reach")),
+                    ("count", cp("count")),
+                    ("from", cp("from")),
+                    ("spacing", cp("spacing")),
+                    ("flip", jv::is_true(f.get("flip")).into()),
+                ],
+            );
+            Ok(true)
+        }
+        "sheetflatcut" => {
+            let sk_ok = jv::nullish(f.get("sketch")) || f.get("sketch").is_some_and(Value::is_string);
+            let pc_ok = jv::nullish(f.get("piece")) || f.get("piece").and_then(Value::as_str).is_some_and(|s| js::len16(s) <= 80);
+            need(sk_ok && pc_ok, bad)?;
+            put(g, vec![("sketch", cp("sketch")), ("piece", cp("piece"))]);
+            Ok(true)
+        }
+        "sheetprojcut" => {
+            let sk_ok = jv::nullish(f.get("sketch")) || f.get("sketch").is_some_and(Value::is_string);
+            let through = if jv::nullish(f.get("through")) { Value::String("all".into()) } else { cp("through") };
+            let tol_ok = f.get("tol").is_none() || num(f.get("tol"), 0.001, 1.0);
+            need(sk_ok && in_list(Some(&through), &sm::PROJCUT_THROUGH) && tol_ok, bad)?;
+            let tol = if jv::nullish(f.get("tol")) { jv::num(0.005) } else { cp("tol") };
+            put(g, vec![("sketch", cp("sketch")), ("through", through), ("flip", jv::truthy(f.get("flip")).into()), ("tol", tol)]);
+            Ok(true)
+        }
+        _ => read_sheet(f, g, c),
+    }
+}
+
+fn cp_of(v: &Value, k: &str) -> Value {
+    v.get(k).cloned().unwrap_or(Value::Null)
+}
+
 /// `readRib(f, g, c)`.
 pub fn read_rib(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
     if jv::s(f, "type") != "rib" {
