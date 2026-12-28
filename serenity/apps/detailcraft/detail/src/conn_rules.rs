@@ -344,7 +344,7 @@ pub fn groove_of(p: &Value, pre: &str, t_: f64) -> Groove {
     let k = |s: &str| k_of(p, pre, s);
     let cjp = k("Joint") == 1.0;
     let pjp = k("Joint") == 2.0;
-    let bevel = if (cjp || pjp) && k("Bevel") > 0.0 { k("Bevel").max(ANGLE_RANGE[0]).min(ANGLE_RANGE[1]) } else { 0.0 };
+    let bevel = if (cjp || pjp) && k("Bevel") > 0.0 { k("Bevel").clamp(ANGLE_RANGE[0], ANGLE_RANGE[1]) } else { 0.0 };
     let dbl = bevel != 0.0 && k("Double") == 1.0;
     let root = if bevel != 0.0 { k("Root").min(GAP_MAX) } else { 0.0 };
     let lim = if dbl { t_ / 2.0 } else { t_ };
