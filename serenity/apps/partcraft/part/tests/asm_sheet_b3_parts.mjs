@@ -360,6 +360,47 @@ conv('conv_proj_cone', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }),
     out.push({ name: nm, part: JSON.parse(P.toJSON(part)) });
   }
 }
+// ---- a gusset on a bend that already has a shape on it (err.bend_other) or over a wall that is not whole (err.wall)
+{
+  const SH = await import(new URL('sheet-form.js', appDir).href);
+  const GU = await import(new URL('sheet-gusset.js', appDir).href);
+  const fxs = JSON.parse(readFileSync(new URL('./fixtures/sheet_mesh_installers.json', import.meta.url), 'utf8')).cases;
+  const plate = () => JSON.parse(JSON.stringify(fxs.find((c) => c.name === 'plate').part));
+  const flangeF = { id: 'f3', type: 'sheetflange', name: 'EdgeFlange1', edge: { faces: ['f2.end', 'f2.side:l1'], at: [50, 0, 2] }, angle: 90, length: 20, flip: false, offsets: [0, 0], relief: 'rect', reliefWidth: 2 };
+  const point = (id, at, plane = { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 0] }) => ({ id, type: 'sketch', name: id, plane, sketch: { seq: 99, entities: [{ id: id + 'q', type: 'point', x: at[0], y: at[1] }], constraints: [] } });
+  const square = (id, x0, y0, x1, y1) => {
+    const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], ents = [];
+    pts.forEach((a, i) => { const b = pts[(i + 1) % 4]; ents.push({ id: `${id}p${i}a`, type: 'point', x: a[0], y: a[1] }, { id: `${id}p${i}b`, type: 'point', x: b[0], y: b[1] }, { id: `${id}l${i}`, type: 'line', p1: `${id}p${i}a`, p2: `${id}p${i}b` }); });
+    return { id, type: 'sketch', name: id, plane: { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 10] }, sketch: { seq: 99, entities: ents, constraints: [] } };
+  };
+  const gus = (name, pre, over = {}) => {
+    const part = plate();
+    part.features.push(flangeF, ...pre, { id: 'f6', type: 'sheetgusset', name: 'Gusset1', ...GU.gussetDefaults(), bend: 'f3.0', ...over });
+    let r;
+    try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; }
+    const last = [...r.results].pop();
+    console.log(name, last[1].status, last[1].message || '');
+    out.push({ name, part: JSON.parse(P.toJSON(part)) });
+  };
+  const onBend = (shape, extra = {}) => ({ id: 'f5', type: 'sheetform', name: 'BendForm', sketch: null, face: null, ...SH.formDefaults(shape), ...SH.bendPlaceDefaults(), bend: 'f3.0', ...extra });
+  const onWall = (shape, at) => [point('s5', at), { id: 'f5', type: 'sheetform', name: 'Form1', sketch: 's5', face: null, ...SH.formDefaults(shape) }];
+  const at13 = { spacing: 10, from: 13, reach: 4 };
+  gus('gus_bend_other', [onBend('dimple')], at13);
+  gus('gus_bend_other_louver', [onBend('louver', { count: 2 })], at13);
+  for (const [i, at] of [18.5, 18.9, 8.1, 14].entries()) gus('gus_bend_other_edge' + i, [onBend('dimple')], { spacing: 10, from: at, reach: 4 });
+  gus('gus_bend_other_two', [onBend('dimple', { count: 2, from: 5 })], { count: 2, spacing: 10, from: 8, reach: 4 });
+  gus('gus_bend_clear', [onBend('dimple')], { reach: 4 });
+  gus('gus_bend_clear_edge', [onBend('dimple')], { spacing: 10, from: 19, reach: 4 });
+  gus('gus_bend_clear_far', [onBend('dimple')], { spacing: 10, from: 60, reach: 4 });
+  gus('gus_wall_form', onWall('dimple', [50, 11]));
+  gus('gus_wall_form_edge', onWall('dimple', [55, 11]));
+  gus('gus_wall_form_far', onWall('dimple', [20, 25]));
+  gus('gus_wall_knockout', onWall('knockout', [50, 11]));
+  gus('gus_wall_cut', [square('s5', 46, 1, 54, 6), { id: 'f5', type: 'sheetprojcut', name: 'Proj1', sketch: 's5', through: 'all', flip: false, tol: 0.005 }]);
+  gus('gus_wall_cut_edge', [square('s5', 52, 2, 60, 6), { id: 'f5', type: 'sheetprojcut', name: 'Proj1', sketch: 's5', through: 'all', flip: false, tol: 0.005 }]);
+  gus('gus_wall_cut_far', [square('s5', 10, 20, 15, 30), { id: 'f5', type: 'sheetprojcut', name: 'Proj1', sketch: 's5', through: 'all', flip: false, tol: 0.005 }]);
+  gus('gus_wall_round', onWall('dimple', [50, 11]), { style: 'round' });
+}
 // ---- b2 parts that stand on the cut features (a flat cut, a projected cut), rebuilt as they are
 {
   const cases = JSON.parse(readFileSync(new URL('./fixtures/sheet_b2_parts.json', import.meta.url), 'utf8')).cases;
