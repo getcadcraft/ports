@@ -146,6 +146,7 @@ pub mod nurbs_construct;
 pub mod nurbs_continuity;
 pub mod nurbs_curve;
 pub mod nurbs_fit;
+pub mod nurbs_formula;
 pub mod nurbs_reverse;
 pub mod nurbs_solid;
 pub mod nurbs_surface;
