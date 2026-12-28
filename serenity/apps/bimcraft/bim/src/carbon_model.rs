@@ -87,11 +87,17 @@ pub struct ElementRecord {
     pub factor_id: Option<String>,
     /// the element is the parent of an assembly (skipped unless it has its own Qto volume)
     pub is_parent: bool,
+    /// MW.1522: what cutting solids added to the element, `(material, volume m3)`: it counts under that material
+    pub added: Vec<(String, f64)>,
+    /// MW.1178: the cost recipe of the element's size (its type object)
+    pub recipe: Option<crate::family_recipe::Recipe>,
 }
 
 fn skipped_class(cls: &str) -> bool {
-    regex::Regex::new(r"^IFC(OPENINGELEMENT|OPENINGSTANDARDCASE|VIRTUALELEMENT|ANNOTATION|GRID|SPACE|SITE|BUILDINGSTOREY|BUILDING)$")
-        .is_ok_and(|rx| rx.is_match(cls))
+    regex::Regex::new(
+        r"^IFC(OPENINGELEMENT|OPENINGSTANDARDCASE|PROJECTIONELEMENT|VIRTUALELEMENT|ANNOTATION|GRID|SPACE|SITE|BUILDINGSTOREY|BUILDING)$",
+    )
+    .is_ok_and(|rx| rx.is_match(cls))
 }
 
 /// `readElements(w, { geometry })`'s per-element core: an ElementRecord becomes a carbon Item (or None when skipped).
@@ -108,7 +114,6 @@ pub fn element_item(e: &ElementRecord, geometry: bool) -> Option<Item> {
     if volume.is_none()
         && geometry
         && let Some(g) = e.geometry_volume.filter(|g| g.is_finite())
-        && g > 0.0
     {
         volume = Some(g);
         qsource = "geometry";
@@ -119,10 +124,20 @@ pub fn element_item(e: &ElementRecord, geometry: bool) -> Option<Item> {
     let area = first_positive(&e.qto, &AREA_NAMES);
     let length = first_positive(&e.qto, &LEN_NAMES);
     let mats = if e.materials.is_empty() { vec![MaterialShare { name: String::new(), share: 1.0 }] } else { e.materials.clone() };
-    let parts = mats
+    // MW.1522: the cutters' volume is in the element's NetVolume; it counts under the material of the layer the cutter was put in
+    let added: &[(String, f64)] = if volume.is_some() { &e.added } else { &[] };
+    let own = volume.map(|v| (v - added.iter().map(|a| a.1).sum::<f64>()).max(0.0));
+    let mut parts: Vec<Part> = mats
         .iter()
-        .map(|m| Part { material: m.name.clone(), volume: volume.map(|v| v * m.share), area, length, count: Some(1.0), mass: None })
+        .map(|m| Part { material: m.name.clone(), volume: own.map(|v| v * m.share), area, length, count: Some(1.0), mass: None })
         .collect();
+    for a in added {
+        if let Some(same) = parts.iter_mut().find(|p| p.material == a.0) {
+            same.volume = Some(same.volume.unwrap_or(f64::NAN) + a.1);
+        } else {
+            parts.push(Part { material: a.0.clone(), volume: Some(a.1), area: None, length: None, count: Some(0.0), mass: None });
+        }
+    }
     Some(Item {
         guid: e.guid.clone(),
         cls: e.cls.clone(),
@@ -332,6 +347,7 @@ mod tests {
                 geometry_volume: None,
                 factor_id: None,
                 is_parent: false,
+                ..ElementRecord::default()
             },
             ElementRecord {
                 id: "2".into(),

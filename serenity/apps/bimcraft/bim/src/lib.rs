@@ -190,6 +190,7 @@ pub mod xml;
 // FP19 slice f: views, sheets, plans (JavaScript 0.17.0)
 pub mod cost5d;
 pub mod coves_shape;
+pub mod curves_ifc;
 pub mod depth_cue;
 pub mod explode_read;
 pub mod explode_split;

@@ -16,7 +16,8 @@ use crate::carbon_model::{
 use crate::draw::writer::{Row, W};
 use crate::wapi::{JV, P};
 
-const SKIP: &str = r"^IFC(OPENINGELEMENT|OPENINGSTANDARDCASE|VIRTUALELEMENT|ANNOTATION|GRID|SPACE|SITE|BUILDINGSTOREY|BUILDING)$";
+const SKIP: &str =
+    r"^IFC(OPENINGELEMENT|OPENINGSTANDARDCASE|PROJECTIONELEMENT|VIRTUALELEMENT|ANNOTATION|GRID|SPACE|SITE|BUILDINGSTOREY|BUILDING)$";
 const IN: f64 = 25.4;
 
 fn pstr(v: &JV) -> String {
@@ -164,6 +165,12 @@ pub fn materials_of(w: &mut W, def: Option<Id>, depth: usize) -> R<Vec<crate::ca
 /// `productTriangles` + `meshVolume` for one element: its closed mesh volume in m³.
 fn geometry_volume(w: &mut W, id: Id) -> Option<f64> {
     let ops = cc_io_ifc::geo::bool_ops::ManifoldOps;
+    // a circle, a tube or a round hole: its profile says the true volume, the mesh has flat sides
+    if let Ok(mut geo) = cc_io_ifc::geo::geometry::Geometry::new(&w.api.f, &ops) {
+        if let Some(r) = crate::curves_ifc::exact_round(&mut geo, id) {
+            return Some(r.volume);
+        }
+    }
     let (pos, idx) = {
         let mut geo = cc_io_ifc::geo::geometry::Geometry::new(&w.api.f, &ops).ok()?;
         crate::libitem::ifc::product_triangles(Some(&mut geo), id, w.unit_mm)
@@ -220,6 +227,21 @@ pub fn read_element_records(w: &mut W, geometry: bool) -> R<Vec<ElementRecord>> 
     for id in w.api.ids("IFCBUILDINGSTOREY", false) {
         storey_name.insert(id as u64, line_name(w, id)?);
     }
+    // MW.1522: what a cutting solid adds to an element is in its NetVolume, and counts under the material of the layer it was put in
+    let mut added_to: std::collections::HashMap<u64, Vec<(String, f64)>> = std::collections::HashMap::new();
+    for rid in w.api.ids("IFCRELPROJECTSELEMENT", false) {
+        let Some(r) = w.line(rid)? else { continue };
+        let (Some(host), Some(part)) = (r.a("RelatingElement").href(), r.a("RelatedFeatureElement").href()) else { continue };
+        let Some(ps) = w.read_pset(part as Id, "CadCraft_CutterOpening").ok().flatten() else { continue };
+        let volume = ps.get("Volume").map_or(f64::NAN, P::number);
+        if !(volume > 0.0) {
+            continue;
+        }
+        let material = ps.get("Material").filter(|m| m.truthy()).map(P::string).unwrap_or_default();
+        added_to.entry(host as u64).or_default().push((material, volume));
+    }
+    // MW.1178: the cost recipe of each size (its type object), read once
+    let mut recipes: std::collections::HashMap<u64, Option<crate::family_recipe::Recipe>> = std::collections::HashMap::new();
     let mut out: Vec<ElementRecord> = Vec::new();
     for id in w.api.ids("IFCELEMENT", true) {
         let Some(l) = w.line(id)? else { continue };
@@ -233,7 +255,8 @@ pub fn read_element_records(w: &mut W, geometry: bool) -> R<Vec<ElementRecord>> 
         }
         let mut mats = materials_of(w, mat_of.get(&(id as u64)).copied(), 0)?;
         if mats.is_empty() {
-            mats = materials_of(w, type_of.get(&(id as u64)).copied(), 0)?;
+            let of_type = type_of.get(&(id as u64)).and_then(|t| mat_of.get(&(*t as u64))).copied();
+            mats = materials_of(w, of_type, 0)?;
         }
         let mut geo_vol = None;
         if first_positive(&qto, &VOL_NAMES).is_none() && geometry {
@@ -255,10 +278,67 @@ pub fn read_element_records(w: &mut W, geometry: bool) -> R<Vec<ElementRecord>> 
             geometry_volume: geo_vol,
             factor_id,
             is_parent: parents.contains(&(id as u64)),
+            added: added_to.get(&(id as u64)).cloned().unwrap_or_default(),
+            recipe: match type_of.get(&(id as u64)) {
+                None => None,
+                Some(t) => match recipes.get(&(*t as u64)) {
+                    Some(r) => r.clone(),
+                    None => {
+                        let r = read_recipe(w, *t)?;
+                        recipes.insert(*t as u64, r.clone());
+                        r
+                    }
+                },
+            },
         });
     }
     let _ = (AREA_NAMES, LEN_NAMES, IN);
     Ok(out)
+}
+
+/// `readRecipe(w, typeId)`: the cost recipe in the type object's own property set `CadCraft_CostRecipe` (property `Recipe`), or None.
+pub fn read_recipe(w: &mut W, type_id: Id) -> R<Option<crate::family_recipe::Recipe>> {
+    let Some(t) = w.line(type_id)? else { return Ok(None) };
+    for h in t.a("HasPropertySets").hrefs() {
+        let Some(ps) = w.line(h)? else { continue };
+        if ps.a("Name").val().string() != crate::family_recipe::RECIPE_PSET {
+            continue;
+        }
+        for p in ps.a("HasProperties").hrefs() {
+            let Some(prop) = w.line(p)? else { continue };
+            let src = prop.a("NominalValue").val();
+            if prop.a("Name").val().string() != "Recipe" {
+                continue;
+            }
+            let P::Str(_) = src else { continue };
+            let text = src.string();
+            if crate::js::len16(&text) > crate::family_recipe::LIMIT_JSON {
+                continue;
+            }
+            return Ok(crate::family_recipe::read_recipe_text(&text));
+        }
+    }
+    Ok(None)
+}
+
+/// `readElements(w, { geometry })` as the 5D reads it: every element with its express id, parts and cost recipe.
+pub fn read_cost_items(w: &mut W, geometry: bool) -> R<Vec<crate::cost5d::CostItem>> {
+    let records = read_element_records(w, geometry)?;
+    Ok(records
+        .iter()
+        .filter_map(|e| {
+            let it = crate::carbon_model::element_item(e, geometry)?;
+            Some(crate::cost5d::CostItem {
+                id: e.id.parse::<i64>().unwrap_or(0),
+                guid: it.guid,
+                name: it.name,
+                cls: it.cls,
+                storey: it.storey,
+                parts: it.parts,
+                recipe: e.recipe.clone(),
+            })
+        })
+        .collect())
 }
 
 /// `readElements(w, { geometry })` as carbon items.
