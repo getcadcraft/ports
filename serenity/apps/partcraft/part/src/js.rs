@@ -202,6 +202,10 @@ pub fn log10(x: f64) -> f64 {
 pub fn pow(a: f64, b: f64) -> f64 {
     a.jpow(b)
 }
+/// `Math.abs`.
+pub fn abs(x: f64) -> f64 {
+    x.abs()
+}
 /// `Math.sqrt`.
 pub fn sqrt(x: f64) -> f64 {
     x.sqrt()

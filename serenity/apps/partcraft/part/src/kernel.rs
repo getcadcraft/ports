@@ -77,6 +77,14 @@ pub struct Out {
     pub solve: Option<Value>,
     /// `out.info`: what a feature tells about itself (sheet metal legs, up-to lengths, formed shapes).
     pub info: Option<Value>,
+    /// A tool made from a mesh with a face id per triangle (D7.49: `tool.oid` and `tool.faceHint`): the number of surfaces of
+    /// the flat faces it lists. Its tools are kept as they are (not made original again) so that the face ids stay.
+    pub face_hint: Option<usize>,
+    /// manifold original ids of solids the feature made and built into the body itself (a bend moves the body's own
+    /// pieces): the feature they belong to (`ctx.origin.set(id, f.id)`).
+    pub origin_ids: Vec<i32>,
+    /// `out.body`: a feature that hands back the body itself (a form from a body leaves the punch's body out).
+    pub body: Option<H>,
 }
 
 /// The rebuild's working state (`ctx`).
@@ -100,6 +108,8 @@ pub struct Ctx<'a> {
     /// `ctx.sheetmetal`: feature id → the sheet state after that feature (sheet-mesh.js features).
     pub sheetmetal: OMap<Value>,
     pub tool_surfs: HashMap<i32, Value>,
+    /// manifold original id → the surface count of a body made from a mesh (`faceHintsOf`, D7.49).
+    pub face_hints: HashMap<i32, usize>,
     pub edge_surfs: Vec<Value>,
     pub solve_info: Option<Value>,
     tool_count: usize,
@@ -128,6 +138,7 @@ impl<'a> Ctx<'a> {
             threads: OMap::new(),
             sheetmetal: OMap::new(),
             tool_surfs: HashMap::new(),
+            face_hints: HashMap::new(),
             edge_surfs: Vec::new(),
             solve_info: None,
             tool_count: 0,
@@ -500,7 +511,8 @@ pub fn body_faces(ctx: &Ctx) -> Option<BodyFaces> {
     let gm = body.get_mesh();
     let (mesh, tri_tool, lists, lists_json) = mesh_and_tools(&gm, &ctx.tool_surfs);
     let ord = crate::lineage::order_of(ctx.part);
-    let named = mf::named_faces(&mesh, &tri_tool, &lists, ctx.resolution_or64(), Some(&ord));
+    let named =
+        mf::named_faces_hinted(&mesh, &tri_tool, &lists, ctx.resolution_or64(), Some(&ord), face_hints_of(&gm, &ctx.face_hints).as_deref());
     *ctx.last_named.borrow_mut() = Some(NamedCall {
         positions: mesh.positions.clone(),
         indices: mesh.indices.clone(),
@@ -509,6 +521,32 @@ pub fn body_faces(ctx: &Ctx) -> Option<BodyFaces> {
         segments: ctx.resolution_or64(),
     });
     Some(BodyFaces { mesh, named })
+}
+
+/// `faceHintsOf(gm, hints)`: triangles of a body made from a mesh (D7.49) know their flat face from manifold's faceID: below the
+/// tool's surface count it is that surface, above it a triangle on no surface (-1); -2 = not known.
+fn face_hints_of(gm: &cc_manifold::Mesh, hints: &HashMap<i32, usize>) -> Option<Vec<i32>> {
+    if hints.is_empty() {
+        return None;
+    }
+    let runs = &gm.run_index;
+    let mut out: Option<Vec<i32>> = None;
+    for r in 0..runs.len().saturating_sub(1) {
+        let id = gm.run_original_id.get(r).map_or(-1, |&x| x.cast_signed());
+        let Some(&k) = hints.get(&id) else { continue };
+        if gm.face_id.is_empty() {
+            continue;
+        }
+        let o = out.get_or_insert_with(|| vec![-2; gm.tri_verts.len() / 3]);
+        let (a, b) = (runs.get(r).copied().unwrap_or(0) / 3, runs.get(r.saturating_add(1)).copied().unwrap_or(0) / 3);
+        for ti in a..b {
+            let f = gm.face_id.get(ti as usize).copied().unwrap_or(u32::MAX) as usize;
+            if let Some(x) = o.get_mut(ti as usize) {
+                *x = if f < k { i32::try_from(f).unwrap_or(-1) } else { -1 };
+            }
+        }
+    }
+    out
 }
 
 /// The mesh (positions as f32 values), each triangle's tool list index and the lists, from a result mesh.
@@ -1749,7 +1787,7 @@ pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
 
 #[allow(clippy::too_many_arguments)]
 fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, String>, fid: &str, r: &mut Value) -> FR<()> {
-    let out = match ty {
+    let mut out = match ty {
         "sketch" => feat_sketch(f, ctx)?,
         "extrude" => feat_extrude(f, ctx)?,
         "revolve" => feat_revolve(f, ctx)?,
@@ -1779,6 +1817,14 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetmiter" => crate::sheet_mesh::sheet_miter(f, ctx)?,
         "sheetjoin" => crate::sheet_mesh::sheet_join(f, ctx)?,
         "sheetseam" => crate::sheet_mesh::sheet_seam(f, ctx)?,
+        "sheetgusset" => crate::sheet_gusset_mesh::sheet_gusset(f, ctx)?,
+        "sheetloft" => crate::sheet_loft_mesh::sheet_loft(f, ctx)?,
+        "sheetrip" => crate::sheet_rip_mesh::sheet_rip(f, ctx)?,
+        "sheetbend" => crate::sheet_bend_mesh::sheet_bend(f, ctx)?,
+        "sheetroll" => crate::sheet_roll_mesh::sheet_roll(f, ctx)?,
+        "sheetform" => crate::sheet_form_mesh::sheet_form(f, ctx)?,
+        "sheetcorner" => crate::sheet_corner_mesh::sheet_corner(f, ctx)?,
+        "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
     };
     if let Some(s) = out.solve {
@@ -1793,11 +1839,22 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
     if let Some(i) = out.info {
         jv::set(r, "info", i);
     }
+    if let Some(b) = out.body.take() {
+        ctx.body = Some(b);
+    }
+    for oid in &out.origin_ids {
+        origin.insert(*oid, fid.to_string());
+    }
     let Some(tools) = out.tools else { return Ok(()) };
+    let hint = out.face_hint;
     let mut placed = Vec::with_capacity(tools.len());
     for tl in tools {
-        let m = ctx.t(tl.m.as_original());
-        let oid = m.original_id();
+        let m = if hint.is_some() { Rc::clone(&tl.m) } else { ctx.t(tl.m.as_original()) };
+        // a tool made from a mesh is not an original until it is built into a body: its one run carries the id
+        let oid = if hint.is_some() { m.get_mesh().run_original_id.first().map_or(-1, |&x| x.cast_signed()) } else { m.original_id() };
+        if let Some(k) = hint {
+            ctx.face_hints.insert(oid, k);
+        }
         origin.insert(oid, fid.to_string());
         if let Some(s) = &tl.surfs {
             ctx.tool_surfs.insert(oid, s.clone());
@@ -1882,7 +1939,14 @@ fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
             ("bbox", jv::obj(vec![("min", jv::pt3(mn)), ("max", jv::pt3(mx))])),
         ]);
         let ord = crate::lineage::order_of(ctx.part);
-        let named = mf::named_faces(&m, &tri_tool, &lists, ctx.resolution_or64(), Some(&ord));
+        let named = mf::named_faces_hinted(
+            &m,
+            &tri_tool,
+            &lists,
+            ctx.resolution_or64(),
+            Some(&ord),
+            face_hints_of(&gm, &ctx.face_hints).as_deref(),
+        );
         *ctx.last_named.borrow_mut() = Some(NamedCall {
             positions: m.positions.clone(),
             indices: m.indices.clone(),

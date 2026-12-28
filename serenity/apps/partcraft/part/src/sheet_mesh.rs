@@ -363,7 +363,7 @@ pub fn sheet_of(part: &Value, i: Option<usize>) -> Option<Value> {
     for j in (0..=start).rev() {
         let Some(f) = feats.get(j) else { continue };
         let ty = f.get("type").and_then(Value::as_str).unwrap_or("");
-        if SHEET_STARTS.contains(&ty) && !jv::truthy(f.get("suppressed")) {
+        if crate::sheetmetal::SHEET_STARTS_017.contains(&ty) && !jv::truthy(f.get("suppressed")) {
             return Some(f.clone());
         }
     }
@@ -1672,7 +1672,7 @@ fn loops_json(loops: &[Vec<P2>]) -> Value {
 }
 
 /// `bodyFaces(ctx)` in the shape brep.js and sheet-mesh.js read it: `{ faces, edges }` as namedFaces gives them.
-fn body_json(b: &kernel::BodyFaces) -> Value {
+pub(crate) fn body_json(b: &kernel::BodyFaces) -> Value {
     jv::obj(vec![
         ("faces", Value::Array(b.named.faces.iter().map(meshfaces::FaceRec::to_json).collect())),
         ("edges", Value::Array(b.named.edges.iter().map(meshfaces::EdgeRec::to_json).collect())),
