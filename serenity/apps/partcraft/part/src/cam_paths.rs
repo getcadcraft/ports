@@ -251,14 +251,14 @@ pub fn frame_key(ph: &Value) -> String {
     }
 }
 
-/// `segments(paths, start)`: straight and arc segments of a program, canned cycles expanded:
-/// `[{k rapid|feed|arc, a, b, c?, sw?, f, op, fr?, copy?, ta?, was?}]`.
+/// `segments(paths, start)` (0.17.0): straight and arc segments of a program, canned cycles expanded:
+/// `[{k rapid|feed|arc, a, b, c?, sw?, f, op, fr?, copy?, ta?, was?, halt?, tap?}]`. A dwell or a spindle stop marks the next
+/// segment `halt`, and the feeds of a tapping cycle are marked `tap` (MW.1757).
 pub fn segments(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, PathError> {
-    segments_with(paths, start, false)
+    segments_with(paths, start, true)
 }
 
-/// `segments(paths, start)` as 0.17.0 has it: a dwell or a spindle stop marks the next segment `halt`, and the feeds of a
-/// tapping cycle are marked `tap` (MW.1757). [`segments`] stays as 0.16.0 had it, which `tests/cam_paths_oracle.rs` checks.
+/// The same as [`segments`] (kept for the callers that named the 0.17.0 form).
 pub fn segments_017(paths: &[Value], start: Option<&Value>) -> Result<Vec<Value>, PathError> {
     segments_with(paths, start, true)
 }
