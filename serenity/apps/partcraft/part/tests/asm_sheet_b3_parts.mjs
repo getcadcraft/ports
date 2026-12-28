@@ -232,6 +232,79 @@ conv('flat_round_edge', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', 
 conv('flat_round_cone', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }), () => true, flatSketch((s0) => S.addCircle(s0, [40, 5], 3)));
 conv('flat_round_cone2', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }), () => true, flatSketch((s0) => S.addCircle(s0, [40, -5], 3)));
 conv('flat_round_two', shell(TUBE, 180), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, (part, cf) => { flatSketch((s0) => loop(s0, [[10, 5], [20, 5], [20, 15], [10, 15]]))(part, cf); flatSketch((s0) => S.addCircle(s0, [40, 20], 4))(part, cf); });
+// ---- the projected cut: the plate and the bent part of the mesh installer fixtures, a sketch plane over them, a cut through all
+{
+  const fxs = JSON.parse(readFileSync(new URL('./fixtures/sheet_mesh_installers.json', import.meta.url), 'utf8')).cases;
+  const get = (n) => JSON.parse(JSON.stringify(fxs.find((c) => c.name === n).part));
+  const b2 = JSON.parse(readFileSync(new URL('./fixtures/sheet_b2_parts.json', import.meta.url), 'utf8')).cases;
+  const get2 = (n) => JSON.parse(JSON.stringify(b2.find((c) => c.name === n).part));
+  const skE = (id, plane, lines, circles = []) => {
+    const ents = [];
+    lines.forEach(([a, b], i) => { ents.push({ id: `${id}p${i}a`, type: 'point', x: a[0], y: a[1] }, { id: `${id}p${i}b`, type: 'point', x: b[0], y: b[1] }, { id: `${id}l${i}`, type: 'line', p1: `${id}p${i}a`, p2: `${id}p${i}b` }); });
+    circles.forEach(([c, r], i) => { ents.push({ id: `${id}c${i}p`, type: 'point', x: c[0], y: c[1] }, { id: `${id}c${i}`, type: 'circle', c: `${id}c${i}p`, r }); });
+    return { id, type: 'sketch', name: id, plane, sketch: { seq: 99, entities: ents, constraints: [] } };
+  };
+  const rc = (id, plane, x0, y0, x1, y1, circles = []) => { const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; return skE(id, plane, pts.map((q, i) => [q, pts[(i + 1) % 4]]), circles); };
+  const UP = { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 10] };
+  const SIDE = { kind: 'fixed', n: [0, 1, 0], o: [0, -10, 0] };
+  const pj = (name, part, sk, extra = {}) => {
+    part.features.push(sk, { id: 'f6', type: 'sheetprojcut', name: 'Proj1', sketch: sk.id, through: 'all', flip: false, tol: 0.005, ...extra });
+    let r;
+    try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; }
+    const last = [...r.results].pop();
+    console.log(name, last[1].status, last[1].message || JSON.stringify(last[1].info).slice(0, 120));
+    out.push({ name, part: JSON.parse(P.toJSON(part)) });
+  };
+  pj('proj_plate', get('plate'), rc('s7', UP, 20, 10, 40, 30));
+  pj('proj_plate_flip', get('plate'), rc('s7', UP, 20, 10, 40, 30), { flip: true });
+  pj('proj_plate_circle', get('plate'), skE('s7', UP, [], [[[50, 25], 8]]));
+  pj('proj_plate_circle_flip', get('plate'), skE('s7', UP, [], [[[50, 25], 8]]), { flip: true });
+  pj('proj_plate_first', get('plate'), rc('s7', UP, 20, 10, 40, 30), { through: 'first' });
+  pj('proj_plate_tol', get('plate'), rc('s7', UP, 20, 10, 40, 30), { tol: 0.1 });
+  pj('proj_plate_ring', get('plate'), (() => { const a = rc('s7', UP, 10, 5, 60, 40); const b = rc('s8', UP, 20, 15, 40, 30); a.sketch.entities.push(...b.sketch.entities.map((e) => ({ ...e, id: 'q' + e.id, ...(e.p1 ? { p1: 'q' + e.p1, p2: 'q' + e.p2 } : {}) }))); return a; })());
+  pj('proj_plate_two', get('plate'), rc('s7', UP, 20, 10, 40, 30, [[[70, 25], 6]]));
+  pj('proj_plate_off', get('plate'), rc('s7', UP, 200, 100, 240, 130));
+  pj('proj_plate_edge', get('plate'), rc('s7', UP, 90, 40, 130, 70));
+  pj('proj_plate_tilt', get('plate'), rc('s7', { kind: 'fixed', n: [0.3, 0, 1], o: [0, 0, 10] }, 20, 10, 40, 30));
+  pj('proj_plate_nosketch', get('plate'), rc('s7', UP, 20, 10, 40, 30), { sketch: null });
+  const XP = { kind: 'fixed', n: [1, 0, 0], o: [100, 0, 0] };
+  const YP = { kind: 'fixed', n: [0, 1, 0], o: [0, -10, 0] };
+  const YQ = { kind: 'fixed', n: [0, 1, 0], o: [0, 100, 0] };
+  let ci = 0;
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    pj('proj_bent_y' + ci, get('bent'), skE('s7', YP, [], [[[60 * (sx > 0 ? 1 : -1), 20 * sz], 6]]));
+    pj('proj_bent_x' + ci, get('bent'), skE('s7', XP, [], [[[20 * sx, 20 * sz], 6]]));
+    pj('proj_bent_xflip' + ci, get('bent'), skE('s7', XP, [], [[[20 * sx, 20 * sz], 6]]), { flip: true });
+    ci++;
+  }
+  pj('proj_bent_wide', get('bent'), rc('s7', YP, 40, -30, 80, 30));
+  pj('proj_bent_wide_first', get('bent'), rc('s7', YP, 40, -30, 80, 30), { through: 'first' });
+  pj('proj_bent_wide_flip', get('bent'), rc('s7', YQ, 40, -30, 80, 30), { flip: true });
+  pj('proj_bent_wallrect', get('bent'), rc('s7', XP, -30, -30, -10, -10));
+  pj('proj_bent_wallrect2', get('bent'), rc('s7', XP, 10, 10, 30, 30));
+  pj('proj_bent_wallrect3', get('bent'), rc('s7', XP, 10, -30, 30, -10));
+  pj('proj_bent_wallrect4', get('bent'), rc('s7', XP, -30, 10, -10, 30));
+  pj('proj_bent_diag', get('bent'), rc('s7', { kind: 'fixed', n: [1, 1, 0], o: [100, 100, 0] }, -30, -30, 30, 30));
+  pj('proj_bent_diag2', get('bent'), rc('s7', { kind: 'fixed', n: [1, -1, 0], o: [100, -100, 0] }, -30, -30, 30, 30));
+  pj('proj_form', get2('form_dimple'), rc('s7', UP, 20, 10, 60, 40));
+  pj('proj_form_off', get2('form_dimple'), rc('s7', UP, 5, 5, 15, 15));
+  pj('proj_gusset', get2('gusset'), rc('s7', { kind: 'fixed', n: [0, 1, 0], o: [0, -10, 0] }, 40, 0, 60, 15));
+  pj('proj_loft', get2('loft_rects'), rc('s7', UP, -10, -5, 10, 5));
+  pj('proj_roll', get2('roll'), rc('s7', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 100] }, 0, 0, 30, 30));
+  pj('proj_roll2_cone', get2('roll2_cone'), rc('s7', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 100] }, 0, 0, 30, 30));
+  pj('proj_flange', get2('onbend_form'), rc('s7', { kind: 'fixed', n: [1, 0, 0], o: [100, 0, 0] }, 0, 0, 30, 30));
+  pj('proj_flange_circle', get2('onbend_form'), skE('s7', { kind: 'fixed', n: [1, 0, 0], o: [100, 0, 0] }, [], [[[10, 10], 4]]));
+  for (const nm of ['roll2_cone', 'roll2_axis_tilt', 'roll2_arc', 'roll2_chain']) { try { get2(nm); } catch { console.log('missing b2', nm); } }
+}
+// ---- a rolled tube taken from its solid, then a projected cut across it
+conv('conv_proj_tube', shell(TUBE, 270), (r) => ({ face: radial(r, 'cylinder', true) }), () => true, (part) => {
+  const sk = sketchOn(part, (s0) => loop(s0, [[-6, 10], [6, 10], [6, 20], [-6, 20]]), { kind: 'base', name: 'top' });
+  P.addFeature(part, 'sheetprojcut', { sketch: sk.id, through: 'all', flip: false, tol: 0.005 });
+});
+conv('conv_proj_cone', shell(CONE, 270), (r) => ({ face: kindFace(r, 'cone') }), () => true, (part) => {
+  const sk = sketchOn(part, (s0) => S.addCircle(s0, [14, 10], 3), { kind: 'base', name: 'top' });
+  P.addFeature(part, 'sheetprojcut', { sketch: sk.id, through: 'all', flip: true, tol: 0.005 });
+});
 // ---- b2 parts that stand on the cut features (a flat cut, a projected cut), rebuilt as they are
 {
   const cases = JSON.parse(readFileSync(new URL('./fixtures/sheet_b2_parts.json', import.meta.url), 'utf8')).cases;

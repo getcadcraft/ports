@@ -139,12 +139,13 @@ fn rebuilt_hash(part: &Value, loose: bool, geom: bool, order: bool) -> String {
 const HASHES: &str = include_str!("data/sheet_b3_install_hashes.json");
 
 /// The name prefixes of the cases whose installer is ported: the others of the fixture wait for theirs.
-const BUILT: [&str; 3] = ["conv_", "flat_", "b2_"];
+const BUILT: [&str; 4] = ["conv_", "flat_", "b2_", "proj_"];
 
 /// Cases that stand on a solid not yet built the way the JS builds it (a bend or jog strip with its hair-thin stubs, a shape pressed on
 /// a bend): they are compared when those are fixed (listed in the report).
-const PENDING: [&str; 7] = [
-    "b2_projcut_plate",
+const PENDING: [&str; 8] = [
+    "proj_flange",
+    "proj_flange_circle",
     "conv_b2_onbend_form",
     "conv_b2_onbend_form2_strip",
     "conv_b2_jog",

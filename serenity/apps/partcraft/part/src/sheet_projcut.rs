@@ -7,7 +7,7 @@
 //! [`roll_radius`]).
 //!
 //! Also here: [`patches_of`] (a wall's patches and the lines seen edge-on) and [`curved_shadow`] (the shadow of a bend along
-//! a curved edge). Not ported: `installSheetProjcut`, which builds the cutting tool through `refineToLength` of the manifold.
+//! a curved edge). `installSheetProjcut` is `sheet_projcut_mesh.rs`.
 
 use crate::js;
 use crate::jv;

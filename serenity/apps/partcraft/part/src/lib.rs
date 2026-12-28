@@ -172,6 +172,7 @@ pub mod sheet_loft_mesh;
 pub mod sheet_mesh;
 pub mod sheet_profile;
 pub mod sheet_projcut;
+pub mod sheet_projcut_mesh;
 pub mod sheet_punch;
 pub mod sheet_rebend;
 pub mod sheet_rip_mesh;

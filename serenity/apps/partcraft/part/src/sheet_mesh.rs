@@ -362,8 +362,8 @@ pub fn sheet_of(part: &Value, i: Option<usize>) -> Option<Value> {
     };
     for j in (0..=start).rev() {
         let Some(f) = feats.get(j) else { continue };
-        let ty = f.get("type").and_then(Value::as_str).unwrap_or("");
-        if crate::sheetmetal::SHEET_STARTS_017.contains(&ty) && !jv::truthy(f.get("suppressed")) {
+        // `startsSheet(f)`: a base, a loft, a convert, or a roll that carries its own thickness
+        if crate::sheetmetal::starts_sheet(f) && !jv::truthy(f.get("suppressed")) {
             return Some(f.clone());
         }
     }
