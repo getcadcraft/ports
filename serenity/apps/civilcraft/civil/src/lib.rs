@@ -66,6 +66,7 @@ pub mod landscape_irrigation;
 pub mod masshaul;
 pub mod massing;
 pub mod measure_tools;
+pub mod mining;
 pub mod model_cut;
 pub mod offset_alignment;
 pub mod parcels;
