@@ -2365,17 +2365,9 @@ pub fn cableclip_facts(f: &Value) -> Value {
     jv::set(&mut o, "volume", nv(volume));
     o
 }
-/// `magnetGeometry(f)` as 0.14 wrote it (no `shape` or `turn`): what `tests/hardware_oracle.rs`'s saved answers hold. The 0.17 answer
-/// is [`magnet_geometry_17`]; the saved answers of that test have to be made again before this one can be dropped.
-pub fn magnet_geometry(f: &Value) -> Value {
-    let mut g = magnet_geometry_17(f);
-    jv::del(&mut g, "shape");
-    jv::del(&mut g, "turn");
-    g
-}
-/// `magnetGeometry(f)` (0.17): the pocket's size and depths, its `shape` (a six-sided pocket is `pocket` across its flats) and its
+/// `magnetGeometry(f)`: the pocket's size and depths, its `shape` (a six-sided pocket is `pocket` across its flats) and its
 /// `turn` (its own turn plus the step's).
-pub fn magnet_geometry_17(f: &Value) -> Value {
+pub fn magnet_geometry(f: &Value) -> Value {
     let pocket = n(f, "magnetD") + n(f, "clearance");
     let well = if n(f, "wellD") > 0.0 { n(f, "wellD") } else { 0.6 * n(f, "magnetD") };
     let well_h = if well > 0.0 { n(f, "wellH") } else { 0.0 };
@@ -2420,7 +2412,7 @@ fn magnet_problem(f: &Value) -> Option<Problem> {
     if !(pos(g("magnetD")) && pos(g("magnetH")) && nn(g("clearance")) && nn(g("wellD")) && nn(g("wellH")) && nn(g("cover"))) {
         return p("hardware.err.positive");
     }
-    let gm = magnet_geometry_17(f);
+    let gm = magnet_geometry(f);
     let (well_h, well, pocket) = (jv::n(&gm, "wellH"), jv::n(&gm, "well"), jv::n(&gm, "pocket"));
     let hex = jv::is_str(gm.get("shape"), "hex");
     if hex && !or_zero(f.get("pocketTurn")).is_finite() {
@@ -2441,16 +2433,9 @@ pub fn wall_state(least: f64, min: f64) -> &'static str {
         "ok"
     }
 }
-/// `magnetFacts(f)` as 0.14 wrote it (no `shape` or `turn`); the 0.17 answer is [`magnet_facts_17`].
+/// `magnetFacts(f)`: the pocket's volume as typed (mm3), a hexagon's by its area across flats.
 pub fn magnet_facts(f: &Value) -> Value {
-    let mut o = magnet_facts_17(f);
-    jv::del(&mut o, "shape");
-    jv::del(&mut o, "turn");
-    o
-}
-/// `magnetFacts(f)` (0.17): the pocket's volume as typed (mm3), a hexagon's by its area across flats.
-pub fn magnet_facts_17(f: &Value) -> Value {
-    let mut o = magnet_geometry_17(f);
+    let mut o = magnet_geometry(f);
     let (pocket, well, well_h) = (jv::n(&o, "pocket"), jv::n(&o, "well"), jv::n(&o, "wellH"));
     let volume = if jv::is_str(o.get("shape"), "hex") {
         pocket_area(pocket, true) * n(f, "magnetH") + pocket_area(well, false) * well_h
