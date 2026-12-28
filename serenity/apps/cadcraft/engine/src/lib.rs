@@ -39,6 +39,7 @@ pub mod cloud;
 pub mod cmd;
 pub mod compare;
 pub mod cuix;
+pub mod drawing_lock;
 pub mod engine;
 pub mod foreign_lock;
 pub mod input;
