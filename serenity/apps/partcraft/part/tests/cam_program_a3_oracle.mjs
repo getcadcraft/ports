@@ -1,5 +1,5 @@
 // The Node oracle for generateProgram and the operations of cam-paths.js (PartCraft 0.17.0): opFace, opPocket (keep middle,
-// raster, detail bit), opContour (tabs, leads, steady, open lines, sketch), opDrill, opChamfer, opAdaptive, and the G-code the
+// raster, detail bit), opContour (tabs, leads, steady, open lines, sketch), opDrill, opChamfer, opAdaptive, opParallel and opScallop with the mesh Dropper, and the G-code the
 // grbl and fanuc posts write from them, on small solids built here (a block with a pocket and a hole, a block with a blind
 // hole, a block with a big through hole). The JS under test is the unchanged 0.17.0 modules.
 //   node tests/cam_program_a3_oracle.mjs /path/to/apps-src/partcraft-0.17.0/app tests/data/cam_program_a3_oracle.json
@@ -69,7 +69,10 @@ function build() {
   ring(plane('f3.top', 12, [82, 15, 12]), 12, Cc, hC, 7);
   wall(cyl('f3.hole', hC, 7, [97, 15, 6]), hC, 7, 12, 0);
   rectLines(Cc, 12, 'f3.top', 'f3.w'); circle(hC, 7, 12, 'f3.top', 'f3.hole'); circle(hC, 7, 0, 'f3.hole', 'f3.bot');
-  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [100, 30, 12] } } };
+  // D: a wedge 20 x 30, its top sloping from z 4 (x 110) to z 12 (x 130)
+  { const fi = plane('f4.top', 4, [120, 15, 8], [-0.3714, 0, 0.9285]); const q = [V(110, 0, 4), V(130, 0, 12), V(130, 30, 12), V(110, 30, 4)]; Tr(q[0], q[1], q[2], fi); Tr(q[0], q[2], q[3], fi); }
+  { const fi = plane('f4.bottom', 0, [120, 15, 0], [0, 0, -1]); const q = [[110, 0], [130, 0], [130, 30], [110, 30]].map((p) => V(p[0], p[1], 0)); Tr(q[0], q[2], q[1], fi); Tr(q[0], q[3], q[2], fi); }
+  return { mesh: { positions: pos, indices: idx, triFace }, faces, edges, stats: { bbox: { min: [0, 0, 0], max: [130, 30, 12] } } };
 }
 const regen = build();
 const rect = (x0, y0, x1, y1, id) => ({ t: 'poly', id, close: true, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
@@ -91,7 +94,7 @@ const loopIds = found.loops.map((l) => l.id), chainIds = found.chains.map((l) =>
 // ------------------------------------------------------------------ studies
 const tools = {
   flat6: T.newTool('flat', { id: 't1', d: 6 }), flat3: T.newTool('flat', { id: 't2', d: 3 }), drill6: T.newTool('drill', { id: 't3', d: 6 }),
-  cham: T.newTool('chamfer', { id: 't4' }), face50: T.newTool('face', { id: 't5' }), drill4: T.newTool('drill', { id: 't6', d: 4 }),
+  cham: T.newTool('chamfer', { id: 't4' }), face50: T.newTool('face', { id: 't5' }), drill4: T.newTool('drill', { id: 't6', d: 4 }), ball4: T.newTool('ball', { id: 't7', d: 4 }), bull6: T.newTool('bull', { id: 't8', d: 6, cornerR: 1 }),
 };
 const faceRef = (name) => { const f = regen.faces.find((x) => x.name === name); return { name, at: f.at.slice() }; };
 const edgeRef = (key) => { const e = regen.edges.find((x) => x.key === key); return { faces: key.split('|'), at: e.at.slice() }; };
@@ -115,7 +118,7 @@ function addCase(name, ops, setupOver, cell = 1) {
     const prog = P.generateProgram(st, regen, { sim, model, simFor: (m) => new S.Sim(m, { cell }) });
     const text = {};
     for (const post of ['grbl', 'fanuc']) { try { text[post] = POST.post(prog, { post, name: 'Case' }).text; } catch (e) { text[post] = '$error ' + e.message; } }
-    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 130 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
+    out = { paths: L.enc(prog.paths.map((p) => ({ ...p, moves: undefined, nMoves: p.moves.length }))), moves: prog.paths.map((p) => (p.moves.length <= 100 ? L.enc(p.moves) : null)), text: Object.fromEntries(Object.entries(text).map(([k, v]) => [k, { len: v.length, hash: fnv(v), head: v.split('\n').slice(0, 14).join('\n') }])) };
   } catch (e) { out = { error: e.message }; }
   cases.push({ name, study: L.enc(st), cell, out });
 }
@@ -160,6 +163,20 @@ addCase('tool_not_fit', [op('pocket', 't1', { faces: [B_hole] }, {}, { id: 'n1' 
 addCase('sides_two', [op('contour', 't1', { faces: [A_top] }, { tabs: 2 }, { id: 's1' }), op('pocket', 't1', { faces: [A_floor] }, {}, { id: 's2', side: 'b' })], { sides: { about: 'x', split: null, overlap: 1, pins: [], pinTool: null, pinDepth: 6, pinDia: null } });
 addCase('origin_centre', [op('contour', 't1', { faces: [C_top] }, { side: 'auto' })], { origin: 'stock-bottom-centre', stock: { kind: 'cylinder', mode: 'offset', side: 2, top: 1, bottom: 0, size: [100, 100, 30], r: 50, margin: 10, thickness: 6 } });
 addCase('tilted', [op('pocket', 't1', { faces: [A_floor] }, {}, { orient: { tilt: 30, turn: 20 } })]);
+
+addCase('parallel_ball', [op('parallel', 't7', {}, { stepover: 0.25 })]);
+addCase('parallel_angle', [op('parallel', 't7', {}, { stepover: 0.3, angle: 30, zigzag: false, tolerance: 0.02 })]);
+addCase('parallel_slope', [op('parallel', 't7', {}, { stepover: 0.3, slopeFrom: 10, slopeTo: 40 })]);
+addCase('parallel_bull_leave', [op('parallel', 't8', {}, { stepover: 0.2, leave: 0.3 })]);
+addCase('parallel_flat', [op('parallel', 't1', {}, { stepover: 0.4, angle: 90 })]);
+addCase('parallel_bottom', [op('parallel', 't7', {}, { stepover: 0.3, bottom: 6 })]);
+addCase('parallel_drill_error', [op('parallel', 't3', {}, {})]);
+addCase('parallel_after_rough', [op('face', 't5', {}, { stepdown: 6 }, { id: 'pr1' }), op('parallel', 't7', {}, { stepover: 0.4 }, { id: 'pr2' })]);
+addCase('parallel_two_sided', [op('parallel', 't7', {}, { stepover: 0.4 }, { id: 'pt1' })], { sides: { about: 'x', split: null, overlap: 2, pins: [], pinTool: null, pinDepth: 6, pinDia: null } });
+addCase('scallop_ball', [op('scallop', 't7', {}, { height: 0.05 })]);
+addCase('scallop_top', [op('scallop', 't7', {}, { height: 0.08, from: 'top', climb: false })]);
+addCase('scallop_bull', [op('scallop', 't8', {}, { height: 0.05, leave: 0.2, slopeFrom: 5 })]);
+addCase('scallop_flat', [op('scallop', 't1', {}, {})]);
 
 writeFileSync(process.argv[3], JSON.stringify({ regen, cases }));
 console.log(cases.length, 'cases,', JSON.stringify({ regen, cases }).length, 'bytes');
