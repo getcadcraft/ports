@@ -381,7 +381,8 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
         }
         Geo::Poly(pl) => poly_prims(&pl.pts, pl.is_closed()),
         Geo::Ellipse(_) => ellipse_prims(e),
-        Geo::Point(_) | Geo::Other => Vec::new(),
+        Geo::Point(_) => Vec::new(),
+        Geo::Other => spline_prims(e),
         Geo::Text(t) => {
             let c = text_corners(t);
             box4(&c, true)
@@ -449,6 +450,20 @@ fn prims_one(e: &Entity, blocks: Option<&Blocks>, depth: u32, cap: usize) -> Vec
             out
         }
     }
+}
+
+/// geom.js `splinePrims`: a spline as short segments along the curve (spline.js: within 0.02 % of its size of the true curve);
+/// an object of another unknown type, or a spline that is not valid, has none.
+fn spline_prims(e: &Entity) -> Vec<Prim> {
+    if e.typ() != "spline" {
+        return Vec::new();
+    }
+    let Value::Object(o) = e.to_value() else { return Vec::new() };
+    if !crate::spline::valid(&o) {
+        return Vec::new();
+    }
+    let p = crate::spline::points(&o, 0.0);
+    p.windows(2).map(|w| w.first().zip(w.get(1)).map_or(Prim::l(f64::NAN, f64::NAN, f64::NAN, f64::NAN), |(a, b)| Prim::l(a.x, a.y, b.x, b.y))).collect()
 }
 
 /// Four corners → four segments (closing back to the first).

@@ -45,6 +45,7 @@ pub mod dimrebuild;
 pub mod dims;
 pub mod dimspace;
 pub mod dimstyle;
+pub mod draft_small;
 pub mod display;
 pub mod edit;
 pub mod font;
