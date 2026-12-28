@@ -138,8 +138,7 @@ impl Fit {
 /// agree, in project units. None when there are too few pairs or they lie on one line or in one place.
 pub fn fit_points(pairs: &[Pair], mode: &str) -> Option<Fit> {
     let p: Vec<&Pair> = pairs.iter().filter(|q| [q.px, q.py, q.x, q.y].iter().all(|v| v.is_finite())).collect();
-    let gt: Gt;
-    if mode == "affine" {
+    let gt: Gt = if mode == "affine" {
         if p.len() < 3 {
             return None;
         }
@@ -159,7 +158,7 @@ pub fn fit_points(pairs: &[Pair], mode: &str) -> Option<Fit> {
             }
         }
         let (sx, sy) = (solve3(a, bx)?, solve3(a, by)?);
-        gt = [sx[0] - sx[1] * mx - sx[2] * my, sx[1], sx[2], sy[0] - sy[1] * mx - sy[2] * my, sy[1], sy[2]];
+        [sx[0] - sx[1] * mx - sx[2] * my, sx[1], sx[2], sy[0] - sy[1] * mx - sy[2] * my, sy[1], sy[2]]
     } else {
         if p.len() < 2 {
             return None;
@@ -182,8 +181,8 @@ pub fn fit_points(pairs: &[Pair], mode: &str) -> Option<Fit> {
         let (c, d) = (sc / sxx, sd / sxx);
         let tx = mxx - (c * mu - d * mv);
         let ty = myy - (d * mu + c * mv);
-        gt = [tx, c, d, ty, d, -c];
-    }
+        [tx, c, d, ty, d, -c]
+    };
     let residuals: Vec<f64> = p
         .iter()
         .map(|q| {
