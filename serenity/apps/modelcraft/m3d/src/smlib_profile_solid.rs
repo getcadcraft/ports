@@ -1202,7 +1202,8 @@ impl<K: ProfileEngine> ProfileOps<'_, K> {
 
     /// A sheet thickened: the points `p + s n`, `p` on the sheet, `n` its normal there, `s` from 0 to the thickness (both: half
     /// each way), faces that cross or turn inside out trimmed away. Corners sharp unless `round`. `normal_of(face)` is a point
-    /// of the face's mesh and the normal its triangles face (a sheet's side is the one its mesh's triangles face).
+    /// of the face's mesh and the normal its triangles face (a sheet's side is the one its mesh's triangles face); it is given the
+    /// engine (the JavaScript's closure tessellates through it).
     #[allow(clippy::too_many_arguments)]
     pub fn thicken(
         &mut self,
@@ -1212,7 +1213,7 @@ impl<K: ProfileEngine> ProfileOps<'_, K> {
         both: bool,
         round: bool,
         tag: &str,
-        normal_of: &dyn Fn(usize) -> Option<(V3, V3)>,
+        normal_of: &mut dyn FnMut(&mut K, usize) -> Result<Option<(V3, V3)>, KernelError>,
     ) -> Result<Option<Handle>, KernelError> {
         let Some(mut body) = read(t, true, true) else { return Ok(None) };
         let a = if both { thickness.abs() / 2.0 } else { thickness.abs() };
@@ -1221,7 +1222,7 @@ impl<K: ProfileEngine> ProfileOps<'_, K> {
         // which side of each piece is thickened: its face's normal at a point of the face, seen in the section
         let mut sides: Vec<f64> = Vec::new();
         for s in body.segs() {
-            let Some((p, n3)) = normal_of(s.faces.first().copied().unwrap_or(usize::MAX)) else { return Ok(None) };
+            let Some((p, n3)) = normal_of(self.k, s.faces.first().copied().unwrap_or(usize::MAX))? else { return Ok(None) };
             let (n, m): (V2, V2) = match &body {
                 Body::Revolve { o, z, .. } => {
                     let radial = sub(sub(p, *o), mul(*z, dot(sub(p, *o), *z)));

@@ -218,9 +218,8 @@ fn operations_match_javascript_call_for_call() {
             }
             "thicken" => {
                 let normals = a["normals"].clone();
-                let nf = move |i: usize| -> Option<(V3, V3)> {
-                    let n = normals.get(i.to_string())?;
-                    Some((jv3(&n["p"]), jv3(&n["n"])))
+                let mut nf = move |_k: &mut Mock, i: usize| -> Result<Option<(V3, V3)>, KernelError> {
+                    Ok(normals.get(i.to_string()).map(|n| (jv3(&n["p"]), jv3(&n["n"]))))
                 };
                 ProfileOps::new(&mut m)
                     .thicken(
@@ -230,7 +229,7 @@ fn operations_match_javascript_call_for_call() {
                         a["both"].as_bool().unwrap_or(false),
                         a["round"].as_bool().unwrap_or(false),
                         "tg",
-                        &nf,
+                        &mut nf,
                     )
                     .map(|h| ok(json!(h)))
             }
