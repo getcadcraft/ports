@@ -163,6 +163,7 @@ pub mod sheet_mesh;
 pub mod sheet_profile;
 pub mod sheet_punch;
 pub mod sheet_rebend;
+pub mod sheet_roll;
 pub mod sheet_rules;
 pub mod sheetmetal;
 pub mod sketch;
