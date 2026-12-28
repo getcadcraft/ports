@@ -66,6 +66,7 @@ pub mod pagesetup;
 pub mod pdf_geo_read;
 pub mod pdfimage;
 pub mod plot;
+pub mod plot_tiles;
 pub mod plotstyle;
 pub mod props;
 pub mod raster;
