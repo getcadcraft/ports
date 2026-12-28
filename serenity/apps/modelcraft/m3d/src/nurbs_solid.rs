@@ -2058,3 +2058,160 @@ pub fn box_(doc: &Doc, corner: [f64; 3], size: [f64; 3], name: &str) -> Result<(
     let (d2, exact) = with_topology(&d, &id, |surfs| br::box_brep(surfs, &corners, p(0.5, 0.5, 0.5)))?;
     Ok((d2, id, rep, exact))
 }
+
+/// `transform(doc, id, M, { tol })`: the solid moved by a rigid motion or a mirror (16 numbers row by row): its faces' control points
+/// and its topology (the faces' patches are laid out again for a mirror, which only exact line / circle / ellipse topology allows).
+pub fn transform(doc: &Doc, id: &str, m: &[f64; 16], tol: f64) -> Result<Doc, Fail> {
+    use crate::nurbs_analytic::{ACurve, Spline};
+    use crate::nurbs_curve::Curve;
+    let bad = |why: &str| Fail::with("nurbs.err.transform", vec![("why", FailVar::Text(why.to_string()))]);
+    let b = solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    if !m.iter().all(|x| x.is_finite()) {
+        return Err(bad("matrix"));
+    }
+    let r = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
+    let d3 = |a: [f64; 3], b2: [f64; 3]| a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2];
+    for i in 0..3 {
+        for j in i..3 {
+            if (d3(r[i], r[j]) - if i == j { 1.0 } else { 0.0 }).abs() > 1e-12 {
+                return Err(bad("matrix"));
+            }
+        }
+    }
+    let mirror = d3(r[0], v::cross(r[1], r[2])) < 0.0;
+    let pp = |p: [f64; 3]| v::xform(m, p, 1.0);
+    let dd = |d: [f64; 3]| v::xform(m, d, 0.0);
+    let dm = |d: [f64; 3]| {
+        let x = dd(d);
+        if mirror { [-x[0], -x[1], -x[2]] } else { x }
+    };
+    let its = faces_of(doc, id)?;
+    let br0 = topology_of(doc, id);
+    let rec = |rc: &Rec| -> Rec {
+        match rc {
+            Rec::Nurbs => Rec::Nurbs,
+            Rec::Analytic(a) => {
+                let mut n = *a;
+                n.o = pp(a.o);
+                n.x = dd(a.x);
+                n.y = dm(a.y);
+                if a.kind == an::SurfKind::Plane {
+                    n.n = dd(a.n);
+                } else {
+                    n.z = dd(a.z);
+                }
+                Rec::Analytic(n)
+            }
+        }
+    };
+    let rec_a = |a: &an::ASurf| -> an::ASurf {
+        match rec(&Rec::Analytic(*a)) {
+            Rec::Analytic(x) => x,
+            Rec::Nurbs => *a,
+        }
+    };
+    let curve = |c: &ACurve| -> ACurve {
+        match c {
+            ACurve::Line { p, d } => ACurve::Line { p: pp(*p), d: dd(*d) },
+            ACurve::Circle { c: cc, x, y, a, b } => ACurve::Circle { c: pp(*cc), x: dd(*x), y: dd(*y), a: *a, b: *b },
+            ACurve::Ellipse { c: cc, x, y, a, b } => ACurve::Ellipse { c: pp(*cc), x: dd(*x), y: dd(*y), a: *a, b: *b },
+            ACurve::Ssi(q) => an::ssi_curve(rec_a(&q.a), rec_a(&q.b), q.sg, q.mode, q.m, q.d, q.lo, q.hi),
+            ACurve::Bspline(sp) => {
+                let cv = Curve { cvs: sp.curve.cvs.iter().map(|q| pp(*q)).collect(), ..sp.curve.clone() };
+                let mut out = an::bspline_curve(cv, sp.dev);
+                if !sp.fitted {
+                    if let ACurve::Bspline(o) = &mut out {
+                        let o: &mut Spline = o;
+                        o.fitted = false;
+                        o.dev = 0.0;
+                    }
+                }
+                out
+            }
+        }
+    };
+    let brep: Option<Brep>;
+    let items: Vec<DocItem>;
+    if mirror {
+        let Some(bp) = br0 else { return Err(bad("mirror")) };
+        if bp.surfaces.iter().any(|r| matches!(r, Rec::Nurbs))
+            || bp.edges.iter().any(|e| !matches!(e.c, ACurve::Line { .. } | ACurve::Circle { .. } | ACurve::Ellipse { .. }))
+        {
+            return Err(bad("mirror"));
+        }
+        let moved = Brep {
+            surfaces: bp.surfaces.iter().map(&rec).collect(),
+            vertices: bp.vertices.iter().map(|q| pp(*q)).collect(),
+            edges: bp.edges.iter().map(|e| br::Edge { c: curve(&e.c), t: e.t, v: e.v }).collect(),
+            faces: bp
+                .faces
+                .iter()
+                .map(|f| br::Face { s: f.s, out: f.out, loops: f.loops.iter().map(|l| l.iter().rev().map(|ce| -*ce).collect()).collect() })
+                .collect(),
+            sig: None,
+            tol: None,
+        };
+        let laid = br::to_faces(&moved, bp.tol.unwrap_or(tol), None).map_err(|_| bad("mirror"))?;
+        items = its
+            .iter()
+            .enumerate()
+            .map(|(k, it)| {
+                let mut n = (*it).clone();
+                n.patch = None;
+                if let Some(li) = laid.items.get(k) {
+                    n.geom = crate::nurbs_doc::Geom::Surface(li.surface.clone());
+                    n.trim = li.trim.clone();
+                }
+                n
+            })
+            .collect();
+        brep = Some(Brep { tol: Some(bp.tol.unwrap_or(tol)), ..br::with_sig(&laid.brep, &br_items_owned(&items)) });
+    } else {
+        items = its
+            .iter()
+            .map(|it| {
+                let mut n = (*it).clone();
+                n.patch = None;
+                if let Some(sf) = it.surface() {
+                    let mut sf2 = sf.clone();
+                    sf2.cvs = sf.cvs.iter().map(|row| row.iter().map(|q| pp(*q)).collect()).collect();
+                    n.geom = crate::nurbs_doc::Geom::Surface(sf2);
+                }
+                n
+            })
+            .collect();
+        brep = br0.map(|bp| {
+            let moved = Brep {
+                surfaces: bp.surfaces.iter().map(&rec).collect(),
+                vertices: bp.vertices.iter().map(|q| pp(*q)).collect(),
+                edges: bp.edges.iter().map(|e| br::Edge { c: curve(&e.c), t: e.t, v: e.v }).collect(),
+                faces: bp.faces.clone(),
+                sig: None,
+                tol: None,
+            };
+            Brep { tol: bp.tol, ..br::with_sig(&moved, &br_items_owned(&items)) }
+        });
+    }
+    let mut d = doc.clone();
+    for it in &items {
+        if let Some(slot) = d.items.iter_mut().find(|x| x.id == it.id) {
+            *slot = it.clone();
+        }
+    }
+    let list = solids(doc)
+        .iter()
+        .map(|x| {
+            if x.id != id {
+                return x.clone();
+            }
+            let json = brep.as_ref().map(br::brep_to_json);
+            SolidRec { brep: brep.clone(), brep_json: json, ..x.clone() }
+        })
+        .collect();
+    let _ = b;
+    Ok(with_solids(&d, list))
+}
+
+fn br_items_owned(items: &[DocItem]) -> Vec<Item> {
+    items.iter().filter_map(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() })).collect()
+}
