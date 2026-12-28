@@ -19,7 +19,8 @@ use serde_json::Value;
 use crate::geom::Prim;
 use crate::jsmath::hypot3;
 
-pub const SURFACE_TYPES: [&str; 7] = ["SURFACE", "PLANESURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE", "NURBSURFACE"];
+pub const SURFACE_TYPES: [&str; 7] =
+    ["SURFACE", "PLANESURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE", "NURBSURFACE"];
 pub const MESH_TYPES: [&str; 2] = ["POLYLINE_MESH", "POLYLINE_PFACE"];
 
 /// A wireframe: segments `[x1, y1, x2, y2, ...]`, how many, and their box `[x0, y0, x1, y1]`.
@@ -129,7 +130,11 @@ pub fn bodies_wire(bodies: &[Body]) -> Wire {
         let mut rep: Vec<usize> = Vec::new();
         let mut seen: HashMap<(u64, u64, u64), usize> = HashMap::new();
         for v in 0..nv {
-            let k = (norm0(js::round((g(p, 3 * v) - bx) / q)), norm0(js::round((g(p, 3 * v + 1) - by) / q)), norm0(js::round((g(p, 3 * v + 2) - bz) / q)));
+            let k = (
+                norm0(js::round((g(p, 3 * v) - bx) / q)),
+                norm0(js::round((g(p, 3 * v + 1) - by) / q)),
+                norm0(js::round((g(p, 3 * v + 2) - bz) / q)),
+            );
             let c = *seen.entry(k).or_insert_with(|| {
                 rep.push(v);
                 rep.len() - 1
@@ -154,21 +159,30 @@ pub fn bodies_wire(bodies: &[Body]) -> Wire {
                 Some(was) if was < 0 => {}
                 Some(was) => {
                     let (f1, s1, f2, s2) = ((was >> 2) - 1, (was & 3) - 1, (code >> 2) - 1, (code & 3) - 1);
-                    edges.insert(k.to_bits(), if f1 != f2 { -1 } else if s1 * s2 < 0 { -3 } else { -2 });
+                    edges.insert(
+                        k.to_bits(),
+                        if f1 != f2 {
+                            -1
+                        } else if s1 * s2 < 0 {
+                            -3
+                        } else {
+                            -2
+                        },
+                    );
                 }
             }
         };
         for tri in 0..nt {
-            let (i, j, l) = (t.get(3 * tri).copied().unwrap_or(0) as usize, t.get(3 * tri + 1).copied().unwrap_or(0) as usize, t.get(3 * tri + 2).copied().unwrap_or(0) as usize);
+            let (i, j, l) = (
+                t.get(3 * tri).copied().unwrap_or(0) as usize,
+                t.get(3 * tri + 1).copied().unwrap_or(0) as usize,
+                t.get(3 * tri + 2).copied().unwrap_or(0) as usize,
+            );
             let (ux, uy) = (g(p, 3 * j) - g(p, 3 * i), g(p, 3 * j + 1) - g(p, 3 * i + 1));
             let (vx, vy) = (g(p, 3 * l) - g(p, 3 * i), g(p, 3 * l + 1) - g(p, 3 * i + 1));
             let nz = ux * vy - uy * vx;
             let scale = js::hypot(ux, uy) * js::hypot(vx, vy);
-            let sgn: i64 = if nz.abs() > 1e-7 * scale && scale > 0.0 {
-                if nz > 0.0 { 1 } else { -1 }
-            } else {
-                0
-            };
+            let sgn: i64 = if nz.abs() > 1e-7 * scale && scale > 0.0 { if nz > 0.0 { 1 } else { -1 } } else { 0 };
             let face = body.face_of.as_ref().map_or(0, |f| f.get(tri).copied().map_or(0, i64::from));
             let code = (face + 1) * 4 + sgn + 1;
             let (a, b, c) = (canon.get(i).copied().unwrap_or(0), canon.get(j).copied().unwrap_or(0), canon.get(l).copied().unwrap_or(0));
@@ -373,7 +387,12 @@ impl AcisChoice {
         let a = num_of("angle");
         let sg = num_of("sag");
         let me = num_of("maxEdge");
-        let next = AcisChoice { preset, angle: if a.is_finite() && (0.5..=90.0).contains(&a) { a } else { 7.5 }, sag: if sg.is_finite() && sg > 0.0 { sg } else { 0.0 }, max_edge: if me.is_finite() && me > 0.0 { me } else { 0.0 } };
+        let next = AcisChoice {
+            preset,
+            angle: if a.is_finite() && (0.5..=90.0).contains(&a) { a } else { 7.5 },
+            sag: if sg.is_finite() && sg > 0.0 { sg } else { 0.0 },
+            max_edge: if me.is_finite() && me > 0.0 { me } else { 0.0 },
+        };
         if next == *self {
             return false;
         }

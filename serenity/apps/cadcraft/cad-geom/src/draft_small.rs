@@ -11,7 +11,7 @@ use cc_cad::js;
 use cc_geom::P2;
 use serde_json::{Value, json};
 
-use crate::geom::{Blocks, M, TAU, dist, ellipse_points, m_inverse, prim_length, prim_point, prims, viewport_matrix, Prim};
+use crate::geom::{Blocks, M, Prim, TAU, dist, ellipse_points, m_inverse, prim_length, prim_point, prims, viewport_matrix};
 use crate::hatch::boundary_at;
 use crate::jsmath::JsMath;
 use crate::spline::cv_spline;
@@ -76,7 +76,8 @@ pub fn walker(e: &Entity) -> Option<Walker> {
         Geo::Poly(pl) => pl.is_closed(),
         Geo::Ellipse(el) => el.t1 - el.t0 >= TAU - 1e-9,
         _ => false,
-    } || (e.typ() == "spline" && (js::truthy(e.extra.get("closed")) || dist(prim_point(&first.p, 0.0), prim_point(&last.p, 1.0)) < len * 1e-9));
+    } || (e.typ() == "spline"
+        && (js::truthy(e.extra.get("closed")) || dist(prim_point(&first.p, 0.0), prim_point(&last.p, 1.0)) < len * 1e-9));
     let exact = e.typ() != "spline" && e.typ() != "ellipse";
     Some(Walker { len, closed, exact, segs })
 }
@@ -189,7 +190,10 @@ pub fn default_attrs(blk: Option<&Block>) -> Obj {
 /// when `align`).
 pub fn mark_entities(pts: &[Mark], block: Option<&str>, blk: Option<&Block>, align: bool) -> Vec<Entity> {
     let Some(block) = block.filter(|b| !b.is_empty()) else {
-        return pts.iter().map(|p| Entity::from_value(&json!({"type": "point", "x": cc_cad::entity::num(p.x), "y": cc_cad::entity::num(p.y)}))).collect();
+        return pts
+            .iter()
+            .map(|p| Entity::from_value(&json!({"type": "point", "x": cc_cad::entity::num(p.x), "y": cc_cad::entity::num(p.y)})))
+            .collect();
     };
     let attrs = blk.filter(|b| b.attdefs.as_ref().is_some_and(|a| !a.is_empty())).map(|b| default_attrs(Some(b)));
     pts.iter()
@@ -373,7 +377,9 @@ pub fn loop_to_poly(flat: &[f64], circles: &[Circ], tol: f64) -> Option<Value> {
         let c = circ(e0.ci);
         let b = if e0.da > 0.0 { 1.0 } else { -1.0 };
         let a = (p_at(&pts, 0).y - c.cy).jatan2(p_at(&pts, 0).x - c.cx);
-        return Some(json!({"type": "poly", "closed": true, "pts": [vx(p_at(&pts, 0), b), vx(P2::new(c.cx - c.r * a.jcos(), c.cy - c.r * a.jsin()), b)]}));
+        return Some(
+            json!({"type": "poly", "closed": true, "pts": [vx(p_at(&pts, 0), b), vx(P2::new(c.cx - c.r * a.jcos(), c.cy - c.r * a.jsin()), b)]}),
+        );
     };
     let mut out: Vec<Vx> = Vec::new();
     let mut k = 0usize;
@@ -430,7 +436,13 @@ pub fn loop_to_poly(flat: &[f64], circles: &[Circ], tol: f64) -> Option<Value> {
 
 /// `boundaryPolys(entities, pt, blocks, { within, islands })`: closed polylines round the area that holds `pt` (the outline first,
 /// then its islands when asked) and the loops they came from; the error word ('none' | 'open' | 'large') otherwise.
-pub fn boundary_polys(entities: &[&Entity], at: P2, blocks: Option<&Blocks>, within: Option<&crate::geom::Bounds>, islands: bool) -> Result<(Vec<Value>, Vec<Vec<f64>>), &'static str> {
+pub fn boundary_polys(
+    entities: &[&Entity],
+    at: P2,
+    blocks: Option<&Blocks>,
+    within: Option<&crate::geom::Bounds>,
+    islands: bool,
+) -> Result<(Vec<Value>, Vec<Vec<f64>>), &'static str> {
     let loops = boundary_at(entities, at, blocks, within).map_err(crate::hatch::BoundaryError::code)?;
     let mut ext = 1.0;
     for l in &loops {
@@ -487,7 +499,12 @@ pub fn blend_curve(a: &Entity, pick_a: P2, b: &Entity, pick_b: P2, smooth: bool)
         cv_spline(&[ia.p, pp(&ia, m, 0.0), pp(&ib, m, 0.0), ib.p], 3.0, false, None)
     } else {
         let m = l * 0.3;
-        cv_spline(&[ia.p, pp(&ia, m, 0.0), pp(&ia, 2.0 * m, 1.25 * ia.k * m * m), pp(&ib, 2.0 * m, 1.25 * ib.k * m * m), pp(&ib, m, 0.0), ib.p], 5.0, false, None)
+        cv_spline(
+            &[ia.p, pp(&ia, m, 0.0), pp(&ia, 2.0 * m, 1.25 * ia.k * m * m), pp(&ib, 2.0 * m, 1.25 * ib.k * m * m), pp(&ib, m, 0.0), ib.p],
+            5.0,
+            false,
+            None,
+        )
     };
     sp.ok_or("same")
 }
@@ -532,7 +549,13 @@ pub fn replaced_ref(e: &Entity, to_blk: &Block) -> Entity {
     o.insert("block".into(), Value::String(to_blk.name.clone()));
     o.shift_remove("attrs");
     o.shift_remove("attloc");
-    let tags: Vec<String> = to_blk.attdefs.iter().flatten().filter(|d| !js::truthy(d.get("constant"))).map(|d| d.get("tag").map_or_else(|| "undefined".to_string(), js::to_js_string)).collect();
+    let tags: Vec<String> = to_blk
+        .attdefs
+        .iter()
+        .flatten()
+        .filter(|d| !js::truthy(d.get("constant")))
+        .map(|d| d.get("tag").map_or_else(|| "undefined".to_string(), js::to_js_string))
+        .collect();
     if !tags.is_empty() {
         let mut attrs = default_attrs(Some(to_blk));
         if let Some(Value::Object(old)) = e.to_value().get("attrs") {
@@ -601,7 +624,13 @@ pub fn plan_block_replace(doc: &Doc, from: &str, to: &str) -> Result<ReplacePlan
     if holds(doc, &b, &a, &b, &mut Vec::new()) {
         return Err("cycle");
     }
-    let tags: Vec<String> = bb.attdefs.iter().flatten().filter(|d| !js::truthy(d.get("constant"))).map(|d| d.get("tag").map_or_else(|| "undefined".to_string(), js::to_js_string)).collect();
+    let tags: Vec<String> = bb
+        .attdefs
+        .iter()
+        .flatten()
+        .filter(|d| !js::truthy(d.get("constant")))
+        .map(|d| d.get("tag").map_or_else(|| "undefined".to_string(), js::to_js_string))
+        .collect();
     let mut refs = 0usize;
     let mut lost: Vec<String> = Vec::new();
     let mut see = |e: &Entity| -> bool {
@@ -645,7 +674,11 @@ pub fn apply_block_replace(doc: &mut Doc, from: &str, to: &str) -> usize {
     let Some(bto) = doc.blocks.get(&plan.to).cloned() else { return 0 };
     let mut n = 0usize;
     for sp in all_spaces(doc) {
-        let hits: Vec<(u64, Entity)> = doc.space_entities(sp).filter(|e| matches!(&e.geo, Geo::Insert(i) if i.block == plan.from)).filter_map(|e| Some((e.id?, replaced_ref(e, &bto)))).collect();
+        let hits: Vec<(u64, Entity)> = doc
+            .space_entities(sp)
+            .filter(|e| matches!(&e.geo, Geo::Insert(i) if i.block == plan.from))
+            .filter_map(|e| Some((e.id?, replaced_ref(e, &bto))))
+            .collect();
         for (id, ne) in hits {
             if doc.update_in(id, ne, sp).is_ok() {
                 n += 1;

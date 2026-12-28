@@ -30,7 +30,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -77,7 +78,13 @@ fn spline_against_javascript() {
             }
             "fitSpline" => {
                 let o = &c["args"][1];
-                some(fit_spline(&pts(&c["args"][0]), o["closed"].as_bool().unwrap_or(false), o.get("st").map(p2), o.get("et").map(p2), o.get("degree").map_or(3.0, fl)))
+                some(fit_spline(
+                    &pts(&c["args"][0]),
+                    o["closed"].as_bool().unwrap_or(false),
+                    o.get("st").map(p2),
+                    o.get("et").map(p2),
+                    o.get("degree").map_or(3.0, fl),
+                ))
             }
             "fromPolylinePts" => some(from_polyline_pts(&pts(&c["args"][0]), c["args"][1].as_bool().unwrap())),
             "fromFile" => some(from_file(&obj(&c["d"]))),

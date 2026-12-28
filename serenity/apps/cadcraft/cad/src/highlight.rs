@@ -52,7 +52,12 @@ pub fn clean_highlight(o: Option<&Value>) -> Highlight {
             _ => String::new(),
         }
     });
-    Highlight { colors, width: whole(s.and_then(|s| s.get("width")), WIDTH), strength: whole(s.and_then(|s| s.get("strength")), STRENGTH), soft: s.and_then(|s| s.get("soft")) == Some(&Value::Bool(true)) }
+    Highlight {
+        colors,
+        width: whole(s.and_then(|s| s.get("width")), WIDTH),
+        strength: whole(s.and_then(|s| s.get("strength")), STRENGTH),
+        soft: s.and_then(|s| s.get("soft")) == Some(&Value::Bool(true)),
+    }
 }
 
 impl Highlight {

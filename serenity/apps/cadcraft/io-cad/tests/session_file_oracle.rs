@@ -30,7 +30,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -72,7 +73,11 @@ fn session_file_against_javascript() {
                 for p in s["dimStyles"].as_array().unwrap() {
                     d.dim_styles.insert(p[0].as_str().unwrap().to_string(), p[1].as_object().unwrap().clone());
                 }
-                let extra = SessionExtra { text_style: ostr(&s["extra"]["textStyle"]), revcloud: Some(s["extra"]["revcloud"].clone()).filter(|v| !v.is_null()), dimstyle: ostr(&s["extra"]["dimstyle"]) };
+                let extra = SessionExtra {
+                    text_style: ostr(&s["extra"]["textStyle"]),
+                    revcloud: Some(s["extra"]["revcloud"].clone()).filter(|v| !v.is_null()),
+                    dimstyle: ostr(&s["extra"]["dimstyle"]),
+                };
                 session_payload(&d, &extra).map_or(Value::Null, |p| json!(p))
             }
             "sessionFromPayload" => {

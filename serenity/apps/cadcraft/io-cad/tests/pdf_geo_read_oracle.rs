@@ -28,7 +28,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -50,7 +51,10 @@ fn pdf_geo_read_against_javascript() {
                 } else {
                     o.insert("wkt".into(), json!(wkt));
                 }
-                o.insert("points".into(), Value::Array(points.iter().map(|p| json!({"px": p.px, "py": p.py, "lat": p.lat, "lon": p.lon})).collect()));
+                o.insert(
+                    "points".into(),
+                    Value::Array(points.iter().map(|p| json!({"px": p.px, "py": p.py, "lat": p.lat, "lon": p.lon})).collect()),
+                );
                 Value::Object(o)
             }
         };

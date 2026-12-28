@@ -83,7 +83,8 @@ pub fn is_neutral(adj: &Adjust) -> bool {
 
 /// `colourNeutral(adj)`: only the colour values (not fade, which is see-through and already drawn) differ from neutral.
 pub fn colour_neutral(adj: &Adjust) -> bool {
-    ["brightness", "contrast", "saturation", "hue"].iter().all(|k| adj.get(k) == neutral_of(k)) && adj.then.as_ref().is_none_or(|t| colour_neutral(t))
+    ["brightness", "contrast", "saturation", "hue"].iter().all(|k| adj.get(k) == neutral_of(k))
+        && adj.then.as_ref().is_none_or(|t| colour_neutral(t))
 }
 
 /// `checkValue(key, v)`: a value checked against its range → the number, or None.
@@ -133,7 +134,8 @@ pub fn colour_matrix(adj: &Adjust) -> ([[f64; 3]; 3], f64) {
         [l[0] - co * l[0] + si * 0.143, l[1] + co * (1.0 - l[1]) + si * 0.14, l[2] - co * l[2] - si * 0.283],
         [l[0] - co * l[0] - si * (1.0 - l[0]), l[1] - co * l[1] + si * l[1], l[2] + co * (1.0 - l[2]) + si * l[2]],
     ];
-    let m: [[f64; 3]; 3] = core::array::from_fn(|i| core::array::from_fn(|j| cf * (r[i][0] * sat[0][j] + r[i][1] * sat[1][j] + r[i][2] * sat[2][j])));
+    let m: [[f64; 3]; 3] =
+        core::array::from_fn(|i| core::array::from_fn(|j| cf * (r[i][0] * sat[0][j] + r[i][1] * sat[1][j] + r[i][2] * sat[2][j])));
     (m, 128.0 - 128.0 * cf + sh)
 }
 
@@ -185,7 +187,11 @@ pub fn adjust_pixels(data: &mut [u8], adj: &Adjust) {
     }
     let (a, t) = colour_matrix(adj);
     for px in data.chunks_exact_mut(4) {
-        let (r, g, b) = (f64::from(px.first().copied().unwrap_or(0)), f64::from(px.get(1).copied().unwrap_or(0)), f64::from(px.get(2).copied().unwrap_or(0)));
+        let (r, g, b) = (
+            f64::from(px.first().copied().unwrap_or(0)),
+            f64::from(px.get(1).copied().unwrap_or(0)),
+            f64::from(px.get(2).copied().unwrap_or(0)),
+        );
         for (i, slot) in px.iter_mut().take(3).enumerate() {
             let m = a.get(i).copied().unwrap_or([0.0; 3]);
             let v = js::round(clamp(m[0] * r + m[1] * g + m[2] * b + t));

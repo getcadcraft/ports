@@ -29,7 +29,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -57,7 +58,12 @@ fn picture_adjust_and_highlight_against_javascript() {
             let v = c.get("h").unwrap();
             let o = obj(v);
             let colors: [String; 5] = core::array::from_fn(|i| o[COLOR_KEYS[i]].as_str().unwrap().to_string());
-            Highlight { colors, width: o["width"].as_f64().unwrap(), strength: o["strength"].as_f64().unwrap(), soft: o["soft"].as_bool().unwrap() }
+            Highlight {
+                colors,
+                width: o["width"].as_f64().unwrap(),
+                strength: o["strength"].as_f64().unwrap(),
+                soft: o["soft"].as_bool().unwrap(),
+            }
         };
         let got: Value = match name {
             "adjustOf" => adj_json(&adjust_of(c["a"].as_object().cloned().as_ref())),
@@ -70,7 +76,14 @@ fn picture_adjust_and_highlight_against_javascript() {
             }
             "colourFn" => {
                 let f = colour_fn(&a());
-                Value::Array(c["cols"].as_array().unwrap().iter().map(|x| json!(f(x[0].as_f64().unwrap(), x[1].as_f64().unwrap(), x[2].as_f64().unwrap()))).collect())
+                Value::Array(
+                    c["cols"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|x| json!(f(x[0].as_f64().unwrap(), x[1].as_f64().unwrap(), x[2].as_f64().unwrap())))
+                        .collect(),
+                )
             }
             "adjustPixels" => {
                 let mut d: Vec<u8> = (0..64u32).map(|i| ((i * 37 + 11) % 256) as u8).collect();
@@ -82,7 +95,11 @@ fn picture_adjust_and_highlight_against_javascript() {
             "cleanHighlight" => Value::Object(highlight_value(&clean_highlight(Some(&c["s"])))),
             "highlightColors" => {
                 let t = &c["th"];
-                let vc = ViewColors { select: t["select"].as_str().unwrap_or(""), action: t["action"].as_str().unwrap(), snap: t["snap"].as_str().unwrap() };
+                let vc = ViewColors {
+                    select: t["select"].as_str().unwrap_or(""),
+                    action: t["action"].as_str().unwrap(),
+                    snap: t["snap"].as_str().unwrap(),
+                };
                 let r = highlight_colors(Some(&h()), &vc);
                 json!({"hover": r.hover, "sel": r.sel, "grip": r.grip, "gripHot": r.grip_hot, "gripPick": r.grip_pick})
             }
@@ -96,9 +113,18 @@ fn picture_adjust_and_highlight_against_javascript() {
                 json!({"ss": strokes(&selection_strokes(None)), "hs": strokes(&halo_strokes(None, "x")), "hf": hover_fill(None), "sf": selection_fill(None), "hc": {"hover": r.hover, "sel": r.sel, "grip": r.grip, "gripHot": r.grip_hot, "gripPick": r.grip_pick}})
             }
             "gripUnder" => {
-                let grips = vec![GripAt { x: 1.0, y: 1.0, key: "a".into() }, GripAt { x: 1.4, y: 1.2, key: "b".into() }, GripAt { x: 10.0, y: 10.0, key: "c".into() }];
+                let grips = vec![
+                    GripAt { x: 1.0, y: 1.0, key: "a".into() },
+                    GripAt { x: 1.4, y: 1.2, key: "b".into() },
+                    GripAt { x: 10.0, y: 10.0, key: "c".into() },
+                ];
                 let cc = &c["c"];
-                let r = grip_under(&grips, (cc["x"].as_f64().unwrap(), cc["y"].as_f64().unwrap()), &|x, y| (x * 2.0 + 1.0, -y * 2.0), c["tol"].as_f64().unwrap());
+                let r = grip_under(
+                    &grips,
+                    (cc["x"].as_f64().unwrap(), cc["y"].as_f64().unwrap()),
+                    &|x, y| (x * 2.0 + 1.0, -y * 2.0),
+                    c["tol"].as_f64().unwrap(),
+                );
                 r.map_or(Value::Null, |g| json!(g.key))
             }
             other => panic!("unknown {other}"),

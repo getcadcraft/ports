@@ -129,7 +129,11 @@ pub fn conic_of(e: &Obj) -> Option<Conic> {
     if !(kk(0) == kk(1) && kk(1) == kk(2) && kk(3) == kk(4) && kk(4) == kk(5) && kk(3) > kk(2)) {
         return None;
     }
-    let wt: [f64; 3] = if js::truthy(e.get("weights")) { [num_at(e, "weights", 0)?, num_at(e, "weights", 1)?, num_at(e, "weights", 2)?] } else { [1.0, 1.0, 1.0] };
+    let wt: [f64; 3] = if js::truthy(e.get("weights")) {
+        [num_at(e, "weights", 0)?, num_at(e, "weights", 1)?, num_at(e, "weights", 2)?]
+    } else {
+        [1.0, 1.0, 1.0]
+    };
     if (wt[0] - 1.0).abs() > 1e-9 || (wt[2] - 1.0).abs() > 1e-9 {
         return None;
     }

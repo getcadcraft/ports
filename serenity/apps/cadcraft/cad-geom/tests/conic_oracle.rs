@@ -30,7 +30,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -85,7 +86,8 @@ fn conic_against_javascript() {
                 let eo = e.as_object().cloned().unwrap_or_default();
                 match name {
                     "conicOf" => conic_of(&eo).map_or(Value::Null, |c| conic_json(&c)),
-                    "conicGrips" => conic_grips(&eo).map_or(Value::Null, |g| Value::Array(g.iter().map(|(p, k)| json!({"x": p.x, "y": p.y, "key": k})).collect())),
+                    "conicGrips" => conic_grips(&eo)
+                        .map_or(Value::Null, |g| Value::Array(g.iter().map(|(p, k)| json!({"x": p.x, "y": p.y, "key": k})).collect())),
                     "withRho" => Value::Object(with_rho(&eo, fl(&c["rho"]))),
                     "moveConicPoint" => Value::Object(move_conic_point(&eo, c["which"].as_str().unwrap(), p2(&c["to"]))),
                     "conicGripMove" => some(conic_grip_move(&eo, c["key"].as_str().unwrap(), p2(&c["to"]))),

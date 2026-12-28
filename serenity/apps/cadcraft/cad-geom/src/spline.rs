@@ -63,7 +63,15 @@ struct Sp {
 }
 fn raw_pts(e: &Obj, k: &str) -> Option<Vec<P2>> {
     let a = e.get(k)?.as_array()?;
-    Some(a.iter().map(|v| v.as_object().map_or(P2::new(f64::NAN, f64::NAN), |o| P2::new(o.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), o.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN)))).collect())
+    Some(
+        a.iter()
+            .map(|v| {
+                v.as_object().map_or(P2::new(f64::NAN, f64::NAN), |o| {
+                    P2::new(o.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), o.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN))
+                })
+            })
+            .collect(),
+    )
 }
 fn raw_nums(e: &Obj, k: &str) -> Option<Vec<f64>> {
     Some(e.get(k)?.as_array()?.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect())
@@ -122,7 +130,9 @@ pub fn cv_spline(ctrl: &[P2], degree: f64, closed: bool, weights: Option<&[f64]>
     let c = clean(ctrl);
     let d = js::int32(degree);
     let p = js::max(1.0, js::min(5.0, if d == 0.0 { 3.0 } else { d })) as usize;
-    let w: Option<Vec<f64>> = weights.filter(|w| w.len() == c.len() && w.iter().all(|x| x.is_finite() && *x > 0.0) && w.iter().any(|x| (x - 1.0).abs() > 1e-12)).map(<[f64]>::to_vec);
+    let w: Option<Vec<f64>> = weights
+        .filter(|w| w.len() == c.len() && w.iter().all(|x| x.is_finite() && *x > 0.0) && w.iter().any(|x| (x - 1.0).abs() > 1e-12))
+        .map(<[f64]>::to_vec);
     if c.len() < p + 1 || (closed && c.len() < 3) {
         return None;
     }
@@ -152,7 +162,13 @@ pub fn cv_spline(ctrl: &[P2], degree: f64, closed: bool, weights: Option<&[f64]>
 /// dwg/spline-fit.js `fitSplineControl`: the knots and control points of a clamped cubic through `fit` (chord-length
 /// parameters; `knot_param` 1 = square root of the chord, 2 = uniform), the end derivatives given by the unit tangents `t0` /
 /// `t1` (a zero or absent one: a natural end). `fit` points are (x, y, z). None when it cannot.
-pub fn fit_spline_control(fit: &[[f64; 3]], degree: f64, t0: Option<[f64; 3]>, t1: Option<[f64; 3]>, knot_param: f64) -> Option<(Vec<f64>, Vec<[f64; 3]>)> {
+pub fn fit_spline_control(
+    fit: &[[f64; 3]],
+    degree: f64,
+    t0: Option<[f64; 3]>,
+    t1: Option<[f64; 3]>,
+    knot_param: f64,
+) -> Option<(Vec<f64>, Vec<[f64; 3]>)> {
     let n = fit.len();
     let p = js::or(Some(degree), 3.0);
     if p != 3.0 || n < 2 || n > MAX_FIT {
@@ -235,7 +251,9 @@ pub fn fit_spline_control(fit: &[[f64; 3]], degree: f64, t0: Option<[f64; 3]>, t
         }
     }
     let mut b = vec![[0.0f64; 3]; m];
-    let has = |t: Option<[f64; 3]>| t.is_some_and(|t| js::truthy(Some(&num(t[0]))) || js::truthy(Some(&num(t[1]))) || js::truthy(Some(&num(t[2]))));
+    let has = |t: Option<[f64; 3]>| {
+        t.is_some_and(|t| js::truthy(Some(&num(t[0]))) || js::truthy(Some(&num(t[1]))) || js::truthy(Some(&num(t[2]))))
+    };
     let set_b = |b: &mut Vec<[f64; 3]>, r: usize, v: [f64; 3]| {
         if let Some(s) = b.get_mut(r) {
             *s = v;
@@ -358,7 +376,12 @@ pub fn fit_spline(fit: &[P2], closed: bool, st: Option<P2>, et: Option<P2>, degr
     }
     if pts.len() == 2 {
         let (a, b) = (gp(&pts, 0), gp(&pts, 1));
-        let ctrl = [a, P2::new(a.x + (b.x - a.x) / 3.0, a.y + (b.y - a.y) / 3.0), P2::new(a.x + 2.0 * (b.x - a.x) / 3.0, a.y + 2.0 * (b.y - a.y) / 3.0), b];
+        let ctrl = [
+            a,
+            P2::new(a.x + (b.x - a.x) / 3.0, a.y + (b.y - a.y) / 3.0),
+            P2::new(a.x + 2.0 * (b.x - a.x) / 3.0, a.y + 2.0 * (b.y - a.y) / 3.0),
+            b,
+        ];
         let mut o = spline_obj(3, false);
         o.insert("fit".into(), pts_value(&pts));
         o.insert("ctrl".into(), pts_value(&ctrl));
@@ -534,7 +557,10 @@ pub fn polyline(e: &Obj, precision: f64) -> Vec<P2> {
 }
 
 fn opt_pt(e: &Obj, k: &str) -> Option<P2> {
-    e.get(k).filter(|v| js::truthy(Some(v))).and_then(|v| v.as_object()).map(|o| P2::new(o.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), o.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN)))
+    e.get(k)
+        .filter(|v| js::truthy(Some(v)))
+        .and_then(|v| v.as_object())
+        .map(|o| P2::new(o.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), o.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN)))
 }
 
 /// `rebuild(e)`: `e` with ctrl / knots worked out again from its fit points.
@@ -807,7 +833,8 @@ pub fn from_file(d: &Obj) -> Option<Obj> {
     };
     let (st, et) = (nz("st"), nz("et"));
     let closed = js::truthy(d.get("closed"));
-    let knots: Option<Vec<f64>> = d.get("knots").and_then(Value::as_array).and_then(|a| a.iter().map(|v| v.as_f64().filter(|x| x.is_finite())).collect());
+    let knots: Option<Vec<f64>> =
+        d.get("knots").and_then(Value::as_array).and_then(|a| a.iter().map(|v| v.as_f64().filter(|x| x.is_finite())).collect());
     if let Some(k) = knots.as_ref().filter(|k| ctrl.len() > p && k.len() == ctrl.len() + p + 1) {
         let w: Option<Vec<f64>> = d
             .get("weights")

@@ -28,7 +28,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -82,7 +83,11 @@ fn acis_plan_against_javascript() {
         let want = &c["out"];
         let wire_of_item = |item: &Value| -> Option<Wire> {
             let item = fix(item);
-            let bs = item.get("acis").and_then(|a| a.get("bodies")).filter(|_| item["acis"].get("boom").is_none() && item["acis"].get("none").is_none()).map(bodies);
+            let bs = item
+                .get("acis")
+                .and_then(|a| a.get("bodies"))
+                .filter(|_| item["acis"].get("boom").is_none() && item["acis"].get("none").is_none())
+                .map(bodies);
             // the stand-in reader answers null (no bodies) or throws for these two: no bodies either way
             let bs = if item.get("acis").is_some() && bs.is_none() { Some(Vec::new()) } else { bs };
             wire_of(&item, bs.as_deref())
@@ -104,7 +109,12 @@ fn acis_plan_against_javascript() {
                 if name == "planBoxOf" {
                     plan_box_of(&wires).map_or(Value::Null, |b| json!({"minX": b.0, "minY": b.1, "maxX": b.2, "maxY": b.3}))
                 } else {
-                    Value::Array(wire_box_prims(&wires).iter().map(|p| json!({"k": "L", "x1": p.x1, "y1": p.y1, "x2": p.x2, "y2": p.y2, "box": p.boxed})).collect())
+                    Value::Array(
+                        wire_box_prims(&wires)
+                            .iter()
+                            .map(|p| json!({"k": "L", "x1": p.x1, "y1": p.y1, "x2": p.x2, "y2": p.y2, "box": p.boxed}))
+                            .collect(),
+                    )
                 }
             }
             "planCounts" => {

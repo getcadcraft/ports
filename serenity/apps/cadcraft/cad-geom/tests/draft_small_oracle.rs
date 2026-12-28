@@ -2,9 +2,9 @@
 //! running the reference under node: `node draft_small_oracle.mjs > draft_small_oracle.json` (the script calls each exported
 //! function on the inputs recorded in the file; the drawing for BLOCKREPLACE is built with doc.js; long lists are summarised).
 
+use cc_cad::Block;
 use cc_cad::doc::Doc;
 use cc_cad::entity::{Entity, Obj, num, pt};
-use cc_cad::Block;
 use cc_cad_geom::draft_small::*;
 use cc_geom::P2;
 use serde_json::{Value, json};
@@ -32,7 +32,8 @@ fn same(a: &Value, b: &Value, path: &str) {
             }
         }
         // the port writes NaN as "$NaN" (entity::num); the oracle's replacer wrote "NaN"
-        (Value::String(x), Value::String(y)) if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
+        (Value::String(x), Value::String(y))
+            if (x == "$NaN" && y == "NaN") || (x == "$Inf" && y == "Infinity") || (x == "$-Inf" && y == "-Infinity") => {}
         (Value::Null, Value::String(y)) if y == "NaN" || y == "Infinity" || y == "-Infinity" => {}
         _ => assert_eq!(a, b, "{path}"),
     }
@@ -73,7 +74,9 @@ fn evals(v: &[Entity]) -> Value {
 }
 fn marks(r: Result<Vec<Mark>, &str>) -> Value {
     match r {
-        Ok(r) => json!({"n": r.len(), "first": r.first().map(mark_json), "last": r.last().map(mark_json), "sx": r.iter().map(|p| p.x).sum::<f64>(), "sy": r.iter().map(|p| p.y).sum::<f64>(), "sa": r.iter().map(|p| p.ang).sum::<f64>()}),
+        Ok(r) => {
+            json!({"n": r.len(), "first": r.first().map(mark_json), "last": r.last().map(mark_json), "sx": r.iter().map(|p| p.x).sum::<f64>(), "sy": r.iter().map(|p| p.y).sum::<f64>(), "sa": r.iter().map(|p| p.ang).sum::<f64>()})
+        }
         Err(e) => json!({"error": e}),
     }
 }
@@ -121,7 +124,8 @@ fn draft_small_against_javascript() {
             "measurePoints" => marks(measure_points(&ent(&c["e"]), fl(&c["d"]), c.get("pick").filter(|p| !p.is_null()).map(p2))),
             "endInfo" => end_info(&ent(&c["e"]), p2(&c["pick"])).map_or(Value::Null, |e| end_info_json(&e)),
             "markEntities" => {
-                let pts: Vec<Mark> = c["pts"].as_array().unwrap().iter().map(|p| Mark { x: fl(&p["x"]), y: fl(&p["y"]), ang: fl(&p["ang"]) }).collect();
+                let pts: Vec<Mark> =
+                    c["pts"].as_array().unwrap().iter().map(|p| Mark { x: fl(&p["x"]), y: fl(&p["y"]), ang: fl(&p["ang"]) }).collect();
                 evals(&mark_entities(&pts, c["block"].as_str(), block(&c["blk"]).as_ref(), c["align"].as_bool().unwrap()))
             }
             "circlesOf" => {
@@ -139,7 +143,8 @@ fn draft_small_against_javascript() {
             }
             "loopToPoly" => {
                 let flat: Vec<f64> = c["flat"].as_array().unwrap().iter().map(fl).collect();
-                let circles: Vec<Circ> = c["circles"].as_array().unwrap().iter().map(|k| Circ { cx: fl(&k["cx"]), cy: fl(&k["cy"]), r: fl(&k["r"]) }).collect();
+                let circles: Vec<Circ> =
+                    c["circles"].as_array().unwrap().iter().map(|k| Circ { cx: fl(&k["cx"]), cy: fl(&k["cy"]), r: fl(&k["r"]) }).collect();
                 loop_to_poly(&flat, &circles, fl(&c["tol"])).unwrap_or(Value::Null)
             }
             "blendCurve" => match blend_curve(&ent(&c["a"]), p2(&c["pa"]), &ent(&c["b"]), p2(&c["pb"]), c["smooth"].as_bool().unwrap()) {
@@ -160,9 +165,22 @@ fn draft_small_against_javascript() {
                 let s = &c["spec"];
                 let g = |k: &str, d: f64| s.get(k).map_or(d, fl);
                 let sx = g("sx", 1.0);
-                let spec = Minsert { block: s["block"].as_str().unwrap(), x: g("x", 0.0), y: g("y", 0.0), sx, sy: s.get("sy").map_or(sx, fl), rot: g("rot", 0.0), rows: g("rows", 1.0), cols: g("cols", 1.0), dr: g("dr", 0.0), dc: g("dc", 0.0) };
+                let spec = Minsert {
+                    block: s["block"].as_str().unwrap(),
+                    x: g("x", 0.0),
+                    y: g("y", 0.0),
+                    sx,
+                    sy: s.get("sy").map_or(sx, fl),
+                    rot: g("rot", 0.0),
+                    rows: g("rows", 1.0),
+                    cols: g("cols", 1.0),
+                    dr: g("dr", 0.0),
+                    dc: g("dc", 0.0),
+                };
                 match minsert_refs(block(&c["blk"]).as_ref(), &spec) {
-                    Ok(r) if r.len() > 40 => json!({"n": r.len(), "first": r.first().map(Entity::to_value), "last": r.last().map(Entity::to_value), "sx": r.iter().map(|e| e.to_value()["x"].as_f64().unwrap()).sum::<f64>(), "sy": r.iter().map(|e| e.to_value()["y"].as_f64().unwrap()).sum::<f64>()}),
+                    Ok(r) if r.len() > 40 => {
+                        json!({"n": r.len(), "first": r.first().map(Entity::to_value), "last": r.last().map(Entity::to_value), "sx": r.iter().map(|e| e.to_value()["x"].as_f64().unwrap()).sum::<f64>(), "sy": r.iter().map(|e| e.to_value()["y"].as_f64().unwrap()).sum::<f64>()})
+                    }
                     Ok(r) => evals(&r),
                     Err(e) => json!({"error": e}),
                 }
@@ -190,7 +208,13 @@ fn draft_small_against_javascript() {
             }
             "findBlock" => {
                 let d = mk_doc();
-                Value::Array(want.as_array().unwrap().iter().map(|k| json!([k[0], block_key(&d, k[0].as_str().unwrap_or("")).map_or(Value::Null, Value::String)])).collect())
+                Value::Array(
+                    want.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|k| json!([k[0], block_key(&d, k[0].as_str().unwrap_or("")).map_or(Value::Null, Value::String)]))
+                        .collect(),
+                )
             }
             "replacedRef" => {
                 let d = mk_doc();

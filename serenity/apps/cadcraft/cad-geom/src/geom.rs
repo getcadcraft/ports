@@ -463,7 +463,9 @@ fn spline_prims(e: &Entity) -> Vec<Prim> {
         return Vec::new();
     }
     let p = crate::spline::points(&o, 0.0);
-    p.windows(2).map(|w| w.first().zip(w.get(1)).map_or(Prim::l(f64::NAN, f64::NAN, f64::NAN, f64::NAN), |(a, b)| Prim::l(a.x, a.y, b.x, b.y))).collect()
+    p.windows(2)
+        .map(|w| w.first().zip(w.get(1)).map_or(Prim::l(f64::NAN, f64::NAN, f64::NAN, f64::NAN), |(a, b)| Prim::l(a.x, a.y, b.x, b.y)))
+        .collect()
 }
 
 /// Four corners → four segments (closing back to the first).

@@ -485,7 +485,15 @@ fn read_inner(s: &[u8], page_no: f64) -> R<PdfLocation> {
         page: Vec<(String, Val)>,
         inherit: HashMap<&'static str, Val>,
     }
-    fn walk(cx: &Ctx, node: Option<Vec<(String, Val)>>, inherit: &HashMap<&'static str, Val>, depth: u32, seen: &mut u32, left: &mut f64, found: &mut Option<Found>) -> R<()> {
+    fn walk(
+        cx: &Ctx,
+        node: Option<Vec<(String, Val)>>,
+        inherit: &HashMap<&'static str, Val>,
+        depth: u32,
+        seen: &mut u32,
+        left: &mut f64,
+        found: &mut Option<Found>,
+    ) -> R<()> {
         let Some(node) = node else { return Ok(()) };
         if found.is_some() || depth > 40 {
             return Ok(());
@@ -613,7 +621,12 @@ fn read_inner(s: &[u8], page_no: f64) -> R<PdfLocation> {
         if lat.abs() > 90.0 || lon.abs() > 360.0 {
             return bad;
         }
-        points.push(PdfPoint { px: x0 + lpts.get(i).copied().unwrap_or(f64::NAN) * w - ox, py: y0 + lpts.get(i + 1).copied().unwrap_or(f64::NAN) * h - oy, lat, lon });
+        points.push(PdfPoint {
+            px: x0 + lpts.get(i).copied().unwrap_or(f64::NAN) * w - ox,
+            py: y0 + lpts.get(i + 1).copied().unwrap_or(f64::NAN) * h - oy,
+            lat,
+            lon,
+        });
         i += 2;
     }
     Ok(match epsg {
