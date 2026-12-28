@@ -2377,7 +2377,34 @@ pub fn magnet_geometry(f: &Value) -> Value {
         ("top", nv(n(f, "cover"))),
         ("seat", nv(n(f, "cover") + n(f, "magnetH"))),
         ("depth", nv(n(f, "cover") + n(f, "magnetH") + well_h)),
+        // 0.16 MW.1552: a six-sided pocket is `pocket` across its flats; `turn` is its own turn plus the step's
+        ("shape", (if jv::is_str(f.get("pocketShape"), "hex") { "hex" } else { "round" }).into()),
+        ("turn", plus_js(f.get("pocketTurn"), f.get("angle"))),
     ])
+}
+/// `x || 0` as a number (a NaN is falsy too).
+fn or_zero(x: Option<&Value>) -> f64 {
+    match x {
+        Some(Value::String(s)) if !s.is_empty() && jv::nonfinite(&Value::String(s.clone())).is_none() => js::str_num(s),
+        _ => match jv::as_num(x) {
+            Some(v) if v != 0.0 && !v.is_nan() => v,
+            _ => 0.0,
+        },
+    }
+}
+/// `(a || 0) + (b || 0)` as JavaScript adds: a text on either side makes the answer text.
+fn plus_js(a: Option<&Value>, b: Option<&Value>) -> Value {
+    let text =
+        |x: Option<&Value>| matches!(x, Some(Value::String(s)) if !s.is_empty() && jv::nonfinite(&Value::String(s.clone())).is_none());
+    if text(a) || text(b) {
+        let part = |x: Option<&Value>| if text(x) { js::string_of(x) } else { js::num_str(or_zero(x)) };
+        return Value::String(format!("{}{}", part(a), part(b)));
+    }
+    nv(or_zero(a) + or_zero(b))
+}
+/// `pocketArea(size, shape)` of magnet-shape.js: the area of a pocket `size` across (flats for a hexagon).
+fn pocket_area(size: f64, hex: bool) -> f64 {
+    (if hex { 3.0_f64.sqrt() / 2.0 } else { std::f64::consts::PI / 4.0 }) * size * size
 }
 fn magnet_problem(f: &Value) -> Option<Problem> {
     let g = |k: &str| n(f, k);
@@ -2386,8 +2413,12 @@ fn magnet_problem(f: &Value) -> Option<Problem> {
     }
     let gm = magnet_geometry(f);
     let (well_h, well, pocket) = (jv::n(&gm, "wellH"), jv::n(&gm, "well"), jv::n(&gm, "pocket"));
+    let hex = jv::is_str(gm.get("shape"), "hex");
+    if hex && !or_zero(f.get("pocketTurn")).is_finite() {
+        return p("hardware.err.positive");
+    }
     if well_h > 0.0 && !(well < pocket - 1e-9) {
-        return pv("hardware.err.magnet_well", vec![("max", r6(pocket))]);
+        return pv(if hex { "hardware.err.magnet_well_hex" } else { "hardware.err.magnet_well" }, vec![("max", r6(pocket))]);
     }
     None
 }
@@ -2405,7 +2436,12 @@ pub fn wall_state(least: f64, min: f64) -> &'static str {
 pub fn magnet_facts(f: &Value) -> Value {
     let mut o = magnet_geometry(f);
     let (pocket, well, well_h) = (jv::n(&o, "pocket"), jv::n(&o, "well"), jv::n(&o, "wellH"));
-    jv::set(&mut o, "volume", nv(std::f64::consts::PI / 4.0 * (pocket * pocket * n(f, "magnetH") + well * well * well_h)));
+    let volume = if jv::is_str(o.get("shape"), "hex") {
+        pocket_area(pocket, true) * n(f, "magnetH") + pocket_area(well, false) * well_h
+    } else {
+        std::f64::consts::PI / 4.0 * (pocket * pocket * n(f, "magnetH") + well * well * well_h)
+    };
+    jv::set(&mut o, "volume", nv(volume));
     o
 }
 fn honey_problem(f: &Value) -> Option<Problem> {
