@@ -1329,3 +1329,224 @@ pub fn clean_open(x: &serde_json::Value, faces: &[String]) -> Vec<OpenPair> {
     }
     out.items.into_iter().map(|(_, p)| p).collect()
 }
+
+// ------------------------------------------------------------------------------------------------ the document's solids and sheets
+//
+// The part of `solid.js` that reads and writes `doc.solids` / `doc.shells` (a [`Doc`] of `nurbs_doc`): the untrusted readers,
+// the lookups, the id makers and the removals.
+
+use crate::nurbs_doc::{Doc, Item as DocItem, ShellRec, SolidRec};
+
+/// `cleanSolids(x, items)`: untrusted `solids`: each a unique id and a list of existing surfaces, no surface in two solids. Bad
+/// entries are left out; the exact topology is kept only when it is the topology of exactly these faces (`clean_brep`).
+pub fn clean_solids(x: &serde_json::Value, items: &[DocItem]) -> Vec<SolidRec> {
+    let Some(arr) = x.as_array() else { return Vec::new() };
+    let surf: HashSet<&str> = items.iter().filter(|i| i.is_surface()).map(|i| i.id.as_str()).collect();
+    let mut ids: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for b in arr.iter().take(MAX_SOLIDS) {
+        if !b.is_object() {
+            continue;
+        }
+        let Some(id) = clean_id(&b["id"]) else { continue };
+        if ids.contains(&id) {
+            continue;
+        }
+        let raw: Vec<&serde_json::Value> = b["faces"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+        let mut faces: Vec<String> = Vec::new();
+        for f in &raw {
+            if let Some(f) = f.as_str().filter(|f| surf.contains(f) && !taken.contains(*f))
+                && !faces.iter().any(|g| g == f)
+            {
+                faces.push(f.to_string());
+            }
+        }
+        if faces.is_empty() {
+            continue;
+        }
+        for f in &faces {
+            taken.insert(f.clone());
+        }
+        ids.insert(id.clone());
+        let mut brep = None;
+        let mut brep_json = None;
+        if !b["brep"].is_null() && b["faces"].is_array() && faces.len() == raw.len() {
+            let its: Vec<Item> = faces
+                .iter()
+                .filter_map(|f| items.iter().find(|i| i.id == *f))
+                .filter_map(|i| i.surface().map(|s| Item { surface: s.clone(), trim: i.trim.clone() }))
+                .collect();
+            brep = br::clean_brep(&b["brep"], &its);
+            if brep.is_some() {
+                brep_json = Some(b["brep"].clone());
+            }
+        }
+        out.push(SolidRec { id, name: clean_name(&b["name"]), faces, brep, brep_json });
+    }
+    out
+}
+
+/// `cleanShells(x, items, sols)`: untrusted `shells`: a unique id and two or more existing surfaces, none in a solid or in another
+/// sheet. Bad entries are left out.
+pub fn clean_shells(x: &serde_json::Value, items: &[DocItem], sols: &[SolidRec]) -> Vec<ShellRec> {
+    let Some(arr) = x.as_array() else { return Vec::new() };
+    let surf: HashSet<&str> = items.iter().filter(|i| i.is_surface()).map(|i| i.id.as_str()).collect();
+    let mut ids: HashSet<String> = items.iter().map(|i| i.id.clone()).chain(sols.iter().map(|b| b.id.clone())).collect();
+    let mut taken: HashSet<String> = sols.iter().flat_map(|b| b.faces.iter().cloned()).collect();
+    let mut out = Vec::new();
+    for b in arr.iter().take(MAX_SOLIDS) {
+        if !b.is_object() {
+            continue;
+        }
+        let Some(id) = clean_id(&b["id"]) else { continue };
+        if ids.contains(&id) {
+            continue;
+        }
+        let mut faces: Vec<String> = Vec::new();
+        if let Some(a) = b["faces"].as_array() {
+            for f in a {
+                if let Some(f) = f.as_str().filter(|f| surf.contains(f) && !taken.contains(*f))
+                    && !faces.iter().any(|g| g == f)
+                {
+                    faces.push(f.to_string());
+                }
+            }
+        }
+        if faces.len() < 2 {
+            continue;
+        }
+        for f in &faces {
+            taken.insert(f.clone());
+        }
+        ids.insert(id.clone());
+        let tol = b["tol"].as_f64().filter(|t| *t > TOL && *t <= 100.0);
+        let open = clean_open(&b["open"], &faces);
+        out.push(ShellRec {
+            id,
+            name: clean_name(&b["name"]),
+            faces,
+            closed: b["closed"].as_bool() == Some(true) && open.is_empty(),
+            tol,
+            open,
+        });
+    }
+    out
+}
+
+/// `shells(doc)`.
+pub fn shells(doc: &Doc) -> &[ShellRec] {
+    doc.shells.as_deref().unwrap_or(&[])
+}
+/// `shell(doc, id)`.
+pub fn shell<'a>(doc: &'a Doc, id: &str) -> Option<&'a ShellRec> {
+    shells(doc).iter().find(|b| b.id == id)
+}
+/// `shellWith(doc, faceId)`: the sheet a face belongs to.
+pub fn shell_with<'a>(doc: &'a Doc, face_id: &str) -> Option<&'a ShellRec> {
+    shells(doc).iter().find(|b| b.faces.iter().any(|f| f == face_id))
+}
+/// `withShells(doc, list)`: the document with this list of sheets (the key left out when there are none).
+pub fn with_shells(doc: &Doc, list: Vec<ShellRec>) -> Doc {
+    Doc { shells: if list.is_empty() { None } else { Some(list) }, ..doc.clone() }
+}
+/// `solids(doc)`.
+pub fn solids(doc: &Doc) -> &[SolidRec] {
+    doc.solids.as_deref().unwrap_or(&[])
+}
+/// `solid(doc, id)`.
+pub fn solid<'a>(doc: &'a Doc, id: &str) -> Option<&'a SolidRec> {
+    solids(doc).iter().find(|b| b.id == id)
+}
+/// `solidOf(doc, faceId)`: the solid a face belongs to.
+pub fn solid_of<'a>(doc: &'a Doc, face_id: &str) -> Option<&'a SolidRec> {
+    solids(doc).iter().find(|b| b.faces.iter().any(|f| f == face_id))
+}
+/// `facesOf(doc, id)`: the face items of a solid (`nurbs.err.no_solid` when there is none).
+pub fn faces_of<'a>(doc: &'a Doc, id: &str) -> Result<Vec<&'a DocItem>, Fail> {
+    let b = solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    Ok(b.faces.iter().filter_map(|f| doc.items.iter().find(|i| i.id == *f)).collect())
+}
+/// `withSolids(doc, list)`: the document with this list of solids (the key left out when there are none).
+pub fn with_solids(doc: &Doc, list: Vec<SolidRec>) -> Doc {
+    Doc { solids: if list.is_empty() { None } else { Some(list) }, ..doc.clone() }
+}
+
+fn used_ids(doc: &Doc) -> HashSet<String> {
+    doc.items
+        .iter()
+        .map(|i| i.id.clone())
+        .chain(solids(doc).iter().map(|b| b.id.clone()))
+        .chain(shells(doc).iter().map(|b| b.id.clone()))
+        .collect()
+}
+/// `nextShellId(doc)`: `h1`, `h2`, ... not used by an item, solid or sheet.
+pub fn next_shell_id(doc: &Doc) -> String {
+    let used = used_ids(doc);
+    let mut n = shells(doc).len() + 1;
+    while used.contains(&format!("h{n}")) {
+        n += 1;
+    }
+    format!("h{n}")
+}
+/// `nextSolidId(doc)`: `b1`, `b2`, ...
+pub fn next_solid_id(doc: &Doc) -> String {
+    let mut n = solids(doc).len() + 1;
+    let used = used_ids(doc);
+    while used.contains(&format!("b{n}")) {
+        n += 1;
+    }
+    format!("b{n}")
+}
+/// `nextItemId(doc, used)`: `s1`, `s2`, ... not in `used` (the id taken is added to it).
+pub fn next_item_id(doc: &Doc, used: &mut HashSet<String>) -> String {
+    let mut n = doc.items.len() + 1;
+    while used.contains(&format!("s{n}")) {
+        n += 1;
+    }
+    used.insert(format!("s{n}"));
+    format!("s{n}")
+}
+
+fn drop_faces(d: Doc, faces: &[String]) -> Doc {
+    Doc {
+        items: d.items.iter().filter(|i| !faces.contains(&i.id)).cloned().collect(),
+        links: d.links.iter().filter(|l| !faces.contains(&l.a) && !faces.contains(&l.b)).cloned().collect(),
+        ..d
+    }
+}
+
+/// `removeShell(doc, id, { faces })`: the sheet only, or with its faces.
+pub fn remove_shell(doc: &Doc, id: &str, faces: bool) -> Result<Doc, Fail> {
+    let b = shell(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_shell", vec![("id", FailVar::Text(id.to_string()))]))?;
+    let d = with_shells(doc, shells(doc).iter().filter(|x| x.id != id).cloned().collect());
+    Ok(if faces { drop_faces(d, &b.faces) } else { d })
+}
+
+/// `removeSolid(doc, id, { faces })`: the group only, or with its faces.
+pub fn remove_solid(doc: &Doc, id: &str, faces: bool) -> Result<Doc, Fail> {
+    let b = solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    let d = with_solids(doc, solids(doc).iter().filter(|x| x.id != id).cloned().collect());
+    Ok(if faces { drop_faces(d, &b.faces) } else { d })
+}
+
+/// What a new face made from an item keeps of it (`lookFrom`): its layer (unless that layer is off) and colour.
+pub fn look_from(doc: &Doc, it: Option<&DocItem>) -> (Option<usize>, Option<String>) {
+    let Some(it) = it else { return (None, None) };
+    let mut off = false;
+    let mut i = it.layer;
+    let mut n = 0;
+    while n < 64 {
+        let Some(l) = i.and_then(|k| doc.layers.get(k)) else { break };
+        if l.hidden {
+            off = true;
+        }
+        i = l.parent;
+        n += 1;
+    }
+    if !off {
+        return (it.layer, it.color.clone());
+    }
+    let color = it.color.clone().or_else(|| it.layer.and_then(|l| doc.layers.get(l)).and_then(|l| l.color.clone()));
+    (None, color)
+}
