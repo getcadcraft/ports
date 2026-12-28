@@ -1023,3 +1023,278 @@ pub fn join_set(doc: &Doc, ids: &[String]) -> Result<Doc, Fail> {
     }
     Ok(crate::nurbs_solid::add_solid(&out, ids, &crate::nurbs_solid::AddSolidOpts::default())?.0)
 }
+
+// ------------------------------------------------------------------------------------------------ MW.1723: stitched sheets
+
+use crate::nurbs_sheet as sh;
+use crate::nurbs_solid as so;
+
+/// The sheet-module view of a document item.
+pub fn sheet_item_of(it: &dc::Item) -> Option<sh::SheetItem> {
+    Some(sh::SheetItem { surface: it.surface()?.clone(), trim: it.trim.clone(), name: it.name.clone(), id: it.id.clone(), open_at: None })
+}
+
+/// `sheetGroups(doc, items)`: the index lists of `items` that are faces of one stitched sheet (`joinedTo` counts them as joined,
+/// whatever the gap); across an opened edge the faces of one sheet do not count as joined (MW.1724).
+pub fn sheet_groups(doc: &Doc, items: &[sh::SheetItem]) -> Result<Vec<Vec<usize>>, Fail> {
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for h in so::shells(doc) {
+        let idx: Vec<usize> = (0..items.len()).filter(|i| h.faces.contains(&items[*i].id)).collect();
+        let groups: Vec<Vec<usize>> = if h.open.is_empty() {
+            vec![idx]
+        } else {
+            let sub: Vec<sh::SheetItem> = idx.iter().map(|i| items[*i].clone()).collect();
+            sh::edge_groups(&sub, h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL))?.into_iter().map(|g| g.into_iter().map(|k| idx[k]).collect()).collect()
+        };
+        out.extend(groups);
+    }
+    out.retain(|g| g.len() > 1);
+    Ok(out)
+}
+
+/// What [`joins_of`] finds.
+#[derive(Clone, Debug)]
+pub struct Joins {
+    pub joined: usize,
+    pub open: usize,
+    pub group: Vec<i64>,
+    pub groups: usize,
+    pub neighbours: Vec<Vec<sh::Neighbour>>,
+}
+
+/// `joinsOf(items, tol)`: how the surfaces join within `tol`: the count of shared edges and of free stretches, and the separate
+/// groups of faces.
+pub fn joins_of(items: &[sh::SheetItem], tol: f64) -> Result<Joins, Fail> {
+    let an = sh::sheet_of(items, &sh::SheetOpts { tol, orient: false })?;
+    let mut pairs: Vec<((usize, usize), [usize; 2])> = Vec::new();
+    for e in &an.shared {
+        let key = (e.a.min(e.b), e.a.max(e.b));
+        let at = match pairs.iter().position(|p| p.0 == key) {
+            Some(i) => i,
+            None => {
+                pairs.push((key, [0, 0]));
+                pairs.len() - 1
+            }
+        };
+        pairs[at].1[if e.a < e.b { 0 } else { 1 }] += 1;
+    }
+    let mut group = vec![-1i64; items.len()];
+    let mut groups = 0usize;
+    for s0 in 0..items.len() {
+        if group[s0] >= 0 {
+            continue;
+        }
+        let mut q = vec![s0];
+        group[s0] = groups as i64;
+        while let Some(x) = q.pop() {
+            for n in &an.neighbours[x] {
+                if group[n.face] < 0 {
+                    group[n.face] = groups as i64;
+                    q.push(n.face);
+                }
+            }
+        }
+        groups += 1;
+    }
+    Ok(Joins { joined: pairs.iter().map(|p| p.1[0].max(p.1[1])).sum(), open: an.runs.len(), group, groups, neighbours: an.neighbours })
+}
+
+/// `keepSheets(before, after, grew)`: after any other command a sheet keeps the faces that are still there (and the pieces a
+/// face was cut into, `grew`), leaves out those that went into a solid, and says again whether it is closed when a face of it
+/// changed. (The JS tells a changed face by object identity; here by equal content.)
+pub fn keep_sheets(before: &Doc, after: &Doc, grew: &std::collections::HashMap<String, Vec<String>>) -> Doc {
+    if so::shells(before).is_empty() {
+        return after.clone();
+    }
+    let same_doc = format!("{:?}", before.items) == format!("{:?}", after.items) && before.solids.as_ref().map(|s| s.len()) == after.solids.as_ref().map(|s| s.len());
+    if same_doc {
+        return after.clone();
+    }
+    let none: Vec<String> = Vec::new();
+    let mut list: Vec<dc::ShellRec> = Vec::new();
+    for h in so::shells(before) {
+        let faces: Vec<String> = h
+            .faces
+            .iter()
+            .flat_map(|f| std::iter::once(f.clone()).chain(grew.get(f).unwrap_or(&none).iter().cloned()).collect::<Vec<_>>())
+            .filter(|f| dc::item(after, f).is_some() && so::solid_of(after, f).is_none())
+            .collect();
+        if faces.len() < 2 {
+            continue;
+        }
+        let mut closed = h.closed;
+        let mut open: Vec<so::OpenPair> = Vec::new();
+        for r in &h.open {
+            let mut cand = vec![r.clone()];
+            for s in 0..2 {
+                let who = if s == 0 { &r.0 } else { &r.1 };
+                for p in grew.get(who).unwrap_or(&none) {
+                    let mut q = [r.0.clone(), r.1.clone()];
+                    q[s] = p.clone();
+                    q.sort();
+                    cand.push((q[0].clone(), q[1].clone(), None));
+                }
+            }
+            open.extend(cand.into_iter().filter(|c| faces.contains(&c.0) && faces.contains(&c.1)));
+        }
+        if !open.is_empty() {
+            closed = false;
+        } else {
+            let changed = faces.len() != h.faces.len()
+                || faces.iter().any(|f| format!("{:?}", dc::item(after, f)) != format!("{:?}", dc::item(before, f)));
+            if changed {
+                let items: Option<Vec<sh::SheetItem>> = faces.iter().map(|f| dc::item(after, f).and_then(sheet_item_of)).collect();
+                closed = match items.map(|it| joins_of(&it, h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL))) {
+                    Some(Ok(j)) => j.open == 0,
+                    _ => false,
+                };
+            }
+        }
+        list.push(dc::ShellRec { faces, closed, open, ..h.clone() });
+    }
+    so::with_shells(after, list)
+}
+
+/// The options of [`unstitch`]: two faces per edge, and where each edge was clicked.
+#[derive(Clone, Debug, Default)]
+pub struct UnstitchOpts {
+    pub faces: Vec<String>,
+    pub at: Vec<Option<P3>>,
+}
+
+/// One body [`unstitch`] opened.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnstitchBody {
+    pub id: String,
+    pub name: String,
+    pub faces: usize,
+    pub edges: usize,
+    pub runs: usize,
+    pub parts: usize,
+}
+
+/// The report of [`unstitch`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnstitchReport {
+    pub opened: usize,
+    pub bodies: Vec<UnstitchBody>,
+    pub face_ids: Vec<String>,
+}
+
+fn text2(code: &'static str, a: (&'static str, &str), b: (&'static str, FailVar)) -> Fail {
+    Fail::with(code, vec![(a.0, FailVar::Text(a.1.to_string())), b])
+}
+
+/// `unstitch(doc, o)` (MW.1724): open the edge between two faces of a sheet or solid.
+pub fn unstitch(doc: &Doc, o: &UnstitchOpts) -> Result<(Doc, UnstitchReport), Fail> {
+    let f = &o.faces;
+    if f.is_empty() || f.len() % 2 == 1 {
+        return Err(Fail::new("nurbs.err.unstitch_none"));
+    }
+    let mut out = doc.clone();
+    let mut opened = 0usize;
+    let mut touched: Vec<String> = Vec::new();
+    for i in (0..f.len()).step_by(2) {
+        let pair = [f[i].clone(), f[i + 1].clone()];
+        let mut its: Vec<&dc::Item> = Vec::new();
+        for id in &pair {
+            match dc::item(&out, id) {
+                Some(it) if it.surface().is_some() => its.push(it),
+                _ => return Err(no_item(id)),
+            }
+        }
+        let nm: Vec<String> = its.iter().map(|it| if it.name.is_empty() { it.id.clone() } else { it.name.clone() }).collect();
+        // the body of each face: a solid, else a sheet
+        let body_of = |id: &str| -> Option<(String, String, Vec<String>, Option<f64>, Vec<so::OpenPair>, bool)> {
+            if let Some(b) = so::solid_of(&out, id) {
+                return Some((b.id.clone(), b.name.clone(), b.faces.clone(), None, Vec::new(), true));
+            }
+            so::shell_with(&out, id).map(|h| (h.id.clone(), h.name.clone(), h.faces.clone(), h.tol, h.open.clone(), false))
+        };
+        let bodies = [body_of(&pair[0]), body_of(&pair[1])];
+        if let Some(l) = bodies.iter().position(|b| b.is_none()) {
+            return Err(Fail::with("nurbs.err.unstitch_loose", vec![("name", FailVar::Text(nm[l].clone()))]));
+        }
+        if pair[0] == pair[1] {
+            return Err(Fail::with("nurbs.err.unstitch_one_face", vec![("name", FailVar::Text(nm[0].clone()))]));
+        }
+        let (Some(b0), Some(b1)) = (bodies[0].clone(), bodies[1].clone()) else { return Err(Fail::new("nurbs.err.unstitch_loose")) };
+        if b0.0 != b1.0 {
+            return Err(Fail::with("nurbs.err.unstitch_two", vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone()))]));
+        }
+        let (body_id, body_name, body_faces, body_tol, body_open, is_solid) = b0;
+        let mut xy = pair.clone();
+        xy.sort();
+        let (x, y) = (xy[0].clone(), xy[1].clone());
+        let (Some(ix), Some(iy)) = (dc::item(&out, &x).and_then(sheet_item_of), dc::item(&out, &y).and_then(sheet_item_of)) else { return Err(no_item(&x)) };
+        let tol = if is_solid { so::TOL } else { body_tol.filter(|t| *t != 0.0).unwrap_or(so::TOL) };
+        let st = sh::open_stretches(&ix, &iy, tol).unwrap_or_default();
+        if st.is_empty() {
+            return Err(Fail::with("nurbs.err.unstitch_no_edge", vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone()))]));
+        }
+        let mut k: Option<i64> = None;
+        if st.len() > 1 {
+            let Some(Some(p)) = o.at.get(i / 2) else {
+                return Err(Fail::with(
+                    "nurbs.err.unstitch_which",
+                    vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone())), ("n", FailVar::Num(st.len() as f64))],
+                ));
+            };
+            if !p.iter().all(|x| x.is_finite()) {
+                return Err(Fail::with(
+                    "nurbs.err.unstitch_which",
+                    vec![("a", FailVar::Text(nm[0].clone())), ("b", FailVar::Text(nm[1].clone())), ("n", FailVar::Num(st.len() as f64))],
+                ));
+            }
+            let d: Vec<f64> = st.iter().map(|pts| pts.iter().map(|q| dist(*q, *p)).fold(f64::INFINITY, f64::min)).collect();
+            let mut best = 0usize;
+            for (n, dd) in d.iter().enumerate() {
+                if *dd < d[best] {
+                    best = n;
+                }
+            }
+            k = Some(best as i64);
+        }
+        let rec: so::OpenPair = (x.clone(), y.clone(), k);
+        let had: Vec<so::OpenPair> = if is_solid { Vec::new() } else { body_open };
+        if had.iter().any(|r| r.0 == x && r.1 == y && (r.2.is_none() || k.is_none() || r.2 == k)) {
+            return Err(text2("nurbs.err.unstitch_already", ("a", &nm[0]), ("b", FailVar::Text(nm[1].clone()))));
+        }
+        let sheet_id;
+        if is_solid {
+            let base = so::remove_solid(&out, &body_id, false)?;
+            sheet_id = so::next_shell_id(&base);
+            let mut list = so::shells(&base).to_vec();
+            list.push(dc::ShellRec {
+                id: sheet_id.clone(),
+                name: if body_name.is_empty() { body_id.clone() } else { body_name.clone() },
+                faces: body_faces.clone(),
+                closed: false,
+                tol: None,
+                open: vec![rec],
+            });
+            out = so::with_shells(&base, list);
+        } else {
+            sheet_id = body_id.clone();
+            let mut open = had;
+            open.push(rec);
+            let list: Vec<dc::ShellRec> =
+                so::shells(&out).iter().map(|h| if h.id == body_id { dc::ShellRec { closed: false, open: open.clone(), ..h.clone() } } else { h.clone() }).collect();
+            out = so::with_shells(&out, list);
+        }
+        if !touched.contains(&sheet_id) {
+            touched.push(sheet_id);
+        }
+        opened += 1;
+    }
+    let mut bodies: Vec<UnstitchBody> = Vec::new();
+    for id in &touched {
+        let Some(h) = so::shell(&out, id) else { continue };
+        let items: Vec<sh::SheetItem> = h.faces.iter().filter_map(|x| dc::item(&out, x).and_then(sheet_item_of)).collect();
+        let marked = sh::mark_open(&items, std::slice::from_ref(h), h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL), None);
+        let j = joins_of(&marked, h.tol.filter(|t| *t != 0.0).unwrap_or(so::TOL))?;
+        bodies.push(UnstitchBody { id: id.clone(), name: h.name.clone(), faces: h.faces.len(), edges: h.open.len(), runs: j.open, parts: j.groups });
+    }
+    let face_ids = bodies.iter().flat_map(|b| so::shell(&out, &b.id).map(|h| h.faces.clone()).unwrap_or_default()).collect();
+    Ok((out, UnstitchReport { opened, bodies, face_ids }))
+}
