@@ -141,20 +141,6 @@ const HASHES: &str = include_str!("data/sheet_b3_install_hashes.json");
 /// The name prefixes of the cases whose installer is ported: the others of the fixture wait for theirs.
 const BUILT: [&str; 5] = ["conv_", "flat_", "b2_", "proj_", "bf_"];
 
-/// Cases that stand on a solid not yet built the way the JS builds it (a bend or jog strip with its hair-thin stubs): they are
-/// compared when those are fixed (listed in the report).
-const PENDING: [&str; 9] = [
-    "conv_b2_jog",
-    "conv_b2_bend_bump",
-    "conv_b2_bend_bump_count3",
-    "conv_b2_bend_bump_count8_swap",
-    "bf_louver_two",
-    "bf_bridge_two",
-    "bf_knockout_two",
-    "bf_dimple_angle120",
-    "b2_onbend_form_louver",
-];
-
 #[test]
 fn sheet_b3_installers_match_the_js_under_node() {
     let raw = std::fs::read_to_string(format!("{}/tests/fixtures/sheet_b3_parts.json", env!("CARGO_MANIFEST_DIR"))).expect("fixture");
@@ -164,7 +150,7 @@ fn sheet_b3_installers_match_the_js_under_node() {
     let mut seen = 0usize;
     for c in jv::arr(fixture.get("cases")) {
         let name = jv::s(c, "name");
-        if !BUILT.iter().any(|p| name.starts_with(p)) || PENDING.contains(&name) {
+        if !BUILT.iter().any(|p| name.starts_with(p)) {
             continue;
         }
         let p = c.get("part").cloned().unwrap_or(Value::Null);

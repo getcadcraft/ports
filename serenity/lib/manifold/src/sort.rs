@@ -39,6 +39,32 @@ impl Impl {
         self.compact_props()
     }
 
+    /// One piece of `Decompose()`: the faces `face_new2old` (in their order) and the vertices `vert_new2old` of this mesh
+    /// gathered as they are (positions in double precision, halfedge order, relations, normals), then finished as a new
+    /// mesh is: bounding box, epsilon and the Morton sort.
+    pub(crate) fn decompose_piece(&self, vert_new2old: &[i32], face_new2old: &[i32]) -> R<Impl> {
+        let mut imp = Impl { epsilon: self.epsilon, tolerance: self.tolerance, ..Impl::default() };
+        imp.vert_pos = vert_new2old.iter().map(|&v| self.vert_pos.at(v)).collect::<R<Vec<V3>>>()?;
+        imp.num_prop = self.num_prop;
+        imp.properties = self.properties.clone();
+        imp.halfedge = self.halfedge.clone();
+        imp.halfedge_tangent = self.halfedge_tangent.clone();
+        imp.face_normal = self.face_normal.clone();
+        imp.mesh_relation.tri_ref = self.mesh_relation.tri_ref.clone();
+        imp.gather_faces(face_new2old)?;
+        for r in &imp.mesh_relation.tri_ref {
+            if let Some(t) = self.mesh_relation.mesh_id_transform.get(&r.mesh_id) {
+                imp.mesh_relation.mesh_id_transform.insert(r.mesh_id, *t);
+            }
+        }
+        imp.reindex_verts(vert_new2old, self.num_vert())?;
+        imp.calculate_bbox();
+        imp.set_epsilon(-1.0, false);
+        imp.sort_geometry()?;
+        imp.calculate_vert_normals()?;
+        Ok(imp)
+    }
+
     /// `SortVerts`.
     fn sort_verts(&mut self) -> R<()> {
         let num_vert = self.num_vert();
