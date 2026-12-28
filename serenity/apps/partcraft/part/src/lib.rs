@@ -101,6 +101,7 @@ pub mod cam_relief;
 pub mod cam_rough3d;
 pub mod cam_rotary_drop;
 pub mod cam_setup_sheet;
+pub mod cam_sheets;
 pub mod cam_sim;
 pub mod cam_tabs;
 pub mod cam_tools;
