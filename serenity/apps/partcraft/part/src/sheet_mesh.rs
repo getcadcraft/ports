@@ -1672,7 +1672,7 @@ fn loops_json(loops: &[Vec<P2>]) -> Value {
 }
 
 /// `bodyFaces(ctx)` in the shape brep.js and sheet-mesh.js read it: `{ faces, edges }` as namedFaces gives them.
-fn body_json(b: &kernel::BodyFaces) -> Value {
+pub(crate) fn body_json(b: &kernel::BodyFaces) -> Value {
     jv::obj(vec![
         ("faces", Value::Array(b.named.faces.iter().map(meshfaces::FaceRec::to_json).collect())),
         ("edges", Value::Array(b.named.edges.iter().map(meshfaces::EdgeRec::to_json).collect())),

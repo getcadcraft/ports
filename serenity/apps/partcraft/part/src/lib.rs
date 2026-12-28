@@ -174,6 +174,7 @@ pub mod sheet_punch;
 pub mod sheet_rebend;
 pub mod sheet_rip_mesh;
 pub mod sheet_roll;
+pub mod sheet_roll_mesh;
 pub mod sheet_rules;
 pub mod sheet_unfold;
 pub mod sheetmetal;

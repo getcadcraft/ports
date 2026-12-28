@@ -104,6 +104,48 @@ tryAny('loft_circle_rect', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), R2(
 tryAny('loft_circle_circle', loftPart(sketch('s1', FRONT, [], [[[0, 0], 15]]), sketch('s2', P2, [], [[[0, 0], 8]])));
 tryAny('loft_err_empty', loftPart(sketch('s1', FRONT, []), R2()));
 tryAny('loft_err_tol', loftPart(R1(), R2(), { tol: 0.01 }));
+// ---- roll variants (failures kept)
+const rollF = (over = {}) => ({ id: 'f2', type: 'sheetroll', name: 'Roll1', t: 2, r: 2, k: 0.44, sketch: 's1', axis: { kind: 'world', axis: 'y' }, edge: null, angle: 90, reverse: false, flip: false, gap: 1, radius: 20, offsets: [0, 0], relief: 'rect', reliefWidth: 2, unroll: 'middle', unrollR: 50, unrollL: 100, ...over });
+const rollP = (sk, over = {}, pre = []) => ({ format: 'partcraft', version: 2, name: 'Roll', units: 'mm', resolution: 32, seq: 100, rollback: null, features: [...pre, sk, rollF(over)] });
+const L1 = lineSk('s1', FRONT, [10, 0], [40, 0]);
+tryAny('roll2_flip', rollP(L1, { flip: true }));
+tryAny('roll2_reverse', rollP(L1, { reverse: true }));
+tryAny('roll2_full', rollP(L1, { angle: 360, gap: 2 }));
+tryAny('roll2_full_nogap', rollP(L1, { angle: 360, gap: 0 }));
+tryAny('roll2_full_bigGap', rollP(L1, { angle: 360, gap: 500 }));
+tryAny('roll2_length', rollP(L1, { unroll: 'length', unrollL: 80 }));
+tryAny('roll2_radius', rollP(L1, { unroll: 'radius', unrollR: 60, angle: 200 }));
+tryAny('roll2_cone', rollP(lineSk('s1', FRONT, [10, 0], [30, 25]), { angle: 120 }));
+tryAny('roll2_cone_rev', rollP(lineSk('s1', FRONT, [10, 0], [30, 25]), { angle: 120, reverse: true, flip: true }));
+tryAny('roll2_axis_x', rollP(lineSk('s1', FRONT, [0, 10], [0, 40]), { axis: { kind: 'world', axis: 'x' }, angle: 150 }));
+tryAny('roll2_axis_tilt', rollP(lineSk('s1', FRONT, [10, 0], [40, 0]), { axis: { kind: 'world', axis: 'z' } }));
+tryAny('roll2_axis_none', rollP(L1, { axis: null }));
+tryAny('roll2_thick', rollP(L1, { t: 5, r: 3, angle: 180 }));
+tryAny('roll2_pick', rollP(L1, { sketch: null }));
+const Z2 = sketch('s1', FRONT, [[[10, 0], [30, 0]], [[30, 0], [40, 15]], [[40, 15], [40, 30]]]);
+tryAny('roll2_chain', rollP(Z2, { angle: 100 }));
+tryAny('roll2_chain_full', rollP(Z2, { angle: 360, gap: 2 }));
+const ARC = { id: 's1', type: 'sketch', name: 's1', plane: FRONT, sketch: { seq: 99, entities: [
+  { id: 'a0', type: 'point', x: 10, y: 0 }, { id: 'a1', type: 'point', x: 30, y: 0 }, { id: 'l0', type: 'line', p1: 'a0', p2: 'a1' },
+  { id: 'c0', type: 'point', x: 30, y: 10 }, { id: 'a2', type: 'point', x: 40, y: 10 }, { id: 'r0', type: 'arc', c: 'c0', s: 'a1', e: 'a2' }], constraints: [] } };
+tryAny('roll2_arc', rollP(ARC, { angle: 90 }));
+const CL = { id: 's1', type: 'sketch', name: 's1', plane: FRONT, sketch: { seq: 99, entities: [
+  { id: 'a0', type: 'point', x: 10, y: 0 }, { id: 'a1', type: 'point', x: 40, y: 0 }, { id: 'l0', type: 'line', p1: 'a0', p2: 'a1' },
+  { id: 'b0', type: 'point', x: 0, y: -5 }, { id: 'b1', type: 'point', x: 0, y: 50 }, { id: 'l1', type: 'line', p1: 'b0', p2: 'b1', construction: true }], constraints: [] } };
+tryAny('roll2_centre_line', rollP(CL, { axis: null, angle: 270 }));
+// joined to an edge of the plate
+const rollJ = (over = {}, pre = []) => base([...pre, { id: 'f5', type: 'sheetroll', name: 'Roll1', sketch: null, axis: null, edge: { faces: ['f2.end', 'f2.side:l1'], at: [50, 0, 2] }, angle: 90, reverse: false, flip: false, gap: 1, radius: 10, offsets: [0, 0], relief: 'rect', reliefWidth: 2, unroll: 'middle', unrollR: 50, unrollL: 100, ...over }]);
+tryAny('roll2_join', rollJ());
+tryAny('roll2_join_flip', rollJ({ flip: true }));
+tryAny('roll2_join_180', rollJ({ angle: 180, radius: 6 }));
+tryAny('roll2_join_full', rollJ({ angle: 360, gap: 2, radius: 6 }));
+tryAny('roll2_join_offsets', rollJ({ offsets: [5, 8] }));
+tryAny('roll2_join_offsets_norelief', rollJ({ offsets: [5, 8], relief: 'none' }));
+tryAny('roll2_join_offsets_big', rollJ({ offsets: [30, 30] }));
+tryAny('roll2_join_radius0', rollJ({ radius: 0 }));
+tryAny('roll2_join_length', rollJ({ unroll: 'length', unrollL: 30 }));
+tryAny('roll2_join_nopick', rollJ({ edge: null }));
+tryAny('roll2_join_round', rollJ({ edge: { faces: ['f2.end', 'f2.start'], at: [50, 0, 2] } }));
 // ---- form variants on the flat wall (failures kept)
 const SP = await imp('sheet-punch.js');
 const frmAny = (name, sk, f, pre = [], plate = base) => tryAny(name, plate([...pre, sk, { id: 'f5', type: 'sheetform', name: 'Form1', sketch: sk.id, face: null, ...f }]));

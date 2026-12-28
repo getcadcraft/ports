@@ -101,7 +101,7 @@ fn rebuilt_hash(part: &Value, loose: bool, geom: bool) -> String {
 const HASHES: &str = include_str!("data/sheet_b2_install_hashes.json");
 
 /// The name prefixes of the cases whose installer is ported: the others of the fixture wait for theirs.
-const BUILT: [&str; 8] = ["gusset", "loft", "rip", "bend", "jog", "corner", "form_", "form2"];
+const BUILT: [&str; 9] = ["gusset", "loft", "rip", "bend", "jog", "corner", "form_", "form2", "roll"];
 
 #[test]
 fn sheet_b2_installers_match_the_js_under_node() {
@@ -138,5 +138,12 @@ fn summary(part: &Value) -> String {
             format!("{}|{}|{}", js::str_of(f.get("name")), js::str_of(f.get("type")), jv::stringify(f.get("area").unwrap_or(&Value::Null)))
         })
         .collect();
-    format!("  {}\n  stats {}\n  faces {}", res.join(" | "), jv::stringify(r.stats.as_ref().unwrap_or(&Value::Null)), names.join(" "))
+    let sm = jv::stringify(&map_of(r.sheetmetal.items()));
+    format!(
+        "  {}\n  stats {}\n  faces {}\n  sheetmetal {}",
+        res.join(" | "),
+        jv::stringify(r.stats.as_ref().unwrap_or(&Value::Null)),
+        names.join(" "),
+        sm
+    )
 }

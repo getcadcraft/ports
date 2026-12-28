@@ -1821,6 +1821,7 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetloft" => crate::sheet_loft_mesh::sheet_loft(f, ctx)?,
         "sheetrip" => crate::sheet_rip_mesh::sheet_rip(f, ctx)?,
         "sheetbend" => crate::sheet_bend_mesh::sheet_bend(f, ctx)?,
+        "sheetroll" => crate::sheet_roll_mesh::sheet_roll(f, ctx)?,
         "sheetform" => crate::sheet_form_mesh::sheet_form(f, ctx)?,
         "sheetcorner" => crate::sheet_corner_mesh::sheet_corner(f, ctx)?,
         "sheetjog" => crate::sheet_bend_mesh::sheet_jog(f, ctx)?,
