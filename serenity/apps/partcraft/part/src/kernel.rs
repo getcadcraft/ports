@@ -1779,6 +1779,7 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         "sheetmiter" => crate::sheet_mesh::sheet_miter(f, ctx)?,
         "sheetjoin" => crate::sheet_mesh::sheet_join(f, ctx)?,
         "sheetseam" => crate::sheet_mesh::sheet_seam(f, ctx)?,
+        "sheetgusset" => crate::sheet_gusset_mesh::sheet_gusset(f, ctx)?,
         _ => return Err(t("model.kernel.build_failed", &[("error", F::S("FEATURES[f.type] is not a function".into()))])),
     };
     if let Some(s) = out.solve {

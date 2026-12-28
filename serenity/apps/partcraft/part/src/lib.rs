@@ -159,6 +159,7 @@ pub mod sheet_form;
 pub mod sheet_form_words;
 pub mod sheet_forms_own;
 pub mod sheet_gusset;
+pub mod sheet_gusset_mesh;
 pub mod sheet_join;
 pub mod sheet_limits;
 pub mod sheet_loft;

@@ -68,4 +68,23 @@ tryPart('projcut_bent', bent([rect('s7', { kind: 'fixed', n: [0, 1, 0], o: [0, -
 tryPart('projcut_bent2', bent([rect('s7', { kind: 'fixed', n: [0, 1, 0], o: [0, 100, 0] }, 10, 10, 30, 30), { id: 'f6', type: 'sheetprojcut', name: 'Proj1', sketch: 's7', through: 'all', flip: true, tol: 0.005 }]));
 tryPart('flatcut_circle', base([sketch('s7', FRONT, [], [[[50, 25], 8]]), { id: 'f6', type: 'sheetflatcut', name: 'FlatCut1', sketch: 's7', piece: 'f2:0' }]));
 tryPart('projcut', bent([rect('s7', { kind: 'fixed', n: [0, 1, 0], o: [0, -10, 0] }, 10, 10, 30, 30), { id: 'f6', type: 'sheetprojcut', name: 'Proj1', sketch: 's7', through: 'all', flip: false, tol: 0.005 }]));
+// ---- gusset variants (failures kept: the refusal is what the Rust port is compared on)
+const tryAny = (name, part) => { let r; try { r = regen(part); } catch (e) { console.log(name, 'THROW', e.message); return; } const bad = [...r.results].filter(([, v]) => v.status !== 'ok').map(([k, v]) => `${k}:${v.message}`); console.log(name, bad.length ? 'FAIL ' + bad.join(' | ') : 'ok'); out.push({ name, part }); };
+const gus = (over, flange = fl) => base([flange, { id: 'f4', type: 'sheetgusset', name: 'Gusset1', ...GU.gussetDefaults(), bend: 'f3.0', ...over }]);
+tryAny('gusset_round', gus({ style: 'round', width: 8, reach: 10 }));
+tryAny('gusset_three', gus({ count: 3, width: 6, spacing: 12, from: 8 }));
+tryAny('gusset_flip', gus({ count: 2, width: 6, spacing: 10, from: 6, flip: true }));
+tryAny('gusset_even_two', gus({ count: 2, width: 6 }));
+tryAny('gusset_err_no_bend', gus({ bend: null }));
+tryAny('gusset_err_gone', gus({ bend: 'f3.7' }));
+tryAny('gusset_err_narrow', gus({ width: 0.5 }));
+tryAny('gusset_err_wide', gus({ width: 80 }));
+tryAny('gusset_err_long', gus({ reach: 60 }));
+tryAny('gusset_err_short', gus({ reach: 0.5 }));
+tryAny('gusset_err_overlap', gus({ count: 3, width: 15, spacing: 8, from: 8 }));
+tryAny('gusset_err_other', base([fl, { id: 'f4', type: 'sheetgusset', name: 'Gusset1', ...GU.gussetDefaults(), bend: 'f3.0' }, { id: 'f5', type: 'sheetgusset', name: 'Gusset2', ...GU.gussetDefaults(), bend: 'f3.0' }]));
+tryAny('gusset_on_bent', bent([{ id: 'f4', type: 'sheetgusset', name: 'Gusset1', ...GU.gussetDefaults(), bend: 'f2.0' }]));
+tryAny('gusset_angle45', gus({}, { ...fl, angle: 45 }));
+tryAny('gusset_angle135', gus({}, { ...fl, angle: 135 }));
+tryAny('gusset_short_leg', gus({ reach: 14 }, { ...fl, length: 8 }));
 writeFileSync(new URL('./parts-out.json', import.meta.url), JSON.stringify({ cases: out }));
