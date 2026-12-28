@@ -33,6 +33,7 @@ pub mod acis_plan;
 #[allow(unused_imports)]
 pub mod arrays;
 pub mod bestfit;
+pub mod blockforms;
 pub mod blockmatch;
 pub mod blockparams;
 pub mod boxjoint;
@@ -49,6 +50,7 @@ pub mod dimstyle;
 pub mod display;
 pub mod draft_small;
 pub mod edit;
+pub mod fcf;
 pub mod fills_store;
 pub mod font;
 pub mod geom;
