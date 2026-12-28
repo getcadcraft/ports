@@ -79,7 +79,7 @@ fn fail<T>(key: &str) -> A<T> {
 // ------------------------------------------------------------------------------------------------ JS value helpers
 
 /// A JSON value as the JS value it was (an object is `Obj`).
-fn vp(v: &J) -> P {
+pub(crate) fn vp(v: &J) -> P {
     match v {
         J::Null => P::Null,
         J::Bool(b) => P::Bool(*b),
