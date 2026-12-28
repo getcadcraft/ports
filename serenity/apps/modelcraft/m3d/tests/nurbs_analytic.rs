@@ -394,6 +394,13 @@ fn analytic_matches_the_javascript() {
                         }
                     }
                 }
+                // 0.17 answers a touch where this (0.16) oracle has a `tangent` refusal; those cases are checked against the 0.17 JS
+                // in `nurbs_analytic_touch.rs`
+                Ok(SsOut::Touch) => {
+                    if want["refuse"].as_str() != Some("tangent") {
+                        ck.fail("iss: touch, want something else".to_string());
+                    }
+                }
                 Err(e) => ck.refusal(&e, want),
             },
             "icc" => match intersect_cc(&curve_rec(&inp["c1"]), &curve_rec(&inp["c2"]), num(&inp["eps"])) {

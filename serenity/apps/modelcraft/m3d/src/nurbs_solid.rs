@@ -1329,3 +1329,732 @@ pub fn clean_open(x: &serde_json::Value, faces: &[String]) -> Vec<OpenPair> {
     }
     out.items.into_iter().map(|(_, p)| p).collect()
 }
+
+// ------------------------------------------------------------------------------------------------ the document's solids and sheets
+//
+// The part of `solid.js` that reads and writes `doc.solids` / `doc.shells` (a [`Doc`] of `nurbs_doc`): the untrusted readers,
+// the lookups, the id makers and the removals.
+
+use crate::nurbs_doc::{Doc, Item as DocItem, ShellRec, SolidRec};
+
+/// `cleanSolids(x, items)`: untrusted `solids`: each a unique id and a list of existing surfaces, no surface in two solids. Bad
+/// entries are left out; the exact topology is kept only when it is the topology of exactly these faces (`clean_brep`).
+pub fn clean_solids(x: &serde_json::Value, items: &[DocItem]) -> Vec<SolidRec> {
+    let Some(arr) = x.as_array() else { return Vec::new() };
+    let surf: HashSet<&str> = items.iter().filter(|i| i.is_surface()).map(|i| i.id.as_str()).collect();
+    let mut ids: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for b in arr.iter().take(MAX_SOLIDS) {
+        if !b.is_object() {
+            continue;
+        }
+        let Some(id) = clean_id(&b["id"]) else { continue };
+        if ids.contains(&id) {
+            continue;
+        }
+        let raw: Vec<&serde_json::Value> = b["faces"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+        let mut faces: Vec<String> = Vec::new();
+        for f in &raw {
+            if let Some(f) = f.as_str().filter(|f| surf.contains(f) && !taken.contains(*f))
+                && !faces.iter().any(|g| g == f)
+            {
+                faces.push(f.to_string());
+            }
+        }
+        if faces.is_empty() {
+            continue;
+        }
+        for f in &faces {
+            taken.insert(f.clone());
+        }
+        ids.insert(id.clone());
+        let mut brep = None;
+        let mut brep_json = None;
+        if !b["brep"].is_null() && b["faces"].is_array() && faces.len() == raw.len() {
+            let its: Vec<Item> = faces
+                .iter()
+                .filter_map(|f| items.iter().find(|i| i.id == *f))
+                .filter_map(|i| i.surface().map(|s| Item { surface: s.clone(), trim: i.trim.clone() }))
+                .collect();
+            brep = br::clean_brep(&b["brep"], &its);
+            if brep.is_some() {
+                brep_json = Some(b["brep"].clone());
+            }
+        }
+        out.push(SolidRec { id, name: clean_name(&b["name"]), faces, brep, brep_json });
+    }
+    out
+}
+
+/// `cleanShells(x, items, sols)`: untrusted `shells`: a unique id and two or more existing surfaces, none in a solid or in another
+/// sheet. Bad entries are left out.
+pub fn clean_shells(x: &serde_json::Value, items: &[DocItem], sols: &[SolidRec]) -> Vec<ShellRec> {
+    let Some(arr) = x.as_array() else { return Vec::new() };
+    let surf: HashSet<&str> = items.iter().filter(|i| i.is_surface()).map(|i| i.id.as_str()).collect();
+    let mut ids: HashSet<String> = items.iter().map(|i| i.id.clone()).chain(sols.iter().map(|b| b.id.clone())).collect();
+    let mut taken: HashSet<String> = sols.iter().flat_map(|b| b.faces.iter().cloned()).collect();
+    let mut out = Vec::new();
+    for b in arr.iter().take(MAX_SOLIDS) {
+        if !b.is_object() {
+            continue;
+        }
+        let Some(id) = clean_id(&b["id"]) else { continue };
+        if ids.contains(&id) {
+            continue;
+        }
+        let mut faces: Vec<String> = Vec::new();
+        if let Some(a) = b["faces"].as_array() {
+            for f in a {
+                if let Some(f) = f.as_str().filter(|f| surf.contains(f) && !taken.contains(*f))
+                    && !faces.iter().any(|g| g == f)
+                {
+                    faces.push(f.to_string());
+                }
+            }
+        }
+        if faces.len() < 2 {
+            continue;
+        }
+        for f in &faces {
+            taken.insert(f.clone());
+        }
+        ids.insert(id.clone());
+        let tol = b["tol"].as_f64().filter(|t| *t > TOL && *t <= 100.0);
+        let open = clean_open(&b["open"], &faces);
+        out.push(ShellRec {
+            id,
+            name: clean_name(&b["name"]),
+            faces,
+            closed: b["closed"].as_bool() == Some(true) && open.is_empty(),
+            tol,
+            open,
+        });
+    }
+    out
+}
+
+/// `shells(doc)`.
+pub fn shells(doc: &Doc) -> &[ShellRec] {
+    doc.shells.as_deref().unwrap_or(&[])
+}
+/// `shell(doc, id)`.
+pub fn shell<'a>(doc: &'a Doc, id: &str) -> Option<&'a ShellRec> {
+    shells(doc).iter().find(|b| b.id == id)
+}
+/// `shellWith(doc, faceId)`: the sheet a face belongs to.
+pub fn shell_with<'a>(doc: &'a Doc, face_id: &str) -> Option<&'a ShellRec> {
+    shells(doc).iter().find(|b| b.faces.iter().any(|f| f == face_id))
+}
+/// `withShells(doc, list)`: the document with this list of sheets (the key left out when there are none).
+pub fn with_shells(doc: &Doc, list: Vec<ShellRec>) -> Doc {
+    Doc { shells: if list.is_empty() { None } else { Some(list) }, ..doc.clone() }
+}
+/// `solids(doc)`.
+pub fn solids(doc: &Doc) -> &[SolidRec] {
+    doc.solids.as_deref().unwrap_or(&[])
+}
+/// `solid(doc, id)`.
+pub fn solid<'a>(doc: &'a Doc, id: &str) -> Option<&'a SolidRec> {
+    solids(doc).iter().find(|b| b.id == id)
+}
+/// `solidOf(doc, faceId)`: the solid a face belongs to.
+pub fn solid_of<'a>(doc: &'a Doc, face_id: &str) -> Option<&'a SolidRec> {
+    solids(doc).iter().find(|b| b.faces.iter().any(|f| f == face_id))
+}
+/// `facesOf(doc, id)`: the face items of a solid (`nurbs.err.no_solid` when there is none).
+pub fn faces_of<'a>(doc: &'a Doc, id: &str) -> Result<Vec<&'a DocItem>, Fail> {
+    let b = solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    Ok(b.faces.iter().filter_map(|f| doc.items.iter().find(|i| i.id == *f)).collect())
+}
+/// `withSolids(doc, list)`: the document with this list of solids (the key left out when there are none).
+pub fn with_solids(doc: &Doc, list: Vec<SolidRec>) -> Doc {
+    Doc { solids: if list.is_empty() { None } else { Some(list) }, ..doc.clone() }
+}
+
+fn used_ids(doc: &Doc) -> HashSet<String> {
+    doc.items
+        .iter()
+        .map(|i| i.id.clone())
+        .chain(solids(doc).iter().map(|b| b.id.clone()))
+        .chain(shells(doc).iter().map(|b| b.id.clone()))
+        .collect()
+}
+/// `nextShellId(doc)`: `h1`, `h2`, ... not used by an item, solid or sheet.
+pub fn next_shell_id(doc: &Doc) -> String {
+    let used = used_ids(doc);
+    let mut n = shells(doc).len() + 1;
+    while used.contains(&format!("h{n}")) {
+        n += 1;
+    }
+    format!("h{n}")
+}
+/// `nextSolidId(doc)`: `b1`, `b2`, ...
+pub fn next_solid_id(doc: &Doc) -> String {
+    let mut n = solids(doc).len() + 1;
+    let used = used_ids(doc);
+    while used.contains(&format!("b{n}")) {
+        n += 1;
+    }
+    format!("b{n}")
+}
+/// `nextItemId(doc, used)`: `s1`, `s2`, ... not in `used` (the id taken is added to it).
+pub fn next_item_id(doc: &Doc, used: &mut HashSet<String>) -> String {
+    let mut n = doc.items.len() + 1;
+    while used.contains(&format!("s{n}")) {
+        n += 1;
+    }
+    used.insert(format!("s{n}"));
+    format!("s{n}")
+}
+
+fn drop_faces(d: Doc, faces: &[String]) -> Doc {
+    Doc {
+        items: d.items.iter().filter(|i| !faces.contains(&i.id)).cloned().collect(),
+        links: d.links.iter().filter(|l| !faces.contains(&l.a) && !faces.contains(&l.b)).cloned().collect(),
+        ..d
+    }
+}
+
+/// `removeShell(doc, id, { faces })`: the sheet only, or with its faces.
+pub fn remove_shell(doc: &Doc, id: &str, faces: bool) -> Result<Doc, Fail> {
+    let b = shell(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_shell", vec![("id", FailVar::Text(id.to_string()))]))?;
+    let d = with_shells(doc, shells(doc).iter().filter(|x| x.id != id).cloned().collect());
+    Ok(if faces { drop_faces(d, &b.faces) } else { d })
+}
+
+/// `removeSolid(doc, id, { faces })`: the group only, or with its faces.
+pub fn remove_solid(doc: &Doc, id: &str, faces: bool) -> Result<Doc, Fail> {
+    let b = solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    let d = with_solids(doc, solids(doc).iter().filter(|x| x.id != id).cloned().collect());
+    Ok(if faces { drop_faces(d, &b.faces) } else { d })
+}
+
+/// What a new face made from an item keeps of it (`lookFrom`): its layer (unless that layer is off) and colour.
+pub fn look_from(doc: &Doc, it: Option<&DocItem>) -> (Option<usize>, Option<String>) {
+    let Some(it) = it else { return (None, None) };
+    let mut off = false;
+    let mut i = it.layer;
+    let mut n = 0;
+    while n < 64 {
+        let Some(l) = i.and_then(|k| doc.layers.get(k)) else { break };
+        if l.hidden {
+            off = true;
+        }
+        i = l.parent;
+        n += 1;
+    }
+    if !off {
+        return (it.layer, it.color.clone());
+    }
+    let color = it.color.clone().or_else(|| it.layer.and_then(|l| doc.layers.get(l)).and_then(|l| l.color.clone()));
+    (None, color)
+}
+
+// ------------------------------------------------------------------------------------------------ solids in the patch set
+
+fn br_items(items: &[&DocItem]) -> Vec<Item> {
+    items.iter().filter_map(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() })).collect()
+}
+
+/// `exactWhy(doc, id)`: why the solid is not an exact solid, or `None` when it is (`no_solid`, `surface_other`, `no_topology`,
+/// `stale_topology`, or `brep.notAnalytic`'s `surface_other` / `edge_fitted`).
+pub fn exact_why(doc: &Doc, id: &str) -> Option<&'static str> {
+    let Some(b) = solid(doc, id) else { return Some("no_solid") };
+    let Ok(faces) = faces_of(doc, id) else { return Some("no_solid") };
+    let its = br_items(&faces);
+    let Some(brep) = &b.brep else {
+        return Some(if its.iter().any(|i| an::recognise(&i.surface).kind.is_none()) { "surface_other" } else { "no_topology" });
+    };
+    let stale = match &brep.sig {
+        None => true,
+        Some(sig) => its.len() != brep.faces.len() || its.iter().enumerate().any(|(k, it)| sig.get(k).copied() != Some(br::sig_of(it))),
+    };
+    if stale {
+        return Some("stale_topology");
+    }
+    br::not_analytic(brep)
+}
+
+/// `topologyOf(doc, id)`: the solid's topology when it still is the topology of its faces (exact or with fitted edges).
+pub fn topology_of<'a>(doc: &'a Doc, id: &str) -> Option<&'a Brep> {
+    let b = solid(doc, id)?;
+    let brep = b.brep.as_ref()?;
+    let sig = brep.sig.as_ref()?;
+    let faces = faces_of(doc, id).ok()?;
+    let its = br_items(&faces);
+    (its.len() == brep.faces.len() && its.iter().enumerate().all(|(k, it)| sig.get(k).copied() == Some(br::sig_of(it)))).then_some(brep)
+}
+
+/// `measure(doc, id)`: exact volume, area and centroid of a solid that carries exact topology, or `None`.
+pub fn measure(doc: &Doc, id: &str) -> Option<br::Measure> {
+    if exact_why(doc, id).is_some() {
+        return None;
+    }
+    br::measure(&solid(doc, id)?.brep.clone()?).ok()
+}
+
+/// What `measureAny` returns: the measures and how they were got (`exact`, `surface` or `approximate`).
+#[derive(Clone, Debug)]
+pub struct MeasureAny {
+    pub volume: f64,
+    pub area: f64,
+    pub centroid: [f64; 3],
+    pub face_area: Vec<f64>,
+    pub method: &'static str,
+    pub fitted: usize,
+    pub dev: f64,
+}
+
+/// `measureAny(doc, id)`: `measure`, or for topology with fitted edges or free-form faces the numbers of `freeform::measure`;
+/// `None` when the solid has no topology or cannot be measured.
+pub fn measure_any(doc: &Doc, id: &str) -> Option<MeasureAny> {
+    if let Some(m) = measure(doc, id) {
+        return Some(MeasureAny {
+            volume: m.volume,
+            area: m.area,
+            centroid: m.centroid,
+            face_area: m.face_area,
+            method: "exact",
+            fitted: 0,
+            dev: 0.0,
+        });
+    }
+    let brep = topology_of(doc, id)?;
+    let faces = faces_of(doc, id).ok()?;
+    let m = crate::nurbs_freeform::measure(brep, &br_items(&faces)).ok()?;
+    Some(MeasureAny {
+        volume: m.volume,
+        area: m.area,
+        centroid: m.centroid,
+        face_area: m.face_area,
+        method: m.method,
+        fitted: m.fitted,
+        dev: m.dev,
+    })
+}
+
+/// The most other names a face keeps (`MAX_AKA`).
+pub const MAX_AKA: usize = 64;
+/// `akaOf(name, sources)`: the other names a face answers to: the names (and earlier `aka`) of the faces it is made of, less its
+/// own, each once. A source is `(name, aka)`; `None` entries are skipped.
+pub fn aka_of(name: &str, sources: &[Option<(&str, &[String])>]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (n0, aka) in sources.iter().flatten() {
+        for n in std::iter::once(*n0).chain(aka.iter().map(|x| x.as_str())) {
+            if !n.is_empty() && n != name && !out.iter().any(|o| o == n) && out.len() < MAX_AKA {
+                out.push(n.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// What the topology of a new solid reports (`deriveTopology`'s `report`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TopologyReport {
+    pub ok: bool,
+    pub why: Option<String>,
+    pub edges: Option<usize>,
+    pub exact: Option<usize>,
+    pub fitted: Option<usize>,
+}
+
+/// `deriveTopology(doc, id, { tol })`: the exact topology of a solid made from faces, found by sewing the faces into a shell
+/// (`nurbs_step::shell_of`) and reading edges and vertices off it (`nurbs_brep::from_shell`). The document is returned
+/// unchanged, with `ok: false` and the reason, when that cannot be done.
+pub fn derive_topology(doc: &Doc, id: &str, tol: f64) -> Result<(Doc, TopologyReport), Fail> {
+    solid(doc, id).ok_or_else(|| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]))?;
+    let faces = faces_of(doc, id)?;
+    let its = br_items(&faces);
+    let refused = |why: String| (doc.clone(), TopologyReport { ok: false, why: Some(why), edges: None, exact: None, fitted: None });
+    let sh = match crate::nurbs_step::shell_of(&its, tol) {
+        Ok(x) => x,
+        Err(why) => return Ok(refused(why)),
+    };
+    let mut size = 0.0f64;
+    for it in &its {
+        size = js::max(size, s::size(&it.surface));
+    }
+    let Some(r) = br::from_shell(&sh.shell, 1e-9 * size, js::max(tol, 1e-6 * size)) else { return Ok(refused("topology".to_string())) };
+    let brep = Brep { tol: Some(tol), ..br::with_sig(&r.brep, &its) };
+    let json = br::brep_to_json(&brep);
+    let n_edges = brep.edges.len();
+    let list = solids(doc)
+        .iter()
+        .map(|x| if x.id == id { SolidRec { brep: Some(brep.clone()), brep_json: Some(json.clone()), ..x.clone() } } else { x.clone() })
+        .collect();
+    Ok((with_solids(doc, list), TopologyReport { ok: true, why: None, edges: Some(n_edges), exact: Some(r.exact), fitted: Some(r.fitted) }))
+}
+
+/// The options of a Boolean's exact or surface path.
+#[derive(Clone, Debug)]
+pub struct BoolOpts {
+    pub tol: f64,
+    pub keep: bool,
+    pub name: String,
+    pub verify: bool,
+    pub edge_tol: Option<f64>,
+    /// Why the exact path refused (the report says so).
+    pub exact_why: Option<String>,
+}
+impl Default for BoolOpts {
+    fn default() -> Self {
+        BoolOpts { tol: TOL, keep: false, name: String::new(), verify: true, edge_tol: None, exact_why: None }
+    }
+}
+
+/// What a Boolean's report says (`surfaceBoolean`'s `report`).
+#[derive(Clone, Debug)]
+pub struct SurfaceBoolReport {
+    pub op: String,
+    pub tol: f64,
+    pub method: &'static str,
+    pub exact_why: Option<String>,
+    pub faces: usize,
+    pub triangles: usize,
+    pub volume: f64,
+    pub area: f64,
+    pub centroid: [f64; 3],
+    pub edge_tol: f64,
+    pub edge_dev: f64,
+    pub fitted_edges: usize,
+    pub point_tol: f64,
+    pub stats: crate::nurbs_sbool::SbStats,
+    pub closed_again: Option<bool>,
+    pub open_again: Option<usize>,
+    pub volume_again: Option<f64>,
+    pub size: f64,
+    pub edges: usize,
+    pub vertices: usize,
+    pub loops: usize,
+    pub shells: usize,
+    pub genus: f64,
+}
+
+/// The outcome of the surface path: the new document, or why this Boolean is not the surface path's.
+#[derive(Clone, Debug)]
+pub enum SurfaceBool {
+    Done { doc: Doc, id: String, report: Box<SurfaceBoolReport> },
+    Why { why: String, vars: Vec<(String, String)> },
+}
+
+fn why_of(r: crate::nurbs_analytic::Refuse) -> SurfaceBool {
+    SurfaceBool::Why { why: r.why, vars: r.vars }
+}
+
+/// `surfaceBoolean(doc, A, B, op, o)` (0.12 KRN.1 phase 3): the surface path of `boolean()` (nurbs_sbool) -- both solids carry
+/// topology and at least one face is free-form (or the caller asks for it by name). Faces exact, new edges marched.
+pub fn surface_boolean(doc: &Doc, a: &str, b: &str, op: &str, o: &BoolOpts) -> Result<SurfaceBool, Fail> {
+    let (Some(ta), Some(tb)) = (topology_of(doc, a), topology_of(doc, b)) else {
+        return Ok(SurfaceBool::Why { why: "no_topology".into(), vars: vec![] });
+    };
+    let nos = |id: &str| Fail::with("nurbs.err.no_solid", vec![("id", FailVar::Text(id.to_string()))]);
+    let (ra, _rb) = (solid(doc, a).ok_or_else(|| nos(a))?, solid(doc, b).ok_or_else(|| nos(b))?);
+    let src = [faces_of(doc, a)?, faces_of(doc, b)?];
+    let sa = crate::nurbs_sbool::Solid { brep: ta.clone(), items: br_items(&src[0]) };
+    let sb = crate::nurbs_sbool::Solid { brep: tb.clone(), items: br_items(&src[1]) };
+    let edge_tol = o.edge_tol.filter(|x| *x != 0.0).unwrap_or(crate::nurbs_ssi::EDGE_TOL);
+    let res = match crate::nurbs_sbool::boolean(&sa, &sb, op, o.tol, edge_tol) {
+        Ok(crate::nurbs_sbool::SbOut::Empty) => {
+            return Err(Fail::with("nurbs.err.bool_empty", vec![("op", FailVar::Text(op.to_string()))]));
+        }
+        Ok(crate::nurbs_sbool::SbOut::Done(r)) => *r,
+        Err(r) => return Ok(why_of(r)),
+    };
+    let mut used = used_ids(doc);
+    let mut new_items: Vec<DocItem> = Vec::new();
+    for (k, f) in res.items.iter().enumerate() {
+        let from = res.from.get(k).copied();
+        let srcf = from.and_then(|(sd, fc)| src.get(sd).and_then(|l| l.get(fc)).copied());
+        let id = next_item_id(doc, &mut used);
+        let mut it = DocItem::new(&id, srcf.map(|x| x.name.as_str()).unwrap_or(""), crate::nurbs_doc::Geom::Surface(f.surface.clone()));
+        let (layer, color) = look_from(doc, srcf);
+        it.layer = layer;
+        it.color = color;
+        it.trim = f.trim.clone();
+        new_items.push(it);
+    }
+    let its: Vec<Item> =
+        new_items.iter().filter_map(|i| i.surface().map(|sf| Item { surface: sf.clone(), trim: i.trim.clone() })).collect();
+    let brep = Brep { tol: Some(o.tol), ..br::with_sig(&res.brep, &its) };
+    let chk = br::check(&brep);
+    let m = match crate::nurbs_freeform::measure(&brep, &its) {
+        Ok(m) => m,
+        Err(r) => return Ok(why_of(r)),
+    };
+    // an input edge that was fitted through sewn points (not marched) is still in the result, further from its faces than a
+    // 'surface' result may be (measured): this Boolean is the mesh path's
+    if m.method == "approximate" {
+        return Ok(SurfaceBool::Why { why: "edge_sewn".into(), vars: vec![("dev".into(), js::num_str(m.dev))] });
+    }
+    if let (Ok(x), Ok(y)) = (crate::nurbs_freeform::measure(ta, &br_items(&src[0])), crate::nurbs_freeform::measure(tb, &br_items(&src[1])))
+    {
+        // fitted edges may lie edgeTol off their faces, so each volume may be off by that much over its area
+        if !volume_in_bounds(op, x.volume, y.volume, m.volume, edge_tol * (x.area + y.area + m.area)) {
+            return Ok(SurfaceBool::Why { why: "volume_bounds".into(), vars: vec![] });
+        }
+    }
+    let mut again: Option<Sew> = None;
+    if o.verify {
+        let faces: Vec<SewFace> =
+            new_items.iter().zip(&its).map(|(i, x)| SewFace { item: x.clone(), id: i.id.clone(), open_at: None }).collect();
+        again = sew(&faces, &SewOpts { tol: o.tol, weld: None, gap: None, brep: Some(&brep) }).ok();
+        match &again {
+            Some(g) if g.closed && (g.volume - m.volume).abs() <= DISPLAY_VOL * m.area * o.tol => {}
+            _ => return Ok(SurfaceBool::Why { why: "display_open".into(), vars: vec![] }),
+        }
+    }
+    let mut d = doc.clone();
+    if !o.keep {
+        d = remove_solid(&remove_solid(&d, a, true)?, b, true)?;
+    }
+    let sid = {
+        let mut n = solids(&d).len() + 1;
+        while used.contains(&format!("b{n}")) {
+            n += 1;
+        }
+        format!("b{n}")
+    };
+    let faces: Vec<String> = new_items.iter().map(|i| i.id.clone()).collect();
+    let mut items = d.items.clone();
+    items.extend(new_items);
+    let name = crate::nurbs_doc::clean_name(
+        &serde_json::json!(if o.name.is_empty() { ra.name.clone() } else { o.name.clone() }),
+        crate::nurbs_doc::CAPS.name,
+    );
+    let mut list: Vec<SolidRec> = solids(&d).to_vec();
+    list.push(SolidRec { id: sid.clone(), name, faces, brep: Some(brep.clone()), brep_json: Some(br::brep_to_json(&brep)) });
+    let d = with_solids(&Doc { items, ..d }, list);
+    let (_, _, size) = br::bbox_of(&brep);
+    Ok(SurfaceBool::Done {
+        doc: d,
+        id: sid,
+        report: Box::new(SurfaceBoolReport {
+            op: op.to_string(),
+            tol: o.tol,
+            method: m.method,
+            exact_why: o.exact_why.clone(),
+            faces: res.items.len(),
+            triangles: again.as_ref().map(|g| g.triangles).unwrap_or(0),
+            volume: m.volume,
+            area: m.area,
+            centroid: m.centroid,
+            edge_tol,
+            edge_dev: js::max(m.dev, res.stats.dev),
+            fitted_edges: m.fitted,
+            point_tol: crate::nurbs_ssi::POINT_TOL,
+            stats: res.stats,
+            closed_again: if o.verify { Some(again.as_ref().is_some_and(|g| g.closed)) } else { None },
+            open_again: again.as_ref().map(|g| g.open_edges + g.non_manifold),
+            volume_again: again.as_ref().map(|g| g.volume),
+            size,
+            edges: chk.e,
+            vertices: chk.v,
+            loops: chk.l,
+            shells: chk.shells,
+            genus: chk.genus,
+        }),
+    })
+}
+
+/// The options of `addSolid`.
+#[derive(Clone, Debug)]
+pub struct AddSolidOpts<'a> {
+    pub name: &'a str,
+    pub tol: f64,
+    pub weld: Option<f64>,
+    pub gap: Option<f64>,
+    /// Find the topology of the solid from its faces (see [`derive_topology`]).
+    pub topology: bool,
+    pub brep: Option<&'a Brep>,
+}
+impl Default for AddSolidOpts<'_> {
+    fn default() -> Self {
+        AddSolidOpts { name: "", tol: TOL, weld: None, gap: None, topology: true, brep: None }
+    }
+}
+/// What `addSolid` reports: the numbers of the sewn mesh and, when asked for, the topology's.
+#[derive(Clone, Debug)]
+pub struct AddSolidReport {
+    pub sew: SewReport,
+    pub topology: Option<TopologyReport>,
+}
+
+/// `addSolid(doc, faceIds, opts)`: the surfaces made one solid (they must close). A sheet goes in whole or not at all.
+pub fn add_solid(doc: &Doc, face_ids: &[String], o: &AddSolidOpts) -> Result<(Doc, String, AddSolidReport), Fail> {
+    let mut ids: Vec<String> = Vec::new();
+    for f in face_ids {
+        if !ids.contains(f) {
+            ids.push(f.clone());
+        }
+    }
+    if ids.is_empty() {
+        return Err(Fail::new("nurbs.err.solid_none"));
+    }
+    let mut items: Vec<&DocItem> = Vec::new();
+    for id in &ids {
+        match doc.items.iter().find(|i| i.id == *id) {
+            Some(it) if it.is_surface() => items.push(it),
+            _ => return Err(Fail::with("nurbs.err.no_item", vec![("id", FailVar::Text(id.clone()))])),
+        }
+    }
+    for id in &ids {
+        if let Some(b) = solid_of(doc, id) {
+            return Err(Fail::with(
+                "nurbs.err.solid_taken",
+                vec![
+                    ("id", FailVar::Text(id.clone())),
+                    ("solid", FailVar::Text(if b.name.is_empty() { b.id.clone() } else { b.name.clone() })),
+                ],
+            ));
+        }
+    }
+    // MW.1723: a sheet goes into a solid whole or not at all
+    let used: Vec<&ShellRec> = shells(doc).iter().filter(|h| h.faces.iter().any(|f| ids.contains(f))).collect();
+    let sheet_name = |h: &ShellRec| FailVar::Text(if h.name.is_empty() { h.id.clone() } else { h.name.clone() });
+    for h in &used {
+        if !h.faces.iter().all(|f| ids.contains(f)) {
+            return Err(Fail::with("nurbs.err.sheet_part", vec![("sheet", sheet_name(h))]));
+        }
+    }
+    for h in &used {
+        if !h.open.is_empty() {
+            return Err(Fail::with("nurbs.err.sheet_opened", vec![("sheet", sheet_name(h)), ("n", FailVar::Num(h.open.len() as f64))]));
+        }
+    }
+    let faces: Vec<SewFace> = items
+        .iter()
+        .filter_map(|i| {
+            i.surface().map(|sf| SewFace { item: Item { surface: sf.clone(), trim: i.trim.clone() }, id: i.id.clone(), open_at: None })
+        })
+        .collect();
+    let sw = sew(&faces, &SewOpts { tol: o.tol, weld: o.weld, gap: o.gap, brep: o.brep })?;
+    must_close(&sw, o.name)?;
+    let id = next_solid_id(doc);
+    let base = if used.is_empty() {
+        doc.clone()
+    } else {
+        with_shells(doc, shells(doc).iter().filter(|h| !used.iter().any(|u| u.id == h.id)).cloned().collect())
+    };
+    let mut list: Vec<SolidRec> = solids(doc).to_vec();
+    list.push(SolidRec { id: id.clone(), name: clean_name(&serde_json::json!(o.name)), faces: ids, brep: None, brep_json: None });
+    let d = with_solids(&base, list);
+    let (doc_out, topology) = if o.topology {
+        let (d2, rep) = derive_topology(&d, &id, o.tol)?;
+        (d2, Some(rep))
+    } else {
+        (d, None)
+    };
+    Ok((doc_out, id, AddSolidReport { sew: sew_report(&sw), topology }))
+}
+
+/// One face handed to `addFaces`.
+#[derive(Clone, Debug)]
+pub struct NewFace {
+    pub surface: s::Surface,
+    pub trim: Option<t::Trim>,
+    pub name: Option<String>,
+    pub aka: Vec<String>,
+}
+/// The options of `addFaces`.
+#[derive(Clone, Debug, Default)]
+pub struct AddFacesOpts<'a> {
+    pub topology: bool,
+    pub weld: Option<f64>,
+    pub gap: Option<f64>,
+    pub brep: Option<&'a Brep>,
+    /// `look`: the layer and colour the new faces take.
+    pub look: (Option<usize>, Option<String>),
+}
+
+/// `addFaces(doc, list, name, tol, opts)`: surfaces into the doc (fresh ids), then one solid of them.
+pub fn add_faces(doc: &Doc, list: &[NewFace], name: &str, tol: f64, o: &AddFacesOpts) -> Result<(Doc, String, AddSolidReport), Fail> {
+    let mut used: HashSet<String> = doc.items.iter().map(|i| i.id.clone()).chain(solids(doc).iter().map(|b| b.id.clone())).collect();
+    let mut items: Vec<DocItem> = Vec::new();
+    for f in list {
+        let id = next_item_id(doc, &mut used);
+        let nm = match &f.name {
+            Some(n) if !n.is_empty() => clean_name(&serde_json::json!(n)),
+            _ => clean_name(&serde_json::json!(name)),
+        };
+        let sf = &f.surface;
+        let surface = s::clean_surface(
+            sf.deg_u as i64,
+            sf.deg_v as i64,
+            &sf.knots_u,
+            &sf.knots_v,
+            &sf.cvs,
+            sf.w.as_deref(),
+            crate::nurbs_curve::MAX_CVS,
+            crate::nurbs_curve::MAX_DEG,
+        )
+        .map_err(Fail::new)?;
+        let mut it = DocItem::new(&id, &nm, crate::nurbs_doc::Geom::Surface(surface));
+        it.layer = o.look.0;
+        it.color = o.look.1.clone();
+        if let Some(tr) = &f.trim {
+            let sfc = it.surface().cloned();
+            if let Some(sfc) = sfc {
+                it.trim = t::clean_trim(tr.outer.as_deref(), Some(&tr.holes), &sfc)?;
+            }
+        }
+        if !f.aka.is_empty() {
+            let cleaned: Vec<String> = f.aka.iter().map(|n| clean_name(&serde_json::json!(n))).collect();
+            let a = aka_of(&it.name, &[Some(("", &cleaned))]);
+            if !a.is_empty() {
+                it.aka = a;
+            }
+        }
+        items.push(it);
+    }
+    let mut d = doc.clone();
+    d.items.extend(items.iter().cloned());
+    let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+    add_solid(&d, &ids, &AddSolidOpts { name, tol, weld: o.weld, gap: o.gap, topology: o.topology, brep: o.brep })
+}
+
+/// `withTopology(r, make)`: a primitive carries its exact topology from the moment it is made; the report says whether it does.
+/// `make` gets the solid's surfaces and returns its topology (or `None`).
+pub fn with_topology(doc: &Doc, id: &str, make: impl FnOnce(&[s::Surface]) -> Option<Brep>) -> Result<(Doc, bool), Fail> {
+    let faces = faces_of(doc, id)?;
+    let surfs: Vec<s::Surface> = faces.iter().filter_map(|i| i.surface().cloned()).collect();
+    let its = br_items(&faces);
+    let Some(b) = make(&surfs) else { return Ok((doc.clone(), false)) };
+    if !br::check(&b).ok {
+        return Ok((doc.clone(), false));
+    }
+    let brep = br::with_sig(&b, &its);
+    let json = br::brep_to_json(&brep);
+    let list = solids(doc)
+        .iter()
+        .map(|x| if x.id == id { SolidRec { brep: Some(brep.clone()), brep_json: Some(json.clone()), ..x.clone() } } else { x.clone() })
+        .collect();
+    Ok((with_solids(doc, list), true))
+}
+
+/// `box(doc, { corner, size, name })`: an axis-aligned box as six planar faces with its exact topology. Returns the document,
+/// the solid's id and the report (`exact`: the topology was made).
+pub fn box_(doc: &Doc, corner: [f64; 3], size: [f64; 3], name: &str) -> Result<(Doc, String, AddSolidReport, bool), Fail> {
+    if !size.iter().all(|v| v.is_finite() && *v > 0.0) || !corner.iter().all(|v| v.is_finite()) {
+        return Err(Fail::new("nurbs.err.solid_size"));
+    }
+    let p = |i: f64, j: f64, k: f64| [corner[0] + size[0] * i, corner[1] + size[1] * j, corner[2] + size[2] * k];
+    let quads = [
+        [p(0.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, 0.0, 0.0)],
+        [p(0.0, 0.0, 1.0), p(1.0, 0.0, 1.0), p(1.0, 1.0, 1.0), p(0.0, 1.0, 1.0)],
+        [p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(1.0, 0.0, 1.0), p(0.0, 0.0, 1.0)],
+        [p(0.0, 1.0, 0.0), p(0.0, 1.0, 1.0), p(1.0, 1.0, 1.0), p(1.0, 1.0, 0.0)],
+        [p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0), p(0.0, 1.0, 1.0), p(0.0, 1.0, 0.0)],
+        [p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, 1.0, 1.0), p(1.0, 0.0, 1.0)],
+    ];
+    let faces: Vec<NewFace> = quads
+        .iter()
+        .map(|q| NewFace { surface: crate::nurbs_construct::planar_patch(q[0], q[1], q[2], q[3]), trim: None, name: None, aka: Vec::new() })
+        .collect();
+    let (d, id, rep) = add_faces(doc, &faces, name, TOL, &AddFacesOpts::default())?;
+    let corners: Vec<Vec<[f64; 3]>> =
+        faces.iter().map(|f| vec![f.surface.cvs[0][0], f.surface.cvs[1][0], f.surface.cvs[1][1], f.surface.cvs[0][1]]).collect();
+    let (d2, exact) = with_topology(&d, &id, |surfs| br::box_brep(surfs, &corners, p(0.5, 0.5, 0.5)))?;
+    Ok((d2, id, rep, exact))
+}

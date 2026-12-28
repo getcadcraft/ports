@@ -126,3 +126,142 @@ pub fn deviation(surf: &s::Surface, points: &[[f64; 3]]) -> Deviation {
     let n = points.len().max(1) as f64;
     Deviation { max, mean: sum / n, rms: (sq / n).sqrt(), at, d }
 }
+
+// ------------------------------------------------------------------------------------------------ MW.1367: a net as a table
+
+use crate::nurbs_trim::{Fail, FailVar};
+
+/// `netTable(s)`: a surface's control points as the table Control net saves: one point a line, row and column from 0.
+pub fn net_table(sf: &s::Surface) -> String {
+    let mut out = String::from("row,column,weight,x,y,z");
+    for (i, row) in sf.cvs.iter().enumerate() {
+        for (j, p) in row.iter().enumerate() {
+            let w = sf.w.as_ref().map(|w| w[i][j]).unwrap_or(1.0);
+            out.push('\n');
+            out.push_str(&[i as f64, j as f64, w, p[0], p[1], p[2]].iter().map(|x| crate::js::num_str(*x)).collect::<Vec<_>>().join(","));
+        }
+    }
+    out.push('\n');
+    out
+}
+
+/// What [`read_net_table`] reads: rows of points, and rows of weights (`None` when all are 1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetTable {
+    pub grid: Vec<Vec<[f64; 3]>>,
+    pub weights: Option<Vec<Vec<f64>>>,
+}
+
+fn line_err(line: usize) -> Fail {
+    Fail::with("nurbs.err.net_line", vec![("line", FailVar::Num(line as f64))])
+}
+
+/// `readNetTable(text)`: read such a table (also typed, or saved again by a spreadsheet: commas, semicolons or tabs; with ; or
+/// tabs a decimal comma too). The header line may give the columns in another order or leave out weight; without a header the
+/// order above holds.
+pub fn read_net_table(text: &str) -> Result<NetTable, Fail> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let norm = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines: Vec<(String, usize)> = norm
+        .split('\n')
+        .enumerate()
+        .map(|(i, l)| (crate::js::trim(l).to_string(), i + 1))
+        .filter(|(l, _)| !l.is_empty() && !l.chars().all(|c| c == ',' || c == ';' || c == '\t'))
+        .collect();
+    if lines.is_empty() {
+        return Err(Fail::new("nurbs.err.net_empty"));
+    }
+    let max = crate::nurbs_curve::MAX_CVS;
+    if lines.len() > max + 1 {
+        return Err(Fail::with("nurbs.err.too_many", vec![("max", FailVar::Num(max as f64))]));
+    }
+    let sep = if lines[0].0.contains('\t') {
+        '\t'
+    } else if lines[0].0.contains(';') {
+        ';'
+    } else {
+        ','
+    };
+    let cells = |l: &str| -> Vec<String> {
+        l.split(sep)
+            .map(|c| {
+                let c = crate::js::trim(c);
+                if c.len() >= 2 && c.starts_with('"') && c.ends_with('"') { c[1..c.len() - 1].to_string() } else { c.to_string() }
+            })
+            .collect()
+    };
+    let mut names: Vec<String> = ["row", "column", "weight", "x", "y", "z"].iter().map(|s| s.to_string()).collect();
+    let head: Vec<String> = cells(&lines[0].0).iter().map(|c| c.to_lowercase()).collect();
+    if head.iter().any(|h| h == "row") && head.iter().any(|h| h == "column") {
+        if !["x", "y", "z"].iter().all(|n| head.iter().any(|h| h == n)) {
+            return Err(line_err(lines[0].1));
+        }
+        names = head;
+        lines.remove(0);
+    }
+    let col = |n: &str| names.iter().position(|x| x == n);
+    struct P {
+        i: f64,
+        j: f64,
+        w: f64,
+        p: [f64; 3],
+        at: usize,
+    }
+    let mut points: Vec<P> = Vec::new();
+    for (l, at) in &lines {
+        let c = cells(l);
+        let num = |n: &str| -> Result<f64, Fail> {
+            let raw = col(n).and_then(|k| c.get(k)).cloned().unwrap_or_default();
+            let v = if raw.is_empty() { f64::NAN } else { crate::js::str_num(&if sep == ',' { raw } else { raw.replacen(',', ".", 1) }) };
+            if v.is_finite() { Ok(v) } else { Err(line_err(*at)) }
+        };
+        let p = P {
+            i: num("row")?,
+            j: num("column")?,
+            w: if col("weight").is_none() { 1.0 } else { num("weight")? },
+            p: [num("x")?, num("y")?, num("z")?],
+            at: *at,
+        };
+        if !crate::js::is_integer(p.i) || !crate::js::is_integer(p.j) {
+            return Err(line_err(*at));
+        }
+        if !(p.w > 0.0) {
+            return Err(Fail::new("nurbs.err.weights"));
+        }
+        points.push(p);
+    }
+    let sorted = |f: &dyn Fn(&P) -> f64| -> Vec<f64> {
+        let mut v: Vec<f64> = points.iter().map(f).collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
+        v.dedup();
+        v
+    };
+    let is = sorted(&|p| p.i);
+    let js_ = sorted(&|p| p.j);
+    if is.len() < 2 || js_.len() < 2 {
+        return Err(Fail::new("nurbs.err.net_few"));
+    }
+    let mut rows: Vec<Vec<Option<usize>>> = vec![vec![None; js_.len()]; is.len()];
+    for (k, p) in points.iter().enumerate() {
+        let (ri, ci) = (is.iter().position(|x| *x == p.i).unwrap_or(0), js_.iter().position(|x| *x == p.j).unwrap_or(0));
+        if rows[ri][ci].is_some() {
+            return Err(Fail::with("nurbs.err.net_twice", vec![("line", FailVar::Num(p.at as f64))]));
+        }
+        rows[ri][ci] = Some(k);
+    }
+    for (k, row) in rows.iter().enumerate() {
+        let have = row.iter().filter(|x| x.is_some()).count();
+        if have != js_.len() {
+            return Err(Fail::with(
+                "nurbs.err.net_rows",
+                vec![("row", FailVar::Num((k + 1) as f64)), ("have", FailVar::Num(have as f64)), ("want", FailVar::Num(js_.len() as f64))],
+            ));
+        }
+    }
+    let at = |f: &dyn Fn(&P) -> f64| -> Vec<Vec<f64>> {
+        rows.iter().map(|row| row.iter().map(|k| f(&points[k.unwrap_or(0)])).collect()).collect()
+    };
+    let grid: Vec<Vec<[f64; 3]>> = rows.iter().map(|row| row.iter().map(|k| points[k.unwrap_or(0)].p).collect()).collect();
+    let weights = if points.iter().any(|p| p.w != 1.0) { Some(at(&|p| p.w)) } else { None };
+    Ok(NetTable { grid, weights })
+}

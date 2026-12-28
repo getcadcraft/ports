@@ -5,7 +5,7 @@
 //!
 //! Differences from the JS, all on input the JS cannot sensibly meet:
 //!  * a triangle that names a vertex that does not exist is dropped (the JS reads `undefined` and carries NaN on);
-//!  * `intoDoc` (it only calls `doc.js add` / `setTrim`) is not ported: `doc.js` is not in the Rust tree;
+//!  * `intoDoc` takes the patch set directly (the JS is handed `doc.js`'s `add` and `setTrim` to avoid an import cycle);
 //!  * the JS reads a `const set` before its declaration when a leftover piece is a whole torus (a temporal-dead-zone
 //!    ReferenceError, reached only when no earlier pass has already taken that torus); here the set is made first.
 
@@ -3553,4 +3553,20 @@ pub fn fit_points(points: &[f64], kind: &str, tol: f64) -> Result<PointFit, Fail
             tol,
         },
     })
+}
+
+/// `intoDoc(D, doc, result)`: the fitted faces added to a patch set (`nurbs_doc`), each with its trim; returns the new set and the
+/// ids made, in order.
+pub fn into_doc(doc: &crate::nurbs_doc::Doc, result: &FitResult) -> Result<(crate::nurbs_doc::Doc, Vec<String>), Fail> {
+    let mut d = doc.clone();
+    let mut ids = Vec::new();
+    for p in &result.patches {
+        let (nd, id) = crate::nurbs_doc::add(&d, crate::nurbs_doc::Geom::Surface(p.surface.clone()), &p.name, None);
+        d = nd;
+        if let Some(tr) = &p.trim {
+            d = crate::nurbs_doc::set_trim(&d, &id, Some(&crate::nurbs_json::trim_json(tr)))?; // cleaned again, as `setTrim` does
+        }
+        ids.push(id);
+    }
+    Ok((d, ids))
 }

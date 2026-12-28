@@ -1766,7 +1766,7 @@ pub fn exact_edge(rec_a: &ASurf, rec_b: &ASurf, pts: &[V3], eps: f64, tol: f64) 
     let ss = a::intersect_ss(rec_a, rec_b, eps).ok()?;
     let curves = match ss {
         SsOut::Curves(c) => c,
-        SsOut::Same(_) => Vec::new(),
+        SsOut::Same(_) | SsOut::Touch => Vec::new(),
     };
     let mut best: Option<ExactEdge> = None;
     for c in curves {
@@ -2411,4 +2411,75 @@ pub fn clean_brep(x: &Value, items: &[Item]) -> Option<Brep> {
         }
     }
     Some(brep)
+}
+
+// ------------------------------------------------------------------------------------------------ the topology as JSON
+
+fn rec_json(r: &Rec) -> Value {
+    use serde_json::json;
+    match r {
+        Rec::Nurbs => json!({ "kind": "nurbs" }),
+        Rec::Analytic(q) => match q.kind {
+            SurfKind::Plane => json!({ "kind": "plane", "o": q.o, "x": q.x, "y": q.y, "n": q.n }),
+            SurfKind::Cylinder => json!({ "kind": "cylinder", "o": q.o, "x": q.x, "y": q.y, "z": q.z, "r": q.r }),
+            SurfKind::Cone => json!({ "kind": "cone", "o": q.o, "x": q.x, "y": q.y, "z": q.z, "a": q.a }),
+            SurfKind::Sphere => json!({ "kind": "sphere", "o": q.o, "x": q.x, "y": q.y, "z": q.z, "r": q.r }),
+            SurfKind::Torus => json!({ "kind": "torus", "o": q.o, "x": q.x, "y": q.y, "z": q.z, "R": q.big_r, "r": q.r, "pc": q.pc }),
+        },
+    }
+}
+
+fn curve_rec_json(c: &ACurve) -> Value {
+    use serde_json::json;
+    match c {
+        ACurve::Line { p, d } => json!({ "kind": "line", "p": p, "d": d }),
+        ACurve::Circle { c: cc, x, y, a: ra, b } => json!({ "kind": "circle", "c": cc, "x": x, "y": y, "a": ra, "b": b }),
+        ACurve::Ellipse { c: cc, x, y, a: ra, b } => json!({ "kind": "ellipse", "c": cc, "x": x, "y": y, "a": ra, "b": b }),
+        ACurve::Ssi(q) => {
+            let mode = match q.mode {
+                SsiMode::Full => "full",
+                SsiMode::Loop => "loop",
+                SsiMode::Open => "open",
+            };
+            let mut o =
+                json!({ "kind": "ssi", "a": rec_json(&Rec::Analytic(q.a)), "b": rec_json(&Rec::Analytic(q.b)), "sg": q.sg, "mode": mode });
+            if let Some(m) = o.as_object_mut() {
+                match q.mode {
+                    SsiMode::Loop => {
+                        m.insert("m".into(), json!(q.m));
+                        m.insert("d".into(), json!(q.d));
+                    }
+                    SsiMode::Open => {
+                        m.insert("lo".into(), json!(q.lo));
+                        m.insert("hi".into(), json!(q.hi));
+                    }
+                    SsiMode::Full => {}
+                }
+            }
+            o
+        }
+        ACurve::Bspline(q) => json!({
+            "kind": "bspline",
+            "curve": { "deg": q.curve.deg, "knots": q.curve.knots, "cvs": q.curve.cvs, "w": q.curve.w },
+            "fitted": q.fitted, "dev": q.dev, "sc": q.sc,
+        }),
+    }
+}
+
+/// The topology as the JSON `clean_brep` reads back (`{ v: 1, surfaces, vertices, edges: [{ c, t, v }], faces: [{ s, out, loops }],
+/// sig, tol }`): what a solid's `brep` is written as.
+pub fn brep_to_json(b: &Brep) -> Value {
+    use serde_json::json;
+    let mut o = json!({
+        "v": 1,
+        "surfaces": b.surfaces.iter().map(rec_json).collect::<Vec<_>>(),
+        "vertices": b.vertices,
+        "edges": b.edges.iter().map(|e| json!({ "c": curve_rec_json(&e.c), "t": e.t, "v": e.v })).collect::<Vec<_>>(),
+        "faces": b.faces.iter().map(|f| json!({ "s": f.s, "out": f.out, "loops": f.loops })).collect::<Vec<_>>(),
+        "sig": b.sig,
+    });
+    if let (Some(m), Some(t)) = (o.as_object_mut(), b.tol) {
+        m.insert("tol".into(), json!(t));
+    }
+    o
 }

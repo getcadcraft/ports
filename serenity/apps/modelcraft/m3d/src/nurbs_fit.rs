@@ -1077,3 +1077,159 @@ pub fn rebuild_to_tolerance(c: &Curve, tol: f64, degree: usize, max_points: usiz
     }
     Ok(Some(RebuildTol { points: curve.cvs.len(), curve, max_deviation: max_dev }))
 }
+
+// ------------------------------------------------------------------------------------------------ 0.15 MW.739: round the sharp corners
+
+fn pv(a: [f64; 3], b: [f64; 3], f: impl Fn(f64, f64) -> f64) -> [f64; 3] {
+    [f(a[0], b[0]), f(a[1], b[1]), f(a[2], b[2])]
+}
+
+/// A quintic Bezier that leaves `a` and arrives at `b` with their positions, directions and curvature (handles of length `s`).
+fn corner_blend(a: &Curve, ua: f64, b: &Curve, ub: f64, s: f64) -> Curve {
+    use crate::nurbs_curve as c;
+    let (p0, p5) = (c::point(a, ua), c::point(b, ub));
+    let (t0, t1) = (v::norm(&c::derivs(a, ua, 1)[1]), v::norm(&c::derivs(b, ub, 1)[1]));
+    let k0 = c::curvature_vector(a, ua).map(|x| x * s * s);
+    let k1 = c::curvature_vector(b, ub).map(|x| x * s * s);
+    let p1 = pv(p0, [t0[0], t0[1], t0[2]], |x, t| x + t * (s / 5.0));
+    let p4 = pv(p5, [t1[0], t1[1], t1[2]], |x, t| x - t * (s / 5.0));
+    let p2 = pv(k0.map(|x| x * (1.0 / 20.0)), pv(p1.map(|x| x * 2.0), p0, |x, y| x - y), |x, y| x + y);
+    let p3 = pv(k1.map(|x| x * (1.0 / 20.0)), pv(p4.map(|x| x * 2.0), p5, |x, y| x - y), |x, y| x + y);
+    Curve { deg: 5, knots: vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], cvs: vec![p0, p1, p2, p3, p4, p5], w: None }
+}
+
+/// How far the blend and the two cut-off ends it replaces are apart, both ways (the corner itself included).
+fn blend_gap(tail: &Curve, head: &Curve, blend: &Curve, samples: usize) -> f64 {
+    use crate::nurbs_curve as c;
+    let mut max = 0.0f64;
+    let near = |cv: &Curve, p: [f64; 3]| c::closest_param(cv, p, None).2;
+    for i in 0..=samples {
+        let t = i as f64 / samples as f64;
+        let (b0, b1) = c::domain(blend);
+        let q = c::point(blend, b0 + (b1 - b0) * t);
+        max = max.max(near(tail, q).min(near(head, q)));
+        for cv in [tail, head] {
+            let (a, b) = c::domain(cv);
+            max = max.max(near(blend, c::point(cv, a + (b - a) * t)));
+        }
+    }
+    max
+}
+
+/// What [`round_corners`] returns.
+#[derive(Clone, Debug)]
+pub struct Rounded {
+    pub curve: Curve,
+    pub rounded: usize,
+    pub kept: usize,
+    pub max_deviation: f64,
+}
+
+/// `roundCorners(c, tol)`: round every sharp corner of a joined curve so that no place moves more than `tol`: each corner is cut
+/// back on both sides and a blend that keeps direction and curvature takes its place. A corner that folds back on itself stays
+/// sharp.
+pub fn round_corners(cv: &Curve, tol: f64) -> Result<Rounded, crate::nurbs_trim::Fail> {
+    use crate::nurbs_curve as c;
+    use crate::nurbs_trim::{Fail, FailVar};
+    if !(tol > 0.0) {
+        return Err(Fail::with("nurbs.err.smooth_tol", vec![("tol", FailVar::Num(tol))]));
+    }
+    let bad = |_: &'static str| Fail::new("nurbs.err.smooth_tol");
+    let cuts = corners(cv, 1e-3);
+    let mut pieces: Vec<Curve> = Vec::new();
+    let mut rest = cv.clone();
+    for u in cuts {
+        let (l, r) = c::split(&rest, u).map_err(bad)?;
+        pieces.push(l);
+        rest = r;
+    }
+    pieces.push(rest);
+    let n = pieces.len();
+    let ends = c::ends_of(cv);
+    let turn_at = |a: &Curve, b: &Curve| -> f64 {
+        let d0 = v::norm(&c::derivs(a, c::domain(a).1, 1)[1]);
+        let d1 = v::norm(&c::derivs(b, c::domain(b).0, 1)[1]);
+        v::len(&v::cross([d0[0], d0[1], d0[2]], [d1[0], d1[1], d1[2]])).atan2(v::dot(&d0, &d1))
+    };
+    let seam = v::dist(&ends.0, &ends.1) <= 1e-6 && turn_at(&pieces[n - 1], &pieces[0]) > 1e-3;
+    let mut joints: Vec<(usize, usize)> = (0..n.saturating_sub(1)).map(|i| (i, i + 1)).collect();
+    if seam {
+        joints.push((n - 1, 0));
+    }
+    let l: Vec<f64> = pieces.iter().map(|p| c::arc_length(p, None, None)).collect();
+    let mut count = vec![0usize; n];
+    for (i, j) in &joints {
+        count[*i] += 1;
+        count[*j] += 1;
+    }
+    let mut cut = vec![(0.0f64, 0.0f64); n]; // (from, to): length taken off each end
+    let mut blends: Vec<Option<Curve>> = Vec::new();
+    let (mut kept, mut max_dev, mut rounded) = (0usize, 0.0f64, 0usize);
+    for (i, j) in &joints {
+        let (i, j) = (*i, *j);
+        let (a, b) = (&pieces[i], &pieces[j]);
+        if turn_at(a, b) > std::f64::consts::PI * 17.0 / 18.0 {
+            kept += 1;
+            blends.push(None);
+            continue;
+        }
+        let room = |k: usize| l[k] * if count[k] > 1 { 0.495 } else { 0.9 };
+        let most = room(i).min(room(j));
+        let make = |d: f64| -> Result<(Curve, Curve, Curve), Fail> {
+            let ua = c::param_at_length(a, l[i] - d);
+            let ub = c::param_at_length(b, d);
+            let curve = corner_blend(a, ua, b, ub, 2.0 * d);
+            let tail = c::split(a, ua).map_err(bad)?.1;
+            let head = c::split(b, ub).map_err(bad)?.0;
+            Ok((curve, tail, head))
+        };
+        let mut d = most;
+        let mut got = make(d)?;
+        let mut gap = blend_gap(&got.1, &got.2, &got.0, 24);
+        if gap > tol {
+            let (mut lo, mut hi) = (0.0f64, most);
+            for _ in 0..28 {
+                let mid = (lo + hi) / 2.0;
+                let t = make(mid)?;
+                if blend_gap(&t.1, &t.2, &t.0, 24) > tol * 0.999 {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            d = if lo != 0.0 { lo } else { most * 1e-6 };
+            got = make(d)?;
+        }
+        gap = blend_gap(&got.1, &got.2, &got.0, 96);
+        max_dev = max_dev.max(gap);
+        cut[i].1 = d;
+        cut[j].0 = d;
+        blends.push(Some(got.0));
+        rounded += 1;
+    }
+    if rounded == 0 {
+        return Ok(Rounded { curve: cv.clone(), rounded: 0, kept, max_deviation: 0.0 });
+    }
+    let mut trimmed: Vec<Curve> = Vec::new();
+    for (k, p) in pieces.iter().enumerate() {
+        let mut q = p.clone();
+        if cut[k].1 > 0.0 {
+            q = c::split(&q, c::param_at_length(&q, l[k] - cut[k].1)).map_err(bad)?.0;
+        }
+        if cut[k].0 > 0.0 {
+            q = c::split(&q, c::param_at_length(&q, cut[k].0)).map_err(bad)?.1;
+        }
+        trimmed.push(q);
+    }
+    let mut list: Vec<Curve> = Vec::new();
+    for (k, t) in trimmed.into_iter().enumerate() {
+        list.push(t);
+        if let Some(at) = joints.iter().position(|(i, _)| *i == k) {
+            if let Some(Some(b)) = blends.get(at) {
+                list.push(b.clone());
+            }
+        }
+    }
+    let curve = c::join(&list, 1e-6).map_err(bad)?;
+    Ok(Rounded { curve, rounded, kept, max_deviation: max_dev })
+}
