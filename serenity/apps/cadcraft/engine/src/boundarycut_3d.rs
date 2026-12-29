@@ -292,6 +292,72 @@ fn drop_inst(m3: &mut Model, iid: f64) {
         Ok(())
     });
 }
+/// `cutSolid(c, lib, ring, d, keep, iid, count)`: the boundary's prism through one solid (INTERSECT / SUBTRACT) → what became of
+/// it. `volume` gets the new solid's volume added (`count.volume`); `tv` gives the catalog's words (the booleans' refusals are
+/// told from the text they carry, as the JavaScript does). The new solid takes the old one's own settings.
+pub fn cut_solid(
+    m3: &mut Model,
+    ring: &[V3],
+    d: V3,
+    keep: &str,
+    iid: f64,
+    volume: &mut f64,
+    tv: &dyn Fn(&str, &[(&str, String)]) -> String,
+) -> Cutted {
+    use crate::cmd::solid3d::bool3d::boolean_solids_full;
+    let Some(first) = ring.first().copied() else { return Cutted::Failed };
+    let mut size = 0.0;
+    let far = |p: P3, size: f64| js::max(size, js::hypot3(p[0] - first[0], p[1] - first[1], p[2] - first[2]));
+    for p in ring {
+        size = far(*p, size);
+    }
+    for t in solid_triangles(m3, iid) {
+        for p in t {
+            size = far(p, size);
+        }
+    }
+    let Some(faces) = cc_cad_geom::boundarycut::prism_polys(ring, d, size * 2.0 + 0.01) else { return Cutted::Failed };
+    let Some(old) = m3.root().and_then(|r| r.insts.get(iid)).cloned() else { return Cutted::Failed };
+    let polys: Vec<PolyIn> = faces.into_iter().map(PolyIn::outline).collect();
+    let made = m3.change("BOUNDARYCUT", |m| {
+        let uname = m.unique_name("Cut");
+        let def = mesh_def_in(m, &polys, Some(&uname), "group", &[]);
+        let Some(root) = m.root_mut() else { return Err(cc_m3d::Error::Type) };
+        Ok(place(root, &def, &ident()))
+    });
+    let Ok(prism) = made else { return Cutted::Failed };
+    let r = if keep == "in" {
+        boolean_solids_full(m3, "intersect", &[iid, prism], &[], tv)
+    } else {
+        boolean_solids_full(m3, "subtract", &[iid], &[prism], tv)
+    };
+    match r {
+        Ok(r) => {
+            let _ = m3.change("BOUNDARYCUT", |m| {
+                if let Some(root) = m.root_mut()
+                    && let Some(n) = root.insts.get_mut(r.iid)
+                {
+                    let (def, mx) = (n.def.clone(), n.m);
+                    *n = old.clone();
+                    n.def = def;
+                    n.m = mx;
+                }
+                Ok(())
+            });
+            *volume += r.volume;
+            Cutted::Cut
+        }
+        Err(msg) => {
+            drop_inst(m3, prism);
+            if msg == tv("cmd.bool.empty", &[]) || msg == tv("cmd.bool.empty.intersect", &[]) {
+                drop_inst(m3, iid);
+                return Cutted::Gone;
+            }
+            Cutted::Failed
+        }
+    }
+}
+
 /// `run3d(c, lib, plan, d, keep, count)`: the jobs carried out, each change one step of the model. `cut_solid(model, job)` is the caller's
 /// boolean for an act `Cut` (`cutSolid`).
 pub fn run_3d(m3: &mut Model, plan: &Plan3d, d: V3, keep: &str, count: &mut Count, cut_solid: &mut dyn FnMut(&mut Model, &Job) -> Cutted) {
