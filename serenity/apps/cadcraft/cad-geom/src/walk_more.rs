@@ -8,8 +8,8 @@
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 use crate::block_box::block_box;
-use crate::jsmath::JsMath;
 use crate::geom::{M, Prim, m_apply, poly_prims, tx_prim};
+use crate::jsmath::JsMath;
 use crate::linetypes::{Mark, SpanMark, dash_spans, pattern_of, piece, point_on};
 use crate::pick::{empty_bounds, valid_bounds};
 use cc_cad::Doc;
@@ -134,8 +134,12 @@ pub fn poly_bands_dashed(e: &Entity, dash: Option<&PolyDash>) -> Option<PolyBand
         let (Some(a), Some(q)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
         let ws = a.num("sw").filter(|v| v.is_finite()).unwrap_or(g);
         let we = a.num("ew").filter(|v| v.is_finite()).unwrap_or(g);
-        let p = poly_prims(&[cc_cad::Vertex::new(a.x, a.y, a.bulge()), cc_cad::Vertex { x: q.x, y: q.y, b: None, extra: Obj::new() }], false).into_iter().next();
-        let mut sg = Seg { p, ws, we, wide: ws > 0.0 || we > 0.0, len: 0.0, dlen: None, sweep: 0.0, ccw: a.bulge() > 0.0, nx: 0.0, ny: 0.0 };
+        let p =
+            poly_prims(&[cc_cad::Vertex::new(a.x, a.y, a.bulge()), cc_cad::Vertex { x: q.x, y: q.y, b: None, extra: Obj::new() }], false)
+                .into_iter()
+                .next();
+        let mut sg =
+            Seg { p, ws, we, wide: ws > 0.0 || we > 0.0, len: 0.0, dlen: None, sweep: 0.0, ccw: a.bulge() > 0.0, nx: 0.0, ny: 0.0 };
         if let Some(pr) = &sg.p {
             if pr.is_l() {
                 let l = js::hypot(pr.x2 - pr.x1, pr.y2 - pr.y1);
@@ -206,7 +210,10 @@ pub fn poly_bands_dashed(e: &Entity, dash: Option<&PolyDash>) -> Option<PolyBand
                 along.extend(sg.at(*f0));
                 along.extend(sg.at(*f1));
             } else {
-                let k = js::max(if *f0 <= 0.0 && *f1 >= 1.0 { 2.0 } else { 1.0 }, (sg.sweep * (f1 - f0) / (std::f64::consts::PI / 18.0)).ceil());
+                let k = js::max(
+                    if *f0 <= 0.0 && *f1 >= 1.0 { 2.0 } else { 1.0 },
+                    (sg.sweep * (f1 - f0) / (std::f64::consts::PI / 18.0)).ceil(),
+                );
                 let k = if k.is_finite() && k > 0.0 { k as usize } else { 1 };
                 for j in 0..=k {
                     along.extend(sg.at(f0 + (f1 - f0) * j as f64 / k as f64));
@@ -231,7 +238,11 @@ pub fn poly_bands_dashed(e: &Entity, dash: Option<&PolyDash>) -> Option<PolyBand
         let (Some(f), Some(l)) = (sg.at(0.0), sg.at(1.0)) else { continue };
         let from0 = !list.is_empty() && list[0][0] <= 1e-9;
         let to1 = !list.is_empty() && list[list.len() - 1][1] >= 1.0 - 1e-9;
-        ends.push((i, End { x: f[0], y: f[1], tx: f[3], ty: -f[2], h: if from0 { sg.ws / 2.0 } else { 0.0 } }, End { x: l[0], y: l[1], tx: l[3], ty: -l[2], h: if to1 { sg.we / 2.0 } else { 0.0 } }));
+        ends.push((
+            i,
+            End { x: f[0], y: f[1], tx: f[3], ty: -f[2], h: if from0 { sg.ws / 2.0 } else { 0.0 } },
+            End { x: l[0], y: l[1], tx: l[3], ty: -l[2], h: if to1 { sg.we / 2.0 } else { 0.0 } },
+        ));
     }
     // 0.6.1 corners: where one wide segment meets the next
     for k in 0..ends.len() {
@@ -292,19 +303,22 @@ pub fn vp_lt_scale(doc: &Doc, vp: &Entity) -> f64 {
         return 0.0;
     }
     let lov = match vp.get("lov") {
-        Some(Value::Object(o)) => o.values().any(|v| v.as_object().is_some_and(|ov| js::truthy(ov.get("lt")) && pattern_of(doc, ov.get("lt").and_then(Value::as_str)).is_some())),
+        Some(Value::Object(o)) => o.values().any(|v| {
+            v.as_object().is_some_and(|ov| js::truthy(ov.get("lt")) && pattern_of(doc, ov.get("lt").and_then(Value::as_str)).is_some())
+        }),
         _ => false,
     };
     if !lov {
         let pat = |n: Option<&str>| pattern_of(doc, n).is_some();
-        let layers: std::collections::HashMap<&str, bool> = doc.layers.values().map(|l| (l.name.as_str(), pat(l.linetype.as_deref()))).collect();
+        let layers: std::collections::HashMap<&str, bool> =
+            doc.layers.values().map(|l| (l.name.as_str(), pat(l.linetype.as_deref()))).collect();
         let uses = |e: &Entity| match &e.lt {
             None | Some(None) => e.layer.as_deref().and_then(|l| layers.get(l)).copied() == Some(true),
             Some(Some(n)) => pat(Some(n)),
         };
-        let mut any = doc.model().any(|e| uses(e));
+        let mut any = doc.model().any(&uses);
         if !any {
-            any = doc.blocks.values().any(|b| b.entities.iter().any(|e| uses(e)));
+            any = doc.blocks.values().any(|b| b.entities.iter().any(&uses));
         }
         if !any {
             return 0.0;

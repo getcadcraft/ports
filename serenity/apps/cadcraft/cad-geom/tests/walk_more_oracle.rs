@@ -4,7 +4,7 @@
 
 use cc_cad::Doc;
 use cc_cad::entity::Entity;
-use cc_cad_geom::geom::{Prim, K};
+use cc_cad_geom::geom::{K, Prim};
 use cc_cad_geom::walk_more::*;
 use serde_json::{Value, json};
 
@@ -52,7 +52,9 @@ fn prim_json(p: &Prim) -> Value {
 fn strip(v: &Value) -> Value {
     // the JavaScript's primitives carry fields the Rust ones do not write (seg, boxed): compare the geometry
     match v {
-        Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !matches!(k.as_str(), "seg" | "boxed" | "inf" | "dext")).map(|(k, x)| (k.clone(), strip(x))).collect()),
+        Value::Object(m) => Value::Object(
+            m.iter().filter(|(k, _)| !matches!(k.as_str(), "seg" | "boxed" | "inf" | "dext")).map(|(k, x)| (k.clone(), strip(x))).collect(),
+        ),
         Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
         _ => v.clone(),
     }
@@ -61,7 +63,8 @@ fn strip(v: &Value) -> Value {
 #[test]
 fn wide_clockwise_and_bands_match_the_javascript() {
     let o: Value = serde_json::from_str(ORACLE).unwrap();
-    let ents: std::collections::HashMap<String, Entity> = o["ents"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), Entity::from_value(v))).collect();
+    let ents: std::collections::HashMap<String, Entity> =
+        o["ents"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), Entity::from_value(v))).collect();
     for (k, w) in o["wide"].as_object().unwrap() {
         assert_eq!(poly_wide(&ents[k]), w.as_bool().unwrap(), "polyWide {k}");
     }
@@ -157,8 +160,10 @@ fn psltscale_and_bylayer_runs_match_the_javascript() {
             same(&json!(got), &c["r"], &format!("{k} {}", c["vp"]));
         }
     }
-    let bd = doc_of(&json!({"meta": {}, "layers": [{"name": "0", "color": 1}, {"name": "A", "color": "#10a0ff"}, {"name": "B", "color": 300}, {"name": "C", "color": 7.5},
-        {"name": "H", "color": "#GGGGGG"}, {"name": "N", "color": 0}, {"name": "Z", "color": 255}], "entities": []}));
+    let bd = doc_of(
+        &json!({"meta": {}, "layers": [{"name": "0", "color": 1}, {"name": "A", "color": "#10a0ff"}, {"name": "B", "color": 300}, {"name": "C", "color": 7.5},
+        {"name": "H", "color": "#GGGGGG"}, {"name": "N", "color": 0}, {"name": "Z", "color": 255}], "entities": []}),
+    );
     for c in o["by"].as_array().unwrap() {
         let mut e = json!({"type": "mtext", "layer": c["layer"], "x": 0, "y": 0, "h": 1});
         if !c["mt"].is_null() {

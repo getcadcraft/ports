@@ -9,7 +9,7 @@
 //! (watches the document's events) and the panel.
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
-use crate::hatch_gradient::{Gradient, GRAD_APP, clean_gradient, to_json};
+use crate::hatch_gradient::{GRAD_APP, Gradient, clean_gradient, to_json};
 use crate::hatch_real::{clean_real, real_lines, real_of};
 use cc_cad::doc::Doc;
 use cc_cad::entity::{Entity, Geo, Obj};
@@ -28,8 +28,35 @@ pub const FILLS: [&str; 2] = ["hatches", "gradients"];
 
 /// The names of the patterns built in (hatch.js `PATTERNS`, 0.17.0): the file only repeats their lines.
 pub const BUILTIN_PATTERNS: [&str; 30] = [
-    "ANSI31", "ANSI32", "ANSI33", "ANSI34", "ANSI35", "ANSI36", "ANSI37", "ANSI38", "LINE", "NET", "NET3", "DASH", "SQUARE", "BRICK", "DOTS", "EARTH",
-    "GRASS", "GRAVEL", "PLANTING", "MULCH", "BARK", "RUNBOND12", "RUNBOND13", "STACKBOND", "BASKETWEAVE", "HERRINGBONE", "ASHLAR", "FLAGSTONE", "SETTS",
+    "ANSI31",
+    "ANSI32",
+    "ANSI33",
+    "ANSI34",
+    "ANSI35",
+    "ANSI36",
+    "ANSI37",
+    "ANSI38",
+    "LINE",
+    "NET",
+    "NET3",
+    "DASH",
+    "SQUARE",
+    "BRICK",
+    "DOTS",
+    "EARTH",
+    "GRASS",
+    "GRAVEL",
+    "PLANTING",
+    "MULCH",
+    "BARK",
+    "RUNBOND12",
+    "RUNBOND13",
+    "STACKBOND",
+    "BASKETWEAVE",
+    "HERRINGBONE",
+    "ASHLAR",
+    "FLAGSTONE",
+    "SETTS",
     "HEXAGON",
 ];
 
@@ -222,7 +249,9 @@ pub fn lines_to_rows(lines: &[Value]) -> Vec<Value> {
         .iter()
         .map(|f| {
             let dashes = match f.get("dashes") {
-                Some(Value::Array(a)) => a.iter().map(|x| if x.is_null() { String::new() } else { js::to_js_string(x) }).collect::<Vec<_>>().join(", "),
+                Some(Value::Array(a)) => {
+                    a.iter().map(|x| if x.is_null() { String::new() } else { js::to_js_string(x) }).collect::<Vec<_>>().join(", ")
+                }
                 _ => String::new(),
             };
             json!({"angle": f.get("angle").cloned().unwrap_or(Value::Null), "x": f.get("x").cloned().unwrap_or(Value::Null),
@@ -252,7 +281,9 @@ pub fn clean_lines(rows: &[Value]) -> (Vec<PatLine>, Vec<RowError>) {
         }
         let text = match r.get("dashes") {
             Some(Value::String(s)) => s.clone(),
-            Some(Value::Array(a)) => a.iter().map(|x| if x.is_null() { String::new() } else { js::to_js_string(x) }).collect::<Vec<_>>().join(","),
+            Some(Value::Array(a)) => {
+                a.iter().map(|x| if x.is_null() { String::new() } else { js::to_js_string(x) }).collect::<Vec<_>>().join(",")
+            }
             _ => String::new(),
         };
         let dashes: Vec<f64> = if js::trim(&text).is_empty() {
@@ -295,17 +326,17 @@ pub fn grad_of_value(e: &Value) -> Option<Gradient> {
 /// What a hatch carries of its pattern: the lines (as JSON rows) and the real-size sizes.
 fn carried(e: &Value) -> Option<(Vec<Value>, Option<Obj>)> {
     let ent = Entity::from_value(e);
-    if matches!(ent.geo, Geo::Hatch(_)) {
-        if let Some(real) = real_of(&ent) {
-            let fams = real_lines(&Value::Object(real.clone()))?;
-            return Some((fams.into_iter().map(Value::Object).collect(), Some(real)));
-        }
+    if matches!(ent.geo, Geo::Hatch(_))
+        && let Some(real) = real_of(&ent)
+    {
+        let fams = real_lines(&Value::Object(real.clone()))?;
+        return Some((fams.into_iter().map(Value::Object).collect(), Some(real)));
     }
     for k in ["patdef", "patlines"] {
-        if let Some(a) = e.get(k).and_then(Value::as_array) {
-            if !a.is_empty() {
-                return Some((a.clone(), None));
-            }
+        if let Some(a) = e.get(k).and_then(Value::as_array)
+            && !a.is_empty()
+        {
+            return Some((a.clone(), None));
         }
     }
     None
@@ -319,7 +350,9 @@ fn sig(lines: &[Value]) -> String {
                 ["angle", "x", "y", "dx", "dy", "dashes"]
                     .iter()
                     .map(|k| match f.get(*k) {
-                        Some(Value::Array(a)) => Value::Array(a.iter().map(|v| v.as_f64().map(|x| json!(r9(x))).unwrap_or_else(|| v.clone())).collect()),
+                        Some(Value::Array(a)) => {
+                            Value::Array(a.iter().map(|v| v.as_f64().map(|x| json!(r9(x))).unwrap_or_else(|| v.clone())).collect())
+                        }
                         Some(Value::Number(n)) => n.as_f64().map(|x| json!(r9(x))).unwrap_or(Value::Null),
                         Some(v) => v.clone(),
                         None => Value::Null,
@@ -418,16 +451,40 @@ pub fn fills_of(src: &Value, cat: &Catalog) -> Fills {
             let rows = lines_to_rows(&p.fams);
             let (lines, errors) = clean_lines(&rows);
             let bad = errors.first();
-            let mut out = HatchRow { name: p.name, description: String::new(), uses: p.uses, usable: bad.is_none(), lines: Vec::new(), real: None, why: None, differs: p.differs };
+            let mut out = HatchRow {
+                name: p.name,
+                description: String::new(),
+                uses: p.uses,
+                usable: bad.is_none(),
+                lines: Vec::new(),
+                real: None,
+                why: None,
+                differs: p.differs,
+            };
             match bad {
                 None => {
                     out.lines = lines
                         .iter()
-                        .map(|f| PatLine { angle: r9(f.angle), x: r9(f.x), y: r9(f.y), dx: r9(f.dx), dy: r9(f.dy), dashes: f.dashes.iter().map(|d| r9(*d)).collect() })
+                        .map(|f| PatLine {
+                            angle: r9(f.angle),
+                            x: r9(f.x),
+                            y: r9(f.y),
+                            dx: r9(f.dx),
+                            dy: r9(f.dy),
+                            dashes: f.dashes.iter().map(|d| r9(*d)).collect(),
+                        })
                         .collect();
                     out.real = p.real;
                 }
-                Some(b) => out.why = Some(if b.field == "count" { "lines" } else if b.field == "dashes" { "dashes" } else { "values" }),
+                Some(b) => {
+                    out.why = Some(if b.field == "count" {
+                        "lines"
+                    } else if b.field == "dashes" {
+                        "dashes"
+                    } else {
+                        "values"
+                    })
+                }
             }
             out
         })
@@ -443,7 +500,7 @@ pub fn fill_scale(src: &Value, mm_per_unit: f64) -> f64 {
     let units = meta.and_then(|m| m.get("units"));
     let sm = match units {
         Some(u) if js::truthy(Some(u)) => {
-            let lunits = meta.and_then(|m| m.get("lunits")).filter(|v| !v.is_null()).map(|v| js::to_number(v)).unwrap_or(2.0);
+            let lunits = meta.and_then(|m| m.get("lunits")).filter(|v| !v.is_null()).map(js::to_number).unwrap_or(2.0);
             crate::units::mm_per_drawing_unit(lunits, &js::to_js_string(u)).unwrap_or(0.0)
         }
         _ => 0.0,
@@ -529,7 +586,16 @@ pub struct TakeOpts<'a> {
 }
 impl Default for TakeOpts<'_> {
     fn default() -> Self {
-        TakeOpts { mm_per_unit: 1.0, replace: false, mine: None, file_lib: None, grads: None, keep_mine: false, max_mine: 200, max_grads: MAX_GRADS }
+        TakeOpts {
+            mm_per_unit: 1.0,
+            replace: false,
+            mine: None,
+            file_lib: None,
+            grads: None,
+            keep_mine: false,
+            max_mine: 200,
+            max_grads: MAX_GRADS,
+        }
     }
 }
 
@@ -540,9 +606,9 @@ fn scale_real(r: &Obj, kn: f64) -> Option<Obj> {
         c.insert(k.to_string(), serde_json::Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null));
     };
     if r.get("kind").and_then(Value::as_str) == Some("timber") {
-        let seq: Vec<Value> = match r.get("seq").and_then(Value::as_array) {
-            Some(a) => a.iter().map(|v| serde_json::Number::from_f64(js::to_number(v) * kn).map(Value::Number).unwrap_or(Value::Null)).collect(),
-            None => return None,
+        let seq: Vec<Value> = {
+            let a = r.get("seq").and_then(Value::as_array)?;
+            a.iter().map(|v| serde_json::Number::from_f64(js::to_number(v) * kn).map(Value::Number).unwrap_or(Value::Null)).collect()
         };
         c.insert("seq".into(), Value::Array(seq));
     } else {
@@ -570,7 +636,14 @@ pub fn take_fills(hatches: &[String], gradients: &[String], src: &Value, cat: &C
         let lines: Vec<PatLine> = p
             .lines
             .iter()
-            .map(|f| PatLine { angle: f.angle, x: r9(f.x * kn), y: r9(f.y * kn), dx: r9(f.dx * kn), dy: r9(f.dy * kn), dashes: f.dashes.iter().map(|d| r9(d * kn)).collect() })
+            .map(|f| PatLine {
+                angle: f.angle,
+                x: r9(f.x * kn),
+                y: r9(f.y * kn),
+                dx: r9(f.dx * kn),
+                dy: r9(f.dy * kn),
+                dashes: f.dashes.iter().map(|d| r9(d * kn)).collect(),
+            })
             .collect();
         let value = FillValue { description: p.description.clone(), lines, real: p.real.as_ref().map(|r| scale_real(r, kn)) };
         let in_mine = mine.as_ref().and_then(|m| m.key_of(name));
@@ -580,14 +653,12 @@ pub fn take_fills(hatches: &[String], gradients: &[String], src: &Value, cat: &C
             out.kept.push(Item { kind: "hatches", name: name.clone() });
             continue;
         }
-        if keep_mine {
-            if let Some(m) = mine.as_mut() {
-                if in_mine.is_none() && m.len() >= max_mine {
-                    out.full.push(Item { kind: "hatches", name: name.clone() });
-                    continue;
-                }
-                m.set(in_mine.as_deref().unwrap_or(name), value.clone());
+        if keep_mine && let Some(m) = mine.as_mut() {
+            if in_mine.is_none() && m.len() >= max_mine {
+                out.full.push(Item { kind: "hatches", name: name.clone() });
+                continue;
             }
+            m.set(in_mine.as_deref().unwrap_or(name), value.clone());
         }
         if let Some(l) = file_lib.as_mut() {
             l.set(in_lib.as_deref().unwrap_or(name), value);

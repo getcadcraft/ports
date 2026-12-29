@@ -166,7 +166,8 @@ pub fn clean_build_ups(list: &Value) -> Vec<BuildUp> {
     if let Some(a) = list.as_array() {
         for b in a.iter().take(BUILDUPS_MAX) {
             let name = text(b.get("name").unwrap_or(&Value::Null));
-            let layers = if !name.is_empty() && !seen.contains(&name) { clean_layers(b.get("layers").unwrap_or(&Value::Null)) } else { None };
+            let layers =
+                if !name.is_empty() && !seen.contains(&name) { clean_layers(b.get("layers").unwrap_or(&Value::Null)) } else { None };
             if let Some(layers) = layers {
                 seen.insert(name.clone());
                 out.push(BuildUp { name, layers });
@@ -319,7 +320,11 @@ pub struct SectionStyle {
 /// `renameBuildUp(model, from, to)`: rename, and point every object that used the old name at the new one.
 pub fn rename_build_up(data: &mut LayerData, from: &str, to: &str) -> bool {
     let name = text_str(to);
-    if build_up_by_name(&data.build_ups, from).is_none() || name.is_empty() || name == from || build_up_by_name(&data.build_ups, &name).is_some() {
+    if build_up_by_name(&data.build_ups, from).is_none()
+        || name.is_empty()
+        || name == from
+        || build_up_by_name(&data.build_ups, &name).is_some()
+    {
         return false;
     }
     for b in data.build_ups.iter_mut() {
@@ -776,7 +781,8 @@ pub fn ref_surface(def: &Def, wm: &M4, from: Option<&From3>) -> Option<RefSurfac
     let at = |v: f64| apply(wm, vert(def, v));
     let ids = surface_faces(def, fid);
     let face_n = |id: f64| -> P3 {
-        let pts: Vec<P3> = def.faces.get(id).map(|f| f.loops.first().map(|l| l.iter().map(|v| at(*v)).collect()).unwrap_or_default()).unwrap_or_default();
+        let pts: Vec<P3> =
+            def.faces.get(id).map(|f| f.loops.first().map(|l| l.iter().map(|v| at(*v)).collect()).unwrap_or_default()).unwrap_or_default();
         let n = unit(newell(&pts));
         if solid.sign < 0.0 { [-n[0], -n[1], -n[2]] } else { n }
     };
@@ -789,7 +795,13 @@ pub fn ref_surface(def: &Def, wm: &M4, from: Option<&From3>) -> Option<RefSurfac
             Some(n) => *n,
             None => return false,
         };
-        dot(n, n0) > 1.0 - 1e-10 && def.faces.get(*id).and_then(|f| f.loops.first()).map(|l| l.iter().all(|v| dot(n0, sub(at(*v), p0)).abs() < 1e-7)).unwrap_or(false)
+        dot(n, n0) > 1.0 - 1e-10
+            && def
+                .faces
+                .get(*id)
+                .and_then(|f| f.loops.first())
+                .map(|l| l.iter().all(|v| dot(n0, sub(at(*v), p0)).abs() < 1e-7))
+                .unwrap_or(false)
     });
     let mut rf = RefSurface { flat: if flat { Some(From3 { p: p0, n: n0 }) } else { None }, tris: Vec::new(), total: 0.0 };
     if !flat {
@@ -1127,7 +1139,10 @@ pub fn clip_depth(poly: &[DepthPt], at: f64, sign: f64) -> Vec<DepthPt> {
         if (sa > 0.0 && sb < 0.0) || (sa < 0.0 && sb > 0.0) {
             let (x, y) = if vkey(a.p) < vkey(b.p) { (a, b) } else { (b, a) };
             let t = (at - x.d) / (y.d - x.d);
-            out.push(DepthPt { p: [x.p[0] + (y.p[0] - x.p[0]) * t, x.p[1] + (y.p[1] - x.p[1]) * t, x.p[2] + (y.p[2] - x.p[2]) * t], d: at });
+            out.push(DepthPt {
+                p: [x.p[0] + (y.p[0] - x.p[0]) * t, x.p[1] + (y.p[1] - x.p[1]) * t, x.p[2] + (y.p[2] - x.p[2]) * t],
+                d: at,
+            });
         }
     }
     out

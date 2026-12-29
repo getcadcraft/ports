@@ -30,6 +30,7 @@
 // float group codes matched as `c if c == 43.0` (float literal patterns read worse)
 #![allow(clippy::redundant_guards)]
 
+pub mod acis_cad;
 pub mod addons_file;
 pub mod attrs;
 pub mod backupfile;

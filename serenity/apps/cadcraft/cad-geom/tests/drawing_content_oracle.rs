@@ -60,7 +60,8 @@ fn fills_json(f: &Fills) -> Value {
             m
         })
         .collect();
-    let g: Vec<Value> = f.gradients.iter().map(|r| json!({"key": r.key, "name": r.name, "gradient": grad_json(&r.gradient), "uses": r.uses})).collect();
+    let g: Vec<Value> =
+        f.gradients.iter().map(|r| json!({"key": r.key, "name": r.name, "gradient": grad_json(&r.gradient), "uses": r.uses})).collect();
     json!({"hatches": h, "gradients": g})
 }
 fn fv_json(v: &FillValue) -> Value {
@@ -71,7 +72,12 @@ fn fv_json(v: &FillValue) -> Value {
     m
 }
 fn fv_from(v: &Value) -> FillValue {
-    let lines = v["lines"].as_array().unwrap().iter().map(|f| PatLine { angle: f["angle"].as_f64().unwrap_or(0.0), x: 0.0, y: 0.0, dx: 0.0, dy: 0.0, dashes: vec![] }).collect();
+    let lines = v["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| PatLine { angle: f["angle"].as_f64().unwrap_or(0.0), x: 0.0, y: 0.0, dx: 0.0, dy: 0.0, dashes: vec![] })
+        .collect();
     FillValue { description: v["description"].as_str().unwrap_or("").to_string(), lines, real: None }
 }
 fn map_json<V>(m: &NamedMap<V>, f: impl Fn(&V) -> Value) -> Value {
@@ -139,10 +145,10 @@ fn taking_fills_matches_the_javascript() {
     let cat = Catalog::new(&json!({}));
     for (n, t) in o["take"].as_array().unwrap().iter().enumerate() {
         let mut src = o["fills"][t["srcKey"].as_str().unwrap()]["src"].clone();
-        if let Some(m) = t["srcMeta"].as_object() {
-            if let Some(meta) = m.get("meta") {
-                src["meta"] = meta.clone();
-            }
+        if let Some(m) = t["srcMeta"].as_object()
+            && let Some(meta) = m.get("meta")
+        {
+            src["meta"] = meta.clone();
         }
         let op = &t["opts"];
         let has = &op["has"];
@@ -158,8 +164,10 @@ fn taking_fills_matches_the_javascript() {
         for p in t["before"]["grads"].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
             grads.set(p[0].as_str().unwrap(), clean_gradient(&p[1]).unwrap());
         }
-        let hatches: Vec<String> = t["picks"]["hatches"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default();
-        let gradients: Vec<String> = t["picks"]["gradients"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default();
+        let hatches: Vec<String> =
+            t["picks"]["hatches"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default();
+        let gradients: Vec<String> =
+            t["picks"]["gradients"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default();
         let res = take_fills(
             &hatches,
             &gradients,
@@ -182,7 +190,11 @@ fn taking_fills_matches_the_javascript() {
         same(&items(&res.kept), &r["kept"], &format!("{w}.kept"));
         same(&items(&res.replaced), &r["replaced"], &format!("{w}.replaced"));
         same(&items(&res.full), &r["full"], &format!("{w}.full"));
-        same(&Value::Array(res.unusable.iter().map(|(n, y)| json!({"name": n, "why": y})).collect()), &r["unusable"], &format!("{w}.unusable"));
+        same(
+            &Value::Array(res.unusable.iter().map(|(n, y)| json!({"name": n, "why": y})).collect()),
+            &r["unusable"],
+            &format!("{w}.unusable"),
+        );
         same(&json!(res.scale), &r["scale"], &format!("{w}.scale"));
         let after = &t["after"];
         if has["mine"].as_bool().unwrap() {

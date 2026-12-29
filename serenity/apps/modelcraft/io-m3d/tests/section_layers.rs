@@ -186,7 +186,12 @@ fn model_helpers_match_the_javascript() {
     check(&json!(by), &m["byName"], "byName");
     let a = Assign { name: "a".into(), from: None, flip: false };
     let b = Assign { name: "b".into(), from: None, flip: false };
-    let got = json!([assign_of(Some(&a), Some(&b)).map(|x| x.name.clone()), assign_of(Some(&a), None).map(|x| x.name.clone()), assign_of(None, None).map(|x| x.name.clone()), Value::Null]);
+    let got = json!([
+        assign_of(Some(&a), Some(&b)).map(|x| x.name.clone()),
+        assign_of(Some(&a), None).map(|x| x.name.clone()),
+        assign_of(None, None).map(|x| x.name.clone()),
+        Value::Null
+    ]);
     let wantn = json!(["b", "a", null, null]);
     check(&got, &wantn, "assignOf");
     let names: Vec<Value> = ["", "  ", "W", "Roof", &"x".repeat(80)].iter().map(|n| json!(free_name(&d.build_ups, n))).collect();
@@ -229,9 +234,7 @@ fn solids_match_the_javascript() {
     };
     let bi_of = [1usize, 2, 3, 0, 1, 2, 3, 0, 0];
     for (ci, c) in o["cases"].as_array().expect("cases").iter().enumerate() {
-        let name = match c["key"].as_str().expect("key") {
-            k => k,
-        };
+        let name = c["key"].as_str().expect("key");
         let def = def_of(&o["solids"][name]);
         let wm = m4(&c["wm"]);
         let tag = format!("{}#{ci}", name);
@@ -354,10 +357,23 @@ fn hits_outlines_and_splits_match_the_javascript() {
         let got = Value::Array(outline(p).iter().map(|l| Value::Array(l.iter().map(|q| pv(*q)).collect())).collect());
         check(&got, &o["outline"][i], &format!("outline[{i}]"));
     }
-    let ivs = intervals(&BuildUp { name: "x".into(), layers: (0..3).map(|_| Layer { material: None, thickness: Thick::M(0.2), name: None }).collect() }, 1.0, false);
+    let ivs = intervals(
+        &BuildUp { name: "x".into(), layers: (0..3).map(|_| Layer { material: None, thickness: Thick::M(0.2), name: None }).collect() },
+        1.0,
+        false,
+    );
     let rr = RefSurface { flat: Some(From3 { p: [0.0; 3], n: [1.0, 0.0, 0.0] }), tris: vec![], total: 1.0 };
-    let s = split_cap(&[[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 0.0, 2.0]], [[2.0, 0.0, 0.0], [2.0, 0.0, 2.0], [0.0, 0.0, 2.0]]], &rr, &ivs, [0.0, 1.0, 0.0]);
+    let s = split_cap(
+        &[[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 0.0, 2.0]], [[2.0, 0.0, 0.0], [2.0, 0.0, 2.0], [0.0, 0.0, 2.0]]],
+        &rr,
+        &ivs,
+        [0.0, 1.0, 0.0],
+    );
     let got = json!({"bands": s.bands.iter().map(|b| json!({"iv": b.iv, "polys": b.polys.iter().map(|p| Value::Array(p.iter().map(|q| pv(*q)).collect())).collect::<Vec<_>>()})).collect::<Vec<_>>(), "lines": s.lines});
     check(&got, &o["split"], "split");
-    check(&json!(polys_area(&[sq(0.0, 0.0, 1.0), vec![[0.0, 0.0, 1.0], [2.0, 0.0, 1.0], [2.0, 2.0, 1.0]]], [0.0, 0.0, 1.0])), &o["small"]["area"], "area");
+    check(
+        &json!(polys_area(&[sq(0.0, 0.0, 1.0), vec![[0.0, 0.0, 1.0], [2.0, 0.0, 1.0], [2.0, 2.0, 1.0]]], [0.0, 0.0, 1.0])),
+        &o["small"]["area"],
+        "area",
+    );
 }
