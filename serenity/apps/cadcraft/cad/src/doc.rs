@@ -1194,6 +1194,10 @@ impl Doc {
             }
         }
     }
+    /// The undo steps from the history position `mark` ([`Doc::mark`]) on, oldest first (steps already dropped are not there).
+    pub fn steps_from(&self, mark: usize) -> &[Step] {
+        self.undo_stack.get(mark.saturating_sub(self.dropped)..).unwrap_or(&[])
+    }
     /// Keep the newest [`UNDO_STEPS`] steps; while one is being gathered, its parts are not counted against the older ones.
     fn trim_undo(&mut self) {
         let over = self.undo_stack.len().saturating_sub(UNDO_STEPS);

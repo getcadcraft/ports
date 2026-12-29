@@ -210,6 +210,10 @@ pub struct Lisp {
     pub on_defun: Option<OutFn>,
     /// the line printed before "no function definition" for a function 0.5 lacks too (catalog 'lisp.missing.known')
     pub missing_note: NoteFn,
+    /// the line printed for a reactor callback event CadCraft never calls (catalog 'lisp.react.noevent'; the name in lower case)
+    pub react_note: NoteFn,
+    /// the reactors added (reactors.js `L.reactors`), oldest first
+    pub reactors: Vec<Rc<crate::reactors::Reactor>>,
     /// Esc: the next 4096-step check stops the run with "Function cancelled"
     pub stopped: Rc<Cell<bool>>,
     pub limits: Limits,
@@ -256,6 +260,8 @@ impl Lisp {
             out,
             on_defun: None,
             missing_note: Rc::new(crate::missing::english_note),
+            react_note: Rc::new(|n: &str| format!("Note: CadCraft never calls {n}, so that reactor callback will not run.")),
+            reactors: Vec::new(),
             stopped: Rc::new(Cell::new(false)),
             limits: Limits::default(),
             steps: 0,
@@ -1053,6 +1059,7 @@ impl Lisp {
                 out.push('>');
             }
             V::SafeArray(_) => out.push_str("#<safearray...>"),
+            V::Reactor(r) => out.push_str(&r.show()),
             V::CatchErr(_) => out.push_str("#<%catch-all-apply-error%>"),
         }
     }
@@ -1076,6 +1083,7 @@ impl Lisp {
             V::Vla(_) => "VLA-OBJECT",
             V::Variant(_) => "VARIANT",
             V::SafeArray(_) => "SAFEARRAY",
+            V::Reactor(r) => r.lisp_type(),
             V::CatchErr(_) => "VL-CATCH-ALL-APPLY-ERROR",
         })
     }

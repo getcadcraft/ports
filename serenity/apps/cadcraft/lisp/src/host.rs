@@ -267,6 +267,13 @@ pub trait Host {
         Box::pin(async { Err(HostErr::Missing) })
     }
 
+    /// reactors.js: how many reactors of each kind (command, acdb, object) are added now.
+    fn reactors_changed(&self, _command: usize, _acdb: usize, _object: usize) {}
+    /// host-cad.js `drawingKey()`: which drawing an object reactor was made in.
+    fn drawing_key(&self) -> HR<Option<u64>> {
+        Ok(None)
+    }
+
     /// A pause for the window every few thousand steps (Esc gets through); None = run straight on.
     fn pause(&self) -> Option<LFut<()>> {
         None
