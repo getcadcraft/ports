@@ -519,7 +519,7 @@ pub fn mesh_profile(bx: [f64; 4], loops: &[Loop], size: &Size, min_angle: f64, m
         tris[3 * i] = a as i32;
         tris[3 * i + 1] = b as i32;
         tris[3 * i + 2] = c as i32;
-        let d = |p: usize, q: usize| if p > q { p - q } else { q - p };
+        let d = |p: usize, q: usize| p.abs_diff(q);
         bw = bw.max(d(a, b)).max(d(b, c)).max(d(a, c));
         let gx = (nodes[2 * a] + nodes[2 * b] + nodes[2 * c]) / 3.0;
         let gy = (nodes[2 * a + 1] + nodes[2 * b + 1] + nodes[2 * c + 1]) / 3.0;

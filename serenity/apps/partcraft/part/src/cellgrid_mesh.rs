@@ -815,7 +815,7 @@ pub fn outline_of(positions: &[f64], indices: &[u32], tri_face: &[i32], mine: &H
         let mut cur = Some(st);
         let mut g = 0;
         while let Some(vv) = cur {
-            if used.contains(&vv) || g >= next.len() + 1 {
+            if used.contains(&vv) || g > next.len() {
                 break;
             }
             used.insert(vv);
