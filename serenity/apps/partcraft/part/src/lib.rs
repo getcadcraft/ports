@@ -267,6 +267,7 @@ pub mod script3;
 pub mod script4;
 pub mod script5;
 pub mod script6;
+pub mod script_grammar;
 pub mod select_chain;
 pub mod select_rules;
 pub mod shapes_parts;
