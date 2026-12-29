@@ -160,6 +160,7 @@ pub mod cam_waterline_ops;
 pub mod cam_worker;
 pub mod cam_zmap;
 pub mod cellgrid;
+pub mod cellgrid_mesh;
 pub mod clipboard;
 pub mod code_template;
 pub mod config_rules;
