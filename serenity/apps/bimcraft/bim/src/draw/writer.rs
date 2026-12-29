@@ -111,7 +111,8 @@ fn keep_class(up: &str) -> bool {
 }
 
 /// Classes the tools look up by GlobalId.
-const GUID_CLASSES: [&str; 17] = [
+const GUID_CLASSES: [&str; 24] = [
+    "IFCANNOTATION",
     "IFCBUILDINGSTOREY",
     "IFCBUILDING",
     "IFCWALL",
@@ -129,6 +130,12 @@ const GUID_CLASSES: [&str; 17] = [
     "IFCSLABTYPE",
     "IFCCOVERINGTYPE",
     "IFCROOFTYPE",
+    "IFCCOLUMN",
+    "IFCGRID",
+    "IFCRAMP",
+    "IFCRAMPFLIGHT",
+    "IFCSITE",
+    "IFCELEMENTASSEMBLY",
 ];
 
 /// A pset row value: [name, IFC type, value] (null rows are skipped where the JS skips them).
