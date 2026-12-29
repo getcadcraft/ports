@@ -1637,6 +1637,8 @@ pub fn read_surf(q: &serde_json::Value) -> Option<serde_json::Value> {
         "cone" => vec3_ok(q.get("o")) && dir_ok(q.get("d")) && pos_ok(q.get("k")),
         "sphere" => vec3_ok(q.get("c")) && pos_ok(q.get("r")),
         "torus" => vec3_ok(q.get("c")) && dir_ok(q.get("d")) && pos_ok(q.get("R")) && pos_ok(q.get("r")),
+        // 0.16 MW.1508: a free-form face of a linked body (bspline, revolution, extrusion)
+        "bspline" | "revolution" | "extrusion" => return crate::part_free::read_record(q),
         _ => false,
     };
     ok.then(|| q.clone())
@@ -1703,6 +1705,11 @@ pub fn mesh_of(m: &serde_json::Value) -> Result<MeshOf, MeshError> {
 /// `encodeMesh({positions, indices, round})`: the repaired mesh as the part file keeps it — counts, base64 float32
 /// vertices, base64 uint32 indices, and with a round the checked surfaces `s` and per-triangle numbers `f`.
 pub fn encode_mesh(positions: &[f64], indices: &[u32], round: Option<(&[serde_json::Value], &[i64])>) -> serde_json::Value {
+    encode_mesh_tol(positions, indices, round, 0.0)
+}
+
+/// `encodeMesh({ positions, indices, round, tol })`: `tol` (0.17) is kept as `t` when it is a positive number and there is a round.
+pub fn encode_mesh_tol(positions: &[f64], indices: &[u32], round: Option<(&[serde_json::Value], &[i64])>, tol: f64) -> serde_json::Value {
     let nv = positions.len() / 3;
     let nt = indices.len() / 3;
     let vb: Vec<u8> = positions.iter().flat_map(|x| (*x as f32).to_le_bytes()).collect();
@@ -1716,6 +1723,9 @@ pub fn encode_mesh(positions: &[f64], indices: &[u32], round: Option<(&[serde_js
         let fb: Vec<u8> = f.iter().flat_map(|x| (*x as i32).to_le_bytes()).collect();
         crate::jv::set(&mut out, "s", serde_json::Value::Array(s));
         crate::jv::set(&mut out, "f", crate::script5::base64(&fb).into());
+        if tol.is_finite() && tol > 0.0 && tol < 1e12 {
+            crate::jv::set(&mut out, "t", crate::jv::num(tol));
+        }
     }
     out
 }
@@ -1726,6 +1736,8 @@ pub struct DecodedMesh {
     pub positions: Vec<f64>,
     pub indices: Vec<u32>,
     pub round: Option<(Vec<serde_json::Value>, Vec<i64>)>,
+    /// `tol` (0.17): the length the source file says its geometry is good to (mm); only with a round.
+    pub tol: Option<f64>,
 }
 
 /// `decodeMesh(m)`: the mesh a part file keeps, checked as untrusted — counts against the data, every index in
@@ -1772,7 +1784,8 @@ pub fn decode_mesh(m: &serde_json::Value) -> Result<DecodedMesh, MeshError> {
             (0..nt).map(|k| i64::from(i32::from_le_bytes([fb[k * 4], fb[k * 4 + 1], fb[k * 4 + 2], fb[k * 4 + 3]]))).collect();
         round = read_round(sv, nt, &tf);
     }
-    Ok(DecodedMesh { positions, indices, round })
+    let tol = if round.is_some() { m.get("t").and_then(serde_json::Value::as_f64).filter(|x| x.is_finite() && *x > 0.0 && *x < 1e12) } else { None };
+    Ok(DecodedMesh { positions, indices, round, tol })
 }
 
 // ---- repair -----------------------------------------------------------------------------------------------------------
