@@ -313,3 +313,5 @@ pub mod unit_table;
 pub mod v8json;
 pub mod vec;
 pub mod viewcube;
+pub mod weld_joints;
+pub mod weld_sheets;
