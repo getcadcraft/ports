@@ -63,6 +63,8 @@ pub mod sheet_content_read;
 pub mod sheetjob;
 pub mod skeleton;
 pub mod slabs;
+pub mod solids_recipe;
+pub mod solids_shape;
 pub mod space_boundaries;
 pub mod struct_types;
 pub mod sunshade;
