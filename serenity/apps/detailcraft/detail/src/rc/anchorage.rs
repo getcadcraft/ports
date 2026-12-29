@@ -67,7 +67,11 @@ fn cd_of(_db: f64, o: &Value) -> f64 {
     max(0.0, min(clear / 2.0, cover))
 }
 fn alpha2(db: f64, o: &Value) -> f64 {
-    if flag(o, "compression") { 1.0 } else { (1.0 - 0.15 * (min(cd_of(db, o), 1e6) - db) / db).clamp(0.7, 1.0) }
+    if flag(o, "compression") {
+        1.0
+    } else {
+        (1.0 - 0.15 * (min(cd_of(db, o), 1e6) - (if flag(o, "hooked") { 3.0 } else { 1.0 }) * db) / db).clamp(0.7, 1.0)
+    }
 }
 /// Development (anchorage) length of a straight bar (mm).
 pub fn develop(db: f64, oin: &Value) -> Value {
@@ -145,8 +149,13 @@ pub fn hook_develop(db: f64, oin: &Value) -> Value {
     let lam = if opt(oin, "lambda", 1.0) == 0.0 { 1.0 } else { opt(oin, "lambda", 1.0) };
     let coating = oin.get("coating").and_then(Value::as_str).unwrap_or("none");
     let pe = if coating == "epoxy" { 1.2 } else { 1.0 };
-    let pr = if flag(oin, "confinedHook") { 1.0 } else { 1.6 };
-    let po = if flag(oin, "inCore") { 1.0 } else { 1.25 };
+    // for db <= No. 36, psi-r 1.0 when o.spacing (centre to centre of the hooked bars) is at least 6 db, and psi-o 1.0 when o.sideCover
+    // (normal to the hook's plane) is at least 6 db; what the caller does not give is the conservative psi-r 1.6, psi-o 1.25
+    let small = db <= 36.0;
+    let six = 6.0 * db - 1e-6;
+    let at_least = |k: &str| oin.get(k).and_then(Value::as_f64).is_some_and(|v| v >= six);
+    let pr = if flag(oin, "confinedHook") || (small && at_least("spacing")) { 1.0 } else { 1.6 };
+    let po = if flag(oin, "inCore") || (small && at_least("sideCover")) { 1.0 } else { 1.25 };
     let fc = opt(oin, "fc", 28.0);
     let pc = if fc < 40.0 { fc / 105.0 + 0.6 } else { 1.0 };
     let fy = opt(oin, "fy", 420.0);
@@ -185,13 +194,23 @@ pub fn lap(db: f64, oin: &Value) -> Value {
     if flag(oin, "compression") {
         let mut v = if fy <= 420.0 { 0.071 * fy * db } else { (0.13 * fy - 24.0) * db };
         v = max(v, 300.0);
+        // 25.5.5.1(c)
+        let mut tension = oin.clone();
+        if let Some(m) = tension.as_object_mut() {
+            m.insert("compression".into(), json!(false));
+        }
+        let lst = if fy > 550.0 { lap(db, &tension).get("value").and_then(Value::as_f64).unwrap_or(0.0) } else { 0.0 };
+        v = max(v, lst);
         if fc < 21.0 {
             v *= 4.0 / 3.0;
         }
-        return json!({
-            "value": v, "clause": format!("{ACI} 25.5.5.1"), "min": 300, "noLap": no_lap,
-            "terms": { "fy": fy, "f'c < 21": if fc < 21.0 { "yes" } else { "no" } }
-        });
+        let mut terms = json!({ "fy": fy, "f'c < 21": if fc < 21.0 { "yes" } else { "no" } });
+        if lst != 0.0
+            && let Some(m) = terms.as_object_mut()
+        {
+            m.insert("ℓst".into(), json!(r1(lst)));
+        }
+        return json!({ "value": v, "clause": format!("{ACI} 25.5.5.1"), "min": 300, "noLap": no_lap, "terms": terms });
     }
     let mut o = oin.clone();
     if let Some(m) = o.as_object_mut() {
