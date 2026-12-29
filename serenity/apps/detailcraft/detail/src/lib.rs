@@ -121,6 +121,7 @@ pub mod office;
 pub mod paper;
 pub mod pdf;
 pub mod picture;
+pub mod placed_rc;
 pub mod plantsteel;
 pub mod plate_bim;
 pub mod plate_draw;

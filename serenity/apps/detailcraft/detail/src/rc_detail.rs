@@ -123,6 +123,7 @@ pub fn merge_schedule(foot: &Value, rcs: &Value) -> Value {
         "rows": rows,
         "byFooting": foot.get("byFooting").cloned().unwrap_or(Value::Null),
         "byElement": rcs.get("schedule").and_then(|s| s.get("byElement")).cloned().unwrap_or(Value::Null),
+        "fittings": rcs.get("schedule").and_then(|s| s.get("fittings")).cloned().unwrap_or(Value::Null),
         "footRows": foot_rows,
         "rcRows": rc_rows
     })
@@ -181,14 +182,53 @@ pub fn mesh_table(mesh: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> V
     Value::Array(out)
 }
 
-/// `roleText(el, g)`: what a bar does, in words, for the schedule's "used for" column.
+/// `tw(key, vars)` of curved-words.js: the catalog's words, or the English the file holds for a key the catalog lacks.
+fn tw(t: &dyn Fn(&str, Option<&Value>) -> String, key: &str, vars: &Value) -> String {
+    let s = t(key, Some(vars));
+    let fallback = match key {
+        "rc.role.radius" => Some("radius {r} mm"),
+        "rc.role.space" => Some("not in one plane"),
+        _ => None,
+    };
+    match fallback {
+        Some(f) if s == key => {
+            let pairs: Vec<(String, String)> =
+                vars.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), crate::js::to_js_string(v))).collect()).unwrap_or_default();
+            let refs: Vec<(&str, F)> = pairs.iter().map(|(k, v)| (k.as_str(), F::S(v.clone()))).collect();
+            crate::i18n::fill(f, &refs)
+        }
+        _ => s,
+    }
+}
+
+/// `roleText(el, g)`: what a bar does, in words, for the schedule's "used for" column (0.17: a corner radius of its own and a bar out of plane are said
+/// in words; bars placed by hand; a loose bar's bends).
 pub fn role_text(el: &Value, g: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> String {
     let role = g.get("role").and_then(Value::as_str).unwrap_or("");
     let base = role.split(':').next().unwrap_or(role);
     let kind = el.get("kind").and_then(Value::as_str).unwrap_or("");
+    let mut curve = String::new();
+    if let Some(radii) = g.get("radii").filter(|v| crate::js::truthy(Some(*v))) {
+        let mut seen: Vec<String> = Vec::new();
+        for r in radii.as_array().into_iter().flatten() {
+            let s = crate::js::to_js_string(r);
+            if !seen.contains(&s) {
+                seen.push(s);
+            }
+        }
+        curve.push_str(&format!(", {}", tw(t, "rc.role.radius", &json!({ "r": seen.join(" / ") }))));
+    }
+    if crate::js::truthy(g.get("space")) {
+        curve.push_str(&format!(", {}", tw(t, "rc.role.space", &json!({}))));
+    }
+    if kind == "placed" {
+        return format!("{}{curve}", t(if crate::js::truthy(g.get("set")) { "rc.role.hand-set" } else { "rc.role.hand" }, None));
+    }
     if kind == "loose" {
         let host = g.get("hostName").and_then(Value::as_str).unwrap_or("");
-        return if !host.is_empty() { t("rc.role.loose-in", Some(&json!({ "host": host }))) } else { t("rc.role.loose", None) };
+        let head = if !host.is_empty() { t("rc.role.loose-in", Some(&json!({ "host": host }))) } else { t("rc.role.loose", None) };
+        let bends = g.get("bends").and_then(Value::as_str).filter(|b| !b.is_empty()).map(|b| format!(": {b}")).unwrap_or_default();
+        return format!("{head}{curve}{bends}");
     }
     let kind_word = t(&format!("rc.kind.{kind}"), None).to_lowercase();
     format!("{} ({kind_word})", t(&format!("rc.role.{base}"), None))
@@ -465,6 +505,29 @@ pub fn clean_rc_uid(j: &Value, uid: &mut dyn FnMut(&Value, &str) -> String) -> V
         }
         elements.push(Value::Object(rec));
     }
+    // MW.1513: bars placed by hand and sets along a path (only a file that has them gets the key)
+    let mut hand: Vec<Value> = Vec::new();
+    let mut bad_hand = 0usize;
+    for b in j.get("placed").and_then(Value::as_array).into_iter().flatten().take(crate::rc::handbars::MAX_PLACED) {
+        let Ok(rec) = crate::rc::handbars::clean_placed(b, &bar_struct) else {
+            bad_hand += 1;
+            continue;
+        };
+        let ph = crate::js::num(b.get("phase"));
+        let phase = if ph.is_finite() && ph.fract() == 0.0 && (1.0..=999.0).contains(&ph) { ph } else { 1.0 };
+        let mut o = serde_json::Map::new();
+        o.insert("id".into(), Value::from(uid(b.get("id").unwrap_or(&Value::Null), "b")));
+        o.insert("phase".into(), json!(phase));
+        if let Some(m) = rec.as_object() {
+            for (k, v) in m {
+                o.insert(k.clone(), v.clone());
+            }
+        }
+        hand.push(Value::Object(o));
+    }
+    if bad_hand > 0 {
+        warnings.push(Value::from(t("rc.warn.hand-dropped", &[("n", F::N(bad_hand as f64))])));
+    }
     let sizes = crate::rc::loose::table_sizes();
     let mut loose: Vec<Value> = Vec::new();
     let mut dropped = 0usize;
@@ -490,9 +553,12 @@ pub fn clean_rc_uid(j: &Value, uid: &mut dyn FnMut(&Value, &str) -> String) -> V
         warnings.push(Value::from(t("rc.warn.loose-dropped", &[("n", F::N(dropped as f64))])));
     }
     let mt = clean_mesh_types(j.get("meshTypes"));
-    let keep = !elements.is_empty() || !loose.is_empty() || crate::js::truthy(j.get("settings")) || !mt.is_empty();
+    let keep = !elements.is_empty() || !loose.is_empty() || !hand.is_empty() || crate::js::truthy(j.get("settings")) || !mt.is_empty();
     out.insert("elements".into(), Value::Array(elements));
     out.insert("loose".into(), Value::Array(loose));
+    if !hand.is_empty() {
+        out.insert("placed".into(), Value::Array(hand));
+    }
     if !mt.is_empty() {
         out.insert("meshTypes".into(), Value::Array(mt));
     }
@@ -586,16 +652,24 @@ pub fn rc_build(state: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Va
     let elements = rc.get("elements").and_then(Value::as_array).cloned().unwrap_or_default();
     let footings = state.get("footings").and_then(Value::as_array).cloned().unwrap_or_default();
     let ctx = crate::rc::elements::Ctx { settings: &settings, elements: &elements, footings: &footings };
+    // MW.1506: dapped ends and corbels placed on members
+    let placed = crate::placed_rc::placed_of(state);
     let mut items: Vec<Value> = Vec::new();
-    let mut by_id = serde_json::Map::new();
     for el in &elements {
-        let res = crate::rc::elements::element_bars(el, &ctx);
+        let mine = placed.get(el["id"].as_str().unwrap_or(""));
+        let res = crate::rc::elements::element_bars_placed(el, &ctx, mine);
         let checks = crate::rc::elements::check_element(el, &res, &ctx);
-        let it = json!({ "el": el, "res": res, "checks": checks });
-        by_id.insert(el["id"].as_str().unwrap_or("").to_string(), it.clone());
-        items.push(it);
+        items.push(json!({ "el": el, "res": res, "checks": checks }));
+    }
+    let seats = crate::placed_rc::placed_checks(&mut items, &placed, &|n| bar_of(n)["db"].as_f64().unwrap_or(f64::NAN));
+    let mut by_id = serde_json::Map::new();
+    for it in &items {
+        by_id.insert(it["el"]["id"].as_str().unwrap_or("").to_string(), it.clone());
     }
     let loose = loose_groups(&rc.get("loose").cloned().unwrap_or(json!([])));
+    // MW.1513: bars placed by hand; MW.1514: lapped bars as their pieces
+    let hand_list: Vec<Value> = rc.get("placed").and_then(Value::as_array).cloned().unwrap_or_default();
+    let hand = crate::rc::handbars::placed_groups(&hand_list, &bar_struct, Some(&settings));
     let mesh_laids: Vec<Value> = items.iter().flat_map(|i| i["res"]["info"]["mesh"].as_array().cloned().unwrap_or_default()).collect();
     let marked = crate::rc::mesh::assign_marks(Value::Array(mesh_laids));
     let mut mesh = crate::rc::mesh::mesh_list(&marked);
@@ -603,6 +677,9 @@ pub fn rc_build(state: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Va
         o.insert("laids".into(), marked);
     }
     let mut sched_items: Vec<Value> = items.iter().map(|i| json!({ "el": i["el"], "groups": i["res"]["groups"] })).collect();
+    if !hand.is_empty() {
+        sched_items.push(json!({ "el": { "id": "placed", "kind": "placed" }, "groups": hand }));
+    }
     if !loose.is_empty() {
         sched_items.push(json!({ "el": { "id": "loose", "kind": "loose" }, "groups": loose }));
     }
@@ -619,7 +696,10 @@ pub fn rc_build(state: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Va
     let role_label = |el: &Value, g: &Value| -> String { role_text(el, g, t) };
     let schedule = crate::rc::schedule::rc_schedule(&Value::Array(sched_items), &bar_of, &role_label);
     let labels = rc_labels(&rc, t);
-    json!({ "items": items, "loose": loose, "schedule": schedule, "byId": by_id, "settings": settings, "mesh": mesh, "labels": labels })
+    json!({
+        "items": items, "loose": loose, "hand": hand, "schedule": schedule, "byId": by_id, "settings": settings, "mesh": mesh,
+        "placed": placed, "seats": seats, "labels": labels
+    })
 }
 
 /// body's top face; null when the reference names nothing (or the model has no `rc`).
@@ -633,6 +713,14 @@ pub fn rc_anchor(state: &Value, r: Option<&Value>) -> Value {
         let Some(b) = b else { return Value::Null };
         let pts = b.get("pts").and_then(Value::as_array).cloned().unwrap_or_default();
         return pts.get(pts.len() / 2).cloned().unwrap_or(Value::Null);
+    }
+    if kind == "rchand" {
+        let b = rc.get("placed").and_then(Value::as_array).and_then(|a| a.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)));
+        let Some(b) = b else { return Value::Null };
+        return match b.get("set").filter(|v| crate::js::truthy(Some(*v))) {
+            Some(set) => set.get("path").and_then(|p| p.get(0)).cloned().unwrap_or(Value::Null),
+            None => b.get("frame").and_then(|f| f.get("o")).cloned().unwrap_or(Value::Null),
+        };
     }
     if kind != "rc" {
         return Value::Null;
