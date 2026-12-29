@@ -721,9 +721,7 @@ fn func(f: &str, args: Vec<Comp>, env: &Env) -> Result<Comp, FErr> {
             }
             list.push(y);
         }
-        let mut ty = match &list[0].ty {
-            t => t.clone(),
-        };
+        let mut ty = list[0].ty.clone();
         for c in list.iter().skip(1) {
             ty = both(&ty, &c.ty);
         }
