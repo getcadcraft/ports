@@ -60,6 +60,7 @@ pub mod jsv;
 pub mod laser_file;
 pub mod layer_xdata;
 pub mod layerstates_file;
+pub mod lbrn_read;
 pub mod m3dmodel;
 pub mod metafile;
 pub mod model3d;

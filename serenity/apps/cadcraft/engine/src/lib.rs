@@ -33,12 +33,17 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 #![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
+pub mod anno_viewport;
 pub mod backup_save;
+pub mod bomzones_cad;
+pub mod boundarycut_3d;
 pub mod clip;
 pub mod cloud;
 pub mod cmd;
+pub mod cmdline_keys;
 pub mod compare;
 pub mod cuix;
+pub mod dims_solid;
 pub mod drawing_lock;
 pub mod engine;
 pub mod foreign_lock;

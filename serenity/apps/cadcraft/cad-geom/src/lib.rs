@@ -31,6 +31,7 @@
 
 pub mod acis_plan;
 pub mod anno_scale_cad;
+pub mod anno_scale_lists;
 pub mod annoscale;
 #[allow(unused_imports)]
 pub mod arrays;
@@ -41,7 +42,10 @@ pub mod block_box;
 pub mod blockforms;
 pub mod blockmatch;
 pub mod blockparams;
+pub mod blockparams_parts;
+pub mod bomzones;
 pub mod boundarycut;
+pub mod boundarycut_faces;
 pub mod boxjoint;
 pub mod chamfernote;
 pub mod clip_geom;
@@ -79,6 +83,7 @@ pub mod layermove;
 pub mod leader;
 pub mod linetypes;
 pub mod linfile;
+pub mod lisp_curve;
 pub mod mleaderstyle;
 pub mod mtext;
 pub mod mtext_draw;
@@ -90,6 +95,7 @@ pub mod parity;
 pub mod pdf_emit;
 pub mod pdf_vector;
 pub mod pick;
+pub mod plan2d_walls;
 pub mod plot_tile_grid;
 pub mod qrencode;
 pub mod region2d;
