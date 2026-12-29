@@ -1,4 +1,10 @@
 {
+  "cret.err.flat": "The outer radii must be larger than the middle radius.",
+  "cret.err.flatfit": "The outer curves are too long for this corner. Use a smaller shift or a smaller outer radius.",
+  "cret.err.line": "One of its two lines is missing or has an error.",
+  "cret.name.default": "Curve return",
+  "cret.note.noz": "One of its two lines has no elevations, so the curve has none.",
+  "cret.note.path.noz": "It has no elevations: one of the roads it was made from has no design profile.",
   "sp.padz": "FG {z}",
   "sp.setback": "Setback line",
   "sp.stalls": "{n} stalls ({a} accessible)",

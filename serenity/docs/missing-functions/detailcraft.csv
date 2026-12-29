@@ -33,7 +33,6 @@ foundation.js,worstSet,1,detailcraft
 ifc-prism.js,faceReader,1,detailcraft
 live-session.js,leaveSession,6,detailcraft
 loose-joints.js,looseJoints,44,detailcraft
-loose-joints.js,holeAt,11,detailcraft
 pdf.js,setPdfFont,1,detailcraft
 placed-rc.js,placedOf,15,detailcraft
 placed-rc.js,nibsOver,1,detailcraft

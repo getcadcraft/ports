@@ -1,4 +1,11 @@
 {
+  "bom.lost": "This table's zone is no longer in the drawing. BOMEDIT gives it another zone.",
+  "bom.objects": "{layer} (linework)",
+  "bom.title.all": "Bill of materials",
+  "bom.title.zone": "Bill of materials: {name}",
+  "bom.total": "Total",
+  "bom.varies": "varies",
+  "bom.zone.stem": "Zone {n}",
   "tween.count": "Number of curves in between [Match/Refit] (match: {match}, refit: {refit})",
   "tween.dev": "Largest fitting error {d}.",
   "tween.err.count": "The number of curves in between must be a whole number from 1 to {max}.",

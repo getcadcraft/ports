@@ -19,3 +19,11 @@ to 2,738; CadCraft 2,320 to 1,803; CivilCraft 1,021 to 559; ModelCraft 458 to 44
 behaviour and a miss proves no gap: many of the rows still listed are methods, closures or functions under another name, and many
 rows in the ledger as `ported` were ported under a new name, so the lists are regenerated from names, not from the ledger.
 
+## Port wave 4 (2026-12-29)
+
+`ledger-wave3b.csv` (1,801 rows: module, function, status, path or reason, slice) records what the twelve slices of wave 4
+decided against the 0.17.0 releases: 1,338 `ported`, 54 `exists`, 52 `ui`, 357 `blocked` on a named piece. Slice names: `p1` to `p4`
+PartCraft, `b1` to `b3` BimCraft, `s1` and `s2` shared, `c1` and `c2` CadCraft, `v1` CivilCraft. The lists above were regenerated
+afterwards: 16,450 functions before, 14,840 after, by name matching (so the same caveats as for wave 3 hold). Four expected values
+in the CadCraft `walk` and `drawing-content` oracles (`checkNoLoop`, `mm2`, `pdfOut`, `tooSmall`) were reasoned from the JavaScript
+and not run under node; treat those four rows as unverified.
