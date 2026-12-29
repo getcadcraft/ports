@@ -162,7 +162,7 @@ pub fn frame_of(key: &str, levels: &[J], sections: &[J], callouts: &[J]) -> Opti
         depth: num(get(sl, "depth")),
     })
 }
-fn key_eq(a: Option<&J>, b: Option<&J>) -> bool {
+pub(crate) fn key_eq(a: Option<&J>, b: Option<&J>) -> bool {
     key(a) == key(b)
 }
 /// `toView(F, p, z)`.
