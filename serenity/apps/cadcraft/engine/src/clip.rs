@@ -1003,6 +1003,10 @@ pub fn paste_clip(doc: &mut Doc, clip: &Clip, dx: f64, dy: f64, lang: &Lang) -> 
         if let Some(to) = block_ref(e0).filter(|x| !x.is_empty()).and_then(rename_of) {
             set_block(&mut e, &to);
         }
+        // FX.1076: a paste lands on the floor that is current: the copy's own floor tag is dropped
+        if e.get("xd").and_then(|x| x.get(cc_cad::floors::APP)).is_some_and(|v| js::truthy(Some(v))) {
+            e = cc_cad::floors::with_floor(&e, None);
+        }
         let mut t = if moved { tx_entity(&e, &m) } else { e };
         t.id = None;
         if let Some(id) = doc.add(t)?.id {
@@ -1034,6 +1038,63 @@ pub fn paste_clip(doc: &mut Doc, clip: &Clip, dx: f64, dy: f64, lang: &Lang) -> 
         cc_gcons::gcons::paste_constraints(doc, &clip.constraints, &ids_opt, if moved { dx } else { 0.0 }, if moved { dy } else { 0.0 })?
     };
     Ok(Pasted { ids, renamed, layers: added, note, constraints })
+}
+
+/// What PASTEBLOCK made.
+#[derive(Debug, Default)]
+pub struct PastedBlock {
+    /// the one reference
+    pub id: Option<u64>,
+    /// the new block's name
+    pub name: String,
+    /// objects in the block
+    pub n: usize,
+    pub layers: Vec<String>,
+    pub renamed: Vec<(String, String)>,
+    pub note: String,
+}
+/// `pasteAsBlock(doc, clip, at, base)` (draft-small.js; inside a doc change): the copied objects become one new block, and one
+/// reference to it goes at `at`. `base` = the copy's base point (clipboard.js `basePoint`).
+pub fn paste_as_block(doc: &mut Doc, clip: &Clip, at: P2, base: P2, lang: &Lang) -> Result<PastedBlock, cc_cad::DocError> {
+    let mut c = clip.clone();
+    c.constraints = Vec::new();
+    let scale = paste_scale(doc, &c);
+    // brings the copy's blocks and layers; its objects go into the new block
+    let r = paste_clip(doc, &c, 0.0, 0.0, lang)?;
+    let ents: Vec<Entity> = r.ids.iter().filter_map(|id| doc.get(*id).cloned()).collect();
+    for id in &r.ids {
+        doc.remove(*id)?;
+    }
+    let name = cc_cad_geom::draft_small::paste_block_name(doc);
+    let n = ents.len();
+    let members: Vec<Entity> = ents
+        .into_iter()
+        .map(|e| {
+            // FX.1076: the floor belongs to the one reference, not to what is inside the block
+            let mut c = if e.get("xd").and_then(|x| x.get(cc_cad::floors::APP)).is_some_and(|v| js::truthy(Some(v))) {
+                cc_cad::floors::with_floor(&e, None)
+            } else {
+                e
+            };
+            c.id = None;
+            c.extra.remove("key");
+            c
+        })
+        .collect();
+    doc.define_block(&Block {
+        name: name.clone(),
+        base: P2::new(base.x * scale, base.y * scale),
+        entities: members.into(),
+        attdefs: None,
+        xref: None,
+        dyn_: None,
+        bp: None,
+    })?;
+    let layer = doc.current.layer.clone();
+    let ins =
+        Entity::from_value(&json!({"type": "insert", "block": name, "x": at.x, "y": at.y, "sx": 1, "sy": 1, "rot": 0, "layer": layer}));
+    let id = doc.add(ins)?.id;
+    Ok(PastedBlock { id, name, n, layers: r.layers, renamed: r.renamed, note: r.note })
 }
 
 #[cfg(test)]

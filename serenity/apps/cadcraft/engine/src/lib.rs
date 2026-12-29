@@ -58,6 +58,7 @@ pub mod sheetset;
 pub mod sheetset_io;
 pub mod shortcuts;
 pub mod tancircle;
+pub mod tween;
 pub mod ucs;
 pub mod ws3d;
 pub mod xref_watch;

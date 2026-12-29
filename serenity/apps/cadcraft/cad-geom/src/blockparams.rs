@@ -122,7 +122,7 @@ pub fn bp_tx(e: &Entity, m: &M, dr: f64, s: f64, th2: Option<f64>) -> Entity {
                 None => t.rot.unwrap_or(0.0) + dr,
                 Some(th) => th - t.rot.unwrap_or(0.0),
             };
-            if th2.is_some() && rot.jsin() < -1e-9 {
+            if th2.is_some() && norm_angle(rot).jcos() < -1e-9 {
                 rot += core::f64::consts::PI;
             }
             t.x = q.x;

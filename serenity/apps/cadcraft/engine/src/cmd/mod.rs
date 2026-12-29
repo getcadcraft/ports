@@ -54,6 +54,7 @@ pub mod solid3d;
 pub mod svgin;
 pub mod tcircle;
 pub mod trim;
+pub mod tween;
 pub mod ucscmd;
 pub mod units;
 pub mod view;
@@ -127,6 +128,8 @@ pub struct Memo {
     pub cleanup: Option<geomclean::CleanupMemo>,
     /// LEADER's Format: [arrowhead on, spline] (`E.leaderFmt`; None = arrow, straight)
     pub leader_fmt: Option<[bool; 2]>,
+    /// TWEEN's last count, matching rule, refit switch and tolerance (`E.tweenCount`, `tweenMatch`, `tweenRefit`, `tweenTol`)
+    pub tween: Option<tween::Kept>,
 }
 
 /// One command.
@@ -418,6 +421,8 @@ pub static COMMANDS: &[CmdDef] = &[
     CmdDef { no_repeat: true, ..def("-BOXJOINT", &[], |c| Box::pin(boxjoint::boxjoint(c))) },
     // CadCraft 0.16.0: LEADER (leader-cmd.js)
     def("LEADER", &["LEAD"], |c| Box::pin(leader::leader(c))),
+    // CadCraft 0.17.0: TWEEN (tween-cmd.js)
+    def("TWEEN", &["TW"], |c| Box::pin(tween::tween(c))),
     quiet(def("MLEADERSTYLE", &["MLS"], |c| Box::pin(leader::mleaderstyle(c)))),
     // CadCraft 0.16.0: ATTOUT and ATTIN (attio.js)
     quiet(def("ATTOUT", &[], |c| Box::pin(attio::attout(c)))),
