@@ -236,8 +236,8 @@ fn read_accessor(json: &Value, data: &[u8], bin: Option<(usize, usize)>, ai: Opt
     };
     let ct = a.get("componentType").and_then(Value::as_f64);
     let cs = match ct {
-        Some(c) if c == 5121.0 => 1usize,
-        Some(c) if c == 5123.0 => 2,
+        Some(5121.0) => 1usize,
+        Some(5123.0) => 2,
         Some(c) if c == 5125.0 || c == 5126.0 => 4,
         _ => 0,
     };

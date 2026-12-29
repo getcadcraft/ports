@@ -197,7 +197,7 @@ pub fn read_usgs_dem(text: &str) -> Result<Dem, &'static str> {
     let ia = |s: usize, e: usize| parse_int(&sl(s - 1, e.min(a_len)));
     let (level, pattern, system, zone) = (ia(145, 150), ia(151, 156), ia(157, 162), ia(163, 168));
     let (g_unit, z_unit_code, sides) = (ia(529, 534), ia(535, 540), ia(541, 546));
-    if !(level >= 0.0 && level <= 4.0) || !(z_unit_code == 1.0 || z_unit_code == 2.0) || ![0.0, 1.0, 2.0, 3.0].contains(&g_unit) {
+    if !(0.0..=4.0).contains(&level) || !(z_unit_code == 1.0 || z_unit_code == 2.0) || ![0.0, 1.0, 2.0, 3.0].contains(&g_unit) {
         return Err("dem.err.notdem");
     }
     let part = |s: usize, e: usize| sl(s.min(a_len), e.min(a_len));
@@ -230,7 +230,7 @@ pub fn read_usgs_dem(text: &str) -> Result<Dem, &'static str> {
             break;
         }
         let (_row, col, nrows, ncols) = (to_num(&tokens[t]), to_num(&tokens[t + 1]), to_num(&tokens[t + 2]), to_num(&tokens[t + 3]));
-        if !(nrows >= 1.0 && nrows <= 100_000.0) || ncols != 1.0 || !(col >= 0.0) {
+        if !(1.0..=100_000.0).contains(&nrows) || ncols != 1.0 || !(col >= 0.0) {
             break;
         }
         let (x0, y0, datum) = (d(&tokens[t + 4]), d(&tokens[t + 5]), d(&tokens[t + 6]));
@@ -333,7 +333,7 @@ pub fn read_usgs_dem(text: &str) -> Result<Dem, &'static str> {
         "other"
     };
     let mut epsg = None;
-    if sys == "utm" && zone >= 1.0 && zone <= 60.0 {
+    if sys == "utm" && (1.0..=60.0).contains(&zone) {
         epsg = Some(26900 + zone as u32); // NAD83 assumed: the file's datum field is not read
     }
     if sys == "geographic" {

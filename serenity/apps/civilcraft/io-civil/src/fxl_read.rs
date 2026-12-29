@@ -7,6 +7,8 @@
 //! The description keys and line codes are the 0.17.0 forms (`layer`, `es`, `existing`, the curve codes `pc` / `pt`), as JSON: `desckeys.rs`
 //! still has the 0.5 shape of `cleanDescKeys` / `cleanLineCodes`.
 
+#![allow(clippy::regex_creation_in_loops)] // every pattern is compiled once per call site by the OnceLock in `rx!`
+
 use crate::xml::{El, parse_xml};
 use cc_civil::js::{self, slice16, strip_controls, to_js_string, trim};
 use serde_json::{Map, Value, json};

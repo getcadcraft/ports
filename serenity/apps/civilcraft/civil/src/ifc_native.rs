@@ -134,9 +134,8 @@ pub fn entity_numbers(b: &[u8], s: usize, e: usize, ref_sub: &mut dyn FnMut(f64)
             if j < e && matches!(b[j], 69 | 101 | 43 | 45) {
                 fast = false;
             }
-            let v;
-            if fast && dec.max(0) <= 22 {
-                v = m / POW10[dec.max(0) as usize];
+            let v = if fast && dec.max(0) <= 22 {
+                m / POW10[dec.max(0) as usize]
             } else {
                 let mut k = i;
                 let mut t = String::new();
@@ -154,8 +153,8 @@ pub fn entity_numbers(b: &[u8], s: usize, e: usize, ref_sub: &mut dyn FnMut(f64)
                         None => t.clone(),
                     }
                 };
-                v = t2.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| format!("Bad number {t}"))?;
-            }
+                t2.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| format!("Bad number {t}"))?
+            };
             sum += if neg && fast { -v } else { v };
             n += 1.0;
             i = j;

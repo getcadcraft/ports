@@ -156,7 +156,7 @@ fn references_are_made_checked_refreshed_and_taken_out_as_the_javascript_does() 
     let r = check_sources(&mine, &mut both);
     check(&mine, json!(r), "check-same");
     let mut only: HashMap<String, Project> = HashMap::new();
-    only.insert("alpha.cc".into(), both.remove("alpha.cc").unwrap_or_else(Project::new));
+    only.insert("alpha.cc".into(), both.remove("alpha.cc").unwrap_or_default());
     let r = check_sources(&mine, &mut only);
     check(&mine, json!(r), "check-nofile");
     mine.change("hack", &mut |s: &mut Value| s["alignments"][0]["pis"] = json!([]));
@@ -165,8 +165,8 @@ fn references_are_made_checked_refreshed_and_taken_out_as_the_javascript_does() 
     mine.change("rename", &mut |s: &mut Value| s["alignments"][0]["name"] = json!("Renamed"));
     let blocked = json!({ "blocked": mine.ref_blocked() });
     check(&mine, blocked, "after-rename");
-    let mut s1 = only.remove("alpha.cc").unwrap_or_else(Project::new);
-    let mut s2 = both.remove("beta.cc").unwrap_or_else(Project::new);
+    let mut s1 = only.remove("alpha.cc").unwrap_or_default();
+    let mut s2 = both.remove("beta.cc").unwrap_or_default();
     s1.change("al2", &mut |s: &mut Value| s["alignments"][0]["pis"] = json!([{ "x": 0, "y": 0, "r": 0 }, { "x": 120, "y": 5, "r": 0 }]));
     ground(&mut s1, 91.0);
     s2.change("drop", &mut |s: &mut Value| {
@@ -178,8 +178,8 @@ fn references_are_made_checked_refreshed_and_taken_out_as_the_javascript_does() 
     both.insert("beta.cc".into(), s2);
     let r = check_sources(&mine, &mut both);
     check(&mine, json!(r), "check-changed");
-    let mut s1 = both.remove("alpha.cc").unwrap_or_else(Project::new);
-    let mut s2 = both.remove("beta.cc").unwrap_or_else(Project::new);
+    let mut s1 = both.remove("alpha.cc").unwrap_or_default();
+    let mut s2 = both.remove("beta.cc").unwrap_or_default();
     let r = refresh_file(&mut mine, &mut s1, "alpha.cc", &json!({ "now": NOW2 }));
     check(&mine, r, "refresh-alpha");
     let r = refresh_file(&mut mine, &mut s2, "beta.cc", &json!({ "now": NOW2 }));
