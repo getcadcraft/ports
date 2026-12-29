@@ -42,6 +42,7 @@ pub mod drawing_arcs;
 pub mod drive;
 pub mod e57;
 pub mod earthwork;
+pub mod eg_agent;
 pub mod element_styles;
 pub mod element_styles_data;
 pub mod erosion;
