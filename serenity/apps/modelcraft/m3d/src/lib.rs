@@ -195,6 +195,7 @@ pub mod nurbs_step_p21;
 pub mod nurbs_step_read;
 pub mod nurbs_step_run;
 pub mod nurbs_surface;
+pub mod nurbs_thicken;
 pub mod nurbs_to3dm;
 pub mod nurbs_tools;
 pub mod nurbs_trim;
