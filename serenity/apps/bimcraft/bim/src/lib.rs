@@ -234,3 +234,4 @@ pub mod work_status_read;
 pub mod plan_dxf;
 pub mod load_takedown;
 pub mod floor_falls_heights;
+pub mod design_checks;
