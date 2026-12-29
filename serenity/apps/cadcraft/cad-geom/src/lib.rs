@@ -31,13 +31,13 @@
 
 pub mod acis_plan;
 pub mod anno_scale_cad;
+pub mod annoscale;
 #[allow(unused_imports)]
 pub mod arrays;
 pub mod bestfit;
 pub mod bidi;
 pub mod bidi_text;
 pub mod block_box;
-pub mod annoscale;
 pub mod blockforms;
 pub mod blockmatch;
 pub mod blockparams;
@@ -92,11 +92,11 @@ pub mod pdf_vector;
 pub mod pick;
 pub mod plot_tile_grid;
 pub mod qrencode;
+pub mod region2d;
+pub mod revcloud_scale;
 pub mod shx;
 pub mod shx_lib;
 pub mod shx_text;
-pub mod region2d;
-pub mod revcloud_scale;
 pub mod snapcycle;
 pub mod spline;
 pub mod standards;
@@ -108,8 +108,8 @@ pub mod tables_rec;
 pub mod tcircle;
 pub mod text_layout;
 pub mod text_para;
-pub mod textstyles;
 pub mod textrecover;
+pub mod textstyles;
 pub mod tx;
 pub mod ucat;
 pub mod ucsicon;
