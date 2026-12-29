@@ -98,6 +98,7 @@ pub mod outlines;
 pub mod parity;
 pub mod pdf_emit;
 pub mod pdf_vector;
+pub mod pdfimport_curves;
 pub mod pick;
 pub mod plan2d_walls;
 pub mod plot_tile_grid;
