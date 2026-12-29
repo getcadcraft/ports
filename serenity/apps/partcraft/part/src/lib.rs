@@ -352,6 +352,7 @@ pub mod sketch3d_mesh;
 pub mod sketch_block;
 pub mod sketch_curves;
 pub mod sketch_round;
+pub mod slicer_keep;
 pub mod sketch_dims;
 pub mod sketch_intersect;
 pub mod sketch_shapes;
