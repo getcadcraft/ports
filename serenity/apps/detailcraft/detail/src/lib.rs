@@ -113,6 +113,7 @@ pub mod nest_splice;
 pub mod notes;
 pub mod numtext;
 pub mod object_picture;
+pub mod office;
 pub mod paper;
 pub mod pdf;
 pub mod picture;
