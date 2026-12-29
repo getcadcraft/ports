@@ -81,3 +81,24 @@ pub fn shoelace(p: &[P2]) -> f64 {
     }
     s / 2.0
 }
+
+/// A message of the catalog with the values of a JSON object (`t(key, vars)`), for a refusal that carries its values as JSON.
+pub fn say_json(say: crate::seatpad_mesh::Say, key: &str, vars: &serde_json::Value) -> String {
+    use crate::i18n::F;
+    let owned: Vec<(String, F)> = vars
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .map(|(k, x)| {
+                    let f = match x.as_f64() {
+                        Some(n) if x.is_number() => F::N(n),
+                        _ => F::S(crate::js::string_of(Some(x))),
+                    };
+                    (k.clone(), f)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let refs: Vec<(&str, F)> = owned.iter().map(|(k, f)| (k.as_str(), f.clone())).collect();
+    say(key, &refs)
+}

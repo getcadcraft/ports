@@ -28,6 +28,7 @@
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
 pub mod adapter;
+pub mod adapter_mesh;
 #[allow(unused_imports)]
 pub mod analysis;
 pub mod asm;
