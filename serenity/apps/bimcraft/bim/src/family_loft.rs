@@ -526,18 +526,25 @@ pub fn loft_mesh_json(arg: &J) -> J {
         None => return err("fam.err.loft.count"),
     };
     let pts_of = |v: &J| -> Option<Vec<V3>> {
-        v.as_array()?.iter().map(|p| {
-            let p = p.as_array()?;
-            Some([num(p.first()), num(p.get(1)), num(p.get(2))])
-        }).collect()
+        v.as_array()?
+            .iter()
+            .map(|p| {
+                let p = p.as_array()?;
+                Some([num(p.first()), num(p.get(1)), num(p.get(2))])
+            })
+            .collect()
     };
     let Some(path) = get(arg, "path").and_then(pts_of) else { return err("fam.err.loft.path") };
     let mut sections = Vec::new();
     for s in secs {
-        let prof: Option<Vec<V2>> = get(s, "profile").and_then(J::as_array).map(|a| a.iter().map(|q| {
-            let q = q.as_array();
-            [num(q.and_then(|x| x.first())), num(q.and_then(|x| x.get(1)))]
-        }).collect());
+        let prof: Option<Vec<V2>> = get(s, "profile").and_then(J::as_array).map(|a| {
+            a.iter()
+                .map(|q| {
+                    let q = q.as_array();
+                    [num(q.and_then(|x| x.first())), num(q.and_then(|x| x.get(1)))]
+                })
+                .collect()
+        });
         let Some(profile) = prof else { return err("fam.err.loft.outline") };
         sections.push(Section { at: num(get(s, "at")), profile });
     }

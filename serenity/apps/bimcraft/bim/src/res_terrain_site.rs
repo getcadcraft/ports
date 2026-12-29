@@ -27,7 +27,10 @@ fn round3(v: f64) -> f64 {
 }
 /// `packPoints(w, pts)`: `x,y;x,y…` in the file's unit (`unit_mm` = mm per file unit), 3 decimals
 pub fn pack_points(pts: &[[f64; 2]], unit_mm: f64) -> String {
-    pts.iter().map(|p| format!("{},{}", js::num_str(round3(p[0] / unit_mm)), js::num_str(round3(p[1] / unit_mm)))).collect::<Vec<_>>().join(";")
+    pts.iter()
+        .map(|p| format!("{},{}", js::num_str(round3(p[0] / unit_mm)), js::num_str(round3(p[1] / unit_mm))))
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 /// A region's quantities as the schedule reads them.

@@ -327,7 +327,13 @@ pub fn thin_ring(line: &J, t: f64, side: &str, ends: &str) -> Result<Vec<RingPt>
         return Err(fail("thickness", 0));
     }
     let segs: Vec<Piece> = pts.windows(2).map(|w| piece([w[0][0], w[0][1]], [w[1][0], w[1][1]], w[0][2])).collect();
-    let lo = if side == "left" { t } else if side == "right" { 0.0 } else { t / 2.0 };
+    let lo = if side == "left" {
+        t
+    } else if side == "right" {
+        0.0
+    } else {
+        t / 2.0
+    };
     let ro = lo - t;
     let l = boundary(&segs, lo).map_err(|(w, a)| fail(w, a))?;
     let r = boundary(&segs, ro).map_err(|(w, a)| fail(w, a))?;

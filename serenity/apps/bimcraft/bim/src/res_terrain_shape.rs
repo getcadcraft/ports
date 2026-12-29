@@ -365,7 +365,9 @@ fn solid(p: &[Pt], faces: &[Face], top: &[f64], bot: &[f64]) -> Solid {
         if t[0] != t[1] && t[1] != t[2] && t[0] != t[2] {
             tris.push(t);
         }
-        volume += orient(at(p, a), at(p, b), at(p, c)).abs() / 2.0 * (v(top, a) - v(bot, a) + v(top, b) - v(bot, b) + v(top, c) - v(bot, c)) / 3.0;
+        volume += orient(at(p, a), at(p, b), at(p, c)).abs() / 2.0
+            * (v(top, a) - v(bot, a) + v(top, b) - v(bot, b) + v(top, c) - v(bot, c))
+            / 3.0;
         add((a, b), &mut edges);
         add((b, c), &mut edges);
         add((c, a), &mut edges);

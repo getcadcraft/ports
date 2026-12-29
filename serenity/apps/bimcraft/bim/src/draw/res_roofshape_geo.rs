@@ -253,11 +253,22 @@ pub fn shaped_geometry(outline: &[V2], kinds: &[Option<String>], shape: Option<&
     Ok(boards_and_soffit(plan, outline, o.fascia, o.soffit))
 }
 /// `shapedPlan(outline, kinds, shape, thickness, plate, overhang)`
-pub fn shaped_plan(outline: &[V2], kinds: &[Option<String>], shape: &Shape, thickness: f64, plate: f64, overhang: f64) -> Result<ShapedPlan, &'static str> {
+pub fn shaped_plan(
+    outline: &[V2],
+    kinds: &[Option<String>],
+    shape: &Shape,
+    thickness: f64,
+    plate: f64,
+    overhang: f64,
+) -> Result<ShapedPlan, &'static str> {
     if shape.kind == "profile" {
         return profile_geometry(outline, shape, thickness, plate, overhang);
     }
-    if shape.kind == "barrel" { barrel_geometry(outline, shape, thickness, plate, overhang) } else { mansard_geometry(outline, kinds, shape, thickness, plate, overhang) }
+    if shape.kind == "barrel" {
+        barrel_geometry(outline, shape, thickness, plate, overhang)
+    } else {
+        mansard_geometry(outline, kinds, shape, thickness, plate, overhang)
+    }
 }
 /// `boardsAndSoffit(plan, outline, fascia, soffit)` (MW.1708): a fascia board on every level eave run of a shaped roof and, where the
 /// eave stands out past the wall (5 mm or more, as on a hip roof), a level soffit back to the wall: no higher than the underside at the
@@ -346,7 +357,8 @@ fn barrel_geometry(p0: &[V2], shape: &Shape, thickness: f64, plate: f64, ov0: f6
     let (length, span) = if run_x { (w, h) } else { (h, w) };
     let ext = js::max(0.0, ov);
     let along_s = if run_x { "x" } else { "y" };
-    let opts = |curves: f64| rc::BarrelOpts { rise: shape.rise, radius: f64::NAN, along: Some(along_s.to_string()), thickness, curves, eave: ext };
+    let opts =
+        |curves: f64| rc::BarrelOpts { rise: shape.rise, radius: f64::NAN, along: Some(along_s.to_string()), thickness, curves, eave: ext };
     let qv: Vec<V2> = q.to_vec();
     let b0 = rc::barrel_roof(&rc::RectIn::Poly(qv.clone()), &opts(curves))?;
     let mut glass: Option<rc::Panes> = None;
@@ -366,7 +378,12 @@ fn barrel_geometry(p0: &[V2], shape: &Shape, thickness: f64, plate: f64, ov0: f6
     let (along, across) = if run_x { (u, v) } else { (v, u) };
     let mid = [o[0] + (u[0] * w + v[0] * h) / 2.0, o[1] + (u[1] * w + v[1] * h) / 2.0];
     let corner = |la: f64, ac: f64| [mid[0] + along[0] * la + across[0] * ac, mid[1] + along[1] * la + across[1] * ac];
-    let eave = wind(vec![corner(-length_all / 2.0, -span_all / 2.0), corner(length_all / 2.0, -span_all / 2.0), corner(length_all / 2.0, span_all / 2.0), corner(-length_all / 2.0, span_all / 2.0)]);
+    let eave = wind(vec![
+        corner(-length_all / 2.0, -span_all / 2.0),
+        corner(length_all / 2.0, -span_all / 2.0),
+        corner(length_all / 2.0, span_all / 2.0),
+        corner(-length_all / 2.0, span_all / 2.0),
+    ]);
     let mut plan = base(thickness, plate, eave.clone(), Under::Barrel { b: b.clone(), o, u, v, plate });
     plan.kind = "barrel";
     plan.faces = vec![ShFace {
@@ -393,7 +410,12 @@ fn barrel_geometry(p0: &[V2], shape: &Shape, thickness: f64, plate: f64, ov0: f6
     plan.polys = (0..b.section.len() - 1)
         .map(|i| {
             let (q1, q2) = (b.section[i], b.section[i + 1]);
-            vec![corner(-length_all / 2.0, q1[0]), corner(length_all / 2.0, q1[0]), corner(length_all / 2.0, q2[0]), corner(-length_all / 2.0, q2[0])]
+            vec![
+                corner(-length_all / 2.0, q1[0]),
+                corner(length_all / 2.0, q1[0]),
+                corner(length_all / 2.0, q2[0]),
+                corner(-length_all / 2.0, q2[0]),
+            ]
         })
         .collect();
     let tv = thickness / js::max(0.2, (b.half_angle * D2R).cos());
@@ -424,7 +446,18 @@ fn barrel_geometry(p0: &[V2], shape: &Shape, thickness: f64, plate: f64, ov0: f6
         Some(g) => g.area + if b.eave > 0.0 { 2.0 * b.eave * length_all } else { 0.0 },
         None => 0.0,
     };
-    let run = RunPlan { run_x, frame: Frame { o, u, v }, length: length_all, wall_length: length, mid, along, across, glass: glass.map(|g| (g, eave_rows)), clip: None, cut: false };
+    let run = RunPlan {
+        run_x,
+        frame: Frame { o, u, v },
+        length: length_all,
+        wall_length: length,
+        mid,
+        along,
+        across,
+        glass: glass.map(|g| (g, eave_rows)),
+        clip: None,
+        cut: false,
+    };
     plan.barrel = Some((b, run));
     if cut {
         cut_to_outline(&mut plan, p0, along, across, mid, plate);
@@ -475,7 +508,17 @@ fn cut_to_outline(plan: &mut ShapedPlan, p: &[V2], along: V2, across: V2, mid: V
         let uu = [(c[0] - a[0]) / l, (c[1] - a[1]) / l];
         if (uu[0] * along[0] + uu[1] * along[1]).abs() >= 0.999 {
             let z = plate + b.z_edge + plan.thickness;
-            fascia.push(ShFascia { kind: "eave", edge: i, a: [a[0], a[1], z], b: [c[0], c[1], z], n: [-uu[1], uu[0]], len: l, tv: Some(plan.thickness), no_board: false, board: false });
+            fascia.push(ShFascia {
+                kind: "eave",
+                edge: i,
+                a: [a[0], a[1], z],
+                b: [c[0], c[1], z],
+                n: [-uu[1], uu[0]],
+                len: l,
+                tv: Some(plan.thickness),
+                no_board: false,
+                board: false,
+            });
         } else {
             gables.push(ShGable { edge: i, a: *a, b: c });
         }
@@ -514,7 +557,13 @@ fn profile_geometry(p: &[V2], shape: &Shape, thickness: f64, plate: f64, ov: f64
     let ext = js::max(0.0, ov);
     let b = rc::profile_roof(
         &rc::RectIn::Poly(q.to_vec()),
-        &rc::ProfileOpts { section: section.clone(), along: Some(if run_x { "x" } else { "y" }.to_string()), thickness, eave: ext, flip: shape.flip },
+        &rc::ProfileOpts {
+            section: section.clone(),
+            along: Some(if run_x { "x" } else { "y" }.to_string()),
+            thickness,
+            eave: ext,
+            flip: shape.flip,
+        },
     )?;
     let (e0, e1) = (b.eaves[0], b.eaves[1]);
     let span_all = b.span + e0.run + e1.run;
@@ -560,7 +609,12 @@ fn profile_geometry(p: &[V2], shape: &Shape, thickness: f64, plate: f64, ov: f64
     plan.polys = (0..b.section.len() - 1)
         .map(|i| {
             let (q1, q2) = (b.section[i], b.section[i + 1]);
-            vec![corner(-length_all / 2.0, q1[0]), corner(length_all / 2.0, q1[0]), corner(length_all / 2.0, q2[0]), corner(-length_all / 2.0, q2[0])]
+            vec![
+                corner(-length_all / 2.0, q1[0]),
+                corner(length_all / 2.0, q1[0]),
+                corner(length_all / 2.0, q2[0]),
+                corner(-length_all / 2.0, q2[0]),
+            ]
         })
         .collect();
     for i in 0..4 {
@@ -574,11 +628,32 @@ fn profile_geometry(p: &[V2], shape: &Shape, thickness: f64, plate: f64, ov: f64
         let side = if dot([mid2[0] - mid[0], mid2[1] - mid[1]], across) < 0.0 { e0 } else { e1 };
         let best = nearest_edge(p, along, mid2);
         let z_e = plate + side.z + thickness;
-        plan.fascia.push(ShFascia { kind: "eave", edge: best, a: [pp[0], pp[1], z_e], b: [qq[0], qq[1], z_e], n: [-uu[1], uu[0]], len: l, tv: Some(thickness), no_board: false, board: false });
+        plan.fascia.push(ShFascia {
+            kind: "eave",
+            edge: best,
+            a: [pp[0], pp[1], z_e],
+            b: [qq[0], qq[1], z_e],
+            n: [-uu[1], uu[0]],
+            len: l,
+            tv: Some(thickness),
+            no_board: false,
+            board: false,
+        });
     }
     plan.arc_length = b.arc_length;
     plan.glazed_area = 0.0;
-    let run = RunPlan { run_x, frame: Frame { o, u, v }, length: length_all, wall_length: length, mid, along, across, glass: None, clip: None, cut: false };
+    let run = RunPlan {
+        run_x,
+        frame: Frame { o, u, v },
+        length: length_all,
+        wall_length: length,
+        mid,
+        along,
+        across,
+        glass: None,
+        clip: None,
+        cut: false,
+    };
     plan.profile = Some((b, run));
     Ok(plan)
 }
@@ -638,7 +713,14 @@ struct Edge {
 fn is_pitch(kinds: &[Option<String>], i: usize) -> bool {
     kinds.get(i).and_then(|k| k.as_deref()) == Some("pitch")
 }
-fn mansard_geometry(p: &[V2], kinds: &[Option<String>], shape: &Shape, thickness: f64, plate: f64, ov: f64) -> Result<ShapedPlan, &'static str> {
+fn mansard_geometry(
+    p: &[V2],
+    kinds: &[Option<String>],
+    shape: &Shape,
+    thickness: f64,
+    plate: f64,
+    ov: f64,
+) -> Result<ShapedPlan, &'static str> {
     let (lower, upper, brk) = (shape.lower, shape.upper, shape.brk);
     if !(lower > 1.0 && lower < 89.5) || !(upper > 1.0 && upper < 89.5) {
         return Err("model.err.pitch");
@@ -701,7 +783,12 @@ fn mansard_geometry(p: &[V2], kinds: &[Option<String>], shape: &Shape, thickness
         let ed = &e[i];
         let off = dot(ed.n, ed.a);
         planes.push(Pl { edge: i, seg: 0, pitch: lower, pl: Plane { s: tl, g: [tl * ed.n[0], tl * ed.n[1]], h: -tl * off } });
-        planes.push(Pl { edge: i, seg: 1, pitch: upper, pl: Plane { s: tu, g: [tu * ed.n[0], tu * ed.n[1]], h: brk - run1 * tu - tu * off } });
+        planes.push(Pl {
+            edge: i,
+            seg: 1,
+            pitch: upper,
+            pl: Plane { s: tu, g: [tu * ed.n[0], tu * ed.n[1]], h: brk - run1 * tu - tu * off },
+        });
     }
     let mut po: Vec<V2> = p.to_vec();
     if ov > 0.0 {
@@ -768,7 +855,10 @@ fn mansard_geometry(p: &[V2], kinds: &[Option<String>], shape: &Shape, thickness
     for f in &faces {
         for i in 0..f.poly.len() {
             let (a, b) = (f.poly[i], f.poly[(i + 1) % f.poly.len()]);
-            let mut ks = vec![format!("{},{}", js::num_str(js::round(a[0])), js::num_str(js::round(a[1]))), format!("{},{}", js::num_str(js::round(b[0])), js::num_str(js::round(b[1])))];
+            let mut ks = vec![
+                format!("{},{}", js::num_str(js::round(a[0])), js::num_str(js::round(a[1]))),
+                format!("{},{}", js::num_str(js::round(b[0])), js::num_str(js::round(b[1]))),
+            ];
             ks.sort_by(|x, y| js::locale_cmp_plain(x, y));
             let k = ks.join("|");
             let line = [a[0], a[1], b[0], b[1]];
@@ -798,7 +888,17 @@ fn mansard_geometry(p: &[V2], kinds: &[Option<String>], shape: &Shape, thickness
             let zf = |r: V2| plate + tl * (dot(ed.n, r) - dot(ed.n, ed.a)) + thickness / cl;
             let fwd = (qq[0] - pp[0]) * ed.u[0] + (qq[1] - pp[1]) * ed.u[1] >= 0.0;
             let (a, b) = if fwd { (pp, qq) } else { (qq, pp) };
-            plan.fascia.push(ShFascia { kind: "eave", edge: f.edge as usize, a: [a[0], a[1], zf(a)], b: [b[0], b[1], zf(b)], n: ed.n, len: l, tv: Some(thickness / cl), no_board: false, board: false });
+            plan.fascia.push(ShFascia {
+                kind: "eave",
+                edge: f.edge as usize,
+                a: [a[0], a[1], zf(a)],
+                b: [b[0], b[1], zf(b)],
+                n: ed.n,
+                len: l,
+                tv: Some(thickness / cl),
+                no_board: false,
+                board: false,
+            });
         }
     }
     plan.faces = faces;

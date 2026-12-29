@@ -81,7 +81,10 @@ fn run(f: &str, a: &[J]) -> Option<J> {
         }
         "sectionOfProfile" => {
             let lp: Vec<LoopPoint> = match arg(0).as_array() {
-                Some(l) => l.iter().map(|p| LoopPoint { x: num(p.get("x")), y: num(p.get("y")), bulge: p.get("bulge").map(|b| num(Some(b))) }).collect(),
+                Some(l) => l
+                    .iter()
+                    .map(|p| LoopPoint { x: num(p.get("x")), y: num(p.get("y")), bulge: p.get("bulge").map(|b| num(Some(b))) })
+                    .collect(),
                 None => vec![],
             };
             match rc::section_of_profile(&lp) {
@@ -114,7 +117,10 @@ fn run(f: &str, a: &[J]) -> Option<J> {
             match rc::mansard_profile(num(o.get("lower")), num(o.get("upper")), num(o.get("breakHeight")), num(o.get("half"))) {
                 Err(e) => json!({ "error": e }),
                 Ok(m) => {
-                    let zs: Vec<J> = [-1.0, 0.0, 100.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0, 4999.0, 5000.0, 9999.0].iter().map(|d| jnum(m.z(*d))).collect();
+                    let zs: Vec<J> = [-1.0, 0.0, 100.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0, 4999.0, 5000.0, 9999.0]
+                        .iter()
+                        .map(|d| jnum(m.z(*d)))
+                        .collect();
                     json!({ "run1": jnum(m.run1), "run2": jnum(m.run2), "top": jnum(m.top), "lowerSlope": jnum(m.lower_slope), "upperSlope": jnum(m.upper_slope), "z": zs })
                 }
             }
@@ -122,16 +128,31 @@ fn run(f: &str, a: &[J]) -> Option<J> {
         "glazedPanes" => {
             let o = arg(0);
             let g = |k: &str| opt_f(o.get(k), f64::NAN);
-            match rc::glazed_panes(g("length"), g("width"), g("alongSpacing"), g("alongCount"), g("acrossSpacing"), g("acrossCount"), opt_f(o.get("barWidth"), 50.0)) {
+            match rc::glazed_panes(
+                g("length"),
+                g("width"),
+                g("alongSpacing"),
+                g("alongCount"),
+                g("acrossSpacing"),
+                g("acrossCount"),
+                opt_f(o.get("barWidth"), 50.0),
+            ) {
                 Err(e) => json!({ "error": e }),
-                Ok(p) => json!({ "cols": p.cols, "rows": p.rows, "count": p.count, "paneW": jnum(p.pane_w), "paneH": jnum(p.pane_h), "area": jnum(p.area), "barArea": jnum(p.bar_area) }),
+                Ok(p) => {
+                    json!({ "cols": p.cols, "rows": p.rows, "count": p.count, "paneW": jnum(p.pane_w), "paneH": jnum(p.pane_h), "area": jnum(p.area), "barArea": jnum(p.bar_area) })
+                }
             }
         }
         "cleanGlazing" => rc::clean_glazing(&arg(0)).map_or(J::Null, |g| g.to_json()),
         "glazingText" => J::String(rc::glazing_text(glazing_of(&arg(0)).as_ref())),
         "glazePlane" => {
             let o = arg(1);
-            match rc::glaze_plane(&v2s(&arg(0)), opt_f(o.get("along"), f64::NAN), opt_f(o.get("across"), f64::NAN), opt_f(o.get("barW"), 50.0)) {
+            match rc::glaze_plane(
+                &v2s(&arg(0)),
+                opt_f(o.get("along"), f64::NAN),
+                opt_f(o.get("across"), f64::NAN),
+                opt_f(o.get("barW"), 50.0),
+            ) {
                 Err(e) => json!({ "error": e }),
                 Ok(g) => json!({
                     "panes": g.panes.iter().map(|p| pjs(p)).collect::<Vec<_>>(), "bars": g.bars.iter().map(|p| pjs(p)).collect::<Vec<_>>(),

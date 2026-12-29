@@ -300,7 +300,13 @@ pub fn run_line(walls: &[Wall], r: &Run, reach: f64, clearance: f64) -> RunLine 
     let (f, side) = (b.f, b.side);
     let k = f.t / 2.0 + clearance + half;
     let sign = if g.u[0] * f.u[0] + g.u[1] * f.u[1] >= 0.0 { 1.0 } else { -1.0 };
-    RunLine::Line { side, wall: f.guid.clone(), off: k, u: [f.u[0] * sign, f.u[1] * sign], o: [f.a[0] + f.n[0] * side * k, f.a[1] + f.n[1] * side * k] }
+    RunLine::Line {
+        side,
+        wall: f.guid.clone(),
+        off: k,
+        u: [f.u[0] * sign, f.u[1] * sign],
+        o: [f.a[0] + f.n[0] * side * k, f.a[1] + f.n[1] * side * k],
+    }
 }
 fn cross2(a: V2, b: V2) -> f64 {
     a[0] * b[1] - a[1] * b[0]
@@ -398,7 +404,12 @@ pub fn follows(set: &[Run], r: usize, line: &Line, ports: &[(String, V3)]) -> Op
         if d2(&old, &keep) < 1.0 {
             // a vertical last leg: only a run that is all riser, held by nothing else, is carried along
             let far = pt(x, end_of(x, 1 - k));
-            if !is_riser(x) || x.ends[1 - k] || others.iter().any(|&oi| oi != xi && [0usize, 1].iter().any(|&e| same(&pt(&set[oi], end_of(&set[oi], e)), &far, sloped(&set[oi])))) {
+            if !is_riser(x)
+                || x.ends[1 - k]
+                || others
+                    .iter()
+                    .any(|&oi| oi != xi && [0usize, 1].iter().any(|&e| same(&pt(&set[oi], end_of(&set[oi], e)), &far, sloped(&set[oi]))))
+            {
                 return false;
             }
             set_next(next, xi, qq.iter().map(|pp| [q[0], q[1], nz(Some(pp[2]))]).collect());
@@ -517,7 +528,9 @@ pub fn follows(set: &[Run], r: usize, line: &Line, ports: &[(String, V3)]) -> Op
             }
         }
     }
-    if d2(&out[0], &out[n - 1]) < 100.0 || (out[n - 1][0] - out[0][0]) * (p[n - 1][0] - p[0][0]) + (out[n - 1][1] - out[0][1]) * (p[n - 1][1] - p[0][1]) <= 0.0 {
+    if d2(&out[0], &out[n - 1]) < 100.0
+        || (out[n - 1][0] - out[0][0]) * (p[n - 1][0] - p[0][0]) + (out[n - 1][1] - out[0][1]) * (p[n - 1][1] - p[0][1]) <= 0.0
+    {
         return None;
     }
     set_next(&mut next, r, out);

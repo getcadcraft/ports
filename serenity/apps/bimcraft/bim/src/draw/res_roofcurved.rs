@@ -69,7 +69,11 @@ fn dir_of(along: Option<&str>, w: f64, h: f64) -> &str {
     match along {
         Some(a) if !a.is_empty() => a,
         _ => {
-            if w >= h { "x" } else { "y" }
+            if w >= h {
+                "x"
+            } else {
+                "y"
+            }
         }
     }
 }
@@ -321,7 +325,11 @@ impl ProfileRoof {
         let (a, l) = if x { (p[1], p[0]) } else { (p[0], p[1]) };
         let (lo, hi) = if x { (self.rect.x0, self.rect.x1) } else { (self.rect.y0, self.rect.y1) };
         let c = a - self.cx;
-        if l < lo - 1e-6 || l > hi + 1e-6 || c < -self.span / 2.0 - self.eaves[0].run - 1e-6 || c > self.span / 2.0 + self.eaves[1].run + 1e-6 {
+        if l < lo - 1e-6
+            || l > hi + 1e-6
+            || c < -self.span / 2.0 - self.eaves[0].run - 1e-6
+            || c > self.span / 2.0 + self.eaves[1].run + 1e-6
+        {
             return None;
         }
         Some(self.z_at(c))
@@ -431,7 +439,16 @@ pub fn mansard_profile(lower: f64, upper: f64, break_height: f64, half: f64) -> 
     }
     let run2 = half - run1;
     let top = break_height + run2 * (upper * D2R).tan();
-    Ok(Mansard { run1, run2, top, lower_slope: break_height / (lower * D2R).sin(), upper_slope: run2 / (upper * D2R).cos(), lower, upper, break_height })
+    Ok(Mansard {
+        run1,
+        run2,
+        top,
+        lower_slope: break_height / (lower * D2R).sin(),
+        upper_slope: run2 / (upper * D2R).cos(),
+        lower,
+        upper,
+        break_height,
+    })
 }
 
 /// `glazedPanes`'s result.
@@ -447,7 +464,15 @@ pub struct Panes {
 }
 /// `glazedPanes({ length, width, alongSpacing, alongCount, acrossSpacing, acrossCount, barWidth })`: bars along the length (cols) and
 /// across the width (rows), by spacing (centre to centre) or by count of panes. NaN = not given.
-pub fn glazed_panes(length: f64, width: f64, along_spacing: f64, along_count: f64, across_spacing: f64, across_count: f64, bar_width: f64) -> Result<Panes, &'static str> {
+pub fn glazed_panes(
+    length: f64,
+    width: f64,
+    along_spacing: f64,
+    along_count: f64,
+    across_spacing: f64,
+    across_count: f64,
+    bar_width: f64,
+) -> Result<Panes, &'static str> {
     if !(length > 0.0 && width > 0.0) || !(bar_width >= 0.0) {
         return Err("res.err.glazed");
     }
@@ -465,7 +490,9 @@ pub fn glazed_panes(length: f64, width: f64, along_spacing: f64, along_count: f6
         let w = (total - (n - 1.0) * bar_width) / n;
         if w > 0.0 { Some((n as usize, w)) } else { None }
     };
-    let (Some(a), Some(c)) = (split(length, along_spacing, along_count), split(width, across_spacing, across_count)) else { return Err("res.err.glazed") };
+    let (Some(a), Some(c)) = (split(length, along_spacing, along_count), split(width, across_spacing, across_count)) else {
+        return Err("res.err.glazed");
+    };
     let count = a.0 * c.0;
     let area = count as f64 * a.1 * c.1;
     Ok(Panes { cols: a.0, rows: c.0, count, pane_w: a.1, pane_h: c.1, area, bar_area: length * width - area })
@@ -529,7 +556,13 @@ pub fn clean_glazing(raw: &J) -> Option<Glazing> {
         }
         _ => GlazeEdges::All,
     };
-    Some(Glazing { edges, along: numv("along", 200.0, 5000.0, 600.0), across: numv("across", 200.0, 5000.0, 600.0), bar_w: numv("barW", 10.0, 200.0, 50.0), bar_d: numv("barD", 20.0, 300.0, 80.0) })
+    Some(Glazing {
+        edges,
+        along: numv("along", 200.0, 5000.0, 600.0),
+        across: numv("across", 200.0, 5000.0, 600.0),
+        bar_w: numv("barW", 10.0, 200.0, 50.0),
+        bar_d: numv("barD", 20.0, 300.0, 80.0),
+    })
 }
 /// `glazingText(g)`: `JSON.stringify([edges, along, across, barW, barD])`, or '' for none
 pub fn glazing_text(g: Option<&Glazing>) -> String {

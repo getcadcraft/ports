@@ -54,10 +54,18 @@ fn run(f: &str, a: &[J]) -> Option<J> {
             steps.push(snap(&log, "start", &heard));
             let h = heard.clone();
             let off = log.on_advice(Box::new(move |l| h.borrow_mut().push(l.len())));
-            let made = log.advise("stair", &[it("width", json!({ "is": 400, "lo": 500, "hi": 5000 })), it("riser", json!({ "is": 320 }))], Some(&json!({ "id": "S1", "label": "Stair" })));
+            let made = log.advise(
+                "stair",
+                &[it("width", json!({ "is": 400, "lo": 500, "hi": 5000 })), it("riser", json!({ "is": 320 }))],
+                Some(&json!({ "id": "S1", "label": "Stair" })),
+            );
             steps.push(json!({ "what": "advise1", "made": made.iter().map(da::Logged::to_json).collect::<Vec<_>>() }));
             steps.push(snap(&log, "after1", &heard));
-            log.advise("stair", &[it("width", json!({ "is": 400, "lo": 500, "hi": 5000 }))], Some(&json!({ "id": "S1", "label": "Stair" })));
+            log.advise(
+                "stair",
+                &[it("width", json!({ "is": 400, "lo": 500, "hi": 5000 }))],
+                Some(&json!({ "id": "S1", "label": "Stair" })),
+            );
             steps.push(snap(&log, "same again", &heard));
             log.advise("column", &[it("across", json!({ "is": 40 }))], None);
             steps.push(snap(&log, "no about", &heard));

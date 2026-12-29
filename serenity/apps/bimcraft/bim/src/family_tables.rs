@@ -164,7 +164,15 @@ pub fn clean_tables(raw: &J) -> Vec<Table> {
                     columns
                         .iter()
                         .enumerate()
-                        .map(|(j, c)| if c.kind == "words" { Cell::Word(text(&sval(r.get(from[j])), TABLE_CELL)) } else { cell_of(r.get(from[j])) })
+                        .map(
+                            |(j, c)| {
+                                if c.kind == "words" {
+                                    Cell::Word(text(&sval(r.get(from[j])), TABLE_CELL))
+                                } else {
+                                    cell_of(r.get(from[j]))
+                                }
+                            },
+                        )
                         .collect(),
                 );
             }
@@ -393,7 +401,12 @@ pub struct FormulaLookup {
     pub matching: String,
 }
 /// `formulaLookup(fam, node, isWord)`: how a formula's `lookup()` reads its table, or why it cannot (`Err((key, fill))`)
-pub fn formula_lookup(tables: &[Table], lookups: &[LookupSpec], node: &LookupNode, is_word: &dyn Fn(&str) -> bool) -> Result<FormulaLookup, (String, J)> {
+pub fn formula_lookup(
+    tables: &[Table],
+    lookups: &[LookupSpec],
+    node: &LookupNode,
+    is_word: &dyn Fn(&str) -> bool,
+) -> Result<FormulaLookup, (String, J)> {
     let no = |why: &str, fill: J| Err((format!("expr.lookup.{why}"), fill));
     let Some(table) = find_table(tables, &node.table) else { return no("table", json!({ "table": node.table })) };
     let rc = find_column(Some(table), &node.column);
@@ -690,7 +703,10 @@ pub fn convert_column(table: &Table, col: &str, kind: &str, units: &str) -> Resu
             other => other.show(),
         };
         let Some(c) = read_cell(kind, &s, units) else {
-            return Err(("fam.err.pastevalue".into(), json!({ "line": k + 2, "column": table.columns[i].key, "value": js::slice16(&s, 40) })));
+            return Err((
+                "fam.err.pastevalue".into(),
+                json!({ "line": k + 2, "column": table.columns[i].key, "value": js::slice16(&s, 40) }),
+            ));
         };
         let mut next = r.clone();
         if i < next.len() {
@@ -698,7 +714,12 @@ pub fn convert_column(table: &Table, col: &str, kind: &str, units: &str) -> Resu
         }
         rows.push(next);
     }
-    let columns = table.columns.iter().enumerate().map(|(j, c)| if j == i { Column { key: c.key.clone(), kind: kind.into() } } else { c.clone() }).collect();
+    let columns = table
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(j, c)| if j == i { Column { key: c.key.clone(), kind: kind.into() } } else { c.clone() })
+        .collect();
     Ok(Table { name: table.name.clone(), columns, rows, keys: None })
 }
 /// `/^-?\d+([.]\d+)?([eE][+-]?\d+)?( ?[a-z]+)?$/`
@@ -811,7 +832,11 @@ pub fn types_from_table(lookups: &[LookupSpec], table: &Table, params: &[SizePar
     }
     let mut from: Vec<(&SizeParam, usize)> = Vec::new();
     for p in params {
-        let mut i = table.columns.iter().position(|c| same(&c.key, &p.key) || p.label.as_ref().is_some_and(|l| !l.is_empty() && same(&c.key, l))).map_or(-1, |i| i as i64);
+        let mut i = table
+            .columns
+            .iter()
+            .position(|c| same(&c.key, &p.key) || p.label.as_ref().is_some_and(|l| !l.is_empty() && same(&c.key, l)))
+            .map_or(-1, |i| i as i64);
         if i < 0 {
             if let Some(col) = keyed.get(&p.key) {
                 i = find_column(Some(table), col);
@@ -821,10 +846,21 @@ pub fn types_from_table(lookups: &[LookupSpec], table: &Table, params: &[SizePar
             from.push((p, i as usize));
         }
     }
-    let first: Vec<String> = table.rows.iter().map(|r| js::lower(&text(&r.first().map_or(String::new(), Cell::show), TABLE_NAME))).filter(|s| !s.is_empty()).collect();
+    let first: Vec<String> = table
+        .rows
+        .iter()
+        .map(|r| js::lower(&text(&r.first().map_or(String::new(), Cell::show), TABLE_NAME)))
+        .filter(|s| !s.is_empty())
+        .collect();
     let distinct: HashSet<&String> = first.iter().collect();
     let picks: Vec<usize> = if distinct.len() < first.len() {
-        table_keys(lookups, table).unwrap_or_default().iter().map(|k| find_column(Some(table), k)).filter(|i| *i >= 0).map(|i| i as usize).collect()
+        table_keys(lookups, table)
+            .unwrap_or_default()
+            .iter()
+            .map(|k| find_column(Some(table), k))
+            .filter(|i| *i >= 0)
+            .map(|i| i as usize)
+            .collect()
     } else {
         vec![]
     };
@@ -904,7 +940,10 @@ pub fn merge_types(
         if let (None, Some(key)) = (z, key) {
             let kv = key(&values);
             z = (0..out.len()).find(|&i| {
-                !taken.contains(&i) && auto(&out[i]) && !made.iter().any(|y| same(&y.name, &sval(out[i].get("name")))) && key(&values_of(&out[i])) == kv
+                !taken.contains(&i)
+                    && auto(&out[i])
+                    && !made.iter().any(|y| same(&y.name, &sval(out[i].get("name"))))
+                    && key(&values_of(&out[i])) == kv
             });
         }
         if let Some(key) = key {

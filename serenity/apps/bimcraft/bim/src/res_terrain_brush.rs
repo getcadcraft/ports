@@ -93,7 +93,11 @@ pub fn grid_add(cache: &mut GridCache, points: &[Pt], from: usize) {
 fn near(cache: &mut GridCache, points: &[Pt], x: f64, y: f64, rad: f64, cell: f64) -> Vec<usize> {
     cache.of(points, cell);
     let mut out = Vec::new();
-    let (Some(i0), Some(i1), Some(j0), Some(j1)) = (cell_of(x - rad, cell), cell_of(x + rad, cell), cell_of(y - rad, cell), cell_of(y + rad, cell)) else { return out };
+    let (Some(i0), Some(i1), Some(j0), Some(j1)) =
+        (cell_of(x - rad, cell), cell_of(x + rad, cell), cell_of(y - rad, cell), cell_of(y + rad, cell))
+    else {
+        return out;
+    };
     for i in i0..=i1 {
         for j in j0..=j1 {
             if let Some(list) = cache.map.get(&(i, j)) {
@@ -313,7 +317,15 @@ pub fn densify(points: &[Pt], tri: &[Face], at: &[[f64; 2]], r: f64, spacing: f6
     Densified { points: p, faces, added, capped }
 }
 /// `densify(…, { inPlace: true })` (MW.626): a live stroke grows its own working surface; the new points join the grid cache
-pub fn densify_in_place(cache: &mut GridCache, points: &mut Vec<Pt>, tri: &[Face], at: &[[f64; 2]], r: f64, spacing: f64, limit: f64) -> (Vec<Face>, usize, bool) {
+pub fn densify_in_place(
+    cache: &mut GridCache,
+    points: &mut Vec<Pt>,
+    tri: &[Face],
+    at: &[[f64; 2]],
+    r: f64,
+    spacing: f64,
+    limit: f64,
+) -> (Vec<Face>, usize, bool) {
     let from = points.len();
     let (faces, added, capped) = densify_core(points, tri, at, r, spacing, limit);
     if added > 0 {

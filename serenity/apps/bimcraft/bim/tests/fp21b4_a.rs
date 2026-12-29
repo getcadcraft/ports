@@ -29,15 +29,37 @@ fn pjs(p: &[[f64; 3]]) -> J {
 fn mesh_of(v: &J) -> fp::Mesh {
     fp::Mesh {
         points: v3s(&v["points"]),
-        faces: v["faces"].as_array().map(|a| a.iter().map(|f| f.as_array().map(|x| x.iter().map(|i| i.as_u64().unwrap_or(0) as usize).collect()).unwrap_or_default()).collect()).unwrap_or_default(),
-        tris: v["tris"].as_array().map(|a| a.iter().map(|t| [t[0].as_u64().unwrap_or(0) as usize, t[1].as_u64().unwrap_or(0) as usize, t[2].as_u64().unwrap_or(0) as usize]).collect()).unwrap_or_default(),
+        faces: v["faces"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|f| f.as_array().map(|x| x.iter().map(|i| i.as_u64().unwrap_or(0) as usize).collect()).unwrap_or_default())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        tris: v["tris"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|t| {
+                        [t[0].as_u64().unwrap_or(0) as usize, t[1].as_u64().unwrap_or(0) as usize, t[2].as_u64().unwrap_or(0) as usize]
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 fn err_json(e: &cc_bim::family_model::FamErr) -> J {
     json!({ "ok": false, "error": e.to_json() })
 }
 fn profile_spec(s: &J) -> fp::ProfileSpec {
-    fp::ProfileSpec { shape: sval(s.get("shape")), width: num(s.get("width")), height: num(s.get("height")), radius: num(s.get("radius")), profile: v2s(&s["profile"]) }
+    fp::ProfileSpec {
+        shape: sval(s.get("shape")),
+        width: num(s.get("width")),
+        height: num(s.get("height")),
+        radius: num(s.get("radius")),
+        profile: v2s(&s["profile"]),
+    }
 }
 fn sum_mesh(m: &fp::Mesh) -> J {
     let n = m.points.len();
@@ -61,7 +83,10 @@ fn lookups_of(fam: &J) -> Vec<ft::LookupSpec> {
                 .filter(|p| p.get("lookup").is_some())
                 .map(|p| ft::LookupSpec {
                     table: sval(p["lookup"].get("table")),
-                    keys: p["lookup"]["keys"].as_array().map(|ks| ks.iter().map(|k| (sval(k.get("col")), sval(k.get("param")))).collect()).unwrap_or_default(),
+                    keys: p["lookup"]["keys"]
+                        .as_array()
+                        .map(|ks| ks.iter().map(|k| (sval(k.get("col")), sval(k.get("param")))).collect())
+                        .unwrap_or_default(),
                 })
                 .collect()
         })
@@ -69,7 +94,15 @@ fn lookups_of(fam: &J) -> Vec<ft::LookupSpec> {
 }
 fn size_params(v: &J) -> Vec<ft::SizeParam> {
     v.as_array()
-        .map(|a| a.iter().map(|p| ft::SizeParam { key: sval(p.get("key")), label: p.get("label").and_then(J::as_str).map(str::to_string), kind: sval(p.get("kind")) }).collect())
+        .map(|a| {
+            a.iter()
+                .map(|p| ft::SizeParam {
+                    key: sval(p.get("key")),
+                    label: p.get("label").and_then(J::as_str).map(str::to_string),
+                    kind: sval(p.get("kind")),
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 fn node_of(v: &J) -> ft::LookupNode {
@@ -78,7 +111,11 @@ fn node_of(v: &J) -> ft::LookupNode {
         Some("var") => ft::KeyNode::Var(sval(x.get("name"))),
         _ => ft::KeyNode::Other,
     };
-    ft::LookupNode { table: sval(v["table"].get("v")), column: sval(v["column"].get("v")), keys: v["keys"].as_array().map(|a| a.iter().map(k).collect()).unwrap_or_default() }
+    ft::LookupNode {
+        table: sval(v["table"].get("v")),
+        column: sval(v["column"].get("v")),
+        keys: v["keys"].as_array().map(|a| a.iter().map(k).collect()).unwrap_or_default(),
+    }
 }
 fn expand(v: &J) -> String {
     match v {
@@ -105,7 +142,9 @@ fn run(f: &str, a: &[J]) -> Option<J> {
         "samePoints" => fp::same_points(&v3s(&arg(0))).map_or(J::Null, |(i, j)| json!([i, j])),
         "cleanPoints" => fp::clean_points(&arg(0), num(a.get(1)) as usize).map_or(J::Null, |p| pjs(&p)),
         "relative" => pjs(&fp::relative(&v3s(&arg(0)))),
-        "defaultPoints" => pjs(&fp::default_points(&arg(0)["points"].as_array().map(|ps| ps.iter().map(|p| v3(&p["at"])).collect::<Vec<_>>()).unwrap_or_default())),
+        "defaultPoints" => pjs(&fp::default_points(
+            &arg(0)["points"].as_array().map(|ps| ps.iter().map(|p| v3(&p["at"])).collect::<Vec<_>>()).unwrap_or_default(),
+        )),
         "isPointFamily" => json!(fp::is_point_family(&arg(0))),
         "toLevel" => pjs(&fp::to_level(v3(&arg(0)), num(a.get(1)), &v3s(&arg(2)))),
         "toLocal" => pjs(&fp::to_local(num(a.first()), &v3s(&arg(1)))),
@@ -116,7 +155,14 @@ fn run(f: &str, a: &[J]) -> Option<J> {
         }
         "spanMesh" => {
             let s = arg(2);
-            let spec = fp::SpanSpec { profile: profile_spec(&s), start: num(s.get("start")), end: num(s.get("end")), roll: num(s.get("roll")), toward: sval(s.get("toward")), name: sval(s.get("name")) };
+            let spec = fp::SpanSpec {
+                profile: profile_spec(&s),
+                start: num(s.get("start")),
+                end: num(s.get("end")),
+                roll: num(s.get("roll")),
+                toward: sval(s.get("toward")),
+                name: sval(s.get("name")),
+            };
             match fp::span_mesh(v3(&arg(0)), v3(&arg(1)), &spec) {
                 Ok((m, l)) => json!({ "ok": true, "mesh": m.to_json(), "length": jnum(l) }),
                 Err(e) => err_json(&e),
@@ -148,11 +194,18 @@ fn run(f: &str, a: &[J]) -> Option<J> {
         }
         "cleanTables" => {
             let t = ft::clean_tables(&arg(0));
-            if a.first().is_some_and(|x| x.as_array().is_some_and(|l| l.len() == 30)) { json!(t.len()) } else { J::Array(t.iter().map(ft::Table::to_json).collect()) }
+            if a.first().is_some_and(|x| x.as_array().is_some_and(|l| l.len() == 30)) {
+                json!(t.len())
+            } else {
+                J::Array(t.iter().map(ft::Table::to_json).collect())
+            }
         }
         "lookup" => {
             let o = arg(1);
-            let keys: Vec<(String, J)> = o["keys"].as_array().map(|ks| ks.iter().map(|k| (sval(k.get("col")), k.get("value").cloned().unwrap_or(J::Null))).collect()).unwrap_or_default();
+            let keys: Vec<(String, J)> = o["keys"]
+                .as_array()
+                .map(|ks| ks.iter().map(|k| (sval(k.get("col")), k.get("value").cloned().unwrap_or(J::Null))).collect())
+                .unwrap_or_default();
             let m = o.get("match").and_then(J::as_str).unwrap_or("exact");
             match ft::lookup(table_of(&arg(0)).as_ref(), &sval(o.get("read")), &keys, m) {
                 Ok(h) => json!({ "ok": true, "value": h.value.to_json(), "row": h.row }),
@@ -206,12 +259,25 @@ fn run(f: &str, a: &[J]) -> Option<J> {
             None => J::Null,
         },
         "typesFromTable" => match table_of(&arg(1)) {
-            Some(t) => J::Array(ft::types_from_table(&lookups_of(&arg(0)), &t, &size_params(&arg(2))).into_iter().map(|m| json!({ "name": m.name, "values": m.values })).collect()),
+            Some(t) => J::Array(
+                ft::types_from_table(&lookups_of(&arg(0)), &t, &size_params(&arg(2)))
+                    .into_iter()
+                    .map(|m| json!({ "name": m.name, "values": m.values }))
+                    .collect(),
+            ),
             None => J::Null,
         },
         "mergeTypes" => {
-            let sizes: Vec<ft::SizeRow> = arg(0).as_array().map(|l| l.iter().filter_map(|x| x.as_object().cloned()).collect()).unwrap_or_default();
-            let made: Vec<ft::MadeType> = arg(1).as_array().map(|l| l.iter().map(|m| ft::MadeType { name: sval(m.get("name")), values: m["values"].as_object().cloned().unwrap_or_default() }).collect()).unwrap_or_default();
+            let sizes: Vec<ft::SizeRow> =
+                arg(0).as_array().map(|l| l.iter().filter_map(|x| x.as_object().cloned()).collect()).unwrap_or_default();
+            let made: Vec<ft::MadeType> = arg(1)
+                .as_array()
+                .map(|l| {
+                    l.iter()
+                        .map(|m| ft::MadeType { name: sval(m.get("name")), values: m["values"].as_object().cloned().unwrap_or_default() })
+                        .collect()
+                })
+                .unwrap_or_default();
             let blank = arg(2).as_object().cloned().unwrap_or_default();
             let key = |v: &Map<String, J>| {
                 let mut ks: Vec<&String> = v.keys().collect();

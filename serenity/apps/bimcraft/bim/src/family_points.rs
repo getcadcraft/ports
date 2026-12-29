@@ -175,7 +175,9 @@ pub fn ear_clip(poly: &[V2]) -> Vec<[usize; 3]> {
             if side2(a, b, c) <= 1e-9 {
                 continue;
             }
-            if idx.iter().any(|&j| j != ia && j != ib && j != ic && side2(a, b, poly[j]) >= 0.0 && side2(b, c, poly[j]) >= 0.0 && side2(c, a, poly[j]) >= 0.0) {
+            if idx.iter().any(|&j| {
+                j != ia && j != ib && j != ic && side2(a, b, poly[j]) >= 0.0 && side2(b, c, poly[j]) >= 0.0 && side2(c, a, poly[j]) >= 0.0
+            }) {
                 continue;
             }
             tris.push([ia, ib, ic]);
@@ -243,7 +245,11 @@ pub struct ProfileSpec {
 /// `profileOf(spec)`: a profile as [across, up] points, counter-clockwise; `None` when it has no area or crosses itself
 pub fn profile_of(spec: &ProfileSpec) -> Option<Vec<V2>> {
     let mut pts: Vec<V2> = if spec.shape == "round" {
-        (0..24).map(|i| [spec.radius * (i as f64 * std::f64::consts::PI / 12.0).cos(), spec.radius * (i as f64 * std::f64::consts::PI / 12.0).sin()]).collect()
+        (0..24)
+            .map(|i| {
+                [spec.radius * (i as f64 * std::f64::consts::PI / 12.0).cos(), spec.radius * (i as f64 * std::f64::consts::PI / 12.0).sin()]
+            })
+            .collect()
     } else if spec.shape == "outline" {
         spec.profile.clone()
     } else {

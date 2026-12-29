@@ -112,7 +112,11 @@ pub fn ramp_advice(r: &J) -> Advice {
 /// `openingAdvice(op)`
 pub fn opening_advice(op: &J) -> Advice {
     let (w, h) = (n(op, "width"), n(op, "height"));
-    if !(w >= USUAL_OPENING_SIZE && h >= USUAL_OPENING_SIZE) { vec![item("size", json!({ "w": jnum(mm(w)), "h": jnum(mm(h)), "lo": jnum(USUAL_OPENING_SIZE) }))] } else { vec![] }
+    if !(w >= USUAL_OPENING_SIZE && h >= USUAL_OPENING_SIZE) {
+        vec![item("size", json!({ "w": jnum(mm(w)), "h": jnum(mm(h)), "lo": jnum(USUAL_OPENING_SIZE) }))]
+    } else {
+        vec![]
+    }
 }
 /// `gridAdvice(len)`
 pub fn grid_advice(len: f64) -> Advice {
@@ -138,7 +142,10 @@ pub fn dormer_advice(d: &J) -> Advice {
         || outside(n(d, "overhang"), USUAL_DORMER_OVERHANG)
         || outside(n(d, "wall"), USUAL_DORMER_WALL);
     if off {
-        vec![item("size", json!({ "w": jnum(mm(n(d, "width"))), "h": jnum(mm(n(d, "height"))), "o": jnum(mm(n(d, "overhang"))), "t": jnum(mm(n(d, "wall"))) }))]
+        vec![item(
+            "size",
+            json!({ "w": jnum(mm(n(d, "width"))), "h": jnum(mm(n(d, "height"))), "o": jnum(mm(n(d, "overhang"))), "t": jnum(mm(n(d, "wall"))) }),
+        )]
     } else {
         vec![]
     }
@@ -158,7 +165,14 @@ pub fn spiral_advice(s: &J) -> Advice {
 /// `padAdvice(p)`
 pub fn pad_advice(p: &J) -> Advice {
     let s = n(p, "slope");
-    if outside(s, USUAL_PAD_SLOPE) { vec![item("slope", json!({ "is": jnum(js::round(s * 100.0) / 100.0), "lo": jnum(USUAL_PAD_SLOPE[0]), "hi": jnum(USUAL_PAD_SLOPE[1]) }))] } else { vec![] }
+    if outside(s, USUAL_PAD_SLOPE) {
+        vec![item(
+            "slope",
+            json!({ "is": jnum(js::round(s * 100.0) / 100.0), "lo": jnum(USUAL_PAD_SLOPE[0]), "hi": jnum(USUAL_PAD_SLOPE[1]) }),
+        )]
+    } else {
+        vec![]
+    }
 }
 
 /// A recorded advice of `model_advice`: `{ code, kind, vars, part, about }`.
@@ -312,7 +326,9 @@ impl AdviceLog {
             self.list.retain(|a| !(a.rec.code == code && a.rec.part == part));
             self.seq += 1;
             let about_list = match about {
-                Some(a) => json!([{ "kind": "element", "id": sval(get(a, "id")), "label": if truthy(get(a, "label")) { sval(get(a, "label")) } else { String::new() } }]),
+                Some(a) => {
+                    json!([{ "kind": "element", "id": sval(get(a, "id")), "label": if truthy(get(a, "label")) { sval(get(a, "label")) } else { String::new() } }])
+                }
                 None => json!([]),
             };
             let a = Logged { rec: Rec { code, kind: kind.to_string(), vars: vars.clone(), part, about: about_list }, n: self.seq };

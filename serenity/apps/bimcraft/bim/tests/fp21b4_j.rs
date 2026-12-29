@@ -64,5 +64,10 @@ fn run(name: &str, a: &[J]) -> Option<J> {
 #[test]
 fn matches_the_javascript() {
     let bad = fp19f_common::check(DOC, &run);
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

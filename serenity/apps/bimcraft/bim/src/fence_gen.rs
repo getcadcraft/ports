@@ -26,7 +26,8 @@ pub const STYLES: [&str; 3] = ["panel", "rails", "pickets"];
 pub const TERRAIN: [&str; 2] = ["raked", "stepped"];
 pub const KINDS: [&str; 4] = ["end", "line", "corner", "gate"];
 /// `FENCE_LAYERS`: `[layer, catalog key, colour]`
-pub const FENCE_LAYERS: [(&str, &str, i64); 3] = [("C-FENC-POST", "fc.layer.post", 3), ("C-FENC", "fc.layer.run", 3), ("C-FENC-GATE", "fc.layer.gate", 4)];
+pub const FENCE_LAYERS: [(&str, &str, i64); 3] =
+    [("C-FENC-POST", "fc.layer.post", 3), ("C-FENC", "fc.layer.run", 3), ("C-FENC-GATE", "fc.layer.gate", 4)];
 pub const MAX_POSTS: usize = 5000;
 const EPS: f64 = 1e-9;
 const D2R180: f64 = 180.0;
@@ -133,13 +134,21 @@ pub fn clean(rec: &J, units: &str) -> Option<Rec> {
     }
     let pts: Vec<[f64; 2]> = get(rec, "pts")
         .and_then(J::as_array)
-        .map(|a| a.iter().take(5000).filter_map(|q| if q.is_object() { Some([fin(q.get("x"))?, fin(q.get("y"))?]) } else { None }).filter(|q| q[0].abs() < 1e9 && q[1].abs() < 1e9).collect())
+        .map(|a| {
+            a.iter()
+                .take(5000)
+                .filter_map(|q| if q.is_object() { Some([fin(q.get("x"))?, fin(q.get("y"))?]) } else { None })
+                .filter(|q| q[0].abs() < 1e9 && q[1].abs() < 1e9)
+                .collect()
+        })
         .unwrap_or_default();
     let closed = get(rec, "closed") == Some(&J::Bool(true));
     let n_seg = if closed { pts.len() as i64 } else { pts.len() as i64 - 1 };
     let smooth_in = get(rec, "smooth") == Some(&J::Bool(true));
     let bulges: Vec<f64> = match get(rec, "bulges") {
-        Some(J::Array(b)) if !smooth_in => (0..n_seg.max(0) as usize).map(|i| fin(b.get(i)).filter(|v| v.abs() <= 1.0).unwrap_or(0.0)).collect(),
+        Some(J::Array(b)) if !smooth_in => {
+            (0..n_seg.max(0) as usize).map(|i| fin(b.get(i)).filter(|v| v.abs() <= 1.0).unwrap_or(0.0)).collect()
+        }
         _ => vec![],
     };
     if pts.len() < if closed { 3 } else { 2 } {
@@ -247,7 +256,9 @@ fn spline_seg(p0: P2, p1: P2, p2: P2, p3: P2) -> Seg {
     const N: usize = 48;
     let q = |t: f64| -> P2 {
         let (t2, t3) = (t * t, t * t * t);
-        let w = |a: f64, b: f64, c: f64, d: f64| 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3);
+        let w = |a: f64, b: f64, c: f64, d: f64| {
+            0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3)
+        };
         [w(p0[0], p1[0], p2[0], p3[0]), w(p0[1], p1[1], p2[1], p3[1])]
     };
     let mut tab: Vec<[f64; 3]> = vec![[p1[0], p1[1], 0.0]];
@@ -329,7 +340,10 @@ impl PathRec {
     /// from a record's JSON, as `pathSegs({ ...r, bulges: r.bulges || [] })` reads it
     pub fn from_json(r: &J) -> PathRec {
         PathRec {
-            pts: get(r, "pts").and_then(J::as_array).map(|a| a.iter().map(|q| [num(q.get("x")), num(q.get("y"))]).collect()).unwrap_or_default(),
+            pts: get(r, "pts")
+                .and_then(J::as_array)
+                .map(|a| a.iter().map(|q| [num(q.get("x")), num(q.get("y"))]).collect())
+                .unwrap_or_default(),
             closed: truthy(get(r, "closed")),
             smooth: truthy(get(r, "smooth")),
             bulges: get(r, "bulges").and_then(J::as_array).map(|a| a.iter().map(|b| num(Some(b))).collect()).unwrap_or_default(),
@@ -347,9 +361,7 @@ pub fn path_segs(r: &PathRec) -> Vec<Seg> {
             continue;
         }
         if r.smooth {
-            let p = |k: i64| -> P2 {
-                if r.closed { r.pts[(((k % n) + n) % n) as usize] } else { r.pts[k.max(0).min(n - 1) as usize] }
-            };
+            let p = |k: i64| -> P2 { if r.closed { r.pts[(((k % n) + n) % n) as usize] } else { r.pts[k.max(0).min(n - 1) as usize] } };
             out.push(spline_seg(p(i - 1), a, b, p(i + 2)));
         } else {
             let bl = r.bulges.get(i as usize).copied().unwrap_or(0.0);
@@ -673,7 +685,17 @@ pub fn build(rec: &J, zat: ZAt, units: &str) -> J {
         min_gap = js::min(min_gap, g_min);
         let slope = hyp(len, bb - ba);
         let pid = format!("{}-n{}", r.id, panels.len() + 1);
-        panels.push(Panel { id: pid.clone(), a: [a[0], a[1], ba], b: [b[0], b[1], bb], height: r.height, len: slope, plan: len, gap_max: g_max, gap_min: g_min, curve: None });
+        panels.push(Panel {
+            id: pid.clone(),
+            a: [a[0], a[1], ba],
+            b: [b[0], b[1], bb],
+            height: r.height,
+            len: slope,
+            plan: len,
+            gap_max: g_max,
+            gap_min: g_min,
+            curve: None,
+        });
         let mut bend: Option<Vec<[f64; 3]>> = None;
         if r.style != "panel" && segs.iter().any(|q| q.curved && sp.s0 >= q.s0 - 1e-7 && sp.s1 <= q.s0 + q.l + 1e-7) {
             let mut k = 1usize;
@@ -870,7 +892,15 @@ pub fn schedule_csv(layout: &J, units: &str) -> String {
             Some(v) if truthy(Some(v)) => cell(Some(v)),
             _ => String::new(),
         };
-        let cells = [cell(get(r, "item")), cell(get(r, "kind")), name, cell(get(r, "qty")), csv_n(get(r, "length")), csv_n(get(r, "size")), csv_n(get(r, "area"))];
+        let cells = [
+            cell(get(r, "item")),
+            cell(get(r, "kind")),
+            name,
+            cell(get(r, "qty")),
+            csv_n(get(r, "length")),
+            csv_n(get(r, "size")),
+            csv_n(get(r, "area")),
+        ];
         lines.push(cells.iter().map(|c| csv_q(c)).collect::<Vec<_>>().join(","));
     }
     let tot = get(&s, "totals").and_then(|t| get(t, "length"));
@@ -1000,18 +1030,30 @@ pub fn parts(layout: &J, rec: &J) -> J {
     let pk = pk.as_array().cloned().unwrap_or_default();
     let mut list: Vec<J> = Vec::new();
     for p in arr(layout, "posts") {
-        list.push(merged(p, &[("part", json!("post")), ("ifc", json!("IfcMember")), ("name", json!(format!("Post {}", sval(get(p, "id")))))]));
+        list.push(merged(
+            p,
+            &[("part", json!("post")), ("ifc", json!("IfcMember")), ("name", json!(format!("Post {}", sval(get(p, "id")))))],
+        ));
     }
     for p in arr(layout, "panels") {
         let id = sval(get(p, "id"));
         let v = pk.iter().any(|k| sval(get(k, "panel")) == id);
-        list.push(merged(p, &[("part", json!("panel")), ("ifc", json!("IfcRailing")), ("name", json!(format!("Panel {id}"))), ("virtual", json!(v))]));
+        list.push(merged(
+            p,
+            &[("part", json!("panel")), ("ifc", json!("IfcRailing")), ("name", json!(format!("Panel {id}"))), ("virtual", json!(v))],
+        ));
     }
     for p in arr(layout, "rails") {
-        list.push(merged(p, &[("part", json!("rail")), ("ifc", json!("IfcMember")), ("name", json!(format!("Rail {}", sval(get(p, "id")))))]));
+        list.push(merged(
+            p,
+            &[("part", json!("rail")), ("ifc", json!("IfcMember")), ("name", json!(format!("Rail {}", sval(get(p, "id")))))],
+        ));
     }
     for k in &pk {
-        list.push(merged(k, &[("part", json!("picket")), ("ifc", json!("IfcMember")), ("name", json!(format!("Picket {}", sval(get(k, "id")))))]));
+        list.push(merged(
+            k,
+            &[("part", json!("picket")), ("ifc", json!("IfcMember")), ("name", json!(format!("Picket {}", sval(get(k, "id")))))],
+        ));
     }
     for g in arr(layout, "gates") {
         let name = match get(g, "name") {
@@ -1039,7 +1081,9 @@ pub fn type_from_item(item: &J, units: &str) -> Option<J> {
         }
     } else {
         let b = if get(item, "kind").and_then(J::as_str) == Some("type") {
-            get(item, "type").filter(|t| t.is_object() && get(t, "element").and_then(J::as_str) == Some("barrier")).and_then(|t| get(t, "barrier"))
+            get(item, "type")
+                .filter(|t| t.is_object() && get(t, "element").and_then(J::as_str) == Some("barrier"))
+                .and_then(|t| get(t, "barrier"))
         } else {
             None
         };

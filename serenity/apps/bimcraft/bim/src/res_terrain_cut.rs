@@ -111,7 +111,10 @@ fn triangles(ring: &[V2]) -> Vec<Vec<V2>> {
             if orient(a, b, c) <= 1e-9 {
                 continue;
             }
-            if r.iter().enumerate().any(|(k, &p)| k != ia && k != i && k != ic && orient(a, b, p) >= 0.0 && orient(b, c, p) >= 0.0 && orient(c, a, p) >= 0.0) {
+            if r.iter()
+                .enumerate()
+                .any(|(k, &p)| k != ia && k != i && k != ic && orient(a, b, p) >= 0.0 && orient(b, c, p) >= 0.0 && orient(c, a, p) >= 0.0)
+            {
                 continue;
             }
             out.push(vec![a, b, c]);
@@ -264,7 +267,9 @@ fn to_ring(p: V2, ring: &[V2]) -> f64 {
 }
 /// `box(p)`: `[x0, y0, x1, y1]`
 pub fn bbox(p: &[V2]) -> [f64; 4] {
-    let f = |k: usize, mx: bool| p.iter().map(|q| q[k]).fold(if mx { f64::NEG_INFINITY } else { f64::INFINITY }, if mx { js::max } else { js::min });
+    let f = |k: usize, mx: bool| {
+        p.iter().map(|q| q[k]).fold(if mx { f64::NEG_INFINITY } else { f64::INFINITY }, if mx { js::max } else { js::min })
+    };
     [f(0, false), f(1, false), f(0, true), f(1, true)]
 }
 fn apart(a: [f64; 4], b: [f64; 4]) -> bool {
@@ -390,7 +395,8 @@ pub fn cut_ground(g: &Ground, regions: &[Cut]) -> Ground {
         return g.clone();
     }
     let none = Pt { x: f64::NAN, y: f64::NAN, z: f64::NAN };
-    let mut polys: Vec<Vec<V2>> = g.faces.iter().map(|f| f.iter().map(|&i| g.pts.get(i).map_or([f64::NAN, f64::NAN], |p| [p.x, p.y])).collect()).collect();
+    let mut polys: Vec<Vec<V2>> =
+        g.faces.iter().map(|f| f.iter().map(|&i| g.pts.get(i).map_or([f64::NAN, f64::NAN], |p| [p.x, p.y])).collect()).collect();
     for r in &rs {
         let mut next: Vec<Vec<V2>> = Vec::new();
         for poly in &polys {

@@ -19,8 +19,14 @@ fn run_with(meshes: &[J], f: &str, a: &[J]) -> Option<J> {
     }
     let m = &meshes[num(a.first()) as usize];
     let ground = c::Ground {
-        pts: m["pts"].as_array().map(|p| p.iter().map(|v| Pt { x: num(v.get("x")), y: num(v.get("y")), z: num(v.get("z")) }).collect()).unwrap_or_default(),
-        faces: m["faces"].as_array().map(|a| a.iter().map(|f| [num(f.get(0)) as usize, num(f.get(1)) as usize, num(f.get(2)) as usize] as Face).collect()).unwrap_or_default(),
+        pts: m["pts"]
+            .as_array()
+            .map(|p| p.iter().map(|v| Pt { x: num(v.get("x")), y: num(v.get("y")), z: num(v.get("z")) }).collect())
+            .unwrap_or_default(),
+        faces: m["faces"]
+            .as_array()
+            .map(|a| a.iter().map(|f| [num(f.get(0)) as usize, num(f.get(1)) as usize, num(f.get(2)) as usize] as Face).collect())
+            .unwrap_or_default(),
         g0: nums(&m["g0"]),
         base: nums(&m["base"]),
     };
@@ -29,7 +35,10 @@ fn run_with(meshes: &[J], f: &str, a: &[J]) -> Option<J> {
         .and_then(J::as_array)
         .map(|r| {
             r.iter()
-                .map(|x| c::Cut { points: x["points"].as_array().map(|p| p.iter().map(|q| [num(q.get(0)), num(q.get(1))]).collect()).unwrap_or_default(), cut: num(x.get("cut")) })
+                .map(|x| c::Cut {
+                    points: x["points"].as_array().map(|p| p.iter().map(|q| [num(q.get(0)), num(q.get(1))]).collect()).unwrap_or_default(),
+                    cut: num(x.get("cut")),
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -47,5 +56,10 @@ fn matches_the_javascript() {
     let doc: J = serde_json::from_str(DOC).unwrap_or(J::Null);
     let meshes: Vec<J> = doc["meshes"].as_array().cloned().unwrap_or_default();
     let bad = fp19f_common::check(DOC, &|f, a| run_with(&meshes, f, a));
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

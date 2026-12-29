@@ -18,7 +18,9 @@ fn pj(p: &Pt) -> J {
     json!({ "x": jnum(p.x), "y": jnum(p.y), "z": jnum(p.z) })
 }
 fn faces(v: &J) -> Vec<Face> {
-    v.as_array().map(|a| a.iter().map(|f| [num(f.get(0)) as usize, num(f.get(1)) as usize, num(f.get(2)) as usize]).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| a.iter().map(|f| [num(f.get(0)) as usize, num(f.get(1)) as usize, num(f.get(2)) as usize]).collect())
+        .unwrap_or_default()
 }
 fn fj(f: &[Face]) -> J {
     J::Array(f.iter().map(|x| json!([x[0], x[1], x[2]])).collect())
@@ -84,7 +86,14 @@ fn run_with(meshes: &[J], f: &str, a: &[J]) -> Option<J> {
         "densify" => {
             let (pts, fc) = mesh(0);
             let d = arg(1);
-            let r = b::densify(&pts, &fc, &xy(&d["at"]), num(d.get("r")), num(d.get("spacing")), d.get("limit").map_or(f64::INFINITY, |v| num(Some(v))));
+            let r = b::densify(
+                &pts,
+                &fc,
+                &xy(&d["at"]),
+                num(d.get("r")),
+                num(d.get("spacing")),
+                d.get("limit").map_or(f64::INFINITY, |v| num(Some(v))),
+            );
             json!({ "points": r.points.iter().map(pj).collect::<Vec<_>>(), "faces": fj(&r.faces), "added": r.added, "capped": r.capped })
         }
         "liveStroke" => {
@@ -92,7 +101,15 @@ fn run_with(meshes: &[J], f: &str, a: &[J]) -> Option<J> {
             let mut cache = b::GridCache::new();
             let first = stroke(&mut cache, &pts, &fc, &arg(1));
             let d = arg(2);
-            let (nf, added, capped) = b::densify_in_place(&mut cache, &mut pts, &fc, &xy(&d["at"]), num(d.get("r")), num(d.get("spacing")), d.get("limit").map_or(f64::INFINITY, |v| num(Some(v))));
+            let (nf, added, capped) = b::densify_in_place(
+                &mut cache,
+                &mut pts,
+                &fc,
+                &xy(&d["at"]),
+                num(d.get("r")),
+                num(d.get("spacing")),
+                d.get("limit").map_or(f64::INFINITY, |v| num(Some(v))),
+            );
             let second = stroke(&mut cache, &pts, &nf, &arg(3));
             json!({ "a": stroke_json(&first), "b": stroke_json(&second), "added": added, "capped": capped, "n": pts.len(), "faces": fj(&nf) })
         }
@@ -111,5 +128,10 @@ fn matches_the_javascript() {
     let doc: J = serde_json::from_str(DOC).unwrap_or(J::Null);
     let meshes: Vec<J> = doc["meshes"].as_array().cloned().unwrap_or_default();
     let bad = fp19f_common::check(DOC, &|f, a| run_with(&meshes, f, a));
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

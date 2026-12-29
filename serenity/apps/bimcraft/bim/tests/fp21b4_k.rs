@@ -33,7 +33,14 @@ fn run(name: &str, a: &[J]) -> Option<J> {
                 closed: op.get("closed") == Some(&json!(true)),
                 style: op.get("style").and_then(J::as_str).map(String::from),
                 height: op.get("height").and_then(J::as_f64),
-                gates: get(&op, "gates").and_then(J::as_array).map(|g| g.iter().map(|q| (num(q.get("s")), num(q.get("width")), q.get("name").and_then(J::as_str).unwrap_or("").to_string())).collect()).unwrap_or_default(),
+                gates: get(&op, "gates")
+                    .and_then(J::as_array)
+                    .map(|g| {
+                        g.iter()
+                            .map(|q| (num(q.get("s")), num(q.get("width")), q.get("name").and_then(J::as_str).unwrap_or("").to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 terrain: op.get("terrain").and_then(J::as_str).map(String::from),
                 bulges: get(&op, "bulges").and_then(J::as_array).map(|b| b.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect()),
                 smooth: op.get("smooth") == Some(&json!(true)),
@@ -65,7 +72,8 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "radiusThrough" => {
             let (p, q, s) = (pts(&json!([arg(0), arg(1), arg(3)])), 0, 0);
             let _ = (q, s);
-            o::radius_through(p[0], p[1], num(a.get(2)), p[2]).map_or(J::Null, |m| json!([cc_bim::jsv::jnum(m[0]), cc_bim::jsv::jnum(m[1])]))
+            o::radius_through(p[0], p[1], num(a.get(2)), p[2])
+                .map_or(J::Null, |m| json!([cc_bim::jsv::jnum(m[0]), cc_bim::jsv::jnum(m[1])]))
         }
         "pathPieces" => {
             let bl = arg(1);
@@ -81,5 +89,10 @@ fn run(name: &str, a: &[J]) -> Option<J> {
 #[test]
 fn matches_the_javascript() {
     let bad = fp19f_common::check(DOC, &run);
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

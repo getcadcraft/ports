@@ -15,7 +15,9 @@ fn pj(p: &t::Pt) -> J {
     json!({ "x": jnum(p.x), "y": jnum(p.y), "z": jnum(p.z) })
 }
 fn faces(v: &J) -> Vec<t::Face> {
-    v.as_array().map(|a| a.iter().map(|f| [num(f.get(0)) as usize, num(f.get(1)) as usize, num(f.get(2)) as usize]).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| a.iter().map(|f| [num(f.get(0)) as usize, num(f.get(1)) as usize, num(f.get(2)) as usize]).collect())
+        .unwrap_or_default()
 }
 fn fj(f: &[t::Face]) -> J {
     J::Array(f.iter().map(|x| json!([x[0], x[1], x[2]])).collect())
@@ -32,7 +34,8 @@ fn run_with(meshes: &[J], f: &str, a: &[J]) -> Option<J> {
     };
     Some(match f {
         "ringProblem" => {
-            let ring: Vec<[f64; 2]> = arg(0).as_array().map(|r| r.iter().map(|p| [num(p.get(0)), num(p.get(1))]).collect()).unwrap_or_default();
+            let ring: Vec<[f64; 2]> =
+                arg(0).as_array().map(|r| r.iter().map(|p| [num(p.get(0)), num(p.get(1))]).collect()).unwrap_or_default();
             t::ring_problem(&ring).map_or(J::Null, |s| json!(s))
         }
         "addPoint" => {
@@ -70,5 +73,10 @@ fn matches_the_javascript() {
     let doc: J = serde_json::from_str(DOC).unwrap_or(J::Null);
     let meshes: Vec<J> = doc["meshes"].as_array().cloned().unwrap_or_default();
     let bad = fp19f_common::check(DOC, &|f, a| run_with(&meshes, f, a));
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

@@ -65,7 +65,8 @@ fn out_json(p: &g::ShapedPlan) -> J {
         .fascia
         .iter()
         .map(|f| {
-            let mut o = json!({ "kind": f.kind, "edge": f.edge, "a": p3(f.a), "b": p3(f.b), "n": pj(f.n), "len": jnum(f.len), "board": f.board });
+            let mut o =
+                json!({ "kind": f.kind, "edge": f.edge, "a": p3(f.a), "b": p3(f.b), "n": pj(f.n), "len": jnum(f.len), "board": f.board });
             if let Some(t) = f.tv {
                 o["tv"] = jnum(t);
             }
@@ -110,7 +111,11 @@ fn out_json(p: &g::ShapedPlan) -> J {
         o["barrel"] = bj;
     }
     if let Some((b, rp)) = &p.profile {
-        let eaves: Vec<J> = b.eaves.iter().map(|e| json!({ "run": jnum(e.run), "len": jnum(e.len), "drop": jnum(e.drop), "z": jnum(e.z), "slope": jnum(e.slope) })).collect();
+        let eaves: Vec<J> = b
+            .eaves
+            .iter()
+            .map(|e| json!({ "run": jnum(e.run), "len": jnum(e.len), "drop": jnum(e.drop), "z": jnum(e.z), "slope": jnum(e.slope) }))
+            .collect();
         let mut pj_ = json!({ "rise": jnum(b.rise), "span": jnum(b.span), "length": jnum(rp.length), "arcLength": jnum(b.arc_length), "area": jnum(b.area), "facets": b.facets,
             "facetArea": jnum(b.facet_area), "thickness": jnum(b.thickness), "section": pjs(&b.section), "eaves": eaves, "eave": jnum(b.eave), "eaveRun": jnum(b.eave_run),
             "eaveDrop": jnum(b.eave_drop), "zEdge": jnum(b.z_edge) });
@@ -129,12 +134,21 @@ fn run(f: &str, a: &[J]) -> Option<J> {
     }
     let a = a.first()?;
     let outline = v2s(&a["outline"]);
-    let kinds: Vec<Option<String>> = a["kinds"].as_array().map(|k| k.iter().map(|x| x.get("kind").and_then(J::as_str).map(str::to_string)).collect()).unwrap_or_default();
+    let kinds: Vec<Option<String>> = a["kinds"]
+        .as_array()
+        .map(|k| k.iter().map(|x| x.get("kind").and_then(J::as_str).map(str::to_string)).collect())
+        .unwrap_or_default();
     let shape = if a["shape"].is_null() { None } else { Some(g::Shape::from_json(&a["shape"])) };
     let o = &a["opt"];
     let d = g::ShapeOpts::default();
     let f = |k: &str, dv: f64| o.get(k).map_or(dv, |v| num(Some(v)));
-    let opts = g::ShapeOpts { thickness: f("thickness", d.thickness), plate: f("plate", d.plate), overhang: f("overhang", d.overhang), fascia: f("fascia", d.fascia), soffit: o.get("soffit") == Some(&J::Bool(true)) };
+    let opts = g::ShapeOpts {
+        thickness: f("thickness", d.thickness),
+        plate: f("plate", d.plate),
+        overhang: f("overhang", d.overhang),
+        fascia: f("fascia", d.fascia),
+        soffit: o.get("soffit") == Some(&J::Bool(true)),
+    };
     Some(match g::shaped_geometry(&outline, &kinds, shape.as_ref(), &opts) {
         Err(e) => json!({ "error": e }),
         Ok(p) => out_json(&p),
@@ -144,5 +158,10 @@ fn run(f: &str, a: &[J]) -> Option<J> {
 #[test]
 fn matches_the_javascript() {
     let bad = fp19f_common::check(DOC, &run);
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(12).map(|s| s.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(12).map(|s| s.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

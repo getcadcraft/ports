@@ -49,7 +49,8 @@ fn f(name: &str, a: &[J]) -> Option<J> {
         "eqKind" => json!(s::eq_kind(&sval(a.first()))),
         "planLen" => jnum(s::plan_len(&arg(0).as_array().map(|p| p.iter().map(v3).collect::<Vec<_>>()).unwrap_or_default())),
         "isRiser" => json!(s::is_riser(&run(&arg(0)))),
-        "straight" => s::straight(&run(&arg(0))).map_or(J::Null, |g| json!({ "A": pj3(&g.a), "B": pj3(&g.b), "L": jnum(g.l), "u": [jnum(g.u[0]), jnum(g.u[1])] })),
+        "straight" => s::straight(&run(&arg(0)))
+            .map_or(J::Null, |g| json!({ "A": pj3(&g.a), "B": pj3(&g.b), "L": jnum(g.l), "u": [jnum(g.u[0]), jnum(g.u[1])] })),
         "seatSpot" => {
             let walls: Vec<s::Wall> = arg(0).as_array().map(|w| w.iter().map(wall).collect()).unwrap_or_default();
             let sh = arg(1);
@@ -68,10 +69,14 @@ fn f(name: &str, a: &[J]) -> Option<J> {
             let o = arg(2);
             match s::run_line(&walls, &run(&arg(1)), num(o.get("reach")), num(o.get("clearance"))) {
                 s::RunLine::Why(w) => json!({ "why": w }),
-                s::RunLine::Line { side, wall, off, u, o } => json!({ "side": jnum(side), "wall": wall, "off": jnum(off), "u": [jnum(u[0]), jnum(u[1])], "o": [jnum(o[0]), jnum(o[1])] }),
+                s::RunLine::Line { side, wall, off, u, o } => {
+                    json!({ "side": jnum(side), "wall": wall, "off": jnum(off), "u": [jnum(u[0]), jnum(u[1])], "o": [jnum(o[0]), jnum(o[1])] })
+                }
             }
         }
-        "crossing" => s::crossing(v2(&arg(0)), v2(&arg(1)), &nums(&arg(2)), &nums(&arg(3))).map_or(J::Null, |p| json!([jnum(p[0]), jnum(p[1])])),
+        "crossing" => {
+            s::crossing(v2(&arg(0)), v2(&arg(1)), &nums(&arg(2)), &nums(&arg(3))).map_or(J::Null, |p| json!([jnum(p[0]), jnum(p[1])]))
+        }
         "onLeg" => json!(s::on_leg(&nums(&arg(0)), &nums(&arg(1)), &nums(&arg(2)), truthy(a.get(3)), num(a.get(4)))),
         "same" => json!(s::same(&nums(&arg(0)), &nums(&arg(1)), truthy(a.get(2)))),
         "follows" => {
@@ -91,5 +96,10 @@ fn f(name: &str, a: &[J]) -> Option<J> {
 #[test]
 fn matches_the_javascript() {
     let bad = fp19f_common::check(DOC, &f);
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(600).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(600).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

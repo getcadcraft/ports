@@ -26,12 +26,18 @@ fn run(f: &str, a: &[J]) -> Option<J> {
         }
         "packPoints" => J::String(s::pack_points(&pairs(&arg(0)), num(a.get(1)))),
         "rgQuantities" => {
-            let found: Vec<(String, f64)> = arg(0).as_array().map(|l| l.iter().map(|q| (sval(q.get("Name")), num(q.get("v")))).collect()).unwrap_or_default();
+            let found: Vec<(String, f64)> =
+                arg(0).as_array().map(|l| l.iter().map(|q| (sval(q.get("Name")), num(q.get("v")))).collect()).unwrap_or_default();
             let r = s::rg_quantities(&found, &pairs(&arg(1)), num(a.get(2)));
             json!({ "area": jnum(r.area), "area3d": r.area3d.map(jnum), "volume": jnum(r.volume) })
         }
         "uppermost" => {
-            let tris: Vec<s::Tri> = arg(0).as_array().map(|l| l.iter().map(|t| s::Tri { p: [pt(&t["p"][0]), pt(&t["p"][1]), pt(&t["p"][2])], up: t["up"] == J::Bool(true) }).collect()).unwrap_or_default();
+            let tris: Vec<s::Tri> = arg(0)
+                .as_array()
+                .map(|l| {
+                    l.iter().map(|t| s::Tri { p: [pt(&t["p"][0]), pt(&t["p"][1]), pt(&t["p"][2])], up: t["up"] == J::Bool(true) }).collect()
+                })
+                .unwrap_or_default();
             J::Array(
                 s::uppermost(&tris)
                     .iter()
@@ -46,5 +52,10 @@ fn run(f: &str, a: &[J]) -> Option<J> {
 #[test]
 fn matches_the_javascript() {
     let bad = fp19f_common::check(DOC, &run);
-    assert!(bad.is_empty(), "{} of the cases differ:\n{}", bad.len(), bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of the cases differ:\n{}",
+        bad.len(),
+        bad.iter().take(10).map(|s| s.chars().take(500).collect::<String>()).collect::<Vec<_>>().join("\n")
+    );
 }

@@ -45,7 +45,10 @@ pub fn fence_record(points: &[[f64; 2]], o: &RecordOpts) -> J {
     if o.smooth {
         put("smooth", json!(true));
     }
-    put("gates", J::Array(o.gates.iter().map(|(s, w, n)| json!({ "s": jnum(s / 1000.0), "width": jnum(w / 1000.0), "name": n })).collect()));
+    put(
+        "gates",
+        J::Array(o.gates.iter().map(|(s, w, n)| json!({ "s": jnum(s / 1000.0), "width": jnum(w / 1000.0), "name": n })).collect()),
+    );
     let h = match o.height {
         Some(h) if h > 0.0 => jnum(h / 1000.0),
         _ => d.get("height").cloned().unwrap_or(J::Null),
@@ -131,7 +134,11 @@ pub fn fence_advice_items(problems: &J) -> Vec<(String, J)> {
             }
         };
         match code {
-            "gap.wide" => take("wide", "gapwide", json!({ "is": crate::js::round(num(get(p, "gap")) * 1000.0), "lo": crate::js::round(num(get(p, "limit")) * 1000.0) })),
+            "gap.wide" => take(
+                "wide",
+                "gapwide",
+                json!({ "is": crate::js::round(num(get(p, "gap")) * 1000.0), "lo": crate::js::round(num(get(p, "limit")) * 1000.0) }),
+            ),
             "gap.ground" => take("ground", "gapground", json!({ "is": crate::js::round(num(get(p, "by")) * 1000.0) })),
             "ground.off" => take("off", "groundoff", json!({ "is": get(p, "count").cloned().unwrap_or(J::Null) })),
             _ => {}
