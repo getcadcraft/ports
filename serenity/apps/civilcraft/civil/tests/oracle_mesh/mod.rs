@@ -32,3 +32,12 @@ pub fn mesh_summary(m: &LandscapeMesh) -> Value {
         "indices": sum_of(&u(&m.indices)), "owners": m.owners.iter().map(owner_json).collect::<Vec<_>>(), "triOwner": sum_of(&u(&m.tri_owner)),
     })
 }
+
+/// The whole mesh as the oracle scripts dump it when it is small.
+pub fn mesh_full(m: &LandscapeMesh) -> Value {
+    let f = |v: &[f32]| -> Vec<f64> { v.iter().map(|x| f64::from(*x)).collect() };
+    json!({
+        "positions": f(&m.positions), "normals": f(&m.normals), "colors": f(&m.colors), "indices": m.indices,
+        "owners": m.owners.iter().map(owner_json).collect::<Vec<_>>(), "triOwner": m.tri_owner,
+    })
+}
