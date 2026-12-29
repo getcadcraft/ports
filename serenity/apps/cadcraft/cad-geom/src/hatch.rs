@@ -43,7 +43,8 @@ const PATTERNS: [(&str, &[(f64, f64, f64, f64, f64, &[f64])]); 16] = [
         (90.0, 0.79375, 5.55625, 6.35, 6.35, &[6.35, -6.35]), (90.0, 3.175, 5.55625, 6.35, 6.35, &[6.35, -6.35]), (90.0, 5.55625, 5.55625, 6.35, 6.35, &[6.35, -6.35])]),
 ];
 pub fn pattern_names() -> Vec<&'static str> {
-    PATTERNS.iter().map(|(n, _)| *n).collect()
+    // `Object.keys(PATTERNS)`: the standard ones, then the landscape and paving ones (hatch_tiles)
+    PATTERNS.iter().map(|(n, _)| *n).chain(crate::hatch_tiles::LANDSCAPE_ORDER).collect()
 }
 
 const MAX_LINES: f64 = 6000.0;
@@ -59,6 +60,14 @@ pub fn hatch_is_metric_doc(e: Option<&Entity>, doc: &Doc) -> bool {
     let u = doc.meta.get("units").and_then(Value::as_str);
     let lu = doc.meta.get("lunits").and_then(Value::as_f64);
     !(u == Some("inches") || u == Some("feet") || u == Some("ussurveyfeet") || lu == Some(3.0) || lu == Some(4.0))
+}
+
+/// `e.pangle || 0`: a non-number angle (a string, say) turns the pattern by NaN, as in the JavaScript.
+fn pangle_of(e: &Entity) -> f64 {
+    match e.get("pangle") {
+        Some(v) if js::truthy(Some(v)) => js::to_number(v),
+        _ => 0.0,
+    }
 }
 
 /// The pattern's lines as L primitives, clipped even-odd to the loops; None = solid, unknown pattern, or too dense.
@@ -89,10 +98,28 @@ pub fn hatch_lines(e: &Entity, doc: &Doc) -> Option<Vec<Prim>> {
             Some(v) if js::truthy(Some(v)) => js::to_js_string(v).to_uppercase(),
             _ => String::new(),
         };
-        if let Some((_, lines)) = PATTERNS.iter().find(|(n, _)| *n == name) {
+        if let Some((_, lines)) = crate::hatch_tiles::landscape_patterns().iter().find(|(n, _)| *n == name) {
             let pscale = e.num("pscale").filter(|v| *v > 0.0).unwrap_or(1.0);
             let k = pscale / if hatch_is_metric_doc(Some(e), doc) { 1.0 } else { 25.4 };
-            let turn = js::or(e.num("pangle"), 0.0);
+            let turn = pangle_of(e);
+            let (c, s) = (turn.jcos(), turn.jsin());
+            fams = Some(
+                lines
+                    .iter()
+                    .map(|f| Fam {
+                        angle: f.angle + turn * 180.0 / PI,
+                        x: (f.x * c - f.y * s) * k,
+                        y: (f.x * s + f.y * c) * k,
+                        dx: f.dx * k,
+                        dy: f.dy * k,
+                        dashes: f.dashes.iter().map(|d| d * k).collect(),
+                    })
+                    .collect(),
+            );
+        } else if let Some((_, lines)) = PATTERNS.iter().find(|(n, _)| *n == name) {
+            let pscale = e.num("pscale").filter(|v| *v > 0.0).unwrap_or(1.0);
+            let k = pscale / if hatch_is_metric_doc(Some(e), doc) { 1.0 } else { 25.4 };
+            let turn = pangle_of(e);
             let (c, s) = (turn.jcos(), turn.jsin());
             fams = Some(
                 lines

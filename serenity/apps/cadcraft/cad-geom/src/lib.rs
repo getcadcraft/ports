@@ -79,6 +79,7 @@ pub mod glyph_paths;
 pub mod hatch;
 pub mod hatch_gradient;
 pub mod hatch_real;
+pub mod hatch_tiles;
 pub mod holenote;
 pub mod ix;
 pub mod jsmath;
