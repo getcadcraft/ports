@@ -1,7 +1,6 @@
 //! stdlib_cards.rs and stdlib_items.rs (`FAMILIES`, `standardCards`, `cardDefaults`, `cardItem`, `memberPolys`, `placeMember`
 //! of stdlib.js and `sectionItem`, `partItem`, `localItem` of shapes/items.js; CadCraft 0.17.0) against the JavaScript.
-//! `tests/data/stdlib_cards_oracle.json` was made by `node stdlib_cards_oracle.mjs <0.17.0 app dir>
-//! > data/stdlib_cards_oracle.json`: every family's cards (a hash over all of them), searches, 60 items (sections as a section
+//! `tests/data/stdlib_cards_oracle.json` was made by `node stdlib_cards_oracle.mjs <0.17.0 app dir> > data/stdlib_cards_oracle.json`: every family's cards (a hash over all of them), searches, 60 items (sections as a section
 //! and as an elevation, every part family at three sizes, options out of range), seven members placed in a model, and the
 //! spellings `findSection` takes. The UK sections (the Blue Book) are not in the Rust table yet and are left out of the cases.
 

@@ -79,7 +79,7 @@ fn seg_seg(a: &Prim, b: &Prim) -> Option<Pt> {
     if den.abs() > 1e-18 {
         let t = ((b.x1 - a.x1) * sy - (b.y1 - a.y1) * sx) / den;
         let u = ((b.x1 - a.x1) * ry - (b.y1 - a.y1) * rx) / den;
-        if t >= -1e-12 && t <= 1.0 + 1e-12 && u >= -1e-12 && u <= 1.0 + 1e-12 {
+        if (-1e-12..=1.0 + 1e-12).contains(&t) && (-1e-12..=1.0 + 1e-12).contains(&u) {
             return Some(Pt { x: a.x1 + rx * t, y: a.y1 + ry * t });
         }
     }
@@ -251,7 +251,7 @@ fn shape_of(e: &Entity, blocks: Option<&Blocks>) -> Shape {
         && let Geo::Point(q) = &e.geo
     {
         let b = Bounds { min_x: q.x, min_y: q.y, max_x: q.x, max_y: q.y };
-        return Shape { id, items: vec![(Prim::l(q.x, q.y, q.x, q.y), b.clone())], bx: b, by_box: false };
+        return Shape { id, items: vec![(Prim::l(q.x, q.y, q.x, q.y), b)], bx: b, by_box: false };
     }
     Shape { id, items, bx, by_box }
 }

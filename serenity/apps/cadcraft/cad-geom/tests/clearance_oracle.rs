@@ -1,6 +1,5 @@
 //! clearance.rs (clearance.js: `primDistance`, `clearanceBetween`, `clearancePairs`, `cloudFrame`; CadCraft 0.17.0) against the
-//! JavaScript. `tests/data/clearance_oracle.json` was made by `node clearance_oracle.mjs <0.17.0 app dir>
-//! > data/clearance_oracle.json`: 20 pairs of lines and arcs (crossing, parallel, apart, circles nested and concentric, arcs
+//! JavaScript. `tests/data/clearance_oracle.json` was made by `node clearance_oracle.mjs <0.17.0 app dir> > data/clearance_oracle.json`: 20 pairs of lines and arcs (crossing, parallel, apart, circles nested and concentric, arcs
 //! that miss), 14 pairs of drawing objects (lines, circles, a bulged polyline, a point, an arc, text and a dimension as boxes),
 //! nine searches over sets of objects (a fixed gap, the widening search, a limit, two sets, the same set twice, none) and
 //! three cloud frames. The JavaScript's search with a gap of 0 finds nothing (its box test is `>= min(best, 0)`); so does this.

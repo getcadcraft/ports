@@ -1,7 +1,6 @@
 //! bool3d.rs `boolean_solids_full` and the figure it keeps with a solid it cut a circle into (`def.exactCut`: the true volume,
 //! the shape's signature and the operand tree; boolean3d.js, curves/round.js `fromCut`; CadCraft 0.17.0) against the JavaScript.
-//! `tests/data/solids_cut_oracle.json` was made by `node solids_cut_oracle.mjs <0.17.0 app dir> <manifold-3d dir>
-//! > data/solids_cut_oracle.json`: chains of booleans on tagged cylinders and boxes, each result read by the next (a solid the
+//! `tests/data/solids_cut_oracle.json` was made by `node solids_cut_oracle.mjs <0.17.0 app dir> <manifold-3d dir> > data/solids_cut_oracle.json`: chains of booleans on tagged cylinders and boxes, each result read by the next (a solid the
 //! first one cut into a circle has its circles drawn finer again from the tree kept with it). After every step the model is also
 //! written and read back (the file carries `exactCut`), and the solid's volume is read through `solids_volume`.
 

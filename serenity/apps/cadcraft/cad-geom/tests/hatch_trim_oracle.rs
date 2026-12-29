@@ -1,6 +1,5 @@
 //! hatch_trim.rs (hatch-trim.js: `hatchBoundary`, `xorLoops`, `loopsArea`, `trimHatchLoops`, `trimHatchAt`; CadCraft 0.17.0)
-//! against the JavaScript. `tests/data/hatch_trim_oracle.json` was made by `node hatch_trim_oracle.mjs <0.17.0 app dir>
-//! > data/hatch_trim_oracle.json`: boundaries with runs of collinear and doubled points, XORs of overlapping, nested, equal
+//! against the JavaScript. `tests/data/hatch_trim_oracle.json` was made by `node hatch_trim_oracle.mjs <0.17.0 app dir> > data/hatch_trim_oracle.json`: boundaries with runs of collinear and doubled points, XORs of overlapping, nested, equal
 //! and disjoint areas, trims by lines, circles and nothing, and TRIM on a drawing (Quick mode, chosen edges, a locked layer,
 //! a hatch with nothing to cut it, an object that is no hatch).
 

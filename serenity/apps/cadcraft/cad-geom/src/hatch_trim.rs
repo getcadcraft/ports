@@ -7,6 +7,10 @@
 //! Errors are the JavaScript's codes: `outside` (the pick is not on the hatched area), `nocut` (no cutting edge splits the
 //! hatch there), `all` (nothing would be left: erase the hatch instead), `large`, `locked`.
 
+// Every index below is one made from the length of the same vector (a loop's `l.len() / 2` points, a vertex or edge id that
+// the code itself pushed), as in the JavaScript.
+#![allow(clippy::indexing_slicing)]
+
 use std::collections::HashMap;
 
 use cc_cad::Doc;
