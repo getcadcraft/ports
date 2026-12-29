@@ -1,6 +1,5 @@
 module,function,lines,apps
 addon-bodies-mc.js,addBody,27,modelcraft
-addon-bodies-mc.js,listBodies,14,modelcraft
 addon-bodies-mc.js,findOurs,5,modelcraft
 addon-bodies-mc.js,removeBodies,1,modelcraft
 addon-bodies-mc.js,placeBodies,1,modelcraft
@@ -38,7 +37,6 @@ decals-mc.js,decalsOn,18,modelcraft
 decals-mc.js,defTriangles,13,modelcraft
 decals-mc.js,decalItems,9,modelcraft
 decals-mc.js,decalMeshes,8,modelcraft
-decals-mc.js,toGeometry,7,modelcraft
 detail-swap.js,plantOf,47,modelcraft
 detail-swap.js,colorsKey,36,modelcraft
 detail-swap.js,fitMatrix,34,modelcraft
@@ -50,7 +48,6 @@ detail-swap.js,plant,9,modelcraft
 detail-swap.js,stageYears,7,modelcraft
 detail-swap.js,speciesFor,4,modelcraft
 engine-export.js,meshesOf,44,modelcraft
-engine-export.js,bodiesOf,11,modelcraft
 engine-export.js,writeCadFile,1,modelcraft
 engine-import.js,read1,17,modelcraft
 engine-import.js,keepSource,4,modelcraft
@@ -99,9 +96,7 @@ grid-bin-solid.js,checkShares,4,modelcraft
 grid-bin-solid.js,cellSpans,4,modelcraft
 grid-bin-solid.js,lineHidden,3,modelcraft
 grid-bin-solid.js,equalDividers,1,modelcraft
-grid-bin-solid.js,shares,1,modelcraft
 grid-bin-words.js,binWord,1,modelcraft
-group-bool.js,inputs,21,modelcraft
 group-bool.js,hasManifold,11,modelcraft
 group-bool.js,reaches,10,modelcraft
 group-bool.js,hasBoolean,8,modelcraft
@@ -187,14 +182,12 @@ mesh/modifiers.js,ref,38,modelcraft
 mesh/modifiers.js,facs,36,modelcraft
 mesh/modifiers.js,nearestOnTris,32,modelcraft
 mesh/modifiers.js,vnormals,12,modelcraft
-mesh/pattern-skin.js,dt,2,modelcraft
 mesh/pattern-skin.js,clampP,1,modelcraft
 mesh/plane-cut-tool.js,rayShown,43,modelcraft
 mesh/plane-cut-tool.js,sayCut,10,modelcraft
 mesh/plane-cut.js,splitFaces,56,modelcraft
 mesh/plane-cut.js,holed,38,modelcraft
 mesh/plane-cut.js,planeStatus,9,modelcraft
-mesh/plane-cut.js,distances,8,modelcraft
 mesh/plane-cut.js,faceSide,6,modelcraft
 mesh/plane-cut.js,copyWith,6,modelcraft
 mesh/plane-cut.js,planeCut,1,modelcraft
@@ -226,7 +219,6 @@ model.js,setMeshHooks,1,modelcraft
 model.js,setImageColors,1,modelcraft
 model.js,logHistory,1,modelcraft
 model.js,structuredLight,1,modelcraft
-model.js,snapJSON,1,modelcraft
 model.js,starterFrom,1,modelcraft
 model.js,cleanSplitRecord,1,modelcraft
 model.js,latticeOf,1,modelcraft
@@ -252,7 +244,6 @@ part-link-mc.js,placePackage,1,modelcraft
 photo-tools.js,photoTools,1,modelcraft
 picture-frame-solid.js,buttonSpots,58,modelcraft
 picture-frame-solid.js,builder,12,modelcraft
-picture-frame-solid.js,cuts,12,modelcraft
 picture-frame-solid.js,tooNear,11,modelcraft
 picture-frame-solid.js,buttonSolids,9,modelcraft
 picture-frame-solid.js,roundHull,8,modelcraft
@@ -340,7 +331,6 @@ shapes-shelf-nametag.js,tagPieces,1,modelcraft
 shapes-shelf-touch.js,touchDrag,1,modelcraft
 sheet-draw.js,parseCells,23,modelcraft
 sheet-draw.js,itemSvg,17,modelcraft
-sheet-draw.js,pasteCells,10,modelcraft
 sheet-draw.js,borderAt,8,modelcraft
 sheet-draw.js,cellSvg,7,modelcraft
 sheet-draw.js,arcPoint,6,modelcraft
@@ -349,7 +339,6 @@ sheet-draw.js,insertCol,5,modelcraft
 sheet-draw.js,segmentDist,5,modelcraft
 sheet-draw.js,moveDrawn,5,modelcraft
 sheet-draw.js,moveOnPage,5,modelcraft
-sheet-draw.js,arcPath,4,modelcraft
 sheet-draw.js,removeRow,4,modelcraft
 sheet-draw.js,removeCol,4,modelcraft
 sheet-draw.js,hitDraw,4,modelcraft
@@ -375,8 +364,6 @@ skp/legacy.js,annotationReader,82,modelcraft
 skp/legacy.js,insidePoint,23,modelcraft
 skp/legacy.js,textAnchor,13,modelcraft
 skp/read.js,loadLegacy,16,modelcraft
-skp/vff.js,readDim,25,modelcraft
-soft/field.js,paramsFor,3,modelcraft
 soft/formula.js,readFormula,124,modelcraft
 soft/formula.js,isReserved,2,modelcraft
 soft/formula.js,par,1,modelcraft
@@ -403,7 +390,6 @@ tool-tray-outlines.js,snapCorners,9,modelcraft
 tool-tray-outlines.js,orderCorners,7,modelcraft
 tool-tray-outlines.js,darkLevel,7,modelcraft
 tool-tray-outlines.js,paperCorners,6,modelcraft
-tool-tray-outlines.js,straighten,1,modelcraft
 tool-tray-outlines.js,sheetOutlines,1,modelcraft
 tool-tray-outlines.js,svgOutlines,1,modelcraft
 tool-tray-solid.js,rectCross,44,modelcraft
@@ -424,7 +410,6 @@ trace-frames.js,hasDrawing,44,modelcraft
 trace-frames.js,copyDrawing,38,modelcraft
 trace-frames.js,cleanTracings,18,modelcraft
 trace-frames.js,collectDrawing,12,modelcraft
-trace-frames.js,defaultWidth,11,modelcraft
 trace-frames.js,findFrame,9,modelcraft
 trace-frames.js,overBudget,8,modelcraft
 trace-frames.js,videoPlan,7,modelcraft

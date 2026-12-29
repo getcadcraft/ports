@@ -7,3 +7,15 @@ One CSV per application (`cadcraft`, `bimcraft`, `civilcraft`, `detailcraft`, `m
 `ledger-wave2.csv` records what port wave 2 decided for each row of the earlier (0.16.0) ModelCraft, DetailCraft, MarkupCraft and TakeoffCraft lists: `ported` (written, tested against the JavaScript run under node), `exists` (already in Rust under another name), `ui` (needs the browser) or `blocked` (stands on a named module that is not in the tree).
 
 Module-level table: `../port-worklist-all-apps-0.17.md` and `.csv`. The open work is tracked on getcadcraft.com/roadmap-issues (rows SP.20 to SP.28).
+
+## Port wave 3 (2026-12-28 to 2026-12-29)
+
+Wave 3 ported against the 0.17.0 releases; `ledger-wave3.csv` (4,532 rows: module, function, status, path or reason, slice) records
+what each slice decided: 3,975 `ported`, 82 `exists` (already in Rust under another name), 71 `ui`, 391 `blocked` on a named piece
+(OpenCascade, the manifold engine, the SMLib wasm engine, a file format reader not yet ported) and 13 left `todo`. Where two slices
+touched a row, the later slice's status stands, except that a `ported` row is never downgraded. After the wave the lists above were
+regenerated: 21,251 functions by name matching before, 16,450 after (PartCraft 7,262 to 5,784; BimCraft 5,879 to 4,988; shared 3,500
+to 2,738; CadCraft 2,320 to 1,803; CivilCraft 1,021 to 559; ModelCraft 458 to 443; DetailCraft 381 to 75). A name match proves no
+behaviour and a miss proves no gap: many of the rows still listed are methods, closures or functions under another name, and many
+rows in the ledger as `ported` were ported under a new name, so the lists are regenerated from names, not from the ledger.
+

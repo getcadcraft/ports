@@ -4,6 +4,15 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-29 — function-level port wave 3 (REPO.25)
+
+- `FP19.101`–`FP19.1399`: PartCraft CAM, sheet metal, kernel and B-rep readers, form, bodies, assemblies and hardware;
+  BimCraft walls, rooms, roofs, openings, views, MEP and cost; the shared NURBS, STEP, ACIS, SMLib, IFC fix-up and plants
+  modules; CadCraft rich text, tables, dynamic blocks and add-on files; DetailCraft's 0.17 Part model, connections,
+  clash and NC1; CivilCraft's landscape, power line, feature lines, site plan sets and earthwork, each tested against the
+  0.17.0 JavaScript. The status of every row is in `docs/missing-functions/ledger-wave3.csv`; the lists were regenerated
+  (21,251 functions by name matching before, 16,450 after).
+
 ## 2026-12-26 — documentation state pass
 
 - `DOCS.1`: the READMEs and status documents are brought to the post-merge 0.16.0 state (docs only, no code): the root
