@@ -29,10 +29,23 @@ fn sizes_of(v: &Value) -> StudSizes {
         m.insert(k, x);
     }
     let d = StudSizes::default();
-    let mut all: HashMap<String, f64> = [("kind", d.kind), ("nx", d.nx), ("ny", d.ny), ("plates", d.plates), ("fit", d.fit), ("bscale", d.bscale), ("pitch", d.pitch), ("plateh", d.plateh), ("studd", d.studd), ("studh", d.studh), ("swall", d.swall), ("hollow", d.hollow)]
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), *v))
-        .collect();
+    let mut all: HashMap<String, f64> = [
+        ("kind", d.kind),
+        ("nx", d.nx),
+        ("ny", d.ny),
+        ("plates", d.plates),
+        ("fit", d.fit),
+        ("bscale", d.bscale),
+        ("pitch", d.pitch),
+        ("plateh", d.plateh),
+        ("studd", d.studd),
+        ("studh", d.studh),
+        ("swall", d.swall),
+        ("hollow", d.hollow),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_string(), *v))
+    .collect();
     all.extend(m);
     StudSizes::from_map(&all)
 }
@@ -53,9 +66,24 @@ fn jpts2(v: &Value) -> (f64, f64, f64) {
 }
 fn check_plan(p: &StudPlan, w: &Value, at: &str) {
     let pairs = [
-        ("kind", p.kind), ("nx", p.nx), ("ny", p.ny), ("plates", p.plates), ("pitch", p.pitch), ("plateh", p.plateh), ("L", p.l), ("W", p.w),
-        ("H", p.h), ("wall", p.wall), ("roof", p.roof), ("fit", p.fit), ("studR", p.stud_r), ("studH", p.stud_h), ("tubeR", p.tube_r),
-        ("tubeRi", p.tube_ri), ("roofZ", p.roof_z), ("inset", p.inset),
+        ("kind", p.kind),
+        ("nx", p.nx),
+        ("ny", p.ny),
+        ("plates", p.plates),
+        ("pitch", p.pitch),
+        ("plateh", p.plateh),
+        ("L", p.l),
+        ("W", p.w),
+        ("H", p.h),
+        ("wall", p.wall),
+        ("roof", p.roof),
+        ("fit", p.fit),
+        ("studR", p.stud_r),
+        ("studH", p.stud_h),
+        ("tubeR", p.tube_r),
+        ("tubeRi", p.tube_ri),
+        ("roofZ", p.roof_z),
+        ("inset", p.inset),
     ];
     for (k, v) in pairs {
         assert!(close(v, f(&w[k])), "{at}: plan.{k}: {v} vs {}", w[k]);
@@ -75,7 +103,9 @@ fn check_shape(s: &Shape, w: &Value, at: &str) {
     }
     let chk: usize = s.faces.iter().enumerate().map(|(k, fa)| fa.iter().map(|v| v * (k % 97 + 1)).sum::<usize>() + fa.len()).sum();
     assert_eq!(chk as f64, f(&w["chk"]), "{at}: face checksum");
-    let faces_of = |v: &Value| -> Vec<Vec<usize>> { v.as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|x| f(x) as usize).collect()).collect() };
+    let faces_of = |v: &Value| -> Vec<Vec<usize>> {
+        v.as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|x| f(x) as usize).collect()).collect()
+    };
     let n = s.faces.len();
     assert_eq!(&s.faces[..3.min(n)], &faces_of(&w["fhead"])[..], "{at}: first faces");
     assert_eq!(&s.faces[n.saturating_sub(3)..], &faces_of(&w["ftail"])[..], "{at}: last faces");
@@ -110,7 +140,12 @@ fn stud_meshes_and_plans_match_js() {
         };
         if c["fn"] != "studBrick" {
             let pp = piece_plan(&sz);
-            assert!(close(pp.hole_r, f(&c["plan"]["holeR"])) && close(pp.hole_h, f(&c["plan"]["holeH"])) && close(pp.depth, f(&c["plan"]["depth"])), "{name}: piece plan");
+            assert!(
+                close(pp.hole_r, f(&c["plan"]["holeR"]))
+                    && close(pp.hole_h, f(&c["plan"]["holeH"]))
+                    && close(pp.depth, f(&c["plan"]["depth"])),
+                "{name}: piece plan"
+            );
         }
         check_plan(&plan, &c["plan"], name);
         check_shape(&shape, &c["shape"], name);
@@ -122,7 +157,12 @@ fn stud_sizes_match_js() {
     let o = oracle();
     for c in o["clamp"].as_array().unwrap() {
         // a JSON null is the JS's NaN / Infinity; a string is read as Number(string) does for plain numbers
-        let input: HashMap<String, f64> = c["in"].as_object().unwrap().iter().map(|(k, x)| (k.clone(), if let Some(t) = x.as_str() { t.parse::<f64>().unwrap_or(f64::NAN) } else { f(x) })).collect();
+        let input: HashMap<String, f64> = c["in"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, x)| (k.clone(), if let Some(t) = x.as_str() { t.parse::<f64>().unwrap_or(f64::NAN) } else { f(x) }))
+            .collect();
         let id = c["id"].as_str().unwrap();
         let got = stud_clamp_sizes(id, &input).unwrap();
         same_map(&got, &c["out"], &format!("clamp {id} {}", c["in"]));

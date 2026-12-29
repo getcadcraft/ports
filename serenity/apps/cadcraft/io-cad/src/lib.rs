@@ -35,6 +35,8 @@ pub mod addons_file;
 pub mod attrs;
 pub mod backupfile;
 mod cc_chunks;
+pub mod cvt_eps;
+pub mod cvt_svg;
 pub mod docx_place;
 pub mod docx_read;
 pub mod dwg_import;
