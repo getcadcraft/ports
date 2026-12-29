@@ -469,15 +469,15 @@ fn in_list(v: Option<&Value>, l: &[&str]) -> bool {
 }
 
 /// `readStart(f, g, c)` (0.13 MW.6): where an extrude starts. Written back only when used, so an old part reads back
-/// the same. A start from a face is refused for a revolve (not read here: no revolve caller in 0.14.0).
-fn read_start(f: &Value, g: &mut Value, c: &Ctx, name: &str) -> Result<(), String> {
+/// the same. A start from a face is refused for a revolve; `open` (a Hole): From a face may wait for its face.
+pub(crate) fn read_start(f: &Value, g: &mut Value, c: &Ctx, name: &str, revolve: bool, open: bool) -> Result<(), String> {
     let start = f.get("start");
     if start.is_none() || matches!(start, Some(Value::Null)) || jv::is_str(start, "sketch") {
         return Ok(());
     }
     let bad = |key: &str| t(key, &[("name", F::from(name))]);
     let Some(s) = start.and_then(Value::as_str) else { return Err(bad("model.file.bad.the_start")) };
-    if s != "offset" && s != "face" {
+    if s != "offset" && !(s == "face" && !revolve) {
         return Err(bad("model.file.bad.the_start"));
     }
     if let Some(off) = f.get("startOffset")
@@ -489,9 +489,28 @@ fn read_start(f: &Value, g: &mut Value, c: &Ctx, name: &str) -> Result<(), Strin
     if s == "offset" {
         let off = f.get("startOffset").and_then(Value::as_f64).unwrap_or(0.0);
         jv::set(g, "startOffset", jv::num(off));
-    } else {
+    } else if !open || !jv::nullish(f.get("startFace")) {
         let sf = wrap(read_plane(f.get("startFace"), c, true), "model.file.in.its_start_face", name)?;
         jv::set(g, "startFace", sf);
+    }
+    Ok(())
+}
+
+/// hole-shape.js `readHoleShape(f, g, need)` (0.15 MW.649): the Print shape of a Hole. Written only when set.
+fn read_hole_shape(f: &Value, g: &mut Value, name: &str) -> Result<(), String> {
+    let used = |k: &str| !jv::nullish(f.get(k));
+    let need = |cond: bool| if cond { Ok(()) } else { Err(err("holeshape.file.bad", name)) };
+    need(!used("printShape") || in_list(f.get("printShape"), &["round", "teardrop", "flatroof", "auto"]))?;
+    need(!used("roofTip") || num(f.get("roofTip"), 60.0, 120.0))?;
+    need(!used("roundUpTo") || num(f.get("roundUpTo"), 1e-6, 1e6))?;
+    if !used("printShape") || jv::is_str(f.get("printShape"), "round") {
+        return Ok(());
+    }
+    jv::set(g, "printShape", f.get("printShape").cloned().unwrap_or(Value::Null));
+    for k in ["roofTip", "roundUpTo"] {
+        if used(k) {
+            jv::set(g, k, f.get(k).cloned().unwrap_or(Value::Null));
+        }
     }
     Ok(())
 }
@@ -584,8 +603,19 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
             need(in_list(f.get("op"), &OPS), "model.file.bad.the_operation")?;
             need(in_list(f.get("orient"), &ORIENTS), "model.file.bad.the_orientation")?;
             need(num(Some(&or0(f.get("scale"), 1.0)), 1e-3, 1e3), "model.file.bad.the_end_scale")?;
-            let path =
-                wrap(list(f.get("path"), 200, "model.file.list.the_path", &mut |p| path_item(Some(p), c)), "model.file.in.its_path", name)?;
+            need(f.get("twist").is_none() || num(f.get("twist"), -3600.0, 3600.0), "model.file.bad.the_twist")?; // 0.14 MW.226
+            need(
+                f.get("helix").is_none()
+                    || f.get("helix").and_then(Value::as_str).is_some_and(|h| c.types.get(h).map(String::as_str) == Some("helix")),
+                "model.file.bad.the_helix_path",
+            )?; // 0.14 MW.536
+            let path = wrap(
+                list(f.get("path"), 200, "model.file.list.the_path", &mut |p| {
+                    if p.get("curve").is_some_and(Value::is_string) { read_curve_item(p) } else { path_item(Some(p), c) }
+                }),
+                "model.file.in.its_path",
+                name,
+            )?;
             let bin = opt(f.get("binormal"), &dirf, "model.file.in.its_direction", name)?;
             let guide = opt(
                 f.get("guide"),
@@ -603,6 +633,24 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 ("scale", or0(f.get("scale"), 1.0)),
             ] {
                 jv::set(g, k, v);
+            }
+            if jv::truthy(f.get("twist")) {
+                jv::set(g, "twist", f.get("twist").cloned().unwrap_or(Value::Null)); // written only when used
+            }
+            need(f.get("taper").is_none() || num(f.get("taper"), -89.0, 89.0), "model.file.bad.the_taper_angle")?;
+            if jv::truthy(f.get("taper")) {
+                jv::set(g, "taper", f.get("taper").cloned().unwrap_or(Value::Null)); // 0.16 MW.1263
+            }
+            if jv::truthy(f.get("helix")) {
+                jv::set(g, "helix", f.get("helix").cloned().unwrap_or(Value::Null)); // 0.14 MW.536
+            }
+            need(f.get("profileAt").is_none() || in_list(f.get("profileAt"), &["drawn", "start"]), "model.file.bad.the_orientation")?;
+            need(f.get("profileTurn").is_none() || num(f.get("profileTurn"), -360.0, 360.0), "model.file.bad.the_twist")?;
+            if jv::is_str(f.get("profileAt"), "start") {
+                jv::set(g, "profileAt", "start".into()); // MW.1662
+                if jv::truthy(f.get("profileTurn")) {
+                    jv::set(g, "profileTurn", f.get("profileTurn").cloned().unwrap_or(Value::Null));
+                }
             }
             Ok(true)
         }
@@ -668,7 +716,16 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
             need(f.get("offset").is_none() || num(f.get("offset"), -1e6, 1e6), "model.file.bad.the_offset")?;
             need(f.get("depth2").is_none() || num(f.get("depth2"), 1e-6, 1e6), "model.file.bad.the_second_depth")?;
             need(f.get("taper").is_none() || num(f.get("taper"), -89.0, 89.0), "model.file.bad.the_taper_angle")?;
+            need(jv::nullish(f.get("taper2")) || num(f.get("taper2"), -89.0, 89.0), "model.file.bad.the_taper_angle")?; // 0.14 MW.341
             need(f.get("twist").is_none() || num(f.get("twist"), -3600.0, 3600.0), "model.file.bad.the_twist")?;
+            let edges_ok = match f.get("taperEdges") {
+                None => true,
+                Some(Value::Array(a)) => {
+                    a.len() <= 500 && a.iter().all(|id| id.as_str().is_some_and(|s| !s.is_empty() && js::len16(s) <= 64))
+                }
+                _ => false,
+            };
+            need(edges_ok, "model.file.bad.the_taper_edges")?;
             need(f.get("depthSq").is_none() || f.get("depthSq").is_some_and(Value::is_boolean), "model.file.bad.the_direction")?;
             let regions_ok = match f.get("regions") {
                 None | Some(Value::Null) => true,
@@ -685,8 +742,38 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 Some(Value::Array(a)) => Value::Array(a.iter().map(|p| arr_copy(Some(p))).collect()),
                 _ => Value::Null,
             };
-            let dir = opt(f.get("dir"), &|a| read_dir(a, c, true), "model.file.in.its_direction", name)?;
+            let dir = opt(
+                f.get("dir"),
+                &|a| {
+                    let kind = a.filter(|x| jv::truthy(Some(x))).map(|x| x.get("kind"));
+                    if kind.is_some_and(|k| jv::is_str(k, "normal")) {
+                        let mut o = jv::obj(vec![("kind", "normal".into())]);
+                        if let Some(fc) = a.and_then(|x| x.get("face")).filter(|x| jv::truthy(Some(x))) {
+                            jv::set(&mut o, "face", face_ref(Some(fc), c)?);
+                        }
+                        Ok(o)
+                    } else if kind.is_some_and(|k| jv::is_str(k, "points")) {
+                        let mut o = jv::obj(vec![("kind", "points".into())]);
+                        for k in ["a", "b"] {
+                            if let Some(p) = a.and_then(|x| x.get(k)).filter(|x| jv::truthy(Some(x))) {
+                                jv::set(&mut o, k, point_ref(Some(p), c)?);
+                            }
+                        }
+                        Ok(o)
+                    } else {
+                        read_dir(a, c, true)
+                    }
+                },
+                "model.file.in.its_direction",
+                name,
+            )?;
             let depth_sq = if jv::truthy(f.get("dir")) { jv::is_true(f.get("depthSq")) } else { false };
+            let mut seen: Vec<Value> = Vec::new();
+            for e in jv::arr(f.get("taperEdges")) {
+                if !seen.contains(e) {
+                    seen.push(e.clone());
+                }
+            }
             let extra = [
                 ("upto", upto, Value::Null),
                 ("vertex", vertex, Value::Null),
@@ -694,17 +781,20 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 ("two", jv::is_true(f.get("two")).into(), false.into()),
                 ("depth2", or0(f.get("depth2"), 10.0), jv::num(10.0)),
                 ("taper", or0(f.get("taper"), 0.0), jv::num(0.0)),
+                ("taper2", f.get("taper2").cloned().unwrap_or(Value::Null), Value::Null),
                 ("regions", regions, Value::Null),
                 ("twist", or0(f.get("twist"), 0.0), jv::num(0.0)),
                 ("dir", dir, Value::Null),
                 ("depthSq", depth_sq.into(), false.into()),
+                ("taperEdges", Value::Array(seen), Value::Array(vec![])),
             ];
             for (k, v, d) in extra {
                 if jv::stringify(&v) != jv::stringify(&d) {
                     jv::set(g, k, v);
                 }
             }
-            read_start(f, g, c, name)?;
+            read_start(f, g, c, name, false, false)?;
+            crate::design_features::read_thin(f, g)?;
             Ok(true)
         }
         "hole" => {
@@ -714,7 +804,8 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 "model.file.bad.the_countersink_angle",
             )?;
             need(
-                f.get("size").is_none() || f.get("size").and_then(Value::as_str).is_some_and(|s| iso_coarse(s).is_some()),
+                f.get("size").is_none()
+                    || f.get("size").and_then(Value::as_str).is_some_and(|s| crate::threads_inch::hole_thread(s).is_some()),
                 "model.file.bad.the_thread_size",
             )?;
             need(jv::nullish(f.get("threadDepth")) || num(f.get("threadDepth"), 1e-6, 1e6), "model.file.bad.the_thread_depth")?;
@@ -726,12 +817,34 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 jv::set(g, "size", nn("size", "M6".into()));
                 jv::set(g, "threadDepth", nn("threadDepth", Value::Null));
             }
+            crate::design_features::read_hole_screw(f, g, c)?;
+            read_hole_shape(f, g, name)?; // 0.15 MW.649: the Print shape
+            read_start(f, g, c, name, false, true)?; // MW.1754
             Ok(true)
         }
         "chamfer" => {
-            need(f.get("mode").is_none() || in_list(f.get("mode"), &["equal", "two", "angle"]), "model.file.bad.the_chamfer_type")?;
+            need(
+                f.get("mode").is_none() || in_list(f.get("mode"), &["equal", "two", "angle", "corner"]),
+                "model.file.bad.the_chamfer_type",
+            )?;
             need(f.get("d2").is_none() || num(f.get("d2"), 1e-6, 1e5), "model.file.bad.the_second_distance")?;
             need(f.get("angle").is_none() || num(f.get("angle"), 1e-3, 89.999), "model.file.bad.the_angle")?;
+            need(f.get("cornerCut").is_none() || in_list(f.get("cornerCut"), &["flat", "miter"]), "model.file.bad.the_chamfer_type")?;
+            if jv::truthy(f.get("cornerCut")) && !jv::is_str(f.get("mode"), "corner") {
+                jv::set(g, "cornerCut", f.get("cornerCut").cloned().unwrap_or(Value::Null)); // MW.1623
+            }
+            if jv::is_str(f.get("mode"), "corner") {
+                // MW.769: one distance, or three (d, d2, d3)
+                jv::set(g, "mode", "corner".into());
+                need(f.get("three").is_none() || f.get("three").is_some_and(Value::is_boolean), "model.file.bad.the_chamfer_type")?;
+                if jv::truthy(f.get("three")) {
+                    need(num(f.get("d2"), 1e-6, 1e5) && num(f.get("d3"), 1e-6, 1e5), "model.file.bad.the_second_distance")?;
+                    jv::set(g, "three", true.into());
+                    jv::set(g, "d2", f.get("d2").cloned().unwrap_or(Value::Null));
+                    jv::set(g, "d3", f.get("d3").cloned().unwrap_or(Value::Null));
+                }
+                return Ok(true);
+            }
             if jv::truthy(f.get("mode")) && !jv::is_str(f.get("mode"), "equal") {
                 let d2 = f.get("d2").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| g.get("d").cloned().unwrap_or(Value::Null));
                 jv::set(g, "mode", f.get("mode").cloned().unwrap_or(Value::Null));
@@ -742,6 +855,25 @@ pub fn read_design(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
             Ok(true)
         }
         "fillet" => {
+            need(jv::nullish(f.get("by")) || jv::is_str(f.get("by"), "width"), "model.file.bad.the_size_by")?;
+            if !jv::nullish(f.get("full")) {
+                // MW.891: a Full round: the faces it takes (radius worked out, not typed)
+                need(!jv::is_str(f.get("by"), "width") && jv::nullish(f.get("r2")), "model.file.bad.full_round_with")?;
+                let faces = wrap(
+                    list(f.get("full"), 500, "model.file.list.the_face_list", &mut |r| face_ref(Some(r), c)),
+                    "model.file.in.its_faces",
+                    name,
+                )?;
+                jv::set(g, "full", faces);
+                return Ok(true);
+            }
+            if jv::is_str(f.get("by"), "width") {
+                need(num(f.get("w"), 1e-6, 1e5), "model.file.bad.the_width")?;
+                need(jv::nullish(f.get("r2")), "model.file.bad.width_and_end_radius")?;
+                jv::set(g, "by", "width".into());
+                jv::set(g, "w", f.get("w").cloned().unwrap_or(Value::Null));
+                return Ok(true);
+            }
             need(jv::nullish(f.get("r2")) || num(f.get("r2"), 1e-6, 1e5), "model.file.bad.the_end_radius")?;
             if jv::as_num(f.get("r2")).is_some() {
                 jv::set(g, "r2", f.get("r2").cloned().unwrap_or(Value::Null));
