@@ -140,6 +140,8 @@ pub struct Inst {
     /// 0.16: the placement's read-only IFC data (cleanIfcData).
     pub ifc: Option<IfcData>,
     pub rule: Option<Rule>,
+    /// 0.14 MW.470: the Outliner folder the placement is filed in (an id of `Model::folders`); it only orders the list.
+    pub folder: Option<String>,
 }
 impl Inst {
     pub fn new(def: String, m: crate::vec::M4) -> Self {
@@ -155,6 +157,7 @@ impl Inst {
             ifc_status: None,
             ifc: None,
             rule: None,
+            folder: None,
         }
     }
 }

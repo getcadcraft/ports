@@ -10,7 +10,7 @@ use crate::def::{Def, e_add, f_add, find_vert_eps, nid, v_add};
 use crate::file::to_number;
 use crate::js;
 use crate::model::{Model, place};
-use crate::vec::{M4, P3, apply, cross, mmul, mul, norm, sub, translation};
+use crate::vec::{M4, P3, add, apply, cross, mmul, mul, norm, sub, translation};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -119,6 +119,77 @@ pub struct Frame {
     pub image: String,
     pub delay_ms: f64,
 }
+/// A picture to make a board of: its image id, the image's average color, and its delay.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewFrame {
+    pub image: String,
+    pub avg: Option<String>,
+    pub delay_ms: f64,
+}
+/// The default `words` of `buildTracing`: the kind and the frame number (nothing for a name: it is trimmed away).
+pub fn default_words(kind: &str, fills: &[(&str, &str)]) -> String {
+    let n = fills.iter().find(|(k, _)| *k == "n").map_or("", |(_, v)| *v);
+    format!("{kind} {n}")
+}
+/// `buildTracing(m, { name, frames, w, h, width, axes, loop, words })` (call inside `Model::change`: one undo step): the boards. `frames`: the pictures,
+/// `w` × `h` their pixels, `width` the board's width in model units. Frames after the first start hidden, so the model outside tracing shows one clean
+/// picture. `words(kind, fills)` gives the folder, frame and picture names (`folder` {name}, `frame` {n}, `picture` {name}). → the record for the list.
+#[allow(clippy::too_many_arguments)]
+pub fn build_tracing(
+    m: &mut Model,
+    name: &str,
+    frames: &[NewFrame],
+    w: f64,
+    h: f64,
+    width: f64,
+    axes: &Axes,
+    loop_count: Option<f64>,
+    words: &dyn Fn(&str, &[(&str, &str)]) -> String,
+) -> crate::Res<Tracing> {
+    let wd = width;
+    let ht = (width * h) / w;
+    let (u, v, n) = (axes.u, axes.v, axes.n);
+    // a level board lies centered on the ground; an upright one stands on it
+    let o = if n[2].abs() > 0.999 {
+        add(mul(u, -wd / 2.0), mul(v, -ht / 2.0))
+    } else {
+        add(mul(u, -wd / 2.0), if v[2].abs() > 1e-9 { [0.0, 0.0, 0.0] } else { mul(v, -ht / 2.0) })
+    };
+    let fid = m.add_folder(&words("folder", &[("name", name)]), None)?;
+    let digits = 2usize.max(frames.len().to_string().len());
+    let mut out: Vec<Frame> = Vec::new();
+    for (i, f) in frames.iter().enumerate() {
+        let no = format!("{:0>digits$}", i + 1);
+        let tag = m.add_tag(&format!("{name}: {}", words("frame", &[("n", &no)])));
+        let fd = m.new_def("group", Some(&tag));
+        let pd = m.new_def("group", Some(&words("picture", &[("name", &tag)])));
+        let pts = [o, add(o, mul(u, wd)), add(add(o, mul(u, wd)), mul(v, ht)), add(o, mul(v, ht))];
+        let paint = crate::paint::image_paint_fit(&f.image, &pts, &[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], n, f.avg.as_deref());
+        {
+            let d = m.defs.get_mut(&pd).ok_or_else(|| crate::error::msg("m3d.folder.gone"))?;
+            let ids: Vec<f64> = pts.iter().map(|p| v_add(d, *p)).collect();
+            f_add(d, vec![ids], paint, None, false);
+        }
+        let pic = {
+            let d = m.defs.get_mut(&fd).ok_or_else(|| crate::error::msg("m3d.folder.gone"))?;
+            place(d, &pd, &translation([0.0, 0.0, 0.0]))
+        };
+        m.set_folder(&fd, &[pic], Some(&fid))?;
+        let iid = {
+            let r = m.root_mut().ok_or_else(|| crate::error::msg("m3d.folder.gone"))?;
+            place(r, &fd, &translation([0.0, 0.0, 0.0]))
+        };
+        if let Some(i) = m.root_mut().and_then(|r| r.insts.get_mut(iid)) {
+            i.tag = Some(tag.clone());
+        }
+        if i > 0 {
+            m.set_tag_hidden(&tag, true);
+        }
+        out.push(Frame { tag, pic: pd, image: f.image.clone(), delay_ms: f.delay_ms });
+    }
+    Ok(Tracing { name: name.to_string(), w, h, loop_count, folder: Some(fid), o, u, v, width: wd, height: ht, frames: out })
+}
+
 /// Where a frame is: the placement of its group at the top level, the group's definition, and the placement of the picture in it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
