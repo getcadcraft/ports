@@ -6,7 +6,7 @@
 //! The mesh and boolean engine is `cc_io_ifc::geo` (geo-mesh.js, geo-bool.js) on the manifold port; the JavaScript's `w.api.geometry(mid)` is a
 //! fresh [`Geometry`] over the file for each call here.
 //!
-//! Not ported: `followSleeves` (sleeves-model.js, which stands on the MEP run layout) is not run: a model that holds sleeves refuses with an error
+//! `followSleeves` (sleeves-model.js) is draw/sleeves_model.rs; before 0.17 wave 4 it refused a model that held sleeves, with an error
 //! (see [`follow_sleeves`]); `addDerivedSync` (a hook list for family-cuts.js) is [`add_derived_sync`], a no-op list holder.
 
 use std::cell::{Cell, RefCell};
@@ -1677,15 +1677,9 @@ pub fn cut_volumes(w: &mut W<'_>, list: &[Id]) -> R<Vec<(Id, CutVolume)>> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the sync
-/// `followSleeves(w)` (sleeves-model.js): a model that holds sleeves is refused here, because putting them on their runs again stands on the MEP run
-/// layout, which this port does not run for cutters; a model without sleeves goes through.
+/// `followSleeves(w)` (sleeves-model.js, draw/sleeves_model.rs): every sleeve put on its run again, or flagged.
 fn follow_sleeves(w: &mut W<'_>) -> R<()> {
-    for id in w.ids("IFCGROUP") {
-        if w.read_pset(id, "CadCraft_Sleeve")?.is_some() {
-            return Err(JsErr("followSleeves is not ported (sleeves-model.js)".into()));
-        }
-    }
-    Ok(())
+    crate::draw::sleeves_model::follow_sleeves(w)
 }
 /// What `syncCutters(w)` made.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

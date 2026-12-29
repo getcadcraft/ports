@@ -74,6 +74,7 @@ pub mod sheet_content_read;
 pub mod sheetjob;
 pub mod skeleton;
 pub mod slabs;
+pub mod sleeves_model;
 pub mod solids_model;
 pub mod solids_recipe;
 pub mod solids_shape;
