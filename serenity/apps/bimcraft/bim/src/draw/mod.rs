@@ -86,4 +86,8 @@ pub mod wall_stack_ops;
 pub mod wall_taper;
 pub mod wall_write;
 pub mod walls;
+pub mod walls_curve_fit;
+pub mod walls_cut;
+pub mod walls_draw;
+pub mod walls_hold;
 pub mod writer;
