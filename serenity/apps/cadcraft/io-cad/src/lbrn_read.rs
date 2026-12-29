@@ -949,7 +949,7 @@ pub struct LbrnPicture {
 /// `atob` after the spaces are gone (the forgiving base64 of the web platform); None where it throws.
 fn atob(data: &str) -> Option<Vec<u8>> {
     let mut d: Vec<u8> = data.bytes().collect();
-    if d.len() % 4 == 0 {
+    if d.len().is_multiple_of(4) {
         for _ in 0..2 {
             if d.last() == Some(&b'=') {
                 d.pop();

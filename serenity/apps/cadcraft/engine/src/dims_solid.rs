@@ -106,7 +106,7 @@ pub fn local_features(def: &Def) -> Vec<LocalFeature> {
         }
         let (Some(a), Some(b)) = (def.verts.get(e.a), def.verts.get(e.b)) else { continue };
         for v in [e.a, e.b] {
-            if !ends.iter().any(|x| *x == v) {
+            if !ends.contains(&v) {
                 ends.push(v);
             }
         }

@@ -1123,10 +1123,14 @@ pub struct Change {
     pub a1: P,
     pub b1: P,
 }
+/// Are two walls joined? (the JS's `joined` callback)
+pub type Joined<'a> = dyn Fn(&Value, &Value) -> bool + 'a;
+/// A wall that moved: its id and its two ends.
+pub type Moved = (Value, P, P);
 /// `followMoves(changes, walls, joined)`: the other walls joined to moved walls follow. → (id, a, b) of each wall that moved.
-pub fn follow_moves(changes: &[Change], walls: &[WallLine], joined: Option<&dyn Fn(&Value, &Value) -> bool>) -> Vec<(Value, P, P)> {
+pub fn follow_moves(changes: &[Change], walls: &[WallLine], joined: Option<&Joined<'_>>) -> Vec<Moved> {
     let key = |v: &Value| v.to_string();
-    let mut out: Vec<(Value, P, P)> = Vec::new();
+    let mut out: Vec<Moved> = Vec::new();
     let user: HashSet<String> = changes.iter().map(|c| key(&c.id)).collect();
     // a Map keyed by id: a later wall of the same id replaces the earlier one in its place
     let mut by_id: Vec<(String, WallLine)> = Vec::new();

@@ -260,11 +260,8 @@ fn to_i32(v: Option<&Value>) -> i32 {
 pub fn mesh_item_faces(item: &Value, k: f64) -> Vec<Face> {
     let mut faces: Vec<Face> = Vec::new();
     let m = item.get("mesh");
-    let v: Vec<f64> = m
-        .and_then(|m| m.get("vertices"))
-        .and_then(Value::as_array)
-        .map(|a| a.iter().map(|x| js::to_number(x)).collect())
-        .unwrap_or_default();
+    let v: Vec<f64> =
+        m.and_then(|m| m.get("vertices")).and_then(Value::as_array).map(|a| a.iter().map(js::to_number).collect()).unwrap_or_default();
     let nv = v.len() / 3;
     let at = |i: usize| -> V3 {
         let g = |o: usize| v.get(3 * i + o).copied().unwrap_or(f64::NAN) * k;

@@ -152,9 +152,11 @@ fn de_boor(c: &Hom, u: f64) -> Hc {
             let a = if den == 0.0 { 0.0 } else { (u - kn(i)) / den };
             let (Some(prev), Some(cur)) = (d.get(j - 1).copied(), d.get(j).copied()) else { continue };
             if let Some(slot) = d.get_mut(j) {
-                for k in 0..3 {
-                    slot[k] = (1.0 - a) * prev[k] + a * cur[k];
+                let mut o = [0.0; 3];
+                for ((o, p), c) in o.iter_mut().zip(prev).zip(cur) {
+                    *o = (1.0 - a) * p + a * c;
                 }
+                *slot = o;
             }
         }
     }
@@ -170,8 +172,8 @@ fn derived(c: &Hom) -> Option<Hom> {
         let den = c.knots.get(i + p + 1).copied().unwrap_or(f64::NAN) - c.knots.get(i + 1).copied().unwrap_or(f64::NAN);
         let (a, b) = (c.ctrl.get(i).copied().unwrap_or([f64::NAN; 3]), c.ctrl.get(i + 1).copied().unwrap_or([f64::NAN; 3]));
         let mut r = [0.0; 3];
-        for k in 0..3 {
-            r[k] = if den == 0.0 { 0.0 } else { p as f64 * (b[k] - a[k]) / den };
+        for ((r, a), b) in r.iter_mut().zip(a).zip(b) {
+            *r = if den == 0.0 { 0.0 } else { p as f64 * (b - a) / den };
         }
         q.push(r);
     }

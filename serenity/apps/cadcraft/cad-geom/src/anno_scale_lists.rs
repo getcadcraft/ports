@@ -363,7 +363,7 @@ pub enum Shown {
     /// as it is
     Same,
     /// a copy sized for the viewport's scale
-    Resized(Entity),
+    Resized(Box<Entity>),
     /// not shown
     Hidden,
 }
@@ -386,7 +386,7 @@ impl AnnoView<'_> {
                 return Shown::Same;
             }
             if clean_scale_list(e.extra.get("asl")).is_some_and(|l| l.iter().any(|x| same_scale(*x, n))) {
-                return Shown::Resized(resized(e, own, n));
+                return Shown::Resized(Box::new(resized(e, own, n)));
             }
             return if self.all { Shown::Same } else { Shown::Hidden };
         }

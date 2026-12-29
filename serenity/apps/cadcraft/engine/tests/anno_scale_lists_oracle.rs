@@ -123,7 +123,7 @@ fn anno_scale_lists_match() {
             .collect();
         json!({ "model": apply(&model), "vp": vp,
             "noKey": [Value::Null, json!(anno_vp_key(multi, Some(1), 0.0)), json!(anno_vp_key(multi, None, 1.0)), json!(anno_vp_key(multi, Some(4), 2.0).map(|(i, s)| json!({ "id": i, "s": s })))],
-            "vs": [Value::Null, json!(viewport_scale(&*doc, Some(999), 0.02, None)), json!(viewport_scale(doc, Some(999), -1.0, None)), json!(viewport_scale(doc, Some(999), 1e-9, None)), json!(viewport_scale(doc, None, 0.02, None))] })
+            "vs": [Value::Null, json!(viewport_scale(doc, Some(999), 0.02, None)), json!(viewport_scale(doc, Some(999), -1.0, None)), json!(viewport_scale(doc, Some(999), 1e-9, None)), json!(viewport_scale(doc, None, 0.02, None))] })
     };
     let edit = |r: Result<ScaleEdit, cc_cad::DocError>, add: bool| -> Value {
         match r.unwrap() {
@@ -151,7 +151,7 @@ fn anno_scale_lists_match() {
             SetAnno::Scale => json!({ "error": "scale" }),
             SetAnno::Done { changed, from, to } => json!({ "ok": true, "changed": changed, "from": from, "to": to }),
         };
-        let name = format!("setAnnoScale {}", if to == 1e6 { "1000000".to_string() } else { format!("{to}") }.replace("NaN", "NaN"));
+        let name = format!("setAnnoScale {}", if to == 1e6 { "1000000".to_string() } else { format!("{to}") });
         check(&doc, &multi, &name, r);
     }
     check(&doc, &multi, "query1", query(&doc, &multi));
