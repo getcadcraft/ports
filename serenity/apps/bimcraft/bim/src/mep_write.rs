@@ -1436,11 +1436,47 @@ pub struct PlannedRun {
     pub run: Run,
     pub lay: crate::mep_layout::LayRun,
     pub breaks: Vec<crate::mep_spools::SpoolBreak>,
+    /// the run laid out as `layoutFit` falls back to (`noFit`: sized from the run, not from the fittings table)
+    fallback: crate::mep_layout::LayRun,
 }
 
 /// `planLayout`'s preparation of one run: `{ ...r, sec: sectionOf(r), verts: runVertices(r) }` (weld cuts and breaks start empty).
 pub fn plan_run(r: &Run, reg: Option<&SpecRegistry>) -> PlannedRun {
-    PlannedRun { run: r.clone(), lay: crate::mep_layout::LayRun::from_run(r, reg), breaks: Vec::new() }
+    let mut run = r.clone();
+    run.no_fit = false;
+    let lay = crate::mep_layout::LayRun::from_run(&run, reg);
+    let fallback = crate::mep_layout::LayRun::from_run_fit(&run, reg, run.catalogue == Some(true), true);
+    PlannedRun { run, lay, breaks: Vec::new(), fallback }
+}
+
+/// `layoutFit(runs)`: `mepLayout`, with the fall-back for a fittings table: where a leg is too short for the table's lengths, the runs that
+/// meet there are sized from the run again (`noFit`), rather than the whole level refused.
+fn layout_fit_of(prs: &mut [PlannedRun]) -> crate::mep_layout::LayoutResult {
+    for p in prs.iter_mut() {
+        p.run.no_fit = false;
+    }
+    loop {
+        let l = layout_of(prs);
+        let Some(d) = l.detail.as_ref().filter(|_| l.error == Some("mep.err.short")) else { return l };
+        let mut near: Vec<String> = vec![d.run.clone()];
+        for f in &d.fits {
+            near.extend(f.other.iter().cloned());
+            near.extend(f.other2.iter().cloned());
+        }
+        let mut any = false;
+        for p in prs.iter_mut() {
+            if near.contains(&p.lay.guid) && !p.run.no_fit && (p.lay.has_table() || p.lay.catalogue) {
+                p.run.no_fit = true;
+                let weld_cuts = std::mem::take(&mut p.lay.weld_cuts);
+                p.lay = p.fallback.clone();
+                p.lay.weld_cuts = weld_cuts;
+                any = true;
+            }
+        }
+        if !any {
+            return l;
+        }
+    }
 }
 
 fn layout_of(prs: &[PlannedRun]) -> crate::mep_layout::LayoutResult {
@@ -1497,7 +1533,7 @@ pub fn refuse_layout(l: &crate::mep_layout::LayoutResult) -> Option<LayoutRefusa
 /// and its welds fall (its layout input's `weld_cuts` and the run's `breaks` are set), then laid out again with the
 /// cuts. Refuses on a layout error.
 pub fn plan_layout(prs: &mut [PlannedRun]) -> Result<crate::mep_layout::LayoutResult, LayoutRefusal> {
-    let mut l = layout_of(prs);
+    let mut l = layout_fit_of(prs);
     if let Some(r) = refuse_layout(&l) {
         return Err(r);
     }
@@ -1758,6 +1794,9 @@ fn default_run(guid: &str, kind: &str) -> Run {
         open_why: String::new(),
         open_why_set: false,
         field_welds: Vec::new(),
+        catalogue: None,
+        junction_set: false,
+        no_fit: false,
         parts: Vec::new(),
     }
 }
@@ -2953,6 +2992,9 @@ mod tests {
             open_why: String::new(),
             open_why_set: false,
             field_welds: Vec::new(),
+            catalogue: None,
+            junction_set: false,
+            no_fit: false,
             parts: Vec::new(),
         }
     }

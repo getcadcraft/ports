@@ -297,7 +297,7 @@ pub struct LayRun {
 impl LayRun {
     /// `planLayout`'s preparation of one run: `{ ...r, sec: sectionOf(r), verts: runVertices(r) }`.
     pub fn from_run(r: &Run, reg: Option<&SpecRegistry>) -> LayRun {
-        LayRun::from_run_fit(r, reg, false, false)
+        LayRun::from_run_fit(r, reg, r.catalogue == Some(true), r.no_fit)
     }
     /// The same with the run's `catalogue` mark and its `noFit` fallback (the bend of a run that fell back is the spec's factor again).
     pub fn from_run_fit(r: &Run, reg: Option<&SpecRegistry>, catalogue: bool, no_fit: bool) -> LayRun {
@@ -1343,6 +1343,9 @@ mod tests {
             open_why: String::new(),
             open_why_set: false,
             field_welds: Vec::new(),
+            catalogue: None,
+            junction_set: false,
+            no_fit: false,
             parts: Vec::new(),
         }
     }

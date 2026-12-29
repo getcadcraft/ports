@@ -796,6 +796,41 @@ impl<'a> W<'a> {
         }
         Ok(Some(out))
     }
+    /// `Object.entries(readPset(id, name))`: the same rows in the file's own order (a later row of a name replaces the value, the place stays).
+    pub fn read_pset_rows(&mut self, id: Id, name: &str) -> R<Option<Vec<(String, P)>>> {
+        let Some((_, _, l)) = self.def_named(id, name)? else { return Ok(None) };
+        let mut out: Vec<(String, P)> = Vec::new();
+        for h in l.a("HasProperties").hrefs() {
+            if let Some(p) = self.line(h)?
+                && p.get("Name").is_some_and(JV::truthy)
+            {
+                let (k, v) = (p.a("Name").val().string(), p.a("NominalValue").val());
+                match out.iter_mut().find(|(n, _)| *n == k) {
+                    Some(slot) => slot.1 = v,
+                    None => out.push((k, v)),
+                }
+            }
+        }
+        // a JavaScript object lists the keys that are array indexes first, ascending
+        let idx = |k: &str| -> Option<u64> {
+            (k == "0" || (!k.is_empty() && !k.starts_with('0') && k.len() <= 10 && k.bytes().all(|b| b.is_ascii_digit())))
+                .then(|| k.parse::<u64>().ok())
+                .flatten()
+                .filter(|n| *n < 4_294_967_295)
+        };
+        let mut nums: Vec<(u64, (String, P))> = Vec::new();
+        let mut rest: Vec<(String, P)> = Vec::new();
+        for r in out {
+            match idx(&r.0) {
+                Some(n) => nums.push((n, r)),
+                None => rest.push(r),
+            }
+        }
+        nums.sort_by_key(|x| x.0);
+        let mut all: Vec<(String, P)> = nums.into_iter().map(|x| x.1).collect();
+        all.extend(rest);
+        Ok(Some(all))
+    }
     /// Set these values in the element's own set `name`, making the set or the property.
     pub fn upsert_pset(&mut self, id: Id, name: &str, rows: &[Row]) -> R<Id> {
         let Some((def, _, line)) = self.def_named(id, name)? else {

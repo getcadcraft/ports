@@ -3,8 +3,7 @@
 //! of a grid line, a level line or a section line (`builtin`, `none` or a head family's key). Types, and which line, level or section uses
 //! which, are one JSON record on the IfcProject (`CadCraft_HeadTypes.Data`); nothing assigned = the built-in heads.
 //!
-//! Not here: `saveHeadType`, `removeHeadType`, `setHeadUse` and `gridUseChanged` write the project through `op` / the model writer (model-ops.js)
-//! and are ported with it.
+//! `saveHeadType`, `removeHeadType`, `setHeadUse` and `gridUseChanged` write the project through `op` (model-ops.js, `draw/wall_ops.rs`).
 
 #![allow(clippy::arithmetic_side_effects)]
 
@@ -13,13 +12,15 @@ use std::collections::HashMap;
 use serde_json::{Map, Value as J, json};
 
 use crate::anno_symbols::{family_key_re, geometry_json};
-use crate::api::R;
-use crate::draw::writer::W;
+use crate::api::{JsErr, R};
+use crate::draw::wall_ops::{Ctx, op};
+use crate::draw::writer::{W, key_err};
 use crate::family_categories::is_paper_category;
 use crate::family_model::{EvalCtx, Family, evaluate_family, family_index};
 use crate::family_symbol::{SymItem, symbol_geometry};
 use crate::js::{round, slice16, trim};
 use crate::jsv::{get, jnum, sval, truthy};
+use crate::wapi::P;
 
 pub const HEAD_CATEGORY: &str = "annotation_head";
 pub const HEAD_PSET: &str = "CadCraft_HeadTypes";
@@ -394,4 +395,124 @@ pub fn head_items(geom: &[SymItem], at: [f64; 2], dir: [f64; 2], fields: &J, cen
     };
     out.sort_by_key(|it| layer(it));
     out
+}
+
+// ------------------------------------------------------------------------------------------------- the ops (over model-ops.js `op`)
+
+/// `none` of the ops: nothing made, nothing to select.
+fn none() -> J {
+    json!({ "id": null, "ids": [] })
+}
+
+/// `writeData(w, data)`: the head record kept on the IfcProject, checked by `cleanData` first.
+pub fn write_data(w: &mut W, data: &J) -> R<()> {
+    let p = w.ids("IFCPROJECT").first().copied().ok_or_else(|| JsErr("TypeError: no project".into()))?;
+    let text = serde_json::to_string(&clean_data(Some(data))).map_err(|e| JsErr(e.to_string()))?;
+    w.upsert_pset(p, HEAD_PSET, &[("Data".to_string(), "IFCTEXT".to_string(), P::s(&text))])?;
+    Ok(())
+}
+
+fn types_of(data: &J) -> Vec<J> {
+    get(data, "types").and_then(J::as_array).cloned().unwrap_or_default()
+}
+fn set_types(data: &mut J, types: Vec<J>) {
+    if let Some(o) = data.as_object_mut() {
+        o.insert("types".into(), J::Array(types));
+    }
+}
+fn s_of<'a>(v: &'a J, k: &str) -> &'a str {
+    get(v, k).and_then(J::as_str).unwrap_or("")
+}
+
+/// `saveHeadType(type)`: a head type made (no id) or changed.
+pub fn save_head_type(w: &mut W, ctx: &mut Ctx<'_>, ty: &J) -> R<J> {
+    op(w, ctx, |w, _| {
+        let mut data = read_head_data(w);
+        let Some(mut c) = clean_type(ty).filter(|c| !s_of(c, "name").is_empty()) else { return Err(key_err("heads.err.name")) };
+        let mut types = types_of(&data);
+        let (kind, cid, lower) = (s_of(&c, "kind").to_string(), s_of(&c, "id").to_string(), s_of(&c, "name").to_lowercase());
+        if types.iter().any(|x| s_of(x, "kind") == kind && s_of(x, "id") != cid && s_of(x, "name").to_lowercase() == lower) {
+            return Err(key_err("heads.err.taken"));
+        }
+        if cid.is_empty() {
+            let mut n = 1;
+            while types.iter().any(|x| s_of(x, "id") == format!("h{n}")) {
+                n += 1;
+            }
+            if let Some(o) = c.as_object_mut() {
+                o.insert("id".into(), J::String(format!("h{n}")));
+            }
+            types.push(c);
+        } else {
+            let Some(i) = types.iter().position(|x| s_of(x, "id") == cid) else { return Err(key_err("heads.err.gone")) };
+            types[i] = c;
+        }
+        set_types(&mut data, types);
+        write_data(w, &data)?;
+        Ok(none())
+    })
+}
+
+/// `removeHeadType(id)`: a head type taken out (what used it goes back to the built-in heads).
+pub fn remove_head_type(w: &mut W, ctx: &mut Ctx<'_>, id: &str) -> R<J> {
+    op(w, ctx, |w, _| {
+        let mut data = read_head_data(w);
+        let kept: Vec<J> = types_of(&data).into_iter().filter(|x| s_of(x, "id") != id).collect();
+        set_types(&mut data, kept);
+        write_data(w, &data)?;
+        Ok(none())
+    })
+}
+
+/// `setHeadUse(kind, keys, typeId)`: these grid labels / level or section GlobalIds use this type ('' = the built-in heads).
+pub fn set_head_use(w: &mut W, ctx: &mut Ctx<'_>, kind: &str, keys: &[String], type_id: &str) -> R<J> {
+    op(w, ctx, |w, _| {
+        let mut data = read_head_data(w);
+        if !HEAD_KINDS.contains(&kind) {
+            return Err(key_err("heads.err.gone"));
+        }
+        if let Some(u) = data.get_mut("use").and_then(|u| u.get_mut(kind)).and_then(J::as_object_mut) {
+            for k in keys {
+                if type_id.is_empty() {
+                    u.shift_remove(k);
+                } else {
+                    u.insert(k.clone(), J::String(type_id.to_string()));
+                }
+            }
+        }
+        write_data(w, &data)?;
+        Ok(none())
+    })
+}
+
+/// `gridUseChanged(w, { moves, copies, drops })`: inside a writer, when grid labels change: moves `[old, new]` (a rename), copies
+/// `[from, to]` (a copied line), drops `[tag]`.
+pub fn grid_use_changed(w: &mut W, moves: &[(String, String)], copies: &[(String, String)], drops: &[String]) -> R<()> {
+    let mut data = read_head_data(w);
+    let Some(u) = data.get_mut("use").and_then(|u| u.get_mut("grid")).and_then(J::as_object_mut) else { return Ok(()) };
+    if u.is_empty() {
+        return Ok(());
+    }
+    let has = |u: &Map<String, J>, k: &str| u.get(k).is_some_and(|v| truthy(Some(v)));
+    for (a, b) in copies {
+        if has(u, a) {
+            let v = u[a].clone();
+            u.insert(b.clone(), v);
+        }
+    }
+    for (a, b) in moves {
+        if a != b {
+            if has(u, a) {
+                let v = u[a].clone();
+                u.insert(b.clone(), v);
+            } else {
+                u.shift_remove(b);
+            }
+            u.shift_remove(a);
+        }
+    }
+    for k in drops {
+        u.shift_remove(k);
+    }
+    write_data(w, &data)
 }

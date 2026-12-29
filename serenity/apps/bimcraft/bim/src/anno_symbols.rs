@@ -1,7 +1,7 @@
 //! anno-symbols.js (BimCraft 0.17.0, MW.748): your own annotation symbols and door / window tag heads. Both are families drawn in PAPER
 //! millimetres round their origin, so they are the same size on paper at every scale. The geometry is the plain 2D items of a family's
 //! symbol ([`SymItem`]); `turn`, `scale` and the bounds are pure. The symbols kept with an elevation or a section are read from the project's
-//! `CadCraft_ViewSymbols`; the ops that add, change and remove them stand on `op` (model-ops.js) and are ported with it.
+//! `CadCraft_ViewSymbols`; the ops that add, change and remove them run through `op` (model-ops.js, `draw/wall_ops.rs`).
 
 #![allow(clippy::arithmetic_side_effects)]
 
@@ -11,7 +11,8 @@ use serde_json::{Map, Value as J, json};
 
 use crate::api::R;
 use crate::display_units::fmt_len;
-use crate::draw::writer::W;
+use crate::draw::wall_ops::{Ctx, op};
+use crate::draw::writer::{W, key_err};
 use crate::family_model::{ParamValue, family_index};
 use crate::family_symbol::SymItem;
 use crate::js::round;
@@ -375,4 +376,70 @@ pub fn read_view_symbols(w: &mut W, key: Option<&str>) -> Vec<J> {
     }
     out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     out.into_iter().map(|(_, s)| s).collect()
+}
+
+// ------------------------------------------------------------------------------------------------- the ops (over model-ops.js `op`)
+
+fn project_id(w: &mut W) -> R<cc_io_ifc::model::Id> {
+    w.ids("IFCPROJECT").first().copied().ok_or_else(|| crate::api::JsErr("TypeError: no project".into()))
+}
+/// `write(w, id, spec)`: a view symbol kept on the project (`''` = removed: the reader skips it).
+fn write_view_symbol(w: &mut W, id: &str, spec: Option<&J>) -> R<()> {
+    let p = project_id(w)?;
+    let text = match spec {
+        Some(s) => serde_json::to_string(s).map_err(|e| crate::api::JsErr(e.to_string()))?,
+        None => String::new(),
+    };
+    w.upsert_pset(p, VIEW_SYMBOLS_PSET, &[(id.to_string(), "IFCTEXT".to_string(), crate::wapi::P::s(&text))])?;
+    Ok(())
+}
+fn symbol_result(id: &str) -> J {
+    json!({ "id": null, "ids": [], "symbol": id })
+}
+fn symbol_number(id: &str) -> f64 {
+    id.get(7..).and_then(|n| n.parse::<f64>().ok()).unwrap_or(f64::NAN)
+}
+
+/// `addViewSymbol(spec)`: a symbol put in an elevation or a section.
+pub fn add_view_symbol(w: &mut W, ctx: &mut Ctx<'_>, spec: &J) -> R<J> {
+    let s = clean_view_symbol(spec);
+    op(w, ctx, |w, _| {
+        let Some(s) = s else { return Err(key_err("annos.err.invalid")) };
+        let mut n = 1.0_f64;
+        for x in read_view_symbols(w, None) {
+            n = n.max(symbol_number(get(&x, "id").and_then(J::as_str).unwrap_or("")) + 1.0);
+        }
+        let id = format!("symbol-{}", crate::js::num_str(n));
+        write_view_symbol(w, &id, Some(&s))?;
+        Ok(symbol_result(&id))
+    })
+}
+
+/// `changeViewSymbol(id, change)`: a symbol moved, turned or given another family.
+pub fn change_view_symbol(w: &mut W, ctx: &mut Ctx<'_>, id: &str, change: &J) -> R<J> {
+    op(w, ctx, |w, _| {
+        let Some(old) = read_view_symbols(w, None).into_iter().find(|x| get(x, "id").and_then(J::as_str) == Some(id)) else {
+            return Err(key_err("model.err.gone"));
+        };
+        let mut merged = old;
+        if let (Some(m), Some(c)) = (merged.as_object_mut(), change.as_object()) {
+            for (k, v) in c {
+                m.insert(k.clone(), v.clone());
+            }
+        }
+        let Some(s) = clean_view_symbol(&merged) else { return Err(key_err("annos.err.invalid")) };
+        write_view_symbol(w, id, Some(&s))?;
+        Ok(symbol_result(id))
+    })
+}
+
+/// `removeViewSymbol(id)`: a symbol taken out of its view.
+pub fn remove_view_symbol(w: &mut W, ctx: &mut Ctx<'_>, id: &str) -> R<J> {
+    op(w, ctx, |w, _| {
+        if !read_view_symbols(w, None).iter().any(|x| get(x, "id").and_then(J::as_str) == Some(id)) {
+            return Err(key_err("model.err.gone"));
+        }
+        write_view_symbol(w, id, None)?;
+        Ok(symbol_result(id))
+    })
 }
