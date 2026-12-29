@@ -597,6 +597,9 @@ pub fn eval_template(
             if let Some((co, cz, mark)) = ctl(q, o, z, &pts) {
                 if let Some(co) = co.filter(|x| x.is_finite()) {
                     o = co;
+                    if kind == "slope" {
+                        z = bz + (o - bo) * vv(q.get("slope"));
+                    }
                 }
                 if let Some(cz) = cz.filter(|x| x.is_finite()) {
                     z = cz;
