@@ -372,7 +372,15 @@ pub fn site_input(project: &mut Project) -> SiteInput {
             profile: Some(project.design_profile(a)),
         })
         .collect();
-    let corridors = g.items.iter().filter(|x| x.kind == "corridor").filter_map(|x| x.lines.clone()).collect();
+    let corridors = g
+        .items
+        .iter()
+        .filter(|x| {
+            matches!(x.kind, "corridor" | "ftemplate")
+                && x.info.get("clip").and_then(|c| c.get("after")).and_then(Value::as_f64) != Some(0.0)
+        })
+        .filter_map(|x| x.lines.clone())
+        .collect();
     let pads = arr(project.state.get("pads"))
         .iter()
         .map(|p| {
@@ -431,6 +439,7 @@ pub fn site_input(project: &mut Project) -> SiteInput {
             });
         }
     }
+    crate::site3d_input::fill_ext(project, &mut ext);
     SiteInput {
         units,
         eg: if has_eg { Some(SurfRef::Built(eg_b)) } else { None },

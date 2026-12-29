@@ -221,6 +221,8 @@ pub struct GradedItem {
     pub lines: Option<Vec<(String, Vec<P3>)>>,
     /// what is still drawn once the items on top (and, clipped, outside its clipped outline) are taken away
     pub shown: Option<Value>,
+    /// a corridor's sections as the 3D view reads them (`sec.L`, `sec.R`, `sec.det`, `sec.comps`; see `Section::site_json`)
+    pub sections3d: Vec<Value>,
 }
 impl J for GradedItem {
     fn j(&self) -> Value {
@@ -1166,7 +1168,14 @@ impl Project {
             Terrain(Value, Box<crate::terrains::TerrainBuild>),
             /// 0.10.1 #1970: an open design feature line, a breakline of the proposed surface
             Breakline(Box<featureline::Feature>),
+            /// 0.7 LD.3: a grading object of the Landscape workspace (the n-th of `ls_items`)
+            Landscape(usize),
         }
+        let ls_val: Value = self.state.get("landscape").filter(|l| l.is_object()).cloned().unwrap_or(Value::Null);
+        let roads_out: std::cell::RefCell<Vec<Option<Vec<P2>>>> = std::cell::RefCell::new(Vec::new());
+        let roads_fn = || -> Vec<Vec<P2>> { roads_out.borrow().iter().flatten().cloned().collect() };
+        let ls_items: Vec<crate::landscape_grade::LsGradeItem> =
+            if ls_val.is_null() { Vec::new() } else { crate::landscape_grade_items::grade_items(Some(&ls_val), &units, Some(&roads_fn)) };
         let mut specs: Vec<Spec> = Vec::new();
         let als: Vec<Value> = arr(self.state.get("alignments")).to_vec();
         // 0.13 WB.10: the point-control sources — every alignment with its design profile, and the built offset alignments
@@ -1309,6 +1318,15 @@ impl Project {
                 item: SpecItem::Pad(pad),
             });
         }
+        // 0.7 LD.3: the Landscape workspace's grading, last of the design objects
+        for (n, li) in ls_items.iter().enumerate() {
+            specs.push(Spec {
+                id: li.id.clone(),
+                kind: crate::site3d_ext::intern(&li.kind),
+                name: crate::js::string_or_empty(Some(&li.name)),
+                item: SpecItem::Landscape(n),
+            });
+        }
         let terrains_only = self.state.get("proposedFrom").and_then(Value::as_str) == Some("terrains");
         let glist: Vec<Value> = arr(self.state.get("featureGroups")).to_vec();
         for g in &glist {
@@ -1401,6 +1419,7 @@ impl Project {
         let build = |pts: &[ZPt], bls: &[Breakline]| tin::build_surface(pts, bls, bnd.as_deref(), me);
         // typed corridor infos are kept from the patch closures
         let lines_out: std::cell::RefCell<Vec<Option<Vec<(String, Vec<P3>)>>>> = std::cell::RefCell::new(Vec::new());
+        let secs_out: std::cell::RefCell<Vec<Vec<Value>>> = std::cell::RefCell::new(Vec::new());
         let items: Vec<(String, Item)> = specs
             .iter()
             .enumerate()
@@ -1413,6 +1432,14 @@ impl Project {
                         Item::Patch(Box::new(move |_s: &Surface| featureline::outline_patch(&name, &pts)))
                     }
                     SpecItem::Terrain(t, b) => crate::terrains::terrain_item(t, (**b).clone()),
+                    SpecItem::Landscape(n) => {
+                        let li = &ls_items;
+                        let n = *n;
+                        Item::Patch(Box::new(move |surf: &Surface| match li.get(n) {
+                            Some(x) => crate::grading::Patch::from_value(&(x.patch)(surf)),
+                            None => crate::grading::Patch::default(),
+                        }))
+                    }
                     SpecItem::Breakline(f) => {
                         let f = f.clone();
                         Item::Patch(Box::new(move |surf: &Surface| {
@@ -1422,6 +1449,8 @@ impl Project {
                     }
                     SpecItem::Corridor(al, prof, asm) => {
                         let lo = &lines_out;
+                        let so = &secs_out;
+                        let ro = &roads_out;
                         Item::Patch(Box::new(move |surf: &Surface| {
                             let cp = corridor::corridor_patch(surf, Some(al), Some(prof), asm);
                             let lines: Vec<(String, Vec<P3>)> = cp
@@ -1436,6 +1465,23 @@ impl Project {
                             }
                             if let Some(slot) = l.get_mut(k) {
                                 *slot = Some(lines);
+                            }
+                            let mut so = so.borrow_mut();
+                            while so.len() <= k {
+                                so.push(Vec::new());
+                            }
+                            if let Some(slot) = so.get_mut(k) {
+                                *slot = cp.info.sections.iter().map(corridor::Section::site_json).collect();
+                            }
+                            {
+                                let mut r = ro.borrow_mut();
+                                while r.len() <= k {
+                                    r.push(None);
+                                }
+                                let body = if cp.patch.problems.is_empty() { crate::junction::body_of(&cp.patch.info) } else { None };
+                                if let Some(slot) = r.get_mut(k) {
+                                    *slot = body.map(|b| crate::geo::read_p2s(b.get("poly")));
+                                }
                             }
                             cp.patch
                         }))
@@ -1453,6 +1499,7 @@ impl Project {
                     }
                     SpecItem::FTemplate(al, prof, asm, line) => {
                         let lo = &lines_out;
+                        let so = &secs_out;
                         let line = line.clone();
                         Item::Patch(Box::new(move |surf: &Surface| {
                             let mut cp = corridor::corridor_patch(surf, Some(al), Some(prof), asm);
@@ -1477,6 +1524,13 @@ impl Project {
                             if let Some(slot) = l.get_mut(k) {
                                 *slot = Some(lines);
                             }
+                            let mut so = so.borrow_mut();
+                            while so.len() <= k {
+                                so.push(Vec::new());
+                            }
+                            if let Some(slot) = so.get_mut(k) {
+                                *slot = cp.info.sections.iter().map(corridor::Section::site_json).collect();
+                            }
                             cp.patch
                         }))
                     }
@@ -1492,6 +1546,7 @@ impl Project {
         let g = grading::graded_surface(eg_s, &base_pts, &base_bl, &items, &build);
         drop(items);
         let lines = lines_out.into_inner();
+        let secs = secs_out.into_inner();
         let mut out = GradedResult {
             surface: g.surface.map(Arc::new),
             notes: g.notes,
@@ -1512,6 +1567,7 @@ impl Project {
                 info,
                 lines: lines.get(i).cloned().flatten(),
                 shown: None,
+                sections3d: secs.get(i).cloned().unwrap_or_default(),
             });
         }
         mark_shown(&mut out);
@@ -2861,6 +2917,10 @@ fn mark_shown(out: &mut GradedResult) {
         }
         let mut sh = Map::new();
         sh.insert("later".into(), Value::Array(o.later.iter().map(|r| p2_ring_json(r)).collect()));
+        if has_clip {
+            // what is left of a clipped item (the 3D view cuts its meshes to it)
+            sh.insert("own".into(), Value::Array(o.mine.iter().map(|r| p2_ring_json(r)).collect()));
+        }
         if !daylight_arr.is_empty() {
             let pts: Vec<crate::geo::PZ> = daylight_arr.iter().map(pz_of_value).collect();
             let runs = crate::surface_merge::visible_runs(&pts, true, own_opt, &o.later);

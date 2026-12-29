@@ -250,6 +250,34 @@ impl J for Section {
     }
 }
 
+impl Section {
+    /// The section as the 3D view reads it (corridor.js `sec`): `L` / `R` are `[cl, eop, sh, dl]`, and `det` = `{ L, R }` holds every
+    /// point of a side when the corridor is built from templates or parts (a plain one has none).
+    pub fn site_json(&self) -> Value {
+        let detailed = self.l.get(1).is_some_and(|q| q.code.is_some()) || self.r.get(1).is_some_and(|q| q.code.is_some());
+        let quad = |side: &[CP], k: usize| -> Value {
+            if !detailed {
+                return side.j();
+            }
+            let pick = |o: &Option<CP>, at: Option<&CP>| o.clone().or_else(|| at.cloned());
+            let last = side.last();
+            let q = [
+                side.first().cloned(),
+                pick(&self.eop[k], side.get(1)),
+                pick(&self.sh[k], side.len().checked_sub(2).and_then(|i| side.get(i))),
+                last.cloned(),
+            ];
+            Value::Array(q.iter().flatten().map(J::j).collect())
+        };
+        let mut o = Obj::new().set("sta", self.sta).opt("slopes", self.slopes.map(|(l, r)| crate::jo! { "L" => l, "R" => r }));
+        o = o.set("L", quad(&self.l, 0)).set("R", quad(&self.r, 1));
+        if detailed {
+            o = o.set("det", crate::jo! { "L" => &self.l, "R" => &self.r });
+        }
+        o.opt("comps", self.comps.as_ref()).opt("region", self.region).done()
+    }
+}
+
 /// The corridor's feature lines (CL, EOP_L, SH_L, DL_L, EOP_R, SH_R, DL_R).
 pub const LINE_NAMES: [&str; 7] = ["CL", "EOP_L", "SH_L", "DL_L", "EOP_R", "SH_R", "DL_R"];
 
@@ -1376,7 +1404,7 @@ fn walk_templates_side(
             o.insert("use".into(), Value::from(*k));
             o.insert("end".into(), Value::Bool(*end));
             o.insert("tpl".into(), Value::String(tpl_id.to_string()));
-            for f in ["name", "material", "kind", "area"] {
+            for f in ["name", "material", "kind", "poly", "area"] {
                 if let Some(v) = cp.get(f) {
                     o.insert(f.into(), v.clone());
                 }

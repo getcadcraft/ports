@@ -431,6 +431,32 @@ pub struct Patch {
     pub source: Option<PieceSource>,
 }
 
+impl Patch {
+    /// A patch given as the JavaScript's plain object `{ problems, region, points, breaklines, info, more, overlay }` (the Landscape
+    /// workspace's grading items hand theirs over like that).
+    pub fn from_value(v: &Value) -> Patch {
+        let o = v.get("region").filter(|r| r.is_array()).map(|r| crate::geo::read_p3s(Some(r)));
+        Patch {
+            problems: crate::js::arr(v.get("problems")).iter().map(crate::js::to_js_string).collect(),
+            region: o,
+            points: crate::geo::read_p3s(v.get("points")),
+            breaklines: crate::js::arr(v.get("breaklines"))
+                .iter()
+                .map(|b| Breakline {
+                    name: crate::js::string_or_empty(b.get("name")),
+                    pts: crate::geo::read_p3s(b.get("pts")),
+                    from_group: crate::js::truthy(b.get("fromGroup")),
+                    terrain_support: crate::js::truthy(b.get("terrainSupport")),
+                })
+                .collect(),
+            info: v.get("info").cloned().unwrap_or(Value::Null),
+            more: crate::js::arr(v.get("more")).iter().map(Patch::from_value).collect(),
+            overlay: crate::js::truthy(v.get("overlay")),
+            ..Patch::default()
+        }
+    }
+}
+
 /// `item.priorBreaklines(surf, piece, hasEarlier)`.
 pub type PriorFn = Rc<dyn Fn(&Surface, &Patch, bool) -> Vec<Breakline>>;
 
