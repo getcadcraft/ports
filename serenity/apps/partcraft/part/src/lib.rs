@@ -201,6 +201,7 @@ pub mod expr;
 pub mod extrude_dir;
 pub mod faces;
 pub mod fanplate;
+pub mod fanplate_mesh;
 pub mod fastener_check;
 pub mod fcstd_brep;
 pub mod fdlibm;
