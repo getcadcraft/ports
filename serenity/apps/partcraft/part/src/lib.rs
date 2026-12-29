@@ -324,6 +324,7 @@ pub mod sketch_tools;
 pub mod sldprt_shape;
 pub mod slotback;
 pub mod slotpeg;
+pub mod slotpeg_mesh;
 pub mod solver;
 pub mod spline;
 pub mod spring;

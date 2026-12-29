@@ -57,6 +57,10 @@ impl Lib {
     pub fn cyl_y(&self, r: f64, y0: f64, y1: f64, x: f64, z: f64) -> Manifold {
         extrude(&self.poly(&[self.circle(r)]), y1 - y0).rotate(-90.0, 0.0, 0.0).translate([x, y0, z])
     }
+    /// `along(cs, len)`: a section drawn in (y, z), pushed along x, centred.
+    pub fn along(&self, cs: &CrossSection, len: f64) -> Manifold {
+        extrude(cs, len).rotate(90.0, 0.0, 90.0).translate([-len / 2.0, 0.0, 0.0])
+    }
     /// `box(x0, y0, z0, x1, y1, z1)`: a box from its lower corner.
     pub fn bx(&self, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Manifold {
         Manifold::cube([x1 - x0, y1 - y0, z1 - z0], false).translate([x0, y0, z0])
