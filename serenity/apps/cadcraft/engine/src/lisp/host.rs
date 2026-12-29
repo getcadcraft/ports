@@ -1654,6 +1654,47 @@ impl cc_lisp::Host for CadHost {
         let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
         Ok(sh.doc.borrow().layouts.iter().map(|l| l.name.clone()).collect())
     }
+    fn curve(&self, op: &str, obj: &Pv, args: &[Pv]) -> HR<Pv> {
+        use cc_cad_geom::lisp_curve::{Answer, NOT_A_CURVE, curve_call};
+        let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
+        let id = match obj {
+            Pv::E(id) => Some(id.clone()),
+            Pv::Vla(h) if h.kind == "Ent" => match self.vla(VlaOp::ToEname(h.clone()))? {
+                Pv::E(id) => Some(id),
+                _ => None,
+            },
+            _ => None,
+        };
+        let found = id.and_then(|id| CadHost::find(&sh.doc.borrow(), &id));
+        let Some(f) = found else { return Err(HostErr::Msg(NOT_A_CURVE.into())) };
+        let vals: Vec<Value> = args
+            .iter()
+            .map(|a| match a {
+                Pv::Num(n) => json!(n),
+                Pv::T => Value::Bool(true),
+                Pv::List(p) => Value::Array(p.iter().map(|x| x.num().map_or(Value::Null, |n| json!(n))).collect()),
+                _ => Value::Null,
+            })
+            .collect();
+        Ok(match curve_call(&f.e.to_obj(), op, &vals) {
+            Answer::Num(n) => Pv::Num(n),
+            Answer::Point(p) => Pv::pt(&p),
+            Answer::Bool(b) => {
+                if b {
+                    Pv::T
+                } else {
+                    Pv::Nil
+                }
+            }
+            Answer::Nil => Pv::Nil,
+            Answer::Error(m) => return Err(HostErr::Msg(m.into())),
+        })
+    }
+    fn xdroom(&self, id: &EId) -> HR<Option<i64>> {
+        let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
+        let d = sh.doc.borrow();
+        Ok(CadHost::find(&d, id).map(|f| cc_cad::xdata::room(&f.e)))
+    }
     fn vla(&self, op: VlaOp) -> HR<Pv> {
         let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
         super::vlahost::vla_call(self, &sh, op)

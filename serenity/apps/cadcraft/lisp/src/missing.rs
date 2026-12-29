@@ -3,14 +3,12 @@
 //! function exists elsewhere but is not built here yet.
 
 const NAMES: &[&str] = &[
-    "GRREAD",
     "DICTADD",
     "DICTNEXT",
     "DICTREMOVE",
     "DICTRENAME",
     "DICTSEARCH",
     "NAMEDOBJDICT",
-    "XDROOM",
     "SNVALID",
     "XLOAD",
     "XUNLOAD",
@@ -52,7 +50,7 @@ const NAMES: &[&str] = &[
     "VL-ANNOTATIVE-GET",
     "VL-ANNOTATIVE-SET",
 ];
-const PREFIXES: &[&str] = &["VLR-", "VLAX-CURVE-", "ACET-", "DOS_", "VLAX-LDATA-"];
+const PREFIXES: &[&str] = &["VLR-", "ACET-", "DOS_", "VLAX-LDATA-"];
 
 /// Is this a function of the language that CadCraft has not built?
 pub fn known_missing(name: &str) -> bool {

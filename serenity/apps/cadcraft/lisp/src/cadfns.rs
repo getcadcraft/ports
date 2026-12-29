@@ -710,6 +710,23 @@ fn f_regapp(l: &mut Lisp, a: &[V]) -> R<V> {
     l.appids.insert(n);
     Ok(arg(a, 0))
 }
+fn f_xdroom(l: &mut Lisp, a: &[V]) -> R<V> {
+    arity(a, 1, 1)?;
+    let id = ename(l, &arg(a, 0))?;
+    let h = host(l, "xdroom")?;
+    Ok(h.xdroom(&id)
+        .map_err(|e| herr("xdroom", e))?
+        .map_or(V::Nil, |n| V::Int(i32::try_from(n).unwrap_or(if n < 0 { i32::MIN } else { i32::MAX }))))
+}
+/// MW.411: follow the pointer and draw a live preview. `(grread)` → `(5 pt)` move · `(3 pt)` click · `(2 code)` key · `(11 0)` Enter or Space ·
+/// `(25 0)` right-click.
+fn f_grread(l: &mut Lisp, a: Vec<V>) -> Ctl {
+    tri!(arity(&a, 0, 3));
+    let bits = if a.get(1).is_none_or(V::is_nil) { 0 } else { tri!(intv(l, &arg(&a, 1))) };
+    let track = arg(&a, 0).truthy() || bits & 1 != 0;
+    let h = tri!(host(l, "grread"));
+    wait("grread", h.grread(track, bits), |l, r| ok(to_lisp(l, &r)))
+}
 fn f_vports(_: &mut Lisp, _: &[V]) -> R<V> {
     let p = |a: f64, b: f64| from_vec(vec![V::Real(a), V::Real(b)], V::Nil);
     Ok(from_vec(vec![from_vec(vec![V::Int(1), p(0.0, 0.0), p(1.0, 1.0)], V::Nil)], V::Nil))
@@ -720,6 +737,8 @@ pub fn install(l: &mut Lisp) {
     use Bf::{Ctl as C, Sync as S};
     l.def("INITGET", S(f_initget));
     l.def("XDSIZE", S(f_xdsize));
+    l.def("XDROOM", S(f_xdroom));
+    l.def("GRREAD", C(f_grread));
     l.def("GETPOINT", C(f_getpoint));
     l.def("GETCORNER", C(f_getcorner));
     l.def("GETDIST", C(f_getdist));
