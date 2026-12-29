@@ -20,6 +20,9 @@
 
 use serde_json::Value as J;
 
+use crate::api::R;
+use crate::draw::wall_ops::{Ctx, op};
+use crate::draw::writer::{W, key_err};
 use crate::js::{num_str, round, str_num};
 use crate::util::M4;
 
@@ -298,6 +301,146 @@ pub fn stem(name: &str) -> String {
         }
     }
     lower
+}
+
+// ---- 0.15 MW.627: the working box lives in the project file (cloud-crop.js `readCloudCrop`, `legacyCloudCrop`, `setCloudCrop`, `scanId`)
+
+/// `CROP_PSET`: the set on the project, one row per scan (`Crop: name#id`).
+pub const CROP_PSET: &str = "CadCraft_CloudCrop";
+
+/// What the file says about a cloud's box: `readCloudCrop`'s `undefined` (no row), `null` (taken away on purpose) or a box.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CloudCrop {
+    Absent,
+    Removed,
+    Box(Crop),
+}
+
+/// `scanId(info)`: a scan's stable id, eight hex digits from its file name, byte size and the bounds its header states (`min`, `max` as
+/// given: a missing one counts as '-'; a missing `info` gives ''). Elements are numbers, None for a non-number.
+pub fn scan_id(info: Option<(&str, f64, Option<&[Option<f64>]>, Option<&[Option<f64>]>)>) -> String {
+    let Some((name, size, min, max)) = info else { return String::new() };
+    let r = |v: Option<&[Option<f64>]>| -> String {
+        match v {
+            Some(a) => a
+                .iter()
+                .take(3)
+                .map(|x| match x {
+                    Some(n) if n.is_finite() => num_str(round(n * 100.0) / 100.0),
+                    _ => "n".to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(","),
+            None => "-".to_string(),
+        }
+    };
+    let size = if size.is_finite() && size != 0.0 { size } else { 0.0 };
+    let text = [stem(name), num_str(size), r(min), r(max)].join("|");
+    let mut h: u32 = 0x811c_9dc5;
+    for u in text.encode_utf16() {
+        h ^= u32::from(u);
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    format!("{h:08x}")
+}
+fn row_name(name: &str, id: &str) -> String {
+    let st: String = stem(name).chars().take(120).collect();
+    let mut s = format!("Crop: {st}");
+    if !id.is_empty() {
+        let short: String = id.chars().take(16).collect();
+        s.push('#');
+        s.push_str(&short);
+    }
+    s
+}
+fn crop_rows(w: &mut W) -> Option<Vec<(String, crate::wapi::P)>> {
+    let pj = w.ids("IFCPROJECT").first().copied()?;
+    w.read_pset_rows(pj, CROP_PSET).ok().flatten()
+}
+fn parse_row(rows: &[(String, crate::wapi::P)], key: &str) -> Option<Option<Crop>> {
+    // Some(None) = 'none' (taken away), Some(Some) = a box, None = undefined (no row, or one that cannot be read)
+    let v = &rows.iter().find(|(k, _)| k == key)?.1;
+    if matches!(v, crate::wapi::P::Null | crate::wapi::P::Undef) {
+        return None;
+    }
+    let t = v.string();
+    if t.trim() == "none" {
+        return Some(None);
+    }
+    decode_crop(&t).map(Some)
+}
+/// `readCloudCrop(w, name, id)`: the box kept in the file for this scan (see [`CloudCrop`]); a row of an older build (the file name alone) is
+/// read only while no scan of that name has a row of its own.
+pub fn read_cloud_crop(w: &mut W, name: &str, id: &str) -> CloudCrop {
+    let to = |x: Option<Option<Crop>>| match x {
+        None => CloudCrop::Absent,
+        Some(None) => CloudCrop::Removed,
+        Some(Some(c)) => CloudCrop::Box(c),
+    };
+    if w.ids("IFCPROJECT").is_empty() || stem(name).is_empty() {
+        return CloudCrop::Absent;
+    }
+    let Some(rows) = crop_rows(w) else { return CloudCrop::Absent };
+    if !id.is_empty() {
+        let mine = to(parse_row(&rows, &row_name(name, id)));
+        if mine != CloudCrop::Absent {
+            return mine;
+        }
+        let pre = format!("{}#", row_name(name, ""));
+        if rows.iter().any(|(k, _)| k.starts_with(&pre)) {
+            return CloudCrop::Absent;
+        }
+    }
+    to(parse_row(&rows, &row_name(name, "")))
+}
+/// `legacyCloudCrop(w, name, id)`: does the file hold an old name-only row for this scan and none of its own?
+pub fn legacy_cloud_crop(w: &mut W, name: &str, id: &str) -> bool {
+    if id.is_empty() {
+        return false;
+    }
+    let Some(rows) = crop_rows(w) else { return false };
+    let old = row_name(name, "");
+    rows.iter().any(|(k, _)| *k == old)
+        && !rows.iter().any(|(k, _)| *k == row_name(name, id))
+        && !rows.iter().any(|(k, _)| k.starts_with(&format!("{old}#")))
+}
+/// `setCloudCrop(name, crop, id)`: one change: the box of a scan kept in the file (None = taken away on purpose).
+pub fn set_cloud_crop(w: &mut W, ctx: &mut Ctx<'_>, name: &str, crop: Option<&Crop>, id: &str) -> R<J> {
+    use crate::wapi::{JV, P};
+    op(w, ctx, |w, _| {
+        let pj = w.ids("IFCPROJECT").first().copied();
+        let Some(pj) = pj.filter(|_| !stem(name).is_empty()) else { return Err(key_err("pc.crop.err.project")) };
+        let text = crop.map_or_else(|| "none".to_string(), encode_crop);
+        w.upsert_pset(pj, CROP_PSET, &[(row_name(name, id), "IFCTEXT".to_string(), P::s(&text))])?;
+        if !id.is_empty() {
+            let old = row_name(name, "");
+            if let Some((def, _, line)) = w.def_named(pj, CROP_PSET)? {
+                let (mut keep, mut gone): (Vec<JV>, Vec<f64>) = (Vec::new(), Vec::new());
+                if let JV::L(hs) = line.a("HasProperties") {
+                    for h in hs {
+                        let named = match h.href() {
+                            Some(i) => w.line(i)?.and_then(|p| p.a("Name").val_str()),
+                            None => None,
+                        };
+                        if named.as_deref() == Some(old.as_str()) {
+                            gone.extend(h.href());
+                        } else {
+                            keep.push(h.clone());
+                        }
+                    }
+                }
+                if !gone.is_empty() {
+                    let mut ps = w.touch(def)?;
+                    ps.set("HasProperties", JV::L(keep));
+                    w.write(&mut ps)?;
+                    for g in gone {
+                        w.drop_tree(g)?;
+                    }
+                }
+            }
+        }
+        Ok(serde_json::json!({ "id": pj, "ids": [pj] }))
+    })
 }
 
 #[cfg(test)]

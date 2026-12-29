@@ -13,3 +13,14 @@ export async function session(rel, text) {
 }
 export const clean = (x) => JSON.parse(JSON.stringify(x === undefined ? null : x, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v instanceof Set ? [...v] : v)));
 export function attempt(f) { try { return { out: clean(f()) }; } catch (e) { return { throws: String(e.key ?? e.message) }; } }
+// A building text with extra lines: build(E, pset, guid, q) adds entities (E returns the new id).
+export function extendModel(base, build) {
+  let n = 200; const L = [];
+  const E = (s) => { L.push(`#${++n}=${s};`); return n; };
+  let g = 0; const guid = () => { const a = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$'; let s = ''; let k = ++g * 7919 + 13; for (let i = 0; i < 22; i++) { s += a[k % 64]; k = Math.floor(k / 3) + i * 17 + g; } return s; };
+  const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+  const pset = (id, name, props) => { const ps = props.map(([k, ty, v]) => E(`IFCPROPERTYSINGLEVALUE(${q(k)},$,${ty}(${v}),$)`)); const s = E(`IFCPROPERTYSET('${guid()}',#5,${q(name)},$,(${ps.map((i) => '#' + i).join(',')}))`); E(`IFCRELDEFINESBYPROPERTIES('${guid()}',#5,$,$,(#${id}),#${s})`); return s; };
+  const project = Number(/#(\d+)=IFCPROJECT\(/.exec(base)[1]);
+  build({ E, pset, guid, q, project });
+  return base.replace('ENDSEC;\nEND-ISO-10303-21;', () => L.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;');
+}
