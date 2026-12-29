@@ -252,3 +252,9 @@ pub mod model_beams;
 pub mod plan_dxf;
 pub mod scale_extra;
 pub mod sim_agents;
+
+// FP21 slice b4
+pub mod family_loft;
+pub mod family_points;
+pub mod family_thin;
+pub mod family_tables;

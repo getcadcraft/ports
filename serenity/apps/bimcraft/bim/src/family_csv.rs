@@ -197,7 +197,7 @@ pub fn parse_csv(text: &str, delimiter: Option<char>) -> (Vec<Vec<String>>, char
 }
 
 /// `/^[-+]?\d*[.,]?\d+(e[-+]?\d+)?$/i`
-fn is_plain_number(t: &str) -> bool {
+pub(crate) fn is_plain_number(t: &str) -> bool {
     let b: Vec<char> = t.chars().collect();
     let mut i = 0usize;
     if matches!(b.get(i), Some('+' | '-')) {
@@ -241,7 +241,7 @@ fn is_plain_number(t: &str) -> bool {
 }
 
 /// `t.replace(/^([-+]?[\d.]+)\s+([A-Za-z°"']+)$/, '$1$2')`: a space between the number and its unit is fine.
-fn strip_unit_space(s: &str) -> String {
+pub(crate) fn strip_unit_space(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     let mut i = 0usize;
     if matches!(chars.first(), Some('+' | '-')) {
@@ -265,7 +265,7 @@ fn strip_unit_space(s: &str) -> String {
 }
 
 /// `literal(t.replace(',', '.').replace(...))`
-fn literal_of(t: &str) -> Option<f64> {
+pub(crate) fn literal_of(t: &str) -> Option<f64> {
     let s = t.replace(',', ".");
     expr::literal(&strip_unit_space(&s))
 }
