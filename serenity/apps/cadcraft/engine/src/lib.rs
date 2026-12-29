@@ -69,6 +69,7 @@ pub mod stdlib_cards;
 pub mod stdlib_items;
 pub mod stdlib_parts;
 pub mod tancircle;
+pub mod toolpalettes;
 pub mod tween;
 pub mod ucs;
 pub mod ws3d;
