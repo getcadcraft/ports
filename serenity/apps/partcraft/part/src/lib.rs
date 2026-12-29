@@ -80,6 +80,7 @@ pub mod bodies_read17;
 pub mod bodies_rows;
 pub mod body_export;
 pub mod bom;
+pub mod boxlid_mesh;
 pub mod brep_gtrsf;
 pub mod brep_helpers;
 pub mod brep_write;
