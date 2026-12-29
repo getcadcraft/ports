@@ -94,8 +94,13 @@
   "nc1.roll": "ROLL R{r} {axis}",
   "nest.sheet.turned": "(turned)",
   "paper.upright": "upright",
+  "rc.warn.hand-dropped": {
+    "one": "1 placed bar in the file could not be read and was left out.",
+    "other": "{n} placed bars in the file could not be read and were left out."
+  },
   "rebar.warn.starter-hooks-out": "The starter hooks reach {over} mm past the side of the footing: use a smaller bar, move the starters in or make the footing larger.",
   "sheet.bevel": "{part}: {text}",
+  "sheet.side.drawn": "Drawn",
   "sheet.weld.cjp": "Complete joint penetration weld (CJP), {how}, {where} ({between})",
   "sheet.weld.cjp.bar": "{angle}° bevel, {root} mm root opening, on a steel backing bar",
   "sheet.weld.cjp.double": "{angle}° double bevel, {root} mm root opening, back gouged",

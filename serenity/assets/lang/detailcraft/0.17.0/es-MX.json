@@ -54,8 +54,13 @@
   "nc1.roll": "ROLAR R{r} {axis}",
   "nest.sheet.turned": "(girada)",
   "paper.upright": "vertical",
+  "rc.warn.hand-dropped": {
+    "one": "1 barra colocada en el archivo no se pudo leer y se omitió.",
+    "other": "{n} barras colocadas en el archivo no se pudieron leer y se omitieron."
+  },
   "rebar.warn.starter-hooks-out": "Los ganchos de arranque salen {over} mm fuera del lado de la zapata: use una varilla menor, acerque los arranques al centro o agrande la zapata.",
   "sheet.bevel": "{part}: {text}",
+  "sheet.side.drawn": "Dibujó",
   "sheet.weld.cjp": "Soldadura de penetración completa (CJP), {how}, {where} ({between})",
   "sheet.weld.cjp.bar": "bisel de {angle}°, abertura de raíz de {root} mm, con barra de respaldo de acero",
   "sheet.weld.cjp.double": "doble bisel de {angle}°, abertura de raíz de {root} mm, resanado de raíz",
