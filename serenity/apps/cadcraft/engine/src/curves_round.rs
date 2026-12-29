@@ -263,12 +263,54 @@ pub fn exact_solid(verts: &IdMap<P3>, faces: &IdMap<Face>, edges: &IdMap<Edge>, 
     })
 }
 
+/// The figure a boolean kept with a definition (`def.exactCut`).
+pub fn cut_of(d: &Def) -> Option<ExactCut> {
+    d.exact_cut.as_ref().map(|c| ExactCut { v: c.v, sig: c.sig.clone() })
+}
+
 /// `exactDef(d)` for a definition that is not a mesh (a group with placements inside gives `None`).
 pub fn exact_def(d: &Def, cut: Option<&ExactCut>) -> Option<Exact> {
     if !d.insts.is_empty() || d.mesh.is_some() {
         return None;
     }
     exact_solid(&d.verts, &d.faces, &d.edges, cut)
+}
+
+/// The mesh recipes (`MeshDef.shape.id`) whose ends are circles: the Shapes shelf's cylinder and tube, and the Mesh workspace's cylinder.
+pub const ROUND_MESHES: [&str; 3] = ["cylinder", "tube", "meshCylinder"];
+
+/// `exactDef(d)` for a mesh definition: a mesh made round by one of the [`ROUND_MESHES`] recipes (`shape_id` is its
+/// `d.shape.id`; `None`, or a mesh with modifiers, a curve object, a soft shape or a grown one, has no true figure: the caller
+/// answers `None` for those, the Rust `Def` keeps none of them). Its own z is the axis: the rims are where a face lying level
+/// meets one that does not.
+pub fn exact_mesh(mesh: &cc_m3d::mesh_ws::Mesh, shape_id: Option<&str>) -> Option<Exact> {
+    if !shape_id.is_some_and(|s| ROUND_MESHES.contains(&s)) {
+        return None;
+    }
+    let g = cc_m3d::mesh_def::mesh_geometry(mesh).ok()?;
+    let mut level: HashMap<Key, Vec<bool>> = HashMap::new();
+    for f in g.faces.values() {
+        let flat = unit(newell(&pts_of(&g.verts, f.loops.first().map_or(&[][..], Vec::as_slice))))[2].abs() > 1.0 - 1e-9;
+        for l in &f.loops {
+            for (i, &a) in l.iter().enumerate() {
+                let b = l.get((i + 1) % l.len()).copied().unwrap_or(f64::NAN);
+                level.entry(key(a, b)).or_default().push(flat);
+            }
+        }
+    }
+    let mut tagged: IdMap<Edge> = IdMap::new();
+    for (id, e) in g.edges.iter() {
+        let rim = level.get(&key(e.a, e.b)).is_some_and(|at| at.first() != at.get(1));
+        tagged.set(
+            id,
+            if rim {
+                Edge { a: e.a, b: e.b, soft: false, curve: Some("circle:1".into()), hidden: false }
+            } else {
+                Edge { a: e.a, b: e.b, soft: e.soft, curve: None, hidden: false }
+            },
+        );
+    }
+    exact_solid(&g.verts, &g.faces, &tagged, None)
 }
 
 /// What a shape looked like when a figure was kept for it: any corner moved or face changed makes another.

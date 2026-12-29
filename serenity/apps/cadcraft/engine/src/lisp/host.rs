@@ -1190,6 +1190,12 @@ impl CadHost {
 }
 
 impl cc_lisp::Host for CadHost {
+    /// GRREAD (host-cad.js `grread`: `c.raw({ track })`): the engine has no raw pointer-event wait (a `Kind` that takes a click,
+    /// a move, a typed character, Enter and a right-click as plain events; adding one breaks the studio crates' exhaustive
+    /// `match` on `prompt::Kind`), so the routine gets an error it can catch, naming what is missing.
+    fn grread(&self, _track: bool, _bits: i32) -> LFut<HR<Pv>> {
+        Box::pin(async { Err(HostErr::Msg("grread: this build has no raw pointer-event wait".into())) })
+    }
     fn reactors_changed(&self, command: usize, acdb: usize, object: usize) {
         let (Some(s), Some(sh)) = (self.session.upgrade(), self.sh.upgrade()) else { return };
         let busy = sh.st.borrow().running.is_some();

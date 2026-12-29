@@ -62,6 +62,10 @@ pub fn def_json<D: DefView>(d: &D, o: &mut Out) {
         o.raw(",\"attrs\":");
         json::out_value(o, &attrs_to_value(a));
     }
+    if let Some(c) = d.exact_cut() {
+        o.raw(",\"exactCut\":");
+        json::out_value(o, &exact_cut_value(c));
+    }
     if let Some(m) = d.mods() {
         o.raw(",\"mods\":{\"src\":");
         o.str(&m.src);
@@ -313,6 +317,9 @@ fn def_value_with<D: DefView>(d: &D, jn: impl Fn(f64) -> Value + Copy) -> Value 
     if let Some(a) = d.attrs() {
         m.insert("attrs".into(), attrs_to_value(a));
     }
+    if let Some(c) = d.exact_cut() {
+        m.insert("exactCut".into(), exact_cut_value(c));
+    }
     if let Some(gm) = d.mods() {
         let mut o = Map::new();
         o.insert("src".into(), Value::String(gm.src.clone()));
@@ -488,6 +495,26 @@ fn vert_key(d: &Def, v: Option<&Value>) -> Option<f64> {
 }
 const RULE_WORDS: [&str; 7] = ["auto", "stretch", "start", "end", "move", "scale", "repeat"];
 
+/// `{ ...d.exactCut }` as defToJSON writes it.
+fn exact_cut_value(c: &crate::def::ExactCutRec) -> Value {
+    let mut m = Map::new();
+    m.insert("v".into(), jn(c.v));
+    m.insert("sig".into(), Value::String(c.sig.clone()));
+    if let Some(t) = &c.tree {
+        m.insert("tree".into(), t.clone());
+    }
+    Value::Object(m)
+}
+
+/// defFromJSON's `exactCut` line: a short signature and a positive finite volume; the tree is any object.
+fn clean_exact_cut(c: Option<&Value>) -> Option<crate::def::ExactCutRec> {
+    let c = c?;
+    let sig = c.get("sig").and_then(Value::as_str).filter(|s| s.encode_utf16().count() < 60)?;
+    let v = c.get("v").and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0)?;
+    let tree = c.get("tree").filter(|t| t.is_object()).cloned();
+    Some(crate::def::ExactCutRec { v, sig: sig.to_string(), tree })
+}
+
 /// `defFromJSON(d, j, fail)`.
 pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
     if let Some(s) = json::str(j.get("starter"))
@@ -513,6 +540,7 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
     if let Some(at) = clean_attrs(j.get("attrs")) {
         d.attrs = Some(at);
     }
+    d.exact_cut = clean_exact_cut(j.get("exactCut"));
     if let Some(m) = j.get("mods").filter(|m| json::truthy(Some(m)) && !m.is_array()) {
         if let Some(gm) = group_mods_of(m) {
             d.mods = Some(gm);
@@ -725,6 +753,7 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
         });
     }
     d.attrs = src.attrs().and_then(|a| clean_attrs(Some(&attrs_to_value(a))));
+    d.exact_cut = src.exact_cut().cloned();
     let mut max = 0.0f64;
     for (vid, p) in src.verts() {
         let (Some(vid), Some(x), Some(y), Some(z)) = (int_id(vid), is_num(p[0]), is_num(p[1]), is_num(p[2])) else {
