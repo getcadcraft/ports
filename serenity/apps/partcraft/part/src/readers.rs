@@ -289,6 +289,8 @@ pub fn design_deps(f: &Value) -> Vec<String> {
     d
 }
 
+/// snap-marks.js `MARK_KINDS`.
+const MARK_KINDS: [&str; 8] = ["corner", "mid", "center", "face", "body", "onface", "onedge", "onaxis"];
 /// `makeReaders(c).edgeRef`.
 pub fn edge_ref(e: Option<&Value>, c: &Ctx) -> Result<Value, String> {
     let known = |n: &Value| good_name(Some(n)) && re::name_features(jv::as_str(Some(n)).unwrap_or("")).iter().all(|x| c.ids.contains(x));
@@ -333,11 +335,41 @@ pub fn point_ref(p: Option<&Value>, c: &Ctx) -> Result<Value, String> {
         let e = edge_ref(p.get("edge"), c)?;
         return Ok(jv::obj(vec![("kind", "vertex".into()), ("edge", e), ("p", arr_copy(p.get("p")))]));
     }
+    if kind == "center" {
+        // 0.16 MW.1548: the centre of a circular edge
+        return Ok(jv::obj(vec![("kind", "center".into()), ("edge", edge_ref(p.get("edge"), c)?)]));
+    }
     if kind == "ref" && c.ty(p.get("feature")) == Some("point") {
         return Ok(jv::obj(vec![("kind", "ref".into()), ("feature", p.get("feature").cloned().unwrap_or(Value::Null))]));
     }
     if kind == "fixed" && vec3(p.get("p")) {
         return Ok(jv::obj(vec![("kind", "fixed".into()), ("p", arr_copy(p.get("p")))]));
+    }
+    // 0.16 MW.1327: a snap mark of Move body (snap-marks.js MARK_KINDS)
+    let mark = p.get("mark").and_then(Value::as_str);
+    if kind == "mark" && mark.is_some_and(|m| MARK_KINDS.contains(&m)) && vec3(p.get("p")) {
+        let mark = mark.unwrap_or("");
+        let mut out = jv::obj(vec![("kind", "mark".into()), ("mark", mark.into()), ("p", arr_copy(p.get("p")))]);
+        if mark == "body" {
+            let ok = jv::as_arr(p.get("bodies")).is_some_and(|a| {
+                !a.is_empty()
+                    && a.len() <= 500
+                    && a.iter().all(|b| {
+                        b.as_str().is_some_and(|b| {
+                            js::len16(b) <= 300 && re::body_id(b) && re::name_features(b).iter().all(|x| c.ids.contains(x))
+                        })
+                    })
+            });
+            if !ok {
+                return Err(t("model.design_features.ref.a_point_reference_is_bad", &[]));
+            }
+            jv::set(&mut out, "bodies", arr_copy(p.get("bodies")));
+        } else if mark == "face" || mark == "onface" || (mark == "onaxis" && jv::truthy(p.get("face"))) {
+            jv::set(&mut out, "face", face_ref(p.get("face"), c)?);
+        } else {
+            jv::set(&mut out, "edge", edge_ref(p.get("edge"), c)?);
+        }
+        return Ok(out);
     }
     Err(t("model.design_features.ref.a_point_reference_is_bad", &[]))
 }
@@ -346,7 +378,7 @@ pub fn path_item(it: Option<&Value>, c: &Ctx) -> Result<Value, String> {
     if let Some(it) = it.filter(|i| jv::truthy(Some(i)))
         && let Some(sk) = it.get("sketch").and_then(Value::as_str)
     {
-        if c.types.get(sk).map(String::as_str) != Some("sketch") {
+        if !matches!(c.types.get(sk).map(String::as_str), Some("sketch" | "sketch3d")) {
             return Err(t("model.design_features.ref.a_path_sketch_is_bad", &[]));
         }
         let ents = it.get("entities");
@@ -726,14 +758,108 @@ pub fn bodies_deps(f: &Value) -> Vec<String> {
     crate::bodies_rows::bodies_deps_full(f)
 }
 
-/// `readBodies(f, g, c, R)` → handled the type.
+const COMBINE_OPS: [&str; 3] = ["join", "cut", "intersect"];
+const MOVE_MODES: [&str; 6] = ["translate", "points", "rotate", "align", "frames", "space"];
+const FRAME_KINDS: [&str; 3] = ["corner", "face", "points"];
+const FRAME_NUMBERS: [&str; 6] = ["ox", "oy", "oz", "rx", "ry", "rz"];
+const PATH_SPACING: [&str; 4] = ["equal", "distance", "length", "chord"];
+const PATH_ORIENT: [&str; 2] = ["path", "fixed"];
+const SPLIT_KEEP: [&str; 3] = ["both", "positive", "negative"];
+const SPLIT_JOINS: [&str; 3] = ["none", "peg", "dowel"];
+const SPLIT_MAX_PIECES: f64 = 10.0;
+const POCKET_BACKS: [&str; 2] = ["flat", "fitted"];
+const COMBINE_OPT_KEYS: [&str; 3] = ["tol", "merge", "each"];
+const COMBINE_TOL_MAX: f64 = 1000.0;
+/// `OFFSET_MAX`: the largest an Offset body or a Combine's cut gap may be (mm).
+pub const OFFSET_MAX: f64 = 10.0;
+/// `RIB_DRAFT_MAX` and `RIB_DRAFT_AT` (rib.js).
+const RIB_DRAFT_MAX: f64 = 30.0;
+const RIB_DRAFT_AT: [&str; 2] = ["edge", "root"];
+const FILL_MAX_PLANES: usize = 10;
+const FILL_MAX_KEEP: usize = 100;
+/// `WELD_PROCESSES` (weld-process.js).
+pub const WELD_PROCESSES: [&str; 5] = ["", "stick", "wire", "tig", "spot"];
+
+fn bad_ref() -> String {
+    t("model.bodies.bad_ref", &[])
+}
+fn field_err(name: &str, field: &str) -> String {
+    t("model.file.bad.field", &[("name", F::from(name)), ("field", F::from(field))])
+}
+fn is_obj_not_arr(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Object(_)))
+}
+fn is_zero(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Number(n)) if n.as_f64() == Some(0.0))
+}
+fn eq_true(f: &Value, k: &str) -> bool {
+    jv::is_true(f.get(k))
+}
+/// `readFrame(r, R)`: a frame of a Move between two parts or two places (corner, face, three points).
+pub fn read_frame(r: Option<&Value>, c: &Ctx) -> Result<Value, String> {
+    let Some(r) = r.filter(|r| jv::truthy(Some(r)) && jv::is_obj_like(Some(r))) else { return Err(bad_ref()) };
+    let kind = r.get("kind").and_then(Value::as_str).unwrap_or("");
+    if !FRAME_KINDS.contains(&kind) {
+        return Err(bad_ref());
+    }
+    Ok(match kind {
+        "corner" => {
+            let x = edge_ref(r.get("x"), c)?;
+            let y = edge_ref(r.get("y"), c)?;
+            jv::obj(vec![("kind", "corner".into()), ("x", x), ("y", y)])
+        }
+        "face" => {
+            let face = face_ref(r.get("face"), c)?;
+            let edge = edge_ref(r.get("edge"), c)?;
+            let end: i64 = if jv::as_num(r.get("end")) == Some(1.0) { 1 } else { 0 };
+            jv::obj(vec![("kind", "face".into()), ("face", face), ("edge", edge), ("end", end.into())])
+        }
+        _ => {
+            let origin = point_ref(r.get("origin"), c)?;
+            let x = point_ref(r.get("x"), c)?;
+            let xy = point_ref(r.get("xy"), c)?;
+            jv::obj(vec![("kind", "points".into()), ("origin", origin), ("x", x), ("xy", xy)])
+        }
+    })
+}
+/// `readLine(r, c, R)`: a line a Move aligns by: an edge, the axis of a round face, or a direction.
+pub fn read_line(r: Option<&Value>, c: &Ctx) -> Result<Value, String> {
+    let Some(r) = r.filter(|r| jv::truthy(Some(r)) && jv::is_obj_like(Some(r))) else { return Err(bad_ref()) };
+    match r.get("kind").and_then(Value::as_str) {
+        Some("edge") => Ok(jv::obj(vec![("kind", "edge".into()), ("edge", edge_ref(r.get("edge"), c)?)])),
+        Some("round") => Ok(jv::obj(vec![("kind", "round".into()), ("face", face_ref(r.get("face"), c)?)])),
+        _ => read_dir(Some(r), c, true),
+    }
+}
+/// `readCurveItem(it)` (path-joined.js): a Surfaces curve as a Path pattern's path piece.
+pub fn read_curve_item(it: &Value) -> Result<Value, String> {
+    let st = |v: Option<&Value>, max: usize| v.and_then(Value::as_str).is_some_and(|s| !s.is_empty() && js::len16(s) <= max);
+    if !st(it.get("curve"), 64)
+        || (it.get("key").is_some() && !st(it.get("key"), 40))
+        || (it.get("name").is_some() && !st(it.get("name"), 200))
+    {
+        return Err(t("model.design_features.ref.a_path_piece_is_bad", &[]));
+    }
+    let mut o = jv::obj(vec![("curve", it["curve"].clone())]);
+    for k in ["key", "name"] {
+        if let Some(v) = it.get(k) {
+            jv::set(&mut o, k, v.clone());
+        }
+    }
+    Ok(o)
+}
+
+/// `readBodies(f, g, c, R)` → handled the type (0.17.0: Combine's targets, gap, sides and options, Slide pocket, the frames and lines of
+/// Move body, Scale body's Match size, Split, Offset body, Remove, Separate, Web, Cells, Boundary fill, Panels, Weld, Envelope and Path pattern's
+/// Surfaces curves).
 pub fn read_bodies(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
     let name = js::str_of(g.get("name"));
     let name = name.as_str();
     let need = |cond: bool, key: &str| if cond { Ok(()) } else { Err(err(key, name)) };
+    let need_f = |cond: bool, field: &str| if cond { Ok(()) } else { Err(field_err(name, field)) };
     let body = |b: &Value| -> Result<Value, String> {
-        if !good_body(Some(b)) || !re::body_features(jv::as_str(Some(b)).unwrap_or("")).iter().all(|x| c.ids.contains(x)) {
-            return Err(t("model.bodies.bad_ref", &[]));
+        if !good_body(Some(b)) || !re::body_features(jv::as_str(Some(b)).unwrap_or("")).iter().all(|x| c.has_str(x)) {
+            return Err(bad_ref());
         }
         Ok(b.clone())
     };
@@ -742,28 +868,135 @@ pub fn read_bodies(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
         let r: Result<Vec<Value>, String> = a.iter().map(body).collect();
         Ok(Value::Array(wrap(r, "model.file.in.its_bodies", name)?))
     };
+    let body_opt = |v: Option<&Value>, key: &str| -> Result<Value, String> {
+        if jv::nullish(v) { Ok(Value::Null) } else { wrap(body(v.unwrap_or(&Value::Null)), key, name) }
+    };
     let or_d = |k: &str, d: f64| f.get(k).filter(|v| !v.is_null()).cloned().unwrap_or_else(|| jv::num(d));
+    let empty = Value::Array(Vec::new());
+    let bodies_or_empty = |k: &str| bodies(Some(f.get(k).filter(|v| !v.is_null()).unwrap_or(&empty)));
+    let plane_list = |key: &str| -> Result<Value, String> {
+        let r: Result<Vec<Value>, String> = jv::arr(f.get("planes")).iter().map(|p| read_plane(Some(p), c, true)).collect();
+        Ok(Value::Array(wrap(r, key, name)?))
+    };
+    // a direction given as a face, an edge or a plain direction
+    let dir_of = |d: &Value| -> Result<Value, String> {
+        wrap(
+            match jv::s(d, "kind") {
+                "face" => face_ref(d.get("face"), c).map(|x| jv::obj(vec![("kind", "face".into()), ("face", x)])),
+                "edge" => edge_ref(d.get("edge"), c).map(|x| jv::obj(vec![("kind", "edge".into()), ("edge", x)])),
+                _ => read_dir(Some(d), c, true),
+            },
+            "model.file.in.its_axis",
+            name,
+        )
+    };
+    // MW.1443: `sides`: only sideways
+    let read_sides = |g: &mut Value| -> Result<(), String> {
+        let Some(s) = f.get("sides").filter(|v| !v.is_null()) else { return Ok(()) };
+        let ok = is_obj_not_arr(Some(s)) && s.as_object().is_some_and(|o| o.len() == 1) && {
+            let axis = s.get("axis").and_then(Value::as_str);
+            axis.is_some_and(|a| ["x", "y", "z"].contains(&a))
+                || s.get("ref").is_some_and(|r| jv::truthy(Some(r)) && jv::is_obj_like(Some(r)))
+        };
+        need_f(ok, "sides")?;
+        let v = if jv::truthy(s.get("axis")) {
+            jv::obj(vec![("axis", s["axis"].clone())])
+        } else {
+            let r = &s["ref"];
+            jv::obj(vec![("ref", dir_of(r)?)])
+        };
+        jv::set(g, "sides", v);
+        Ok(())
+    };
     match jv::s(f, "type") {
         "combine" => {
-            need(in_list(f.get("op"), &["join", "cut", "intersect"]), "model.file.bad.the_operation")?;
-            let target = if jv::nullish(f.get("target")) {
-                Value::Null
-            } else {
-                wrap(body(f.get("target").unwrap_or(&Value::Null)), "model.file.in.its_target", name)?
-            };
+            need(in_list(f.get("op"), &COMBINE_OPS), "model.file.bad.the_operation")?;
+            let target = body_opt(f.get("target"), "model.file.in.its_target")?;
             let tools = bodies(f.get("tools"))?;
-            jv::set(g, "op", f.get("op").cloned().unwrap_or(Value::Null));
+            jv::set(g, "op", f["op"].clone());
             jv::set(g, "target", target);
             jv::set(g, "tools", tools);
-            jv::set(g, "keep", jv::is_true(f.get("keep")).into());
+            jv::set(g, "keep", eq_true(f, "keep").into());
+            if eq_true(f, "keepTarget") {
+                jv::set(g, "keepTarget", true.into());
+            }
+            if let Some(ts) = f.get("targets").filter(|v| !v.is_null()) {
+                let list = bodies(Some(ts))?;
+                let mut more: Vec<Value> = Vec::new();
+                for x in jv::arr(Some(&list)) {
+                    if !more.contains(x) && g.get("target") != Some(x) {
+                        more.push(x.clone());
+                    }
+                }
+                if jv::nullish(g.get("target")) || !jv::truthy(g.get("target")) {
+                    if !more.is_empty() {
+                        let first = more.remove(0);
+                        jv::set(g, "target", first);
+                    }
+                }
+                if !more.is_empty() {
+                    jv::set(g, "targets", Value::Array(more));
+                }
+            }
+            if eq_true(f, "keepRemoved") && jv::is_str(f.get("op"), "cut") {
+                jv::set(g, "keepRemoved", true.into());
+            }
+            if f.get("gap").is_some() && !is_zero(f.get("gap")) {
+                need_f(num(f.get("gap"), 0.0, OFFSET_MAX), "gap")?;
+                if jv::is_str(f.get("op"), "cut") {
+                    jv::set(g, "gap", f["gap"].clone());
+                }
+            }
+            if jv::n(g, "gap") > 0.0 {
+                read_sides(g)?;
+            }
+            if in_list(f.get("shared"), &["surface", "identical"]) {
+                jv::set(g, "shared", f["shared"].clone());
+            }
+            if let Some(o) = f.get("opts").filter(|v| !v.is_null()) {
+                need_f(
+                    is_obj_not_arr(Some(o)) && o.as_object().is_some_and(|m| m.keys().all(|k| COMBINE_OPT_KEYS.contains(&k.as_str()))),
+                    "opts",
+                )?;
+                if o.get("tol").is_some() {
+                    need_f(num(o.get("tol"), 1e-9, COMBINE_TOL_MAX) && jv::n(o, "tol") > 0.0, "opts.tol")?;
+                }
+                if let Some(m) = o.get("merge") {
+                    need_f(matches!(m, Value::Bool(_)) || in_list(Some(m), &["flat", "all"]), "opts.merge")?;
+                }
+                if let Some(e) = o.get("each") {
+                    need_f(matches!(e, Value::Bool(_)), "opts.each")?;
+                }
+                let o = crate::bodies_rows::clean_combine_opts(Some(o));
+                if !o.is_null() {
+                    jv::set(g, "opts", o);
+                }
+            }
+            Ok(true)
+        }
+        "slidepocket" => {
+            need_f(in_list(f.get("back"), &POCKET_BACKS), "back")?;
+            need_f(num(f.get("gap"), 0.0, 100.0), "gap")?;
+            need_f(f.get("dir").is_some_and(|d| jv::truthy(Some(d)) && jv::is_obj_like(Some(d))), "dir")?;
+            let dir = dir_of(&f["dir"])?;
+            let target = body_opt(f.get("target"), "model.file.in.its_target")?;
+            let tools = bodies(f.get("tools"))?;
+            for (k, v) in [
+                ("target", target),
+                ("tools", tools),
+                ("dir", dir),
+                ("flip", eq_true(f, "flip").into()),
+                ("gap", f["gap"].clone()),
+                ("back", f["back"].clone()),
+            ] {
+                jv::set(g, k, v);
+            }
             Ok(true)
         }
         "movebody" => {
-            need(in_list(f.get("mode"), &["translate", "points", "rotate", "align"]), "model.file.bad.the_move_type")?;
+            need(in_list(f.get("mode"), &MOVE_MODES), "model.file.bad.the_move_type")?;
             for k in ["dx", "dy", "dz"] {
-                if !num(Some(&or_d(k, 0.0)), -1e6, 1e6) {
-                    return Err(t("model.file.bad.field", &[("name", F::from(name)), ("field", F::from(k))]));
-                }
+                need_f(num(Some(&or_d(k, 0.0)), -1e6, 1e6), k)?;
             }
             need(num(Some(&or_d("angle", 0.0)), -3600.0, 3600.0), "model.file.bad.the_angle")?;
             need(
@@ -776,17 +1009,10 @@ pub fn read_bodies(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
             let axis = opt(f.get("axis"), &|a| read_dir(a, c, true), "model.file.in.its_axis", name)?;
             let edge = opt(f.get("edge"), &|a| edge_ref(a, c), "model.file.in.its_axis_edge", name)?;
             let face = opt(f.get("face"), &|a| face_ref(a, c), "model.file.in.its_axis_face", name)?;
-            let planes = {
-                let r: Result<Vec<Value>, String> = if jv::truthy(f.get("planes")) {
-                    jv::arr(f.get("planes")).iter().map(|p| read_plane(Some(p), c, true)).collect()
-                } else {
-                    Ok(Vec::new())
-                };
-                Value::Array(wrap(r, "model.file.in.its_align_planes", name)?)
-            };
+            let planes = if jv::truthy(f.get("planes")) { plane_list("model.file.in.its_align_planes")? } else { Value::Array(Vec::new()) };
             for (k, v) in [
                 ("bodies", bs),
-                ("mode", f.get("mode").cloned().unwrap_or(Value::Null)),
+                ("mode", f["mode"].clone()),
                 ("dx", or_d("dx", 0.0)),
                 ("dy", or_d("dy", 0.0)),
                 ("dz", or_d("dz", 0.0)),
@@ -797,10 +1023,51 @@ pub fn read_bodies(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 ("face", face),
                 ("angle", or_d("angle", 0.0)),
                 ("planes", planes),
-                ("flip", jv::is_true(f.get("flip")).into()),
-                ("copy", jv::is_true(f.get("copy")).into()),
+                ("flip", eq_true(f, "flip").into()),
+                ("copy", eq_true(f, "copy").into()),
             ] {
                 jv::set(g, k, v);
+            }
+            // 0.14 MW.183: frame to frame, a gap, aligning by lines (kept only when the file has them)
+            for k in ["fromFrame", "toFrame"] {
+                if let Some(v) = f.get(k).filter(|v| !v.is_null()) {
+                    let r = wrap(read_frame(Some(v), c), "model.file.in.its_frame", name)?;
+                    jv::set(g, k, r);
+                }
+            }
+            for k in FRAME_NUMBERS {
+                let v = match f.get(k).filter(|v| !v.is_null()) {
+                    Some(v) => v.clone(),
+                    None if jv::is_str(f.get("mode"), "frames") => jv::num(0.0),
+                    None => continue,
+                };
+                let lim = if k.starts_with('r') { 3600.0 } else { 1e6 };
+                need_f(num(Some(&v), -lim, lim), k)?;
+                jv::set(g, k, v);
+            }
+            if let Some(o) = f.get("offset").filter(|v| !v.is_null()) {
+                need_f(jv::as_arr(Some(o)).is_some_and(|a| a.len() == 3 && a.iter().all(|v| num(Some(v), -1e6, 1e6))), "offset")?;
+                jv::set(g, "offset", arr_copy(Some(o)));
+            }
+            if eq_true(f, "slide") {
+                jv::set(g, "slide", true.into());
+            }
+            if eq_true(f, "byPoints") {
+                jv::set(g, "byPoints", true.into());
+            }
+            if f.get("gap").is_some() {
+                need_f(num(f.get("gap"), -1e6, 1e6), "gap")?;
+                jv::set(g, "gap", f["gap"].clone());
+            }
+            if f.get("align").is_some() {
+                need_f(in_list(f.get("align"), &["line", "edgeface"]), "align")?;
+                jv::set(g, "align", f["align"].clone());
+            }
+            if let Some(l) = f.get("lines") {
+                need_f(jv::as_arr(Some(l)).is_some_and(|a| a.len() <= 2), "lines")?;
+                let r: Result<Vec<Value>, String> =
+                    jv::arr(Some(l)).iter().map(|x| if x.is_null() { Ok(Value::Null) } else { read_line(Some(x), c) }).collect();
+                jv::set(g, "lines", Value::Array(wrap(r, "model.file.in.its_axis", name)?));
             }
             Ok(true)
         }
@@ -823,6 +1090,355 @@ pub fn read_bodies(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
             ] {
                 jv::set(g, k, v);
             }
+            if let Some(m) = f.get("match").filter(|v| !v.is_null()) {
+                need_f(is_obj_not_arr(Some(m)), "match")?;
+                let one = |v: Option<&Value>| -> Result<Value, String> {
+                    let Some(v) = v.filter(|v| !v.is_null()) else { return Ok(Value::Null) };
+                    need_f(jv::truthy(Some(v)) && jv::is_obj_like(Some(v)), "match")?;
+                    if let Some(e) = v.get("edge") {
+                        return Ok(jv::obj(vec![("edge", wrap(edge_ref(Some(e), c), "model.file.in.its_match", name)?)]));
+                    }
+                    if let Some(fc) = v.get("face") {
+                        return Ok(jv::obj(vec![("face", wrap(face_ref(Some(fc), c), "model.file.in.its_match", name)?)]));
+                    }
+                    need_f(jv::as_arr(v.get("faces")).is_some_and(|a| a.len() == 2), "match")?;
+                    let r: Result<Vec<Value>, String> = jv::arr(v.get("faces")).iter().map(|x| face_ref(Some(x), c)).collect();
+                    Ok(jv::obj(vec![("faces", Value::Array(wrap(r, "model.file.in.its_match", name)?))]))
+                };
+                let a = one(m.get("a"))?;
+                let b = one(m.get("b"))?;
+                jv::set(g, "match", jv::obj(vec![("a", a), ("b", b), ("along", eq_true(m, "along").into())]));
+            }
+            if let Some(x) = f.get("fixed").filter(|v| !v.is_null()) {
+                let r = wrap(face_ref(Some(x), c), "model.file.in.its_match", name)?;
+                jv::set(g, "fixed", r);
+            }
+            Ok(true)
+        }
+        "split" => {
+            need(in_list(f.get("keep"), &SPLIT_KEEP), "model.file.bad.the_split_keep")?;
+            if let Some(p) = f.get("pieces").filter(|p| jv::as_num(Some(p)) != Some(1.0)) {
+                need(jv::int(Some(p)).is_some_and(|n| (2.0..=SPLIT_MAX_PIECES).contains(&n)), "model.file.bad.the_split_pieces")?;
+                jv::set(g, "pieces", p.clone());
+            }
+            if let Some(cn) = f.get("connector").filter(|v| v.as_str() != Some("none")) {
+                need(in_list(Some(cn), &SPLIT_JOINS), "model.file.bad.the_split_connector")?;
+                for (k, lo, hi) in [("connD", 1e-3, 1e3), ("connL", 1e-3, 1e4), ("clearance", 0.0, 10.0), ("wall", 0.0, 1e3)] {
+                    need_f(num(f.get(k), lo, hi), k)?;
+                }
+                need_f(jv::int(f.get("perFace")).is_some_and(|n| (1.0..=4.0).contains(&n)), "perFace")?;
+                for (k, v) in [
+                    ("connector", cn.clone()),
+                    ("connD", f["connD"].clone()),
+                    ("connL", f["connL"].clone()),
+                    ("clearance", f["clearance"].clone()),
+                    ("perFace", f["perFace"].clone()),
+                    ("wall", f["wall"].clone()),
+                ] {
+                    jv::set(g, k, v);
+                }
+            }
+            let bodyv = body_opt(f.get("body"), "model.file.in.its_body")?;
+            let tool = {
+                let tl = f.get("tool");
+                let r = match tl {
+                    Some(t_) if jv::truthy(Some(t_)) && jv::is_str(t_.get("kind"), "sketch") => {
+                        crate::bodies_read17::read_sketch_tool(t_, c)
+                    }
+                    _ => read_plane(tl, c, true),
+                };
+                wrap(r, "model.file.in.its_cutting_plane", name)?
+            };
+            jv::set(g, "body", bodyv);
+            jv::set(g, "tool", tool);
+            jv::set(g, "keep", f["keep"].clone());
+            if f.get("offset").is_some() {
+                need_f(num(f.get("offset"), -1e6, 1e6), "offset")?;
+            }
+            jv::set(g, "offset", f.get("offset").cloned().unwrap_or_else(|| jv::num(0.0)));
+            if let Some(d) = f.get("depth").filter(|d| !is_zero(Some(d))) {
+                need_f(num(Some(d), 0.0, 1e6), "depth")?;
+                jv::set(g, "depth", d.clone());
+            }
+            Ok(true)
+        }
+        "offsetbody" => {
+            need_f(num(f.get("d"), -OFFSET_MAX, OFFSET_MAX), "d")?;
+            let bs = bodies_or_empty("bodies")?;
+            jv::set(g, "bodies", bs);
+            jv::set(g, "d", f["d"].clone());
+            read_sides(g)?;
+            Ok(true)
+        }
+        "removebody" => {
+            let bs = bodies(f.get("bodies"))?;
+            jv::set(g, "bodies", bs);
+            Ok(true)
+        }
+        "separate" => {
+            let bs = bodies_or_empty("bodies")?;
+            jv::set(g, "bodies", bs);
+            Ok(true)
+        }
+        "web" => {
+            need(c.has(f.get("sketch")) && c.ty(f.get("sketch")) == Some("sketch"), "model.file.bad.its_sketch")?;
+            need(num(f.get("t"), 1e-4, 1e5), "model.file.bad.its_thickness")?;
+            need(in_list(f.get("side"), &["mid", "left", "right", "both"]), "model.file.bad.its_side")?;
+            jv::set(g, "sketch", f["sketch"].clone());
+            jv::set(g, "t", f["t"].clone());
+            jv::set(g, "side", f["side"].clone());
+            jv::set(g, "join", (!matches!(f.get("join"), Some(Value::Bool(false)))).into());
+            if let Some(d) = f.get("draft") {
+                need(
+                    num(Some(d), 0.0, RIB_DRAFT_MAX)
+                        && jv::n(f, "draft") > 0.0
+                        && (f.get("draftAt").is_none() || in_list(f.get("draftAt"), &RIB_DRAFT_AT)),
+                    "model.file.bad.its_draft",
+                )?;
+                jv::set(g, "draft", d.clone());
+                if let Some(a) = f.get("draftAt") {
+                    jv::set(g, "draftAt", a.clone());
+                }
+            }
+            Ok(true)
+        }
+        "cells" => {
+            need(jv::as_arr(f.get("planes")).is_some_and(|a| a.len() <= 10), "model.file.bad.the_planes")?;
+            let bodyv = body_opt(f.get("body"), "model.file.in.its_body")?;
+            let planes = plane_list("model.file.in.its_cutting_plane")?;
+            jv::set(g, "body", bodyv);
+            jv::set(g, "planes", planes);
+            Ok(true)
+        }
+        "boundaryfill" => {
+            need(jv::as_arr(f.get("planes")).is_some_and(|a| a.len() <= FILL_MAX_PLANES), "model.file.bad.the_planes")?;
+            let keep_ok = jv::as_arr(f.get("keep")).is_some_and(|a| {
+                let mut ns: Vec<f64> = Vec::new();
+                let all = a.len() <= FILL_MAX_KEEP
+                    && a.iter().all(|k| {
+                        let n = jv::int(k.get("n"));
+                        ns.push(n.unwrap_or(f64::NAN));
+                        jv::truthy(Some(k))
+                            && n.is_some_and(|n| (1.0..=9999.0).contains(&n))
+                            && jv::as_arr(k.get("at")).is_some_and(|p| p.len() == 3 && p.iter().all(|x| num(Some(x), -1e7, 1e7)))
+                    });
+                all && {
+                    let mut u = ns.clone();
+                    u.sort_by(f64::total_cmp);
+                    u.dedup();
+                    u.len() == a.len()
+                }
+            });
+            need_f(keep_ok, "keep")?;
+            let bs = bodies(f.get("bodies"))?;
+            let planes = plane_list("model.file.in.its_cutting_plane")?;
+            let keep: Vec<Value> =
+                jv::arr(f.get("keep")).iter().map(|k| jv::obj(vec![("n", k["n"].clone()), ("at", arr_copy(k.get("at")))])).collect();
+            jv::set(g, "bodies", bs);
+            jv::set(g, "planes", planes);
+            jv::set(g, "keep", Value::Array(keep));
+            let empty_l = Value::Array(Vec::new());
+            let lst = f.get("surfaces").filter(|v| !v.is_null()).unwrap_or(&empty_l);
+            let refs: Vec<Option<Value>> = match lst.as_array().filter(|a| a.len() <= crate::bodies_read17::FILL_MAX_SURFACES) {
+                Some(a) => a.iter().map(|x| crate::bodies_read17::read_surface_ref(Some(x))).collect(),
+                None => vec![None],
+            };
+            let mut seen: Vec<String> = Vec::new();
+            let mut ok = refs.iter().all(Option::is_some);
+            if ok {
+                for r in refs.iter().flatten() {
+                    seen.push(js::string_of(r.get("surface")));
+                }
+                seen.sort();
+                seen.dedup();
+                ok = seen.len() == refs.len();
+            }
+            need_f(ok, "surfaces")?;
+            jv::set(g, "surfaces", Value::Array(refs.into_iter().flatten().collect()));
+            Ok(true)
+        }
+        "panels" => {
+            need(num(f.get("t"), 1e-6, 1e6), "model.file.bad.its_thickness")?;
+            need(jv::as_arr(f.get("steps")).is_some_and(|a| a.len() <= 200), "model.file.bad.the_steps")?;
+            let bodyv = body_opt(f.get("body"), "model.file.in.its_body")?;
+            let steps = wrap(crate::bodies_read17::read_panel_steps(jv::arr(f.get("steps"))), "model.file.in.its_steps", name)?;
+            jv::set(g, "body", bodyv);
+            jv::set(g, "t", f["t"].clone());
+            jv::set(g, "keepInside", eq_true(f, "keepInside").into());
+            jv::set(g, "steps", Value::Array(steps));
+            Ok(true)
+        }
+        "weld" => {
+            use crate::bodies_read17 as b17;
+            let nums = |list: &[b17::WeldNumber]| -> Result<(), String> {
+                for (k, _, lo, hi) in list {
+                    need_f(num(f.get(k), *lo, *hi), k)?;
+                }
+                Ok(())
+            };
+            let flag = |k: &str| eq_true(f, k);
+            let short_str = |v: Option<&Value>, max: usize| v.and_then(Value::as_str).is_some_and(|s| js::len16(s) <= max);
+            nums(&b17::WELD_NUMBERS)?;
+            let str_list = |v: Option<&Value>, max: usize| {
+                jv::as_arr(v).is_some_and(|a| a.len() <= b17::WELD_MAX_OFF && a.iter().all(|k| short_str(Some(k), max)))
+            };
+            need_f(str_list(f.get("off"), 700), "off")?;
+            let bs = bodies_or_empty("bodies")?;
+            jv::set(g, "bodies", bs);
+            jv::set(g, "off", arr_copy(f.get("off")));
+            for k in ["leg", "width", "height"] {
+                jv::set(g, k, f[k].clone());
+            }
+            jv::set(g, "tacks", flag("tacks").into());
+            for k in ["tackLength", "pitch", "gap"] {
+                jv::set(g, k, f[k].clone());
+            }
+            if let Some(o) = f.get("order") {
+                need_f(str_list(Some(o), 700), "order")?;
+                jv::set(g, "order", arr_copy(Some(o)));
+            }
+            if let Some(p) = f.get("process").filter(|p| p.as_str() != Some("")) {
+                need_f(in_list(Some(p), &WELD_PROCESSES), "process")?;
+                jv::set(g, "process", p.clone());
+                if matches!(f.get("surface"), Some(Value::Bool(false))) {
+                    jv::set(g, "surface", false.into());
+                }
+            }
+            if let Some(p) = f.get("passes") {
+                need_f(jv::int(Some(p)).is_some_and(|n| (1.0..=b17::WELD_MAX_PASSES).contains(&n)), "passes")?;
+                if jv::n(f, "passes") > 1.0 && !flag("spots") && !flag("seam") && !flag("flare") && !flag("projections") {
+                    jv::set(g, "passes", p.clone());
+                }
+            }
+            if flag("stitch") {
+                nums(&b17::WELD_STITCH_NUMBERS)?;
+                need_f(
+                    jv::n(f, "stitchPitch") >= jv::n(f, "stitchLength")
+                        && in_list(f.get("stitchSides"), &["chain", "staggered"])
+                        && !flag("tacks"),
+                    "stitch",
+                )?;
+                jv::set(g, "stitch", true.into());
+                for k in ["stitchLength", "stitchPitch", "stitchSides"] {
+                    jv::set(g, k, f[k].clone());
+                }
+            }
+            if flag("spots") {
+                for (k, _, lo, hi) in &b17::WELD_SPOT_NUMBERS {
+                    need_f(num(f.get(k), *lo, *hi) && (*k != "spotCount" || jv::int(f.get(k)).is_some()), k)?;
+                }
+                need_f(in_list(f.get("spotBy"), &["pitch", "count"]) && !flag("tacks") && !flag("stitch"), "spots")?;
+                jv::set(g, "spots", true.into());
+                for k in ["spotDiameter", "spotInset", "spotBy", "spotPitch", "spotCount"] {
+                    jv::set(g, k, f[k].clone());
+                }
+            }
+            if flag("seam") {
+                nums(&b17::WELD_SEAM_NUMBERS)?;
+                need_f(in_list(f.get("seamShow"), &["nugget", "through"]) && !flag("spots") && !flag("tacks") && !flag("stitch"), "seam")?;
+                jv::set(g, "seam", true.into());
+                for k in ["seamWidth", "seamInset", "seamShow", "seamInto"] {
+                    jv::set(g, k, f[k].clone());
+                }
+            }
+            if flag("flare") {
+                nums(&b17::WELD_FLARE_NUMBERS)?;
+                need_f(!flag("spots") && !flag("seam"), "flare")?;
+                jv::set(g, "flare", true.into());
+                jv::set(g, "flareFill", f["flareFill"].clone());
+            }
+            if flag("projections") {
+                nums(&b17::WELD_PROJ_NUMBERS)?;
+                need_f(
+                    short_str(f.get("projSketch"), 64)
+                        && in_list(f.get("projShape"), &b17::WELD_PROJ_SHAPES)
+                        && !flag("spots")
+                        && !flag("seam")
+                        && !flag("flare")
+                        && !flag("tacks")
+                        && !flag("stitch"),
+                    "projections",
+                )?;
+                jv::set(g, "projections", true.into());
+                jv::set(g, "projSketch", f["projSketch"].clone());
+                jv::set(g, "projShape", f["projShape"].clone());
+                for (k, ..) in &b17::WELD_PROJ_NUMBERS {
+                    jv::set(g, k, f[*k].clone());
+                }
+            }
+            if flag("plug") {
+                nums(&b17::WELD_STUD_NUMBERS)?;
+                need_f(
+                    short_str(f.get("studSketch"), 64)
+                        && (f.get("plugDepth").is_none() || num(f.get("plugDepth"), 0.1, 1000.0))
+                        && !["spots", "seam", "flare", "projections", "tacks", "stitch", "picked"].iter().any(|k| flag(k)),
+                    "plug",
+                )?;
+                jv::set(g, "plug", true.into());
+                for k in ["studSketch", "studDiameter", "studLength"] {
+                    jv::set(g, k, f[k].clone());
+                }
+                if let Some(d) = f.get("plugDepth") {
+                    jv::set(g, "plugDepth", d.clone());
+                }
+            }
+            if let Some(al) = f.get("along") {
+                nums(&b17::WELD_ALONG_NUMBERS)?;
+                let id = |x: Option<&Value>| short_str(x, 64);
+                let ok = jv::as_arr(Some(al)).is_some_and(|a| {
+                    a.len() <= b17::WELD_MAX_PICKS
+                        && a.iter().all(|x| {
+                            jv::truthy(Some(x))
+                                && id(x.get("sketch"))
+                                && (x.get("entities").is_none()
+                                    || jv::as_arr(x.get("entities")).is_some_and(|e| e.len() <= 2000 && e.iter().all(|y| id(Some(y)))))
+                        })
+                }) && in_list(f.get("alongShape"), &["round", "triangle"])
+                    && !["spots", "seam", "flare", "projections", "plug", "picked"].iter().any(|k| flag(k));
+                need_f(ok, "along")?;
+                let list: Vec<Value> = jv::arr(Some(al))
+                    .iter()
+                    .map(|x| {
+                        let mut o = jv::obj(vec![("sketch", x["sketch"].clone())]);
+                        if jv::truthy(x.get("entities")) {
+                            jv::set(&mut o, "entities", arr_copy(x.get("entities")));
+                        }
+                        o
+                    })
+                    .collect();
+                jv::set(g, "along", Value::Array(list));
+                for k in ["alongShape", "alongD", "alongTurn"] {
+                    jv::set(g, k, f[k].clone());
+                }
+            }
+            if flag("picked") {
+                need_f(
+                    jv::as_arr(f.get("picks")).is_some_and(|a| a.len() <= b17::WELD_MAX_PICKS)
+                        && !["spots", "seam", "flare", "projections"].iter().any(|k| flag(k)),
+                    "picks",
+                )?;
+                let picks: Vec<Option<Value>> = jv::arr(f.get("picks")).iter().map(crate::bodies_rows::read_pick).collect();
+                need_f(picks.iter().all(Option::is_some), "picks")?;
+                jv::set(g, "picked", true.into());
+                jv::set(g, "picks", Value::Array(picks.into_iter().flatten().collect()));
+            }
+            Ok(true)
+        }
+        "envelope" => {
+            need(in_list(f.get("shape"), &["box", "cylinder"]), "model.file.bad.the_shape")?;
+            need(in_list(f.get("axis"), &["x", "y", "z"]), "model.file.bad.the_axis")?;
+            need(num(f.get("margin"), 0.0, 1e5), "model.file.bad.the_margin")?;
+            need(
+                jv::nullish(f.get("sides"))
+                    || jv::as_arr(f.get("sides")).is_some_and(|a| a.len() == 6 && a.iter().all(|x| num(Some(x), 0.0, 1e5))),
+                "model.file.bad.the_margin",
+            )?;
+            let bs = bodies_or_empty("bodies")?;
+            jv::set(g, "bodies", bs);
+            jv::set(g, "shape", f["shape"].clone());
+            jv::set(g, "axis", f["axis"].clone());
+            jv::set(g, "margin", f["margin"].clone());
+            jv::set(g, "sides", if jv::truthy(f.get("sides")) { arr_copy(f.get("sides")) } else { Value::Null });
             Ok(true)
         }
         "pathpattern" => {
@@ -831,22 +1447,26 @@ pub fn read_bodies(f: &Value, g: &mut Value, c: &Ctx) -> Result<bool, String> {
                 "model.file.bad.the_features_to_pattern",
             )?;
             need(jv::int(f.get("count")).is_some_and(|n| (1.0..=1000.0).contains(&n)), "model.file.bad.the_count")?;
-            need(in_list(f.get("spacing"), &["equal", "distance"]), "model.file.bad.the_spacing_type")?;
+            need(in_list(f.get("spacing"), &PATH_SPACING), "model.file.bad.the_spacing_type")?;
             need(num(f.get("d"), 1e-6, 1e6), "model.file.bad.the_spacing")?;
-            need(in_list(f.get("orient"), &["path", "fixed"]), "model.file.bad.the_orientation")?;
-            let empty = Value::Array(Vec::new());
-            let bs = bodies(Some(f.get("bodies").filter(|v| !v.is_null()).unwrap_or(&empty)))?;
-            let path =
-                wrap(list(f.get("path"), 200, "model.file.list.the_path", &mut |p| path_item(Some(p), c)), "model.file.in.its_path", name)?;
+            need(in_list(f.get("orient"), &PATH_ORIENT), "model.file.bad.the_orientation")?;
+            let bs = bodies_or_empty("bodies")?;
+            let path = wrap(
+                list(f.get("path"), 200, "model.file.list.the_path", &mut |p| {
+                    if p.get("curve").is_some() && jv::truthy(Some(p)) { read_curve_item(p) } else { path_item(Some(p), c) }
+                }),
+                "model.file.in.its_path",
+                name,
+            )?;
             for (k, v) in [
                 ("seeds", arr_copy(f.get("seeds"))),
                 ("bodies", bs),
                 ("path", path),
-                ("count", f.get("count").cloned().unwrap_or(Value::Null)),
-                ("spacing", f.get("spacing").cloned().unwrap_or(Value::Null)),
-                ("d", f.get("d").cloned().unwrap_or(Value::Null)),
-                ("orient", f.get("orient").cloned().unwrap_or(Value::Null)),
-                ("reverse", jv::is_true(f.get("reverse")).into()),
+                ("count", f["count"].clone()),
+                ("spacing", f["spacing"].clone()),
+                ("d", f["d"].clone()),
+                ("orient", f["orient"].clone()),
+                ("reverse", eq_true(f, "reverse").into()),
             ] {
                 jv::set(g, k, v);
             }
