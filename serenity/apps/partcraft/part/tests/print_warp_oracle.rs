@@ -221,9 +221,7 @@ fn print_warp_matches_the_js() {
                 Ok(json!([pw::mesh_volume(&m), pw::mesh_volume(&both), pw::warp_signature(&m)]))
             }
             (_, "warpSummary") => {
-                let mut opts = pw::WarpOpts::default();
-                opts.cell = 1.0;
-                opts.steps = 3.0;
+                let opts = pw::WarpOpts { cell: 1.0, steps: 3.0, ..Default::default() };
                 pw::warp_estimate(&plate(), &opts, None, None).map(|r| pw::warp_summary(&r))
             }
             (_, "recallWarp") => {

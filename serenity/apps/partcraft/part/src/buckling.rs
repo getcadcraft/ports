@@ -214,7 +214,7 @@ pub fn buckling_eigen(
         mu = order.iter().map(|&i| values[i]).collect();
         x = fea::ritz_vectors(&z, &li, &vectors, &order, q, n);
         y = x.iter().enumerate().map(|(k, xx)| Some(xx.iter().map(|v| v * mu[k]).collect())).collect();
-        if let Some(p) = on_progress.as_deref_mut() {
+        if let Some(p) = on_progress.as_mut() {
             p((it + 1) as f64 / max_iter as f64, &format!("Buckling: iteration {}", it + 1));
         }
         let want: Vec<f64> = mu.iter().take(modes).copied().collect();
@@ -266,7 +266,7 @@ pub struct Setup {
 pub fn setup(job: &Value, mut on_progress: Progress, cancelled: Cancel, with_thermal: bool) -> FR<Setup> {
     let mat = read_material(job.get("material"))?;
     let rho = tonnes_per_mm3(mat.density);
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress.as_mut() {
         p(0.0, "Building the voxel mesh");
     }
     let tm = tri_mesh_of(job.get("mesh"));
@@ -316,7 +316,7 @@ pub fn setup(job: &Value, mut on_progress: Progress, cancelled: Cancel, with_the
                     }
                 }
             } else {
-                if let Some(p) = on_progress.as_deref_mut() {
+                if let Some(p) = on_progress.as_mut() {
                     p(0.0, "Temperatures");
                 }
                 let hj = heat_job_of(job, &mat);
@@ -395,7 +395,7 @@ pub struct ThermoStatic {
 pub fn solve_thermo_static(job: &Value, mut on_progress: Progress, cancelled: Cancel) -> FR<ThermoStatic> {
     let job = apply_env(job)?;
     let s = setup(&job, fea::reb(&mut on_progress), cancelled, true)?;
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress.as_mut() {
         p(0.0, "Preparing the solver");
     }
     let tol = jv::as_num(job.get("tol")).filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(1e-8);
@@ -405,7 +405,7 @@ pub fn solve_thermo_static(job: &Value, mut on_progress: Progress, cancelled: Ca
     if !sol.converged {
         return Err(t("study.fea.no_converge", &[("res", F::S(th::to_exponential1(sol.residual))), ("n", F::N(sol.iterations as f64))]));
     }
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress.as_mut() {
         p(1.0, "Stresses");
     }
     let tin = s.thermal.as_ref().map(|tl| ThermalIn { dt: &tl.dt, alpha: tl.alpha, corr: tl.corr.as_deref() });
@@ -455,7 +455,7 @@ pub fn solve_buckling(job: &Value, mut on_progress: Progress, cancelled: Cancel)
     let s = setup(&job, fea::reb(&mut on_progress), cancelled, true)?;
     let (model, bc, mesh, mat) = (&s.model, &s.bc, &s.mesh, &s.mat);
     let mut prec = preconditioner(model, &bc.cons, None);
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress.as_mut() {
         p(0.0, "Pre-stress");
     }
     let sol = pcg(model, &bc.cons, &bc.f, &PcgOpts { tol: 1e-10, ..Default::default() }, Some(&mut prec), None, cancelled)?;

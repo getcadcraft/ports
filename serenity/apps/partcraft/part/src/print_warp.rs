@@ -834,9 +834,7 @@ pub fn warp_estimate(mesh: &TriMesh, o: &WarpOpts, mut on_progress: Option<&mut 
                 if band_of_layer(k) == band {
                     z_lo = js::min(z_lo, k as f64 * h);
                 }
-                for e in k * nxy..(k + 1) * nxy {
-                    on[e] = grid.solid[e];
-                }
+                on[k * nxy..(k + 1) * nxy].copy_from_slice(&grid.solid[k * nxy..(k + 1) * nxy]);
             }
         }
         let (mask, parts) = joined_to_bed(grid, &on);
