@@ -106,6 +106,7 @@ pub mod paving_patterns;
 pub mod pipes;
 pub mod pipes_edit;
 pub mod pit_geom;
+pub mod plan_tables;
 pub mod plant_labels;
 pub mod platform;
 pub mod point_controls;

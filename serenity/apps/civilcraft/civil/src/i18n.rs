@@ -23,13 +23,13 @@ pub static CATALOG_0160: cc_lang::Catalog = cc_lang::Catalog::new(
     include_str!("../../../../assets/lang/civilcraft/0.16.0/es-MX.json"),
 );
 
-/// The four site-plan words CivilCraft 0.17.0's `siteplan-words.js` adds that the code reads (`assets/lang/civilcraft/0.17.0/`,
-/// keys and texts unchanged). NOT yet consulted by `entry`; the language-key check reads it.
+/// The words CivilCraft 0.17.0 adds that the ported code reads (`assets/lang/civilcraft/0.17.0/`, keys and texts unchanged from the
+/// 0.17.0 `app/lang/en.json`), laid over the earlier catalogs when a key is looked up (English only: no es-MX draft yet).
 pub static CATALOG_0170: cc_lang::Catalog = cc_lang::Catalog::new(include_str!("../../../../assets/lang/civilcraft/0.17.0/en.json"), "{}");
 
 /// The value behind a key: the 0.16.0 additions first, then the 0.14.0 additions, then the 0.5 catalog.
 fn entry(key: &str) -> Option<&'static Value> {
-    CATALOG_0160.get(key).or_else(|| CATALOG_0140.get(key)).or_else(|| CATALOG.get(key))
+    CATALOG_0170.get(key).or_else(|| CATALOG_0160.get(key)).or_else(|| CATALOG_0140.get(key)).or_else(|| CATALOG.get(key))
 }
 
 /// A fill value: a JS number or a string (`String(v)` is what lands in the text).
