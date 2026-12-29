@@ -1994,3 +1994,57 @@ pub fn opening_json(o: &CutterOpening) -> J {
 fn unused(_: &QRow, _: f64) -> f64 {
     round6(0.0)
 }
+
+/// `addedPrism(w, o, I)`: a written projection's mesh in the axes `i` leads into (from the world), as a prism.
+pub fn added_prism(w: &mut W<'_>, o: &CutterOpening, i: &M4) -> R<Option<Prism>> {
+    let tris: Vec<Tri> = world_tris(w, o.id)?.iter().map(|t| t.map(|p| apply4(i, p[0], p[1], p[2]))).collect();
+    if tris.is_empty() {
+        return Ok(None);
+    }
+    let layer = match w.read_pset(o.id, CUTTER_OPEN_PSET)?.and_then(|p| p.get("Layer").cloned()) {
+        None => None,
+        Some(P::Str(s)) if s.is_empty() => None,
+        Some(v) => Some(v.number()),
+    };
+    let bottom: Vec<V3> = tris.iter().flatten().copied().collect();
+    Ok(Some(Prism { solid: true, mode: "add".into(), layer, tris, bottom, ..Prism::default() }))
+}
+/// `solidsByHost(w, storey)`: element → the prisms (in that storey's axes) of what changes it now, each saying its mode ('cut', 'keep' or 'add') and
+/// its group (the cutter). In the order the JavaScript's Map fills (a host that is missing is the `None` key).
+pub fn solids_by_host(w: &mut W<'_>, storey: Id) -> R<Vec<(Option<Id>, Vec<Prism>)>> {
+    let mut out: Vec<(Option<Id>, Vec<Prism>)> = Vec::new();
+    let list = read_cutters(w)?;
+    if list.is_empty() {
+        return Ok(out);
+    }
+    let inv = crate::draw::writer::inv4j(&w.storey_world(storey)?)?;
+    fn put(out: &mut Vec<(Option<Id>, Vec<Prism>)>, host: Option<Id>, items: Vec<Prism>) {
+        let k = host.map(id_key);
+        match out.iter_mut().find(|(h, _)| h.map(id_key) == k) {
+            Some(e) => e.1.extend(items),
+            None => out.push((host, items)),
+        }
+    }
+    for c in &list {
+        if c.mode == "add" {
+            for o in c.openings.iter().filter(|o| o.added) {
+                if let Some(pr) = added_prism(w, o, &inv)? {
+                    put(&mut out, o.host, vec![pr]);
+                }
+            }
+        }
+        if !c.openings.iter().any(|o| !o.added) {
+            continue;
+        }
+        let frame = cutter_frame(w, &c.storey, c.origin, c.angles)?;
+        let s = lazy_solid(w, c)?;
+        let pr: Vec<Prism> = prisms_of(&source_in(c, &s), &mul4(&inv, &frame))
+            .into_iter()
+            .map(|p| Prism { mode: if c.mode == "keep" { "keep".into() } else { "cut".into() }, group: c.guid.clone(), ..p })
+            .collect();
+        for o in c.openings.iter().filter(|o| !o.added) {
+            put(&mut out, o.host, pr.clone());
+        }
+    }
+    Ok(out)
+}
