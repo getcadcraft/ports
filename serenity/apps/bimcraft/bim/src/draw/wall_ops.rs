@@ -135,8 +135,18 @@ pub fn op<T>(w: &mut W<'_>, ctx: &mut Ctx<'_>, f: impl FnOnce(&mut W<'_>, &mut C
     assert_assemblies_editable(w)?;
     read_materials(w, &[])?;
     ctx.host.follow(w, Follow::Begin)?;
+    let stacks = crate::draw::wall_stack_ops::stack_snapshot(w)?; // MW.823
+    let hosts = crate::draw::wall_host_ops::host_snapshot(w)?; // MW.1653: walls hosted on walls
     let result = f(w, ctx)?;
     for step in FOLLOW_ORDER {
+        if step == Follow::KeepStacks {
+            crate::draw::wall_stack_ops::keep_stacks(w, ctx, stacks.as_ref())?;
+            continue;
+        }
+        if step == Follow::KeepHosted {
+            crate::draw::wall_host_ops::keep_hosted(w, ctx, Some(&hosts))?;
+            continue;
+        }
         if step == Follow::AdoptLibraryOpenings {
             let took = ctx.host.adopt_library_openings(w)?;
             if !took.is_empty() {
