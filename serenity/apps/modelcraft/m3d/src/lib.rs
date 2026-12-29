@@ -220,6 +220,7 @@ pub mod render_frame;
 pub mod report;
 pub mod scale_each;
 pub mod scale_factors;
+pub mod scale_zones;
 pub mod scatter_copies;
 pub mod scene_pictures;
 pub mod script;

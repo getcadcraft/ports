@@ -131,6 +131,8 @@ pub struct Inst {
     pub name: Option<String>,
     pub color: Option<String>,
     pub hidden: bool,
+    /// 0.15: a protected zone: keeps its size when the object around it is scaled (scale-zones.js).
+    pub zone: bool,
     pub tag: Option<String>,
     /// 0.14 MW.313: a building class and a status on a placement (building-class.js), cleaned on load.
     pub ifc_class: Option<String>,
@@ -141,7 +143,19 @@ pub struct Inst {
 }
 impl Inst {
     pub fn new(def: String, m: crate::vec::M4) -> Self {
-        Self { def, m, name: None, color: None, hidden: false, tag: None, ifc_class: None, ifc_status: None, ifc: None, rule: None }
+        Self {
+            def,
+            m,
+            name: None,
+            color: None,
+            hidden: false,
+            zone: false,
+            tag: None,
+            ifc_class: None,
+            ifc_status: None,
+            ifc: None,
+            rule: None,
+        }
     }
 }
 

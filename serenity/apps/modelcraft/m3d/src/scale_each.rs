@@ -2,13 +2,14 @@
 //! middle (one factor for all, a random factor between two from a seed, or a factor that grows along a direction or
 //! away from a point), and scale by typed factors per axis about a point. The factor text is [`crate::scale_factors`].
 //!
-//! Protected zones (scale-zones.js) are not in this tree (a placement here has no `zone`), so a scale is always the
-//! plain `transformSel`; the undo scope the JS passes (`zoneScope`) is the open group alone, as it is when the
-//! model has no zone.
+//! Protected zones (scale-zones.js, [`crate::scale_zones`]) are honoured: a scale goes through `scaleSel` and the undo scope
+//! is `zoneScope`, which is the open group alone when the model has no zone. A refusal in words comes back as the
+//! model's own error carrying the same text.
 
 use crate::model::Model;
-use crate::ops::{Sel, transform_sel};
+use crate::ops::Sel;
 use crate::scale_factors::parse_factor;
+use crate::scale_zones::{ZoneError, scale_sel, zone_scope};
 use crate::vec::{BBox, M4, P3, mmul, translation};
 
 pub const ANCHORS: [&str; 3] = ["center", "base", "origin"];
@@ -347,10 +348,17 @@ fn apply_plan(m: &mut Model, path: &[f64], objects: &[EachObject], plan: &[EachP
     for p in plan {
         let Some(o) = objects.iter().find(|o| o.id == p.id) else { continue };
         let m4 = scale_matrix(p.anchor, p.factors);
-        let Some(def) = m.defs.get_mut(&did) else { return Err(crate::Error::Type) };
-        transform_sel(def, &o.sel, &m4);
+        scale_sel(m, &did, &o.sel, &m4).map_err(model_error)?;
     }
     Ok(())
+}
+
+/// A scale's refusal as the model's error (the words are the same).
+fn model_error(e: ZoneError) -> crate::Error {
+    match e {
+        ZoneError::Zone(text) => crate::Error::Msg(text),
+        ZoneError::Model(e) => e,
+    }
 }
 
 /// What `scaleEach` returns.
@@ -377,7 +385,8 @@ pub fn scale_each_preview(model: &mut Model, path: &[f64], objects: &[EachObject
     if !model.previewing() {
         model.begin();
     }
-    let scope: Vec<String> = model.context(path).map(|c| vec![c.def]).unwrap_or_default();
+    let all: Vec<Sel> = objects.iter().flat_map(|o| o.sel.iter().cloned()).collect();
+    let scope: Vec<String> = model.context(path).map(|c| zone_scope(model, &c.def, &all, &[])).unwrap_or_default();
     model.preview(Some(&scope), |m| apply_plan(m, path, objects, &plan)).map_err(|e| format!("{e:?}"))?;
     Ok(plan)
 }
@@ -398,12 +407,6 @@ pub fn scale_selection(model: &mut Model, path: &[f64], sel: &[Sel], fs: [f64; 3
     }
     let m4 = scale_matrix(anchor, fs);
     let Some(did) = model.context(path).map(|c| c.def) else { return Err("no open group".into()) };
-    model
-        .change(label, |m| {
-            let Some(def) = m.defs.get_mut(&did) else { return Err(crate::Error::Type) };
-            transform_sel(def, &todo, &m4);
-            Ok(())
-        })
-        .map_err(|e| format!("{e:?}"))?;
+    model.change(label, |m| scale_sel(m, &did, &todo, &m4).map_err(model_error)).map_err(|e| format!("{e:?}"))?;
     Ok(todo.len() as f64)
 }
