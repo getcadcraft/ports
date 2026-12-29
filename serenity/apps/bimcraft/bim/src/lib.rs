@@ -216,6 +216,7 @@ pub mod pens;
 pub mod pens_file;
 pub mod phase_scene;
 pub mod plan_annos;
+pub mod plan_cad_pure;
 pub mod plan_regions;
 pub mod plan_turn;
 pub mod planting_model;
