@@ -29,18 +29,18 @@ pub const FALLS_IMPERIAL: [f64; 4] = [1.0 / 48.0, 0.75 * 25.4, 4.0 * 25.4, 6.0 *
 pub const FALL_RANGE: [f64; 2] = [1.0 / 200.0, 1.0 / 10.0];
 pub const LEAST_RANGE: [f64; 2] = [5.0, 200.0];
 pub const MAX_DRAINS: usize = 12;
-const ON: f64 = 1.0;
-const SAME: f64 = 1.0;
+pub(crate) const ON: f64 = 1.0;
+pub(crate) const SAME: f64 = 1.0;
 const MAX_INNER: f64 = 5000.0;
 
-fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
+pub(crate) fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
-fn cross(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
+pub(crate) fn cross(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-fn seg_point(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+pub(crate) fn seg_point(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     let dx = b[0] - a[0];
     let dy = b[1] - a[1];
     let l2 = dx * dx + dy * dy;
@@ -48,7 +48,7 @@ fn seg_point(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     [a[0] + dx * t, a[1] + dy * t]
 }
 
-fn edges_of(ring: &[[f64; 2]]) -> Vec<([f64; 2], [f64; 2])> {
+pub(crate) fn edges_of(ring: &[[f64; 2]]) -> Vec<([f64; 2], [f64; 2])> {
     let n = ring.len();
     (0..n)
         .filter_map(|i| {
@@ -59,7 +59,7 @@ fn edges_of(ring: &[[f64; 2]]) -> Vec<([f64; 2], [f64; 2])> {
         .collect()
 }
 
-fn to_ring(p: [f64; 2], ring: &[[f64; 2]]) -> f64 {
+pub(crate) fn to_ring(p: [f64; 2], ring: &[[f64; 2]]) -> f64 {
     let mut m = f64::INFINITY;
     for (a, b) in edges_of(ring) {
         m = min(m, dist(p, seg_point(p, a, b)));
@@ -67,7 +67,7 @@ fn to_ring(p: [f64; 2], ring: &[[f64; 2]]) -> f64 {
     m
 }
 
-fn in_ring(p: [f64; 2], ring: &[[f64; 2]]) -> bool {
+pub(crate) fn in_ring(p: [f64; 2], ring: &[[f64; 2]]) -> bool {
     let mut c = false;
     let n = ring.len();
     if n == 0 {
@@ -240,7 +240,7 @@ pub fn height_at(falls: &Falls, p: [f64; 2]) -> f64 {
     falls.least + falls.fall * nearest(&falls.drains, p).d
 }
 
-fn area2(r: &[[f64; 2]]) -> f64 {
+pub(crate) fn area2(r: &[[f64; 2]]) -> f64 {
     let mut s = 0.0;
     let n = r.len();
     for i in 0..n {
@@ -250,7 +250,7 @@ fn area2(r: &[[f64; 2]]) -> f64 {
     s / 2.0
 }
 
-fn turned(r: &[[f64; 2]], ccw: bool) -> Vec<[f64; 2]> {
+pub(crate) fn turned(r: &[[f64; 2]], ccw: bool) -> Vec<[f64; 2]> {
     let mut v = r.to_vec();
     if (area2(r) > 0.0) != ccw {
         v.reverse();
@@ -259,7 +259,7 @@ fn turned(r: &[[f64; 2]], ccw: bool) -> Vec<[f64; 2]> {
 }
 
 /// Corners on the straight line of their neighbours are left out of the first triangles (put back as edge points).
-fn corners(r: &[[f64; 2]]) -> Vec<[f64; 2]> {
+pub(crate) fn corners(r: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let mut out: Vec<[f64; 2]> = Vec::new();
     let n = r.len();
     for i in 0..n {
@@ -285,7 +285,7 @@ fn corners(r: &[[f64; 2]]) -> Vec<[f64; 2]> {
     out
 }
 
-fn seg_cross(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
+pub(crate) fn seg_cross(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     let o1 = cross(a, b, c);
     let o2 = cross(a, b, d);
     let o3 = cross(c, d, a);
@@ -314,10 +314,10 @@ fn leaves_inward(p: &[[f64; 2]], ring: &[usize], k: usize, to: [f64; 2]) -> bool
     if cross(prev, here, next) >= -1e-7 { l1 && l2 } else { l1 || l2 }
 }
 
-type Ring = Vec<usize>;
+pub(crate) type Ring = Vec<usize>;
 
 /// One ring of point numbers: each opening joined to the outline by the shortest clear line, taken there and back.
-fn bridge(p: &mut Vec<[f64; 2]>, outer: &[usize], holes: &[Ring]) -> Ring {
+pub(crate) fn bridge(p: &mut Vec<[f64; 2]>, outer: &[usize], holes: &[Ring]) -> Ring {
     let mut ring: Ring = outer.to_vec();
     let mut rest: Vec<Ring> = holes.to_vec();
     rest.sort_by(|a, b| {
@@ -385,7 +385,7 @@ fn edges_of_idx(r: &[usize]) -> Vec<(usize, usize)> {
     (0..n).filter_map(|i| Some((*r.get(i)?, *r.get((i + 1) % n)?))).collect()
 }
 
-fn ear_clip(p: &[[f64; 2]], ring: &[usize]) -> Vec<[usize; 3]> {
+pub(crate) fn ear_clip(p: &[[f64; 2]], ring: &[usize]) -> Vec<[usize; 3]> {
     let mut r: Ring = ring.to_vec();
     let mut out: Vec<[usize; 3]> = Vec::new();
     let in_tri = |q: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2]| -> bool {
