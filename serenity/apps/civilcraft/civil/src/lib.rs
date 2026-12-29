@@ -63,6 +63,7 @@ pub mod featureline_edit;
 pub mod featureline_pi;
 pub mod geo;
 pub mod geo_run;
+pub mod geo_run_pit_link;
 pub mod geotech;
 pub mod gis_analysis;
 pub mod gis_poly;
