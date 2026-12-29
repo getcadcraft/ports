@@ -4,7 +4,9 @@
 //! [`crate::wapi::Rand`], dates from the caller.
 
 pub mod arc_write;
+pub mod classify_model;
 pub mod classify_propose;
+pub mod classify_rules;
 pub mod clip;
 pub mod clipjob;
 pub mod column_host;
