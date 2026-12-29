@@ -264,6 +264,7 @@ pub mod smlib_sides;
 pub mod smlib_topo;
 pub mod soft;
 pub mod soft_formula;
+pub mod tool_tray;
 pub mod soften;
 pub mod solid_tris;
 pub mod solids;
