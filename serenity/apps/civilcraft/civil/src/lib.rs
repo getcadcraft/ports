@@ -63,6 +63,7 @@ pub mod ifc_civil_corridors;
 pub mod ifc_civil_model;
 pub mod inlet;
 pub mod intersection;
+pub mod issues;
 pub mod js;
 pub mod junction;
 pub mod junction_corner;
