@@ -65,11 +65,19 @@ fn bulge_arc_d(pa: P2, q: P2, b: f64) -> (f64, f64, f64, f64, f64) {
 }
 
 fn sin_cos(x: f64) -> (f64, f64) {
+    // paramblock.js `sinCos`: NaN for anything past ±1e5 (and for NaN)
+    if !(x.abs() <= 1e5) {
+        return (f64::NAN, f64::NAN);
+    }
     (x.jsin(), x.jcos())
 }
 
 /// `[sin, cos]` of an angle in degrees, exact at every multiple of 90`.
 fn sin_cos_deg(d: f64) -> (f64, f64) {
+    // paramblock.js `sinCosDeg`: NaN past ±5.7e6 degrees
+    if !(d.abs() <= 5.7e6) {
+        return (f64::NAN, f64::NAN);
+    }
     let n = (d / 90.0).round();
     let r = (d - n * 90.0) * (core::f64::consts::PI / 180.0);
     let (s, c) = if r == 0.0 { (0.0, 1.0) } else { (r.jsin(), r.jcos()) };
@@ -436,6 +444,8 @@ pub fn apply_acts(bp: &BlockParams, entities: &[Entity], values: &Eval) -> ActRe
             continue;
         }
         let n = |key: &str| num.iter().find(|(k, _)| k == key).map_or(f64::NAN, |(_, v)| *v);
+        // `num.rdx ?? 0`: a row step the action does not carry is 0 (it was NaN here, and with it every copy of an array of one row)
+        let n0 = |key: &str| num.iter().find(|(k, _)| k == key).map_or(0.0, |(_, v)| *v);
         match a.t.as_str() {
             "show" => parts.retain(|e| !hit(e)),
             "move" => {
@@ -508,7 +518,7 @@ pub fn apply_acts(bp: &BlockParams, entities: &[Entity], values: &Eval) -> ActRe
                                 continue;
                             }
                             let made = if a.t == "array" {
-                                move_by(e, (c as f64 * n("dx") + r as f64 * n("rdx")) * k, (c as f64 * n("dy") + r as f64 * n("rdy")) * k)
+                                move_by(e, (c as f64 * n("dx") + r as f64 * n0("rdx")) * k, (c as f64 * n("dy") + r as f64 * n0("rdy")) * k)
                             } else {
                                 rotate_by(e, c as f64 * n("a"), n("cx") * k, n("cy") * k)
                             };

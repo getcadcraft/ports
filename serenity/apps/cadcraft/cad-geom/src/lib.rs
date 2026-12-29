@@ -42,6 +42,7 @@ pub mod block_box;
 pub mod blockforms;
 pub mod blockmatch;
 pub mod blockparams;
+pub mod blockparams_parts;
 pub mod boundarycut;
 pub mod boxjoint;
 pub mod chamfernote;
