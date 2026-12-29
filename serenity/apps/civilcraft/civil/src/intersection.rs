@@ -536,6 +536,8 @@ pub fn crossings_for(inter: &Value, opts: &Value) -> Value {
     let stop_gap = n(Some(opts), "stopGap", 1.2);
     let length = n(Some(opts), "length", 3.0);
     let stop_width = n(Some(opts), "stopWidth", 0.6);
+    // the crosswalk's own options: its bars are `bar` wide and `barGap` apart (the JS passes `{ style, length, bar, gap: barGap }`)
+    let walk = json!({ "style": s(Some(opts), "style", "continental"), "length": length, "bar": n(Some(opts), "bar", 0.4), "gap": n(Some(opts), "barGap", 0.6) });
     for (i, l) in arr(inter.get("legs")).iter().enumerate() {
         let dir = pt(l.get("dir"));
         let hw = n(Some(l), "halfWidth", 0.0);
@@ -561,7 +563,7 @@ pub fn crossings_for(inter: &Value, opts: &Value) -> Value {
         let sb = reach + gap + length + stop_gap;
         let nn = P { x: dir.y, y: -dir.x };
         let mid = P { x: centre.x + dir.x * sb + nn.x * hw / 2.0, y: centre.y + dir.y * sb + nn.y * hw / 2.0 };
-        let bars = crosswalk(ctr, P { x: -dir.y, y: dir.x }, width, opts);
+        let bars = crosswalk(ctr, P { x: -dir.y, y: dir.x }, width, &walk);
         let sbp = |along: f64, side: f64| P { x: mid.x + dir.x * along + nn.x * side, y: mid.y + dir.y * along + nn.y * side };
         let stop = vec![
             sbp(-stop_width / 2.0, -hw / 2.0),
