@@ -79,6 +79,7 @@ pub mod layermove;
 pub mod leader;
 pub mod linetypes;
 pub mod linfile;
+pub mod lisp_curve;
 pub mod mleaderstyle;
 pub mod mtext;
 pub mod mtext_draw;
