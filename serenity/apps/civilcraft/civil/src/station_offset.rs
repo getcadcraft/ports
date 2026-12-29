@@ -65,6 +65,15 @@ pub fn from_bearing(
     crate::jo! { "ok" => true, "x" => fx + a.jcos() * d, "y" => fy + a.jsin() * d }
 }
 
+/// [`from_bearing`] with the real `readLength` (units.js: marks and arithmetic) behind a typed distance.
+pub fn from_bearing_typed(from: Option<(f64, f64)>, text: &str, dist: &Dist, unit: &str) -> Value {
+    from_bearing(from, text, dist, unit, &crate::units_length::read_length_value)
+}
+/// [`read_coord`] with the real `readLength` behind a length such as 12'6".
+pub fn read_coord_typed(text: &str, unit: &str) -> Option<f64> {
+    read_coord(text, unit, &crate::units_length::read_length_value)
+}
+
 /// `readStation(text, unit)`: "10+50" or "1050.5" as a station, or None.
 pub fn read_station(text: &str, unit: &str) -> Option<f64> {
     parse_station(text, unit).filter(|v| v.is_finite())

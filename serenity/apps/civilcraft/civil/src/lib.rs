@@ -177,6 +177,7 @@ pub mod turnout;
 pub mod unit_prefs;
 pub mod unit_table;
 pub mod units;
+pub mod units_length;
 pub mod utilnet;
 pub mod water;
 pub mod water_objects;
