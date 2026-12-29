@@ -276,6 +276,9 @@ fn pipe_run_for_layout(spec: &ManifoldSpec) -> Run {
         open_why: String::new(),
         open_why_set: false,
         field_welds: Vec::new(),
+        catalogue: None,
+        junction_set: false,
+        no_fit: false,
         parts: Vec::new(),
     }
 }

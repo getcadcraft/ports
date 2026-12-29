@@ -535,6 +535,9 @@ mod tests {
             open_why: String::new(),
             open_why_set: false,
             field_welds: Vec::new(),
+            catalogue: None,
+            junction_set: false,
+            no_fit: false,
             parts: vec![4455.0],
         }
     }

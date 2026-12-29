@@ -93,6 +93,12 @@ pub struct Run {
     pub open_why: String,
     pub open_why_set: bool,
     pub field_welds: Vec<f64>,
+    /// FX.1357: `Some(on)` when the run has a `Catalogue` row (a steel run drawing its fittings at the catalogue's lengths); `None` = no row
+    pub catalogue: Option<bool>,
+    /// the run has a `Junction` row (so it is written again even when it is no junction)
+    pub junction_set: bool,
+    /// `planLayout`'s fall-back: the fittings are sized from the run again (set while laying out, never stored)
+    pub no_fit: bool,
     pub parts: Vec<Id>,
 }
 
@@ -463,7 +469,13 @@ pub fn read_runs(w: &mut W) -> R<Vec<Run>> {
         let slope = or0(ps.get("Slope").map(P::number).unwrap_or(f64::NAN));
         let flow = or0(ps.get("Flow").map(P::number).unwrap_or(f64::NAN));
         let role = if ps.get("DrainRole").and_then(P::as_str).as_deref() == Some("main") { "main" } else { "branch" };
-        let junction = if ps.get("Junction").and_then(P::as_str).as_deref() == Some("wye") { Some("wye".to_string()) } else { None };
+        let junction = match ps.get("Junction").and_then(P::as_str).as_deref() {
+            Some("wye") => Some("wye".to_string()),
+            Some("fixture") => Some("fixture".to_string()),
+            _ => None,
+        };
+        let junction_set = ps.contains_key("Junction");
+        let catalogue = ps.get("Catalogue").map(|c| c.as_str().as_deref() == Some("1"));
         // valves: a built-in kind, or a family (oem) whose fam is text; untrusted
         let mut valves: Vec<RunValve> = Vec::new();
         let valves_j = read_json(ps.get("Valves"), J::Array(Vec::new()));
@@ -528,6 +540,9 @@ pub fn read_runs(w: &mut W) -> R<Vec<Run>> {
             open_why,
             open_why_set,
             field_welds,
+            catalogue,
+            junction_set,
+            no_fit: false,
             parts: agg.get(&(id as u64)).cloned().unwrap_or_default(),
         });
     }
@@ -605,11 +620,21 @@ pub fn write_def(w: &mut W, id: Id, r: &Run, reg: Option<&SpecRegistry>) -> R<()
         push("OpenWhy", "IFCLABEL", P::s(&r.open_why));
     }
     push("Instruments", "IFCTEXT", instruments);
-    if r.junction.as_deref() == Some("wye") {
-        push("Junction", "IFCLABEL", P::s("wye"));
+    if matches!(r.junction.as_deref(), Some("wye" | "fixture")) || r.junction_set {
+        push(
+            "Junction",
+            "IFCLABEL",
+            P::s(match r.junction.as_deref() {
+                Some(j @ ("wye" | "fixture")) => j,
+                _ => "",
+            }),
+        );
     }
     if is_duct && r.flex && r.shape == "round" {
         push("Flex", "IFCLABEL", P::s("1"));
+    }
+    if r.catalogue.is_some() {
+        push("Catalogue", "IFCLABEL", P::s(if r.catalogue == Some(true) { "1" } else { "0" }));
     }
     w.upsert_pset(id, RUN_PSET, &rows)?;
     Ok(())
@@ -836,6 +861,9 @@ mod tests {
             open_why: String::new(),
             open_why_set: false,
             field_welds: vec![1500.0, 3000.5],
+            catalogue: None,
+            junction_set: false,
+            no_fit: false,
             parts: Vec::new(),
         }
     }
@@ -1156,6 +1184,9 @@ mod tests {
             open_why: String::new(),
             open_why_set: false,
             field_welds: Vec::new(),
+            catalogue: None,
+            junction_set: false,
+            no_fit: false,
             parts: Vec::new(),
         };
         // sectionOf: pipes (copper L 3/4, steel 40 2", unknown size), ducts (rect, round, flex, carrier, oval, evil shape)

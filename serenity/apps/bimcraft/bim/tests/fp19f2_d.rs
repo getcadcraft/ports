@@ -63,6 +63,9 @@ fn run_of(j: &J) -> Run {
         open_why: String::new(),
         open_why_set: false,
         field_welds: vec![],
+        catalogue: None,
+        junction_set: false,
+        no_fit: false,
         parts: vec![],
     }
 }

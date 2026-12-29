@@ -988,6 +988,9 @@ fn run_for_layout(r: &RunIn) -> Run {
         open_why: String::new(),
         open_why_set: false,
         field_welds: Vec::new(),
+        catalogue: None,
+        junction_set: false,
+        no_fit: false,
         parts: Vec::new(),
     }
 }
