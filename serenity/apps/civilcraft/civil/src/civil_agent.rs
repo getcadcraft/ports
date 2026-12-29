@@ -149,7 +149,7 @@ pub fn filter_points<'a>(points: &'a [Pt], a: &Value) -> Vec<&'a Pt> {
         .collect()
 }
 
-fn find_al(p: &Project, r: Option<&Value>) -> Result<Value, String> {
+pub(crate) fn find_al(p: &Project, r: Option<&Value>) -> Result<Value, String> {
     let all = arr(p.state.get("alignments"));
     let names = || all.iter().map(|a| crate::js::string_of(a.get("name"))).collect::<Vec<_>>().join(", ");
     let r = r.filter(|v| !v.is_null() && v.as_str() != Some(""));
@@ -349,6 +349,6 @@ pub fn run(name: &str, p: &mut Project, a: &Value, select: &mut dyn FnMut(&[Stri
             let selected = select(&nums, mode);
             Ok(json!({ "matched": nums.len(), "selected": selected }))
         }
-        _ => Err(format!("No tool {name}.")),
+        _ => crate::civil_agent_more::run_more(name, p, a).unwrap_or_else(|| Err(format!("No tool {name}."))),
     }
 }
