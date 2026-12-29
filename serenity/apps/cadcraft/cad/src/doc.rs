@@ -463,6 +463,15 @@ pub fn install_key_hook(h: KeyHook) {
     let _ = KEY_HOOK.set(h);
 }
 
+/// What `visible` asks of an annotative object (`e.ann && annoHidden(doc, e)`, given by cc-cad-geom's annotation scale lists
+/// through the engine): true = left out of the model at the drawing's annotation scale.
+pub type VisibleHook = fn(&Doc, &Entity) -> bool;
+static VISIBLE_HOOK: std::sync::OnceLock<VisibleHook> = std::sync::OnceLock::new();
+/// Install the annotative-object test (once; later calls change nothing).
+pub fn install_visible_hook(h: VisibleHook) {
+    let _ = VISIBLE_HOOK.set(h);
+}
+
 /// One entity operation of a change, as an add-on's edit hook sees it (doc.js `op`): the space, the object's id, the
 /// object before the change (`None` = the change added it) and the object after it (`None` = the change removed it).
 #[derive(Clone, Debug)]
@@ -502,6 +511,9 @@ pub struct Step {
     /// `setSolids` in this step: the kept solids before the first call and after the last (carried beside the ops, not as one:
     /// the live-session code matches every [`Op`])
     pub solids: Option<(Vec<Value>, Vec<Value>)>,
+    /// ORS.4: a space's draw order before the first removal of the step (`noteRemoval`), so an undo puts the objects back where
+    /// they stood (kept beside the ops for the same reason as `solids`)
+    pub order: Vec<(SpaceId, Vec<u64>)>,
 }
 
 /// What doc.js emits to its listeners.
@@ -1045,9 +1057,15 @@ impl Doc {
             None => true,
             Some(l) => l.on && !l.frozen,
         }) && !self.ref_hidden(e)
+            && crate::classes::shown_by_class(self, e)
+            && crate::floors::shown_by_floor(self, e)
+            && !(js::truthy(e.extra.get("ann")) && VISIBLE_HOOK.get().is_some_and(|h| h(self, e)))
     }
     pub fn editable(&self, e: &Entity) -> bool {
-        self.visible(e) && !self.layers.get(e.layer_str()).is_some_and(|l| l.locked) && !self.ref_faded(e)
+        self.visible(e)
+            && !self.layers.get(e.layer_str()).is_some_and(|l| l.locked)
+            && !self.ref_faded(e)
+            && crate::floors::editable_on_floor(self, e)
     }
     /// REFEDIT: the reference being edited stays out of sight (`refHidden`).
     pub fn ref_hidden(&self, e: &Entity) -> bool {
@@ -1084,7 +1102,7 @@ impl Doc {
         if self.pending.is_some() {
             return f(self);
         }
-        self.pending = Some(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None });
+        self.pending = Some(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None, order: Vec::new() });
         let mut result = f(self);
         if result.is_ok()
             && let Err(e) = self.view_label_hook()
@@ -1126,7 +1144,13 @@ impl Doc {
                 match h(self, &before) {
                     Err(e) => result = Err(e),
                     Ok(Some(msg)) => {
-                        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None });
+                        let step = self.pending.take().unwrap_or(Step {
+                            label: label.into(),
+                            ops: Vec::new(),
+                            wall: None,
+                            solids: None,
+                            order: Vec::new(),
+                        });
                         self.rollback_step(&step);
                         self.note(&msg);
                         return result;
@@ -1150,7 +1174,8 @@ impl Doc {
         {
             result = Err(e);
         }
-        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None });
+        let step =
+            self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None, order: Vec::new() });
         match result {
             Err(e) => {
                 self.rollback_step(&step);
@@ -1404,8 +1429,41 @@ impl Doc {
     }
     pub fn remove_in(&mut self, id: u64, space: SpaceId) -> Result<(), DocError> {
         self.must_be_in_change()?;
+        self.note_removal(space, id)?;
         let Some(before) = self.spaces.get_mut(&space).and_then(|m| m.remove(&id)) else { return Ok(()) };
         self.push(Op::Ent { space, id, before: Some(Box::new(before)), after: None })
+    }
+    /// `noteRemoval`: before a removal, keep the space's draw order once for this change.
+    fn note_removal(&mut self, space: SpaceId, id: u64) -> Result<(), DocError> {
+        let Some(m) = self.spaces.get(&space) else { return Ok(()) };
+        if m.len() < 2 || !m.contains_key(&id) {
+            return Ok(());
+        }
+        let keys: Vec<u64> = m.keys().copied().collect();
+        let p = self.pending.as_mut().ok_or(DocError::NotInChange)?;
+        if !p.order.iter().any(|(s, _)| *s == space) {
+            p.order.push((space, keys));
+        }
+        Ok(())
+    }
+    /// ORS.4 `placeRestored`: after an undo, a space whose objects are exactly those the step saw before its first removal gets
+    /// that draw order back (objects an undo brings back are appended otherwise).
+    fn restore_order(&mut self, order: &[(SpaceId, Vec<u64>)]) {
+        for (space, keys) in order {
+            let Some(m) = self.spaces.get_mut(space) else { continue };
+            if m.len() != keys.len() || !keys.iter().all(|k| m.contains_key(k)) || m.keys().copied().eq(keys.iter().copied()) {
+                continue;
+            }
+            let mut items = Vec::with_capacity(keys.len());
+            for k in keys {
+                if let Some(e) = m.remove(k) {
+                    items.push((*k, e));
+                }
+            }
+            for (k, e) in items {
+                m.insert(k, e);
+            }
+        }
     }
     /// Put an object back under its own id (a routine's second entdel undeletes it): `map.set(id, e)` with its undo op.
     pub fn reinsert_in(&mut self, id: u64, e: Entity, space: SpaceId) -> Result<(), DocError> {
@@ -1636,6 +1694,7 @@ impl Doc {
     /// [`Doc::rollback`] of a whole step: its ops, then the kept solids it replaced.
     fn rollback_step(&mut self, step: &Step) {
         self.rollback(&step.ops);
+        self.restore_order(&step.order);
         if let Some((before, _)) = &step.solids {
             self.solids = before.clone();
         }
@@ -1697,6 +1756,13 @@ impl Doc {
                     first.solids = Some((first.solids.take().map_or_else(|| b.clone(), |x| x.0), a.clone()));
                 }
             }
+            for s in &rest {
+                for (sp, keys) in &s.order {
+                    if !first.order.iter().any(|(x, _)| x == sp) {
+                        first.order.push((*sp, keys.clone()));
+                    }
+                }
+            }
             first.ops.extend(rest.into_iter().flat_map(|s| s.ops));
             first.label = label.into();
         }
@@ -1734,6 +1800,7 @@ impl Doc {
         for op in step.ops.iter_mut().rev() {
             self.apply_moving(op, false);
         }
+        self.restore_order(&step.order);
         if let Some((before, _)) = &step.solids {
             self.solids = before.clone();
         }
