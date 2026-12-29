@@ -94,6 +94,13 @@ fn text(key: &str) -> &'static str {
         "ccexr.note.missing_chunks" => "{n} blocks of pixels are missing or damaged; they are left black.",
         "ccexr.note.rebuilt_offsets" => "The chunk table was damaged; the blocks were found by reading through the file.",
         "ccexr.note.levels" => "Only the full-size level of this {kind} image is read.",
+        "ccexr.hdr.not_hdr" => "This is not a Radiance HDR (.hdr) image.",
+        "ccexr.hdr.damaged" => "This HDR image is damaged: {reason}.",
+        "ccexr.hdr.format" => "it is not in the RGBE format (it says {format})",
+        "ccexr.hdr.size" => "its size line is missing or impossible",
+        "ccexr.hdr.short" => "it ends before the last row of pixels",
+        "ccexr.hdr.run" => "a row of pixels does not unpack",
+        "ccexr.hdr.too_big" => "This HDR image is larger than CadCraft reads ({n} million pixels).",
         _ => "",
     }
 }
@@ -1348,4 +1355,265 @@ pub fn rgba_of(part: &Part, layer: Option<&str>) -> Res<Option<Rgba>> {
         data[o + 3] = if let Some(c) = ac { get(c, i)? } else { 1.0 };
     }
     Ok(Some(Rgba { width, height, data, layer: l.name.clone() }))
+}
+
+// ---------------------------------------------------------------- Radiance .hdr (exr/hdr.js reader, exr/index.js readHdrImage)
+
+/// `isHdr(bytes)`.
+pub fn is_hdr(b: &[u8]) -> bool {
+    b.len() > 2 && b[0] == 0x23 && b[1] == 0x3f
+}
+
+fn hdr_dmg(key: &str) -> ExrError {
+    ExrError { code: "damaged".into(), message: msg("ccexr.hdr.damaged", &[("reason", msg(key, &[]))]) }
+}
+
+/// `readHdr` result: RGB f32 samples, top row first.
+#[derive(Clone, Debug)]
+pub struct HdrImage {
+    pub width: i64,
+    pub height: i64,
+    pub data: Vec<f32>,
+    pub exposure: f64,
+    pub xyz: bool,
+    pub header: Vec<(String, String)>,
+}
+
+fn read_row(b: &[u8], mut pos: usize, scan: &mut [u8], len: usize) -> Res<usize> {
+    let at = |i: usize| b.get(i).copied().unwrap_or(0);
+    if pos + 4 > b.len() {
+        return Err(hdr_dmg("ccexr.hdr.short"));
+    }
+    if (8..0x8000).contains(&len) && at(pos) == 2 && at(pos + 1) == 2 && at(pos + 2) & 0x80 == 0 {
+        if (((at(pos + 2) as usize) << 8) | at(pos + 3) as usize) != len {
+            return Err(hdr_dmg("ccexr.hdr.run"));
+        }
+        pos += 4;
+        for k in 0..4 {
+            let mut i = 0;
+            while i < len {
+                if pos >= b.len() {
+                    return Err(hdr_dmg("ccexr.hdr.short"));
+                }
+                let mut n = at(pos) as usize;
+                pos += 1;
+                if n > 128 {
+                    n -= 128;
+                    if i + n > len || pos >= b.len() {
+                        return Err(hdr_dmg("ccexr.hdr.run"));
+                    }
+                    let v = at(pos);
+                    pos += 1;
+                    for _ in 0..n {
+                        scan[i * 4 + k] = v;
+                        i += 1;
+                    }
+                } else {
+                    if n == 0 || i + n > len || pos + n > b.len() {
+                        return Err(hdr_dmg("ccexr.hdr.run"));
+                    }
+                    for _ in 0..n {
+                        scan[i * 4 + k] = at(pos);
+                        pos += 1;
+                        i += 1;
+                    }
+                }
+            }
+        }
+        return Ok(pos);
+    }
+    let mut i = 0usize;
+    let mut shift = 0u32;
+    while i < len {
+        if pos + 4 > b.len() {
+            return Err(hdr_dmg("ccexr.hdr.short"));
+        }
+        if at(pos) == 1 && at(pos + 1) == 1 && at(pos + 2) == 1 {
+            if i == 0 {
+                return Err(hdr_dmg("ccexr.hdr.run"));
+            }
+            let n = at(pos + 3) as f64 * 2f64.powi(shift as i32);
+            if i as f64 + n > len as f64 {
+                return Err(hdr_dmg("ccexr.hdr.run"));
+            }
+            for _ in 0..n as usize {
+                scan.copy_within((i - 1) * 4..i * 4, i * 4);
+                i += 1;
+            }
+            shift += 8;
+        } else {
+            scan[i * 4..i * 4 + 4].copy_from_slice(&[at(pos), at(pos + 1), at(pos + 2), at(pos + 3)]);
+            i += 1;
+            shift = 0;
+        }
+        pos += 4;
+    }
+    Ok(pos)
+}
+
+/// `readHdr(bytes, { limits })`.
+pub fn read_hdr(b: &[u8], limits: Option<Limits>) -> Res<HdrImage> {
+    let limits = limits.unwrap_or_default();
+    if !is_hdr(b) {
+        return Err(ExrError { code: "not_exr".into(), message: msg("ccexr.hdr.not_hdr", &[]) });
+    }
+    let mut pos = 0usize;
+    let mut line = |pos: &mut usize| -> Option<String> {
+        let start = *pos;
+        while *pos < b.len() && b[*pos] != 0x0a {
+            *pos += 1;
+        }
+        if *pos >= b.len() || *pos - start > 4096 {
+            return None;
+        }
+        let s: String = b[start..*pos].iter().map(|&c| c as char).collect();
+        *pos += 1;
+        Some(s.strip_suffix('\r').map_or(s.clone(), str::to_string))
+    };
+    let mut header: Vec<(String, String)> = Vec::new();
+    let mut exposure = 1.0f64;
+    let mut format: Option<String> = None;
+    let mut first = true;
+    let mut n = 0;
+    loop {
+        let s = line(&mut pos);
+        let Some(s) = s.filter(|_| n <= 1000) else { return Err(hdr_dmg("ccexr.hdr.size")) };
+        n += 1;
+        if first {
+            first = false;
+            continue;
+        }
+        if s.is_empty() {
+            break;
+        }
+        if s.starts_with('#') {
+            continue;
+        }
+        if let Some(eq) = s.find('=').filter(|e| *e > 0) {
+            let k = js::trim(&s[..eq]).to_string();
+            let v = js::trim(&s[eq + 1..]).to_string();
+            if k == "FORMAT" {
+                format = Some(v.clone());
+            } else if k == "EXPOSURE" {
+                let e = js::str_num(&v);
+                if e > 0.0 && e.is_finite() {
+                    exposure *= e;
+                }
+            }
+            match header.iter_mut().find(|(hk, _)| *hk == k) {
+                Some(slot) => slot.1 = format!("{}\n{}", slot.1, v),
+                None => header.push((k, v)),
+            }
+        }
+    }
+    if let Some(f) = &format {
+        if f != "32-bit_rle_rgbe" && f != "32-bit_rle_xyze" {
+            return Err(ExrError {
+                code: "damaged".into(),
+                message: msg("ccexr.hdr.damaged", &[("reason", msg("ccexr.hdr.format", &[("format", f.clone())]))]),
+            });
+        }
+    }
+    let res = line(&mut pos);
+    let toks: Vec<&str> = res.as_deref().map(|r| js::trim(r).split(js::is_ws).filter(|t| !t.is_empty()).collect()).unwrap_or_default();
+    let sign_axis = |t: &str| -> Option<(char, char)> {
+        let c: Vec<char> = t.chars().collect();
+        (c.len() == 2 && (c[0] == '-' || c[0] == '+') && (c[1] == 'X' || c[1] == 'Y')).then(|| (c[0], c[1]))
+    };
+    let digits = |t: &str| -> Option<f64> { (!t.is_empty() && t.bytes().all(|c| c.is_ascii_digit())).then(|| js::str_num(t)) };
+    let parsed =
+        if toks.len() == 4 { (sign_axis(toks[0]), digits(toks[1]), sign_axis(toks[2]), digits(toks[3])) } else { (None, None, None, None) };
+    let (Some((s1, a1)), Some(n1), Some((s2, a2)), Some(n2)) = parsed else { return Err(hdr_dmg("ccexr.hdr.size")) };
+    if a1 == a2 {
+        return Err(hdr_dmg("ccexr.hdr.size"));
+    }
+    let y_major = a1 == 'Y';
+    let width = if y_major { n2 } else { n1 };
+    let height = if y_major { n1 } else { n2 };
+    if !(width >= 1.0 && height >= 1.0) {
+        return Err(hdr_dmg("ccexr.hdr.size"));
+    }
+    if width * height > limits.pixels {
+        return Err(ExrError {
+            code: "too_big".into(),
+            message: msg("ccexr.hdr.too_big", &[("n", n_str(js::round(width * height / 1e6)))]),
+        });
+    }
+    let (rows, len) = (n1 as usize, n2 as usize);
+    let (sy, sx) = if y_major { (s1, s2) } else { (s2, s1) };
+    let (w, h) = (width as usize, height as usize);
+    let mut data = vec![0f32; w * h * 3];
+    let mut scan = vec![0u8; len * 4];
+    let exp: Vec<f64> = (0..256).map(|e| if e == 0 { 0.0 } else { 2f64.powi(e - 136) }).collect();
+    for r in 0..rows {
+        pos = read_row(b, pos, &mut scan, len)?;
+        for c in 0..len {
+            let (x, y) = if y_major {
+                (if sx == '+' { c } else { w - 1 - c }, if sy == '-' { r } else { h - 1 - r })
+            } else {
+                (if sx == '+' { r } else { w - 1 - r }, if sy == '-' { c } else { h - 1 - c })
+            };
+            let o = (y * w + x) * 3;
+            let e = scan[c * 4 + 3] as usize;
+            if e == 0 {
+                continue;
+            }
+            let f = exp[e];
+            for k in 0..3 {
+                data[o + k] = ((scan[c * 4 + k] as f64 + 0.5) * f) as f32;
+            }
+        }
+    }
+    Ok(HdrImage { width: w as i64, height: h as i64, data, exposure, xyz: format.as_deref() == Some("32-bit_rle_xyze"), header })
+}
+
+/// `readHdrImage` result.
+#[derive(Clone, Debug)]
+pub struct HdrRgba {
+    pub width: i64,
+    pub height: i64,
+    pub data: Vec<f32>,
+    pub format: &'static str,
+    pub exposure: Option<f64>,
+    pub notes: Vec<String>,
+    pub incomplete: bool,
+}
+
+/// `readHdrImage(bytes, opts)`: EXR or Radiance by the first bytes, as linear RGBA, top row first.
+pub fn read_hdr_image(bytes: &[u8], opts: &ReadOpts, layer: Option<&str>) -> Res<HdrRgba> {
+    if is_exr(bytes) {
+        let e = read_exr(bytes, opts)?;
+        let img = rgba_of(&e.main, layer)?;
+        let Some(img) = img else {
+            return Err(ExrError { code: "type_error".into(), message: "no layer".into() });
+        };
+        return Ok(HdrRgba {
+            width: img.width,
+            height: img.height,
+            data: img.data,
+            format: "exr",
+            exposure: None,
+            notes: e.notes,
+            incomplete: e.incomplete,
+        });
+    }
+    if is_hdr(bytes) {
+        let h = read_hdr(bytes, opts.limits)?;
+        let n = (h.width * h.height) as usize;
+        let mut data = vec![0f32; n * 4];
+        for i in 0..n {
+            data[i * 4..i * 4 + 3].copy_from_slice(&h.data[i * 3..i * 3 + 3]);
+            data[i * 4 + 3] = 1.0;
+        }
+        return Ok(HdrRgba {
+            width: h.width,
+            height: h.height,
+            data,
+            format: "hdr",
+            exposure: Some(h.exposure),
+            notes: Vec::new(),
+            incomplete: false,
+        });
+    }
+    Err(ExrError { code: "not_exr".into(), message: msg("ccexr.not_exr", &[]) })
 }
