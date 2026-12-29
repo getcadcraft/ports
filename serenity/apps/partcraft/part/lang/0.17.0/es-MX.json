@@ -11,6 +11,34 @@
   "file.drawing.set_bad": "La lista de dibujos del archivo no es válida.",
   "kernel.mesh.rim_shared": "{what}: estos tamaños no caben: juntos necesitan más de los {room} mm entre los bordes. Use tamaños menores.",
   "kernel.mesh.shell_wall_thins": "Shell: esa pared más delgada también adelgazaría {face}; elige otras caras o una pared más gruesa.",
+  "mesh.err.ply_bad": "No se puede leer el archivo PLY: está dañado o incompleto.",
+  "mesh.note.3mf_across": {
+    "one": "{n} triángulo cambia de color entre sus vértices: tiene el color de su primer vértice.",
+    "other": "{n} triángulos cambian de color entre sus vértices: cada uno tiene el color de su primer vértice."
+  },
+  "mesh.note.3mf_bad_colour": {
+    "one": "{n} triángulo nombra un color que el archivo no tiene: no tiene color.",
+    "other": "{n} triángulos nombran un color que el archivo no tiene: no tienen color."
+  },
+  "mesh.note.3mf_colours": {
+    "one": "{n} color leído del archivo, en {tris} triángulos.",
+    "other": "{n} colores leídos del archivo, en {tris} triángulos."
+  },
+  "mesh.note.3mf_many_colours": {
+    "one": "{n} color poco usado se omitió (se conservan como máximo {max} colores).",
+    "other": "{n} colores poco usados se omitieron (se conservan como máximo {max} colores)."
+  },
+  "mesh.note.3mf_mixed": {
+    "one": "Se omitieron los materiales mixtos ({n} triángulo).",
+    "other": "Se omitieron los materiales mixtos ({n} triángulos)."
+  },
+  "mesh.note.3mf_see": "Objetos transparentes en el archivo: {n}. Siguen transparentes.",
+  "mesh.note.3mf_see_faces": "Objetos con caras de distinta transparencia: {n}. Cada cuerpo tiene una sola (la de la mayor parte de su área); no se conservó la transparencia por cara.",
+  "mesh.note.3mf_see_floor": "Objetos con menos de {min}% de opacidad o totalmente transparentes: {n}. Se muestran al {min}%.",
+  "mesh.note.3mf_textures": {
+    "one": "Se omitieron las imágenes de la superficie ({n} triángulo).",
+    "other": "Se omitieron las imágenes de la superficie ({n} triángulos)."
+  },
   "mfg.blend.branch": "La línea {n} se ramifica: tres o más aristas se juntan en un punto. Quita la que sobra.",
   "mfg.blend.cap": "Son más de {max} pasadas (o 400 000 puntos): aumenta el paso lateral o elige líneas más cortas.",
   "mfg.blend.cut_short": "Pasadas cortadas o en trozos: {n}. Ahí la herramienta saldría del modelo.",

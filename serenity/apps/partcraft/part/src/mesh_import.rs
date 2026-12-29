@@ -27,10 +27,10 @@ pub struct MeshError {
 }
 
 impl MeshError {
-    fn key(key: &'static str) -> MeshError {
+    pub(crate) fn key(key: &'static str) -> MeshError {
         MeshError { key, vars: Vec::new() }
     }
-    fn at(key: &'static str, name: &'static str, v: f64) -> MeshError {
+    pub(crate) fn at(key: &'static str, name: &'static str, v: f64) -> MeshError {
         MeshError { key, vars: vec![(name, v)] }
     }
     /// `t(key, vars)`.
@@ -55,12 +55,16 @@ pub struct MeshData {
     pub unit: Option<&'static str>,
     pub objects: usize,
     pub notes: Vec<Note>,
+    /// 3MF: the file's colours (`colours`), when some triangle has one
+    pub colours: Option<crate::mesh_colour::Colours>,
+    /// 3MF: one entry per placed object when some is see-through (`see`)
+    pub see: Option<Vec<crate::mesh_colour::SeeObj>>,
 }
 
-/// The file's format by name, then by its first bytes; None when it is none of `stl` / `obj` / `3mf`.
+/// The file's format by name, then by its first bytes; None when it is none of `stl` / `obj` / `ply` / `3mf`.
 pub fn mesh_format(name: &str, bytes: &[u8]) -> Option<&'static str> {
     let lower = name.to_ascii_lowercase();
-    for (ext, f) in [(".stl", "stl"), (".obj", "obj"), (".3mf", "3mf")] {
+    for (ext, f) in [(".stl", "stl"), (".obj", "obj"), (".ply", "ply"), (".3mf", "3mf")] {
         if lower.ends_with(ext) {
             return Some(f);
         }
@@ -152,7 +156,7 @@ fn stl_binary(bytes: &[u8], n: usize) -> Result<MeshData, MeshError> {
         let b = (tr.saturating_mul(3)) as u32;
         indices.extend_from_slice(&[b, b.saturating_add(1), b.saturating_add(2)]);
     }
-    Ok(MeshData { positions, indices, unit: None, objects: 1, notes: Vec::new() })
+    Ok(MeshData { positions, indices, unit: None, objects: 1, notes: Vec::new(), ..MeshData::default() })
 }
 
 /// One word or number in the ASCII STL scan (the JS regex `\b(solid|vertex|endloop)\b` and its sticky number).
@@ -214,7 +218,7 @@ fn stl_ascii(text: &str) -> Result<MeshData, MeshError> {
         notes.push(Note { key: "mesh.note.skipped_facets", vars: vec![("n", bad as f64)] });
     }
     let indices: Vec<u32> = (0..facets.saturating_mul(3)).map(|x| x as u32).collect();
-    Ok(MeshData { positions: pos, indices, unit: None, objects: solids.max(1), notes })
+    Ok(MeshData { positions: pos, indices, unit: None, objects: solids.max(1), notes, ..MeshData::default() })
 }
 
 fn scan_num(c: &[char], mut i: usize) -> Option<(f64, usize)> {
@@ -357,7 +361,7 @@ pub fn read_obj(bytes: &[u8]) -> Result<MeshData, MeshError> {
     if curves > 0 {
         notes.push(Note { key: "mesh.note.obj_curves", vars: Vec::new() });
     }
-    Ok(MeshData { positions: pos, indices: idx, unit: None, objects: objects.max(1), notes })
+    Ok(MeshData { positions: pos, indices: idx, unit: None, objects: objects.max(1), notes, ..MeshData::default() })
 }
 
 // ---- 3MF (a zip of XML parts; the 3MF Core Specification 1.3) ---------------------------------------------------------
@@ -495,7 +499,7 @@ fn is_name_byte(c: u8) -> bool {
 }
 
 /// `attrs(tag)`: the `name="value"` / `name='value'` attributes of a tag, in order (a later one of a name wins on lookup).
-fn attrs(tag: &str) -> Vec<(String, String)> {
+pub(crate) fn attrs(tag: &str) -> Vec<(String, String)> {
     let b = tag.as_bytes();
     let mut out: Vec<(String, String)> = Vec::new();
     let mut i = 0usize;
@@ -536,7 +540,7 @@ fn attrs(tag: &str) -> Vec<(String, String)> {
     out
 }
 
-fn attr<'a>(a: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub(crate) fn attr<'a>(a: &'a [(String, String)], name: &str) -> Option<&'a str> {
     a.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
 }
 
@@ -631,6 +635,12 @@ fn unit_mm(unit: &str) -> f64 {
 struct Mesh3 {
     vs: Vec<f64>,
     ts: Vec<u32>,
+    /// each triangle's colour code, kept only when the object or a triangle names a property
+    tc: Option<Vec<i32>>,
+    /// triangles whose corners name different colours
+    across: usize,
+    /// MW.1761: the object's see-through, when some triangle is
+    see: Option<crate::mesh_colour::ObjAlpha>,
 }
 
 #[derive(Clone, Debug)]
@@ -661,7 +671,14 @@ struct Md3 {
     build: Vec<Item3>,
 }
 
-fn parse_object(body: &str, ty: String) -> Result<Ob3, MeshError> {
+fn parse_object(
+    body: &str,
+    ty: String,
+    oa: &[(String, String)],
+    res: &crate::mesh_colour::Resources,
+    code: &mut dyn FnMut(&str) -> i32,
+) -> Result<Ob3, MeshError> {
+    use crate::mesh_colour::{prop_3mf, prop_alpha};
     let bad = || MeshError::key("mesh.err.3mf_bad");
     let mut ob = Ob3 { ty, mesh: None, comps: None };
     if let Some((_, m_end, _, _)) = find_tag(body, "mesh", 0)
@@ -679,6 +696,12 @@ fn parse_object(body: &str, ty: String) -> Result<Ob3, MeshError> {
         }
         let nv = vs.len() / 3;
         let mut ts: Vec<u32> = Vec::new();
+        let mut tc: Vec<i32> = Vec::new();
+        let mut ta: Vec<f64> = Vec::new();
+        let mut across = 0usize;
+        let mut propped = attr(oa, "pid").is_some();
+        let own = prop_3mf(res, attr(oa, "pid"), attr(oa, "pindex"), code);
+        let own_alpha = prop_alpha(res, attr(oa, "pid"), attr(oa, "pindex"));
         let mut c = 0usize;
         while let Some((_, te, a, b)) = find_tag(mb, "triangle", c) {
             let q = attrs(&mb[a..b]);
@@ -694,12 +717,26 @@ fn parse_object(body: &str, ty: String) -> Result<Ob3, MeshError> {
                 let Some(ix) = ix else { return Err(bad()) };
                 ts.push(ix as u32);
             }
+            if let Some(p1) = attr(&q, "p1") {
+                let pid = attr(&q, "pid").or_else(|| attr(oa, "pid"));
+                tc.push(prop_3mf(res, pid, Some(p1), code));
+                ta.push(prop_alpha(res, pid, Some(p1)));
+                let diff = attr(&q, "p2").is_some_and(|p| p != p1) || attr(&q, "p3").is_some_and(|p| p != p1);
+                if diff && pid.and_then(|p| res.get(p)).is_some_and(|r| r.kind == crate::mesh_colour::ResKind::Colour) {
+                    across += 1;
+                }
+                propped = true;
+            } else {
+                tc.push(own);
+                ta.push(own_alpha);
+            }
             c = te;
         }
         if vs.iter().any(|x| !x.is_finite()) {
             return Err(bad());
         }
-        ob.mesh = Some(Mesh3 { vs, ts });
+        let see = ta.iter().any(|&x| x < 1.0).then(|| crate::mesh_colour::object_alpha(&vs, &ts, &ta));
+        ob.mesh = Some(Mesh3 { vs, ts, tc: propped.then_some(tc), across, see });
     }
     let mut comps: Vec<Comp3> = Vec::new();
     let mut c = 0usize;
@@ -721,6 +758,9 @@ fn parse_object(body: &str, ty: String) -> Result<Ob3, MeshError> {
 struct ThreeMf<'a> {
     zip: &'a ZipArchive,
     models: HashMap<String, Rc<Md3>>,
+    /// MW.1540: one palette for the whole file (resource ids are each model part's own)
+    all: Vec<String>,
+    all_ix: HashMap<String, i32>,
 }
 
 impl ThreeMf<'_> {
@@ -744,6 +784,16 @@ impl ThreeMf<'_> {
             return Err(MeshError::key("mesh.err.3mf_unit"));
         };
         let mut md = Md3 { unit, objects: HashMap::new(), build: Vec::new() };
+        let res = crate::mesh_colour::resources_3mf(&xml);
+        let (all, all_ix) = (&mut self.all, &mut self.all_ix);
+        let mut code = |c: &str| -> i32 {
+            if let Some(&k) = all_ix.get(c) {
+                return k;
+            }
+            all.push(c.to_string());
+            all_ix.insert(c.to_string(), (all.len() - 1) as i32);
+            (all.len() - 1) as i32
+        };
         let mut cur = head_end;
         while let Some((_, te, a, b)) = find_tag(&xml, "object", cur) {
             let Some(rel) = xml[te..].find("</object>") else {
@@ -753,7 +803,7 @@ impl ThreeMf<'_> {
             let body = &xml[te..te + rel];
             let q = attrs(&xml[a..b]);
             let ty = attr(&q, "type").filter(|s| !s.is_empty()).unwrap_or("model").to_string();
-            let ob = parse_object(body, ty)?;
+            let ob = parse_object(body, ty, &q, &res, &mut code)?;
             md.objects.insert(attr(&q, "id").map(str::to_string), ob);
             cur = te + rel + "</object>".len();
         }
@@ -783,6 +833,14 @@ struct PlaceState {
     idx: Vec<u32>,
     objects: usize,
     skipped: usize,
+    across: usize,
+    /// MW.1761: one entry per placed object, in the order of the triangles
+    see: Vec<crate::mesh_colour::SeeObj>,
+    floored: usize,
+    faced: usize,
+    tcol: Vec<i32>,
+    /// triangles that lost their colour: [bad reference, texture, mixed]
+    lost: [usize; 3],
 }
 
 fn place3(
@@ -828,6 +886,23 @@ fn place3(
         if st.idx.len() / 3 > MAX_TRIS {
             return Err(MeshError::at("mesh.err.too_many", "max", MAX_TRIS as f64));
         }
+        for t in 0..mesh.ts.len() / 3 {
+            let c = mesh.tc.as_ref().map_or(crate::mesh_colour::NO_PROP, |tc| tc.get(t).copied().unwrap_or(crate::mesh_colour::NO_PROP));
+            st.tcol.push(c);
+            if c < crate::mesh_colour::NO_PROP {
+                st.lost[(crate::mesh_colour::NO_PROP - c - 1) as usize] += 1;
+            }
+        }
+        st.across += mesh.across;
+        if !mesh.ts.is_empty() {
+            st.see.push(crate::mesh_colour::SeeObj { tris: mesh.ts.len() / 3, alpha: mesh.see.map_or(1.0, |s| s.alpha) });
+        }
+        if mesh.see.is_some_and(|s| s.floored) {
+            st.floored += 1;
+        }
+        if mesh.see.is_some_and(|s| s.mixed) {
+            st.faced += 1;
+        }
     }
     if let Some(comps) = &ob.comps {
         for c in comps {
@@ -842,7 +917,7 @@ fn place3(
 /// `read3mf(bytes)`: the 3MF model's built meshes in the root unit, support/surface/other objects left out with a note.
 pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
     let zip = read_zip(bytes)?;
-    let mut ctx = ThreeMf { zip: &zip, models: HashMap::new() };
+    let mut ctx = ThreeMf { zip: &zip, models: HashMap::new(), all: Vec::new(), all_ix: HashMap::new() };
     let mut root = "3D/3dmodel.model".to_string();
     if let Some(rels) = ctx.text("_rels/.rels")? {
         let mut c = 0usize;
@@ -862,7 +937,7 @@ pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
         return Err(MeshError::key("mesh.err.3mf_no_items"));
     }
     let scale = unit_mm(top.unit);
-    let mut st = PlaceState { pos: Vec::new(), idx: Vec::new(), objects: 0, skipped: 0 };
+    let mut st = PlaceState { pos: Vec::new(), idx: Vec::new(), objects: 0, skipped: 0, across: 0, see: Vec::new(), floored: 0, faced: 0, tcol: Vec::new(), lost: [0; 3] };
     for it in &top.build {
         let ipath = it.path.clone().unwrap_or_else(|| root.clone());
         place3(&mut ctx, &root, scale, &ipath, it.id.clone(), it.m.unwrap_or(IDENT_3MF), 0, &mut st)?;
@@ -874,7 +949,42 @@ pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
     if st.skipped > 0 {
         notes.push(Note { key: "mesh.note.3mf_skipped", vars: vec![("n", st.skipped as f64)] });
     }
-    Ok(MeshData { positions: st.pos, indices: st.idx, unit: Some(top.unit), objects: st.objects, notes })
+    use crate::mesh_colour::{ALPHA_MIN_3MF, MAX_3MF_COLORS};
+    let mut colours = None;
+    if !ctx.all.is_empty() {
+        let pk = crate::mesh_colour::pack_colours(&ctx.all, std::mem::take(&mut st.tcol), MAX_3MF_COLORS);
+        if pk.painted > 0 {
+            notes.push(Note { key: "mesh.note.3mf_colours", vars: vec![("n", pk.p.len() as f64), ("tris", pk.painted as f64)] });
+            if pk.dropped > 0 {
+                notes.push(Note { key: "mesh.note.3mf_many_colours", vars: vec![("n", pk.dropped as f64), ("max", (MAX_3MF_COLORS - 1) as f64)] });
+            }
+            if st.across > 0 {
+                notes.push(Note { key: "mesh.note.3mf_across", vars: vec![("n", st.across as f64)] });
+            }
+            colours = Some(crate::mesh_colour::Colours { p: pk.p, t: pk.t });
+        }
+    }
+    let see_n = st.see.iter().filter(|x| x.alpha < 1.0).count();
+    if see_n > 0 {
+        notes.push(Note { key: "mesh.note.3mf_see", vars: vec![("n", see_n as f64)] });
+    }
+    if st.floored > 0 {
+        notes.push(Note { key: "mesh.note.3mf_see_floor", vars: vec![("n", st.floored as f64), ("min", crate::js::round(ALPHA_MIN_3MF * 100.0))] });
+    }
+    if st.faced > 0 {
+        notes.push(Note { key: "mesh.note.3mf_see_faces", vars: vec![("n", st.faced as f64)] });
+    }
+    if st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::TEX_PROP - 1) as usize] > 0 {
+        notes.push(Note { key: "mesh.note.3mf_textures", vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::TEX_PROP - 1) as usize] as f64)] });
+    }
+    if st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::MIX_PROP - 1) as usize] > 0 {
+        notes.push(Note { key: "mesh.note.3mf_mixed", vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::MIX_PROP - 1) as usize] as f64)] });
+    }
+    if st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::BAD_PROP - 1) as usize] > 0 {
+        notes.push(Note { key: "mesh.note.3mf_bad_colour", vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::BAD_PROP - 1) as usize] as f64)] });
+    }
+    let see = (see_n > 0).then_some(st.see);
+    Ok(MeshData { positions: st.pos, indices: st.idx, unit: Some(top.unit), objects: st.objects, notes, colours, see })
 }
 
 // ---- STEP styles and the STEP reader's mesh -------------------------------------------------------------------------
@@ -897,7 +1007,7 @@ fn hex2(c: &[Value]) -> String {
     out
 }
 
-fn colour_of(v: Option<&Value>) -> Option<String> {
+pub(crate) fn colour_of(v: Option<&Value>) -> Option<String> {
     let a = jv::as_arr(v)?;
     (a.len() == 3).then(|| hex2(a))
 }
@@ -919,7 +1029,7 @@ pub fn step_styles(step: &Value) -> Option<Value> {
     let mut run: i64 = 0;
     for s in solids_in {
         let tris = jv::arr(s.get("indices")).len() / 3;
-        let colour = colour_of(s.get("colour"));
+        let colour = crate::mesh_colour::own_colour(s);
         let name = clean_solid_name(&crate::js::str_of(s.get("name")));
         let mut solid = serde_json::Map::new();
         solid.insert("name".into(), Value::String(name.clone()));
@@ -1008,7 +1118,7 @@ pub fn step_colour_runs(step: &Value) -> Option<Value> {
     let mut run: i64 = 0;
     for s in solids_in {
         let nt = jv::arr(s.get("indices")).len() / 3;
-        let own = colour_of(s.get("colour"));
+        let own = crate::mesh_colour::own_colour(s);
         let fc = s.get("faceColours").and_then(Value::as_array);
         let tf = s.get("triFace").and_then(Value::as_array);
         for k in 0..nt {
@@ -1463,6 +1573,7 @@ pub fn read_mesh_file(bytes: &[u8], name: &str) -> Result<MeshData, MeshError> {
     match mesh_format(name, bytes) {
         Some("stl") => read_stl(bytes),
         Some("obj") => read_obj(bytes),
+        Some("ply") => crate::mesh_colour::read_ply(bytes),
         Some("3mf") => read_3mf(bytes),
         _ => Err(MeshError::key("mesh.err.unknown_kind")),
     }

@@ -239,6 +239,7 @@ pub mod make_rules;
 pub mod marking_menu;
 pub mod mate_read;
 pub mod measure;
+pub mod mesh_colour;
 pub mod mesh_import;
 pub mod meshfaces;
 pub mod motion_trace_read;

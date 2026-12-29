@@ -11,6 +11,34 @@
   "file.drawing.set_bad": "The file's list of drawings is not valid.",
   "kernel.mesh.rim_shared": "{what}: these sizes do not fit: together they need more than the {room} mm between the edges. Use smaller sizes.",
   "kernel.mesh.shell_wall_thins": "Shell: that thinner wall would also make {face} thinner than its wall; pick other faces or a thicker wall.",
+  "mesh.err.ply_bad": "The PLY file cannot be read: it is damaged or cut short.",
+  "mesh.note.3mf_across": {
+    "one": "{n} triangle changes color across it: it has the color of its first corner.",
+    "other": "{n} triangles change color across them: each has the color of its first corner."
+  },
+  "mesh.note.3mf_bad_colour": {
+    "one": "{n} triangle names a color the file does not have: it has no color.",
+    "other": "{n} triangles name a color the file does not have: they have no color."
+  },
+  "mesh.note.3mf_colours": {
+    "one": "{n} color read from the file, on {tris} triangles.",
+    "other": "{n} colors read from the file, on {tris} triangles."
+  },
+  "mesh.note.3mf_many_colours": {
+    "one": "{n} rarely used color was left out (at most {max} colors are kept).",
+    "other": "{n} rarely used colors were left out (at most {max} colors are kept)."
+  },
+  "mesh.note.3mf_mixed": {
+    "one": "Mixed materials were left out ({n} triangle).",
+    "other": "Mixed materials were left out ({n} triangles)."
+  },
+  "mesh.note.3mf_see": "See-through objects in the file: {n}. They stay see-through.",
+  "mesh.note.3mf_see_faces": "Objects with faces of different see-through: {n}. Each body has one see-through (the one on most of its area); see-through per face was not kept.",
+  "mesh.note.3mf_see_floor": "Objects clearer than {min}% or fully clear: {n}. They are shown at {min}%.",
+  "mesh.note.3mf_textures": {
+    "one": "Pictures on the surface were left out ({n} triangle).",
+    "other": "Pictures on the surface were left out ({n} triangles)."
+  },
   "mfg.blend.branch": "Line {n} branches: three or more of its edges meet at a point. Drop the one that does not belong.",
   "mfg.blend.cap": "That is more than the {max} passes (or 400 000 points) a Blend makes: raise the stepover or pick shorter lines.",
   "mfg.blend.cut_short": "{n} passes are cut short or in pieces: there the tool would leave the model or go below the bottom.",
