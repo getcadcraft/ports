@@ -14,6 +14,8 @@
 #[allow(unused_imports)]
 pub mod bvh;
 pub mod cpu_raster;
+pub mod raster_ccitt;
+pub mod raster_tiff;
 pub mod raster_trace;
 pub mod raster_util;
 
