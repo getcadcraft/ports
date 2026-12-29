@@ -53,3 +53,41 @@ fn dimension_ends_become_style_variables_and_blocks_as_in_the_javascript() {
     assert_eq!(named, 6);
     assert_eq!(pc::end_blocks("tick"), json!([]));
 }
+
+fn drop_nulls(v: &serde_json::Value) -> serde_json::Value {
+    use serde_json::Value as J;
+    match v {
+        J::Object(m) => J::Object(m.iter().filter(|(_, x)| !x.is_null()).map(|(k, x)| (k.clone(), drop_nulls(x))).collect()),
+        J::Array(a) => J::Array(a.iter().map(drop_nulls).collect()),
+        o => o.clone(),
+    }
+}
+
+#[test]
+fn turned_and_phased_plans_are_set_as_in_the_javascript() {
+    let d = load("fp20_b2_plan_cad_oracle.json");
+    for r in d["unturned"].as_array().unwrap() {
+        let frame = if r["frame"] == "undef" { serde_json::Value::Null } else { r["frame"].clone() };
+        close(&pc::unturned(&frame, &r["scene"]), &r["v"], &format!("unturned {} {}", r["frame"], r["scene"]));
+    }
+    for r in d["placed"].as_array().unwrap() {
+        let (b, s) = (&r["b"], &r["size"]);
+        let f = |v: &serde_json::Value, k: &str| v[k].as_f64().unwrap();
+        let got = pc::turned_in_place(
+            [f(b, "x0"), f(b, "y0"), f(b, "x1"), f(b, "y1")],
+            [f(s, "w"), f(s, "h")],
+            f(r, "turn"),
+            f(r, "ox"),
+            f(r, "oy"),
+        );
+        close(&got, &r["v"], &format!("turnedInPlace {r}"));
+    }
+    let mut changed = 0;
+    for r in d["phased"].as_array().unwrap() {
+        let got = pc::phased_scene(&r["scene"]);
+        changed += usize::from(got != r["scene"]);
+        // the JavaScript's `undefined` fields (phase, pen, layers of a pale wall) come out of `clean` as null: absent in Rust
+        close(&drop_nulls(&got), &drop_nulls(&r["v"]), &format!("phasedScene {}", r["scene"]));
+    }
+    assert!(changed >= 5, "{changed}");
+}

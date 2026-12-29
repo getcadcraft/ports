@@ -91,3 +91,45 @@ pub fn end_blocks(kind: &str) -> J {
     }
     json!([{"name": end_block(kind), "base": v([0.0, 0.0]), "entities": ents}]) // an unknown kind has no name: `undefined`, null here
 }
+
+/// `unturned(frame, scene)`: a sheet frame turned back by the scene's own turn (degrees): the frame as it is when either is missing or the
+/// scene is not turned. `frame` is `{ angle, ... }`.
+pub fn unturned(frame: &J, scene: &J) -> J {
+    use crate::jsv::{get, get_o, num, truthy};
+    if !truthy(Some(frame)) || !truthy(get_o(Some(scene), "turn")) {
+        return frame.clone();
+    }
+    let mut m = frame.as_object().cloned().unwrap_or_default();
+    let angle = num(get(frame, "angle")) - num(get(scene, "turn")) * std::f64::consts::PI / 180.0;
+    m.insert("angle".into(), crate::jsv::jnum(angle));
+    m.insert("moved".into(), json!(true));
+    J::Object(m)
+}
+
+/// `turnedInPlace(b, size, turn, ox, oy)`: the placement `{ moved, angle, dx, dy }` that turns a plan by `turn` degrees about the centre of its
+/// box `b = [x0, y0, x1, y1]` and sets it in a page of `size = [w, h]`.
+pub fn turned_in_place(b: [f64; 4], size: [f64; 2], turn: f64, ox: f64, oy: f64) -> J {
+    let a = turn * std::f64::consts::PI / 180.0;
+    let (c, s) = (a.cos(), a.sin());
+    let (cx, cy) = ((b[0] + b[2]) / 2.0 + ox, (b[1] + b[3]) / 2.0 + oy);
+    let (x, y) = (b[0] + ox + size[0] / 2.0, b[3] + oy - size[1] / 2.0);
+    json!({"moved": true, "angle": crate::jsv::jnum(a), "dx": crate::jsv::jnum(x - (c * cx - s * cy)), "dy": crate::jsv::jnum(y - (s * cx + c * cy))})
+}
+
+/// `phasedScene(scene)`: a plan that carries a phase view (the Phases section's, or its view template's) is drawn through it, once.
+pub fn phased_scene(scene: &J) -> J {
+    use crate::jsv::{get, truthy};
+    let p = if truthy(get(scene, "phaseApplied")) {
+        None
+    } else if truthy(get(scene, "screenPhase")) {
+        get(scene, "screenPhase").map(|s| (get(s, "view").cloned(), matches!(get(s, "pale"), Some(J::Bool(true)))))
+    } else if truthy(get(scene, "phaseView")) {
+        Some((get(scene, "phaseView").cloned(), matches!(get(scene, "phasePale"), Some(J::Bool(true)))))
+    } else {
+        None
+    };
+    match p {
+        Some((view, pale)) => crate::phase_scene::phase_scene_of(scene, view.as_ref(), pale, None),
+        None => scene.clone(),
+    }
+}
