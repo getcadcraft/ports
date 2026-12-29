@@ -136,6 +136,7 @@ pub mod rc_design;
 pub mod rc_detail;
 pub mod read_typed;
 pub mod rebar;
+pub mod recognize;
 #[cfg(any(test, feature = "reference"))]
 #[doc(hidden)]
 pub mod reference;
