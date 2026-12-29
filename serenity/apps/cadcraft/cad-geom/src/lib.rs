@@ -35,6 +35,7 @@ pub mod anno_scale_lists;
 pub mod annoscale;
 #[allow(unused_imports)]
 pub mod arrays;
+pub mod autocomplete;
 pub mod bestfit;
 pub mod bidi;
 pub mod bidi_text;
