@@ -4,6 +4,7 @@
   "mep.spec.err.pairdup": "Par de tamaños {row}: {from} a {to} aparece dos veces.",
   "mep.spec.err.pairs": "Una especificación admite como máximo {n} pares de tamaños.",
   "mep.spec.err.pairsize": "Par de tamaños {row} ({from} a {to}): nombre dos tamaños distintos de esta especificación.",
+  "model.cutter": "Cutting solid",
   "model.err.heights.below": "{what} es menor que el espesor mínimo.",
   "struct.err.beam.blockout.curved": "Un hueco solo puede cortarse en una viga recta, no en una curva. Quite primero los huecos.",
   "struct.err.beam.blockout.ends": "Ese hueco queda fuera de los extremos de la viga.",

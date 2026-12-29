@@ -62,6 +62,7 @@ pub struct Geometry<'f> {
     store: Vec<Mesh>,
     item_geom: HashMap<u64, usize>,
     voids: Option<Arc<HashMap<u64, Vec<Id>>>>,
+    projs: Option<Arc<HashMap<u64, Vec<Id>>>>,
     ops: &'f dyn SolidOps,
     /// representation items and boolean operands visited (shared sub-trees are walked again each time they are met)
     work: u64,
@@ -73,7 +74,16 @@ pub const MAX_WORK: u64 = 10_000_000;
 
 impl<'f> Geometry<'f> {
     pub fn new(f: &'f IfcFile<'f>, ops: &'f dyn SolidOps) -> GR<Geometry<'f>> {
-        Ok(Geometry { g: GeoCtx::new(f)?, st: Styles::default(), store: Vec::new(), item_geom: HashMap::new(), voids: None, ops, work: 0 })
+        Ok(Geometry {
+            g: GeoCtx::new(f)?,
+            st: Styles::default(),
+            store: Vec::new(),
+            item_geom: HashMap::new(),
+            voids: None,
+            projs: None,
+            ops,
+            work: 0,
+        })
     }
 
     pub fn notes(&self) -> &HashMap<String, u32> {
@@ -141,13 +151,26 @@ impl<'f> Geometry<'f> {
             self.voids = Some(self.g.f.inverse("IFCRELVOIDSELEMENT", "RelatingBuildingElement")?);
         }
         let rels = self.voids.as_ref().and_then(|v| v.get(&id_key(pid))).cloned().unwrap_or_default();
+        self.features(&rels, "RelatedOpeningElement", world)
+    }
+
+    /// Meshes of what IfcRelProjectsElement adds to an element, in the element's own frame; None when nothing is.
+    fn projections(&mut self, pid: Id, world: &M4) -> GR<Option<Vec<Mesh>>> {
+        if self.projs.is_none() {
+            self.projs = Some(self.g.f.inverse("IFCRELPROJECTSELEMENT", "RelatingElement")?);
+        }
+        let rels = self.projs.as_ref().and_then(|v| v.get(&id_key(pid))).cloned().unwrap_or_default();
+        self.features(&rels, "RelatedFeatureElement", world)
+    }
+
+    fn features(&mut self, rels: &[Id], end: &str, world: &M4) -> GR<Option<Vec<Mesh>>> {
         if rels.is_empty() {
             return Ok(None);
         }
         let inv = invert(world).unwrap_or(I4);
         let mut out = Vec::new();
         for r in rels {
-            let op = self.g.ra(Some(r), "RelatedOpeningElement")?;
+            let op = self.g.ra(Some(*r), end)?;
             if op.is_none() {
                 continue;
             }
@@ -172,6 +195,20 @@ impl<'f> Geometry<'f> {
         Ok(if out.is_empty() { None } else { Some(out) })
     }
 
+    /// a ∪ b; both kept as they are (overlapping) when no boolean engine can join them.
+    fn join(&mut self, a: &Mesh, b: &Mesh) -> Mesh {
+        if self.ops.loaded()
+            && let Some(r) = boolean(self.ops, BoolOp::Union, a, b, Some(&mut self.g))
+        {
+            return r;
+        }
+        self.g.note("What is added to an element could not be joined to it and is drawn over it");
+        let mut m = Mesh::new();
+        m.append(a, None);
+        m.append(b, None);
+        m
+    }
+
     pub fn pieces(&mut self, pid: Id) -> GR<Vec<Piece>> {
         let pl = self.g.ra(Some(pid), "ObjectPlacement")?;
         let world = self.g.placement(pl, 0)?;
@@ -186,7 +223,36 @@ impl<'f> Geometry<'f> {
             return Ok(Vec::new());
         }
         let cuts = self.openings(pid, &world)?;
+        let adds = self.projections(pid, &world)?;
         let mut out = Vec::new();
+        if let Some(adds) = adds {
+            // body and what is added joined into one piece, the openings cut from the whole
+            let first_color = raw.first().and_then(|p| p.color);
+            let mut body: Option<Mesh> = None;
+            for p in &raw {
+                let mut m = Mesh::new();
+                if let Some(src) = self.store.get(p.geom) {
+                    m.append(src, Some(&p.matrix));
+                }
+                body = Some(match body {
+                    Some(b) => self.join(&b, &m),
+                    None => m,
+                });
+            }
+            let mut body = body.unwrap_or_default();
+            for m in &adds {
+                body = self.join(&body, m);
+            }
+            if let Some(cuts) = &cuts {
+                body = subtract_all(self.ops, &body, cuts, &mut self.g);
+            }
+            let body = body.check()?;
+            if body.is_empty() {
+                return Ok(Vec::new());
+            }
+            let id = self.keep(body);
+            return Ok(vec![Piece { geom: id, matrix: world, color: first_color.or(fallback).unwrap_or(DEFAULT) }]);
+        }
         for p in raw {
             let color = p.color.or(fallback).unwrap_or(DEFAULT);
             if let Some(cuts) = &cuts {

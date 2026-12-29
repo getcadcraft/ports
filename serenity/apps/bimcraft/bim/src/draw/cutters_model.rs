@@ -134,7 +134,7 @@ fn crosses(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     o(a, b, c) * o(a, b, d) < 0.0 && o(c, d, a) * o(c, d, b) < 0.0
 }
 /// `polyProblem(points)` of spaces-geom.js: 'few' (under three corners), 'cross' (it crosses itself), 'small' (under 100 mm2), or None
-fn poly_problem(points: &[[f64; 2]]) -> Option<&'static str> {
+pub fn poly_problem(points: &[[f64; 2]]) -> Option<&'static str> {
     if points.len() < 3 {
         return Some("few");
     }
