@@ -63,6 +63,7 @@ pub mod selectpoly;
 pub mod sheetset;
 pub mod sheetset_io;
 pub mod shortcuts;
+pub mod stdlib_parts;
 pub mod tancircle;
 pub mod tween;
 pub mod ucs;
