@@ -437,7 +437,9 @@ pub fn clean_job(obj: Option<&Value>) -> Value {
         let mode = op.get("mode").and_then(Value::as_str).unwrap_or("off").to_string();
         // 0.17 MW.1341: a layer that is off may carry `kept` (its operation as a whole, never off)
         if mode == "off"
-            && let Some(kept) = l.get("kept").filter(|k| k.is_object() && in_list(k.get("mode"), &MODES) && k.get("mode").and_then(Value::as_str) != Some("off"))
+            && let Some(kept) = l
+                .get("kept")
+                .filter(|k| k.is_object() && in_list(k.get("mode"), &MODES) && k.get("mode").and_then(Value::as_str) != Some("off"))
         {
             jv::set(&mut layer, "kept", clean_op(kept, &MODES));
         }

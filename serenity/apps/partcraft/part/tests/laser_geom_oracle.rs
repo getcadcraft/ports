@@ -45,7 +45,15 @@ fn polys(v: &Value) -> Vec<Vec<Pt>> {
     v.as_array().unwrap().iter().map(|l| if l.is_array() { pts(l) } else { pts(&l["pts"]) }).collect()
 }
 fn lloops(v: &Value) -> Vec<LLoop> {
-    v.as_array().unwrap().iter().map(|l| LLoop { pts: pts(&l["pts"]), closed: l["closed"].as_bool().unwrap_or(false), fixed: l["fixed"].as_bool().unwrap_or(false) }).collect()
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|l| LLoop {
+            pts: pts(&l["pts"]),
+            closed: l["closed"].as_bool().unwrap_or(false),
+            fixed: l["fixed"].as_bool().unwrap_or(false),
+        })
+        .collect()
 }
 fn jpt(p: &Pt) -> Value {
     json!({"x": out_num(p.x), "y": out_num(p.y)})
@@ -86,7 +94,17 @@ fn run(c: &Value) -> (Value, Option<f64>) {
         "orderPaths" => {
             let start = if a[1].is_null() { Pt::new(0.0, 0.0) } else { pt(&a[1]) };
             let o = order_paths(&lloops(&a[0]), start);
-            Value::Array(o.iter().map(|l| { let mut m = json!({"pts": jpts(&l.pts), "closed": l.closed}); if l.fixed { m["fixed"] = json!(true); } m }).collect())
+            Value::Array(
+                o.iter()
+                    .map(|l| {
+                        let mut m = json!({"pts": jpts(&l.pts), "closed": l.closed});
+                        if l.fixed {
+                            m["fixed"] = json!(true);
+                        }
+                        m
+                    })
+                    .collect(),
+            )
         }
         "nearestOnLoop" => jnear(nearest_on_loop(&pts(&a[0]), pt(&a[1]))),
         "rotateTo" => jpts(&rotate_to(&pts(&a[0]), &near_of(&a[1]))),
@@ -100,22 +118,48 @@ fn run(c: &Value) -> (Value, Option<f64>) {
         "smoothStartTangent" => jpt(&smooth_start_tangent(&pts(&a[0]))),
         "holders" => json!(holders(pt(&a[0]), &lloops(&a[1]))),
         "scrapNormal" => jpt(&scrap_normal(pt(&a[0]), num(&a[1]), num(&a[2]))),
-        "leadPoints" => jpts(&lead_points(pt(&a[0]), pt(&a[1]), pt(&a[2]), a[3].as_str().unwrap_or(""), num(&a[4]), a[5].as_bool().unwrap_or(false), opt(&a[6], 0.01))),
+        "leadPoints" => jpts(&lead_points(
+            pt(&a[0]),
+            pt(&a[1]),
+            pt(&a[2]),
+            a[3].as_str().unwrap_or(""),
+            num(&a[4]),
+            a[5].as_bool().unwrap_or(false),
+            opt(&a[6], 0.01),
+        )),
         "crossesLoops" => json!(crosses_loops(&pts(&a[0]), &lloops(&a[1]), pt(&a[2]), opt(&a[3], 1e-6), a[4].as_bool().unwrap_or(false))),
         "loopsCross" => json!(loops_cross(&polys(&a[0]))),
         "offsetLoops" => {
             let o = &a[2];
             let mut work = 0.0;
-            let r = offset_loops(&polys(&a[0]), num(&a[1]), opt(&o["tol"], 0.005), o["bothSides"].as_bool().unwrap_or(false), if o["meter"].as_bool().unwrap_or(false) { Some(&mut work) } else { None });
+            let r = offset_loops(
+                &polys(&a[0]),
+                num(&a[1]),
+                opt(&o["tol"], 0.005),
+                o["bothSides"].as_bool().unwrap_or(false),
+                if o["meter"].as_bool().unwrap_or(false) { Some(&mut work) } else { None },
+            );
             return (jloops(&r), if o["meter"].as_bool().unwrap_or(false) { Some(work) } else { None });
         }
         "leftRegion" => jloops(&left_region(&polys(&a[0]))),
-        "regionParts" => Value::Array(region_parts(&polys(&a[0])).iter().map(|p| json!({"loops": jloops(&p.loops), "bothSides": p.both_sides})).collect()),
-        "corners" => Value::Array(corners(&pts(&a[0]), opt(&a[1], 30.0)).iter().map(|k| json!({"x": out_num(k.x), "y": out_num(k.y), "turn": out_num(k.turn)})).collect()),
+        "regionParts" => Value::Array(
+            region_parts(&polys(&a[0])).iter().map(|p| json!({"loops": jloops(&p.loops), "bothSides": p.both_sides})).collect(),
+        ),
+        "corners" => Value::Array(
+            corners(&pts(&a[0]), opt(&a[1], 30.0))
+                .iter()
+                .map(|k| json!({"x": out_num(k.x), "y": out_num(k.y), "turn": out_num(k.turn)}))
+                .collect(),
+        ),
         "alongLoop" => out_num(along_loop(&pts(&a[0]), pt(&a[1]))),
         "pointAlong" => jpt(&point_along(&pts(&a[0]), num(&a[1]))),
         "freePlace" => {
-            let bl: Vec<Blocked> = a[2].as_array().unwrap().iter().map(|q| Blocked { s: num(&q["s"]), before: num(&q["before"]), after: num(&q["after"]) }).collect();
+            let bl: Vec<Blocked> = a[2]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|q| Blocked { s: num(&q["s"]), before: num(&q["before"]), after: num(&q["after"]) })
+                .collect();
             free_place(num(&a[0]), num(&a[1]), &bl).map_or(Value::Null, out_num)
         }
         other => panic!("unknown function {other}"),

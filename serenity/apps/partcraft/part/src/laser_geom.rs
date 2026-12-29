@@ -210,7 +210,8 @@ pub struct Scan {
 /// `hatch(loops, { interval, angle, offset })`: the scan lines of the even-odd region of every loop, in the frame rotated by
 /// −angle; lines lie on (k + 0.5) × interval + offset. Defaults: interval 0.1, angle 0, offset 0.
 pub fn hatch(loops: &[Vec<Pt>], interval: f64, angle: f64, offset: f64) -> Vec<Scan> {
-    let polys: Vec<Vec<Pt>> = loops.iter().map(|l| l.iter().map(|p| rotate(*p, angle)).collect::<Vec<_>>()).filter(|p| p.len() >= 3).collect();
+    let polys: Vec<Vec<Pt>> =
+        loops.iter().map(|l| l.iter().map(|p| rotate(*p, angle)).collect::<Vec<_>>()).filter(|p| p.len() >= 3).collect();
     if polys.is_empty() || !(interval > 0.0) {
         return Vec::new();
     }
@@ -267,14 +268,19 @@ pub fn hatch(loops: &[Vec<Pt>], interval: f64, angle: f64, offset: f64) -> Vec<S
 /// `orderPaths(paths, start)`: reordered by nearest neighbour from `start`; a closed one is turned to begin at its vertex nearest
 /// the head (unless `fixed`), an open one may be reversed.
 pub fn order_paths(paths: &[LLoop], start: Pt) -> Vec<LLoop> {
-    let mut left: Vec<LLoop> = paths.to_vec();
+    order_paths_idx(paths, start).into_iter().map(|(_, l)| l).collect()
+}
+
+/// [`order_paths`] that also says which of the given paths each result is (the JS result keeps the other fields of its path).
+pub fn order_paths_idx(paths: &[LLoop], start: Pt) -> Vec<(usize, LLoop)> {
+    let mut left: Vec<(usize, LLoop)> = paths.iter().cloned().enumerate().collect();
     let mut out = Vec::new();
     let mut head = start;
     let d2 = |a: Pt, b: Pt| (a.x - b.x).powi(2) + (a.y - b.y).powi(2);
     while !left.is_empty() {
         // (index, distance, start vertex, reversed)
         let mut best: Option<(usize, f64, usize, bool)> = None;
-        for (i, p) in left.iter().enumerate() {
+        for (i, (_, p)) in left.iter().enumerate() {
             let pts = &p.pts;
             if p.closed && p.fixed {
                 let d = d2(head, at(pts, 0));
@@ -300,7 +306,7 @@ pub fn order_paths(paths: &[LLoop], start: Pt) -> Vec<LLoop> {
             }
         }
         let Some((bi, _, bk, rev)) = best else { break };
-        let p = left.remove(bi);
+        let (orig, p) = left.remove(bi);
         let mut pts = p.pts.clone();
         if p.closed && bk > 0 {
             let k = bk.min(pts.len());
@@ -310,7 +316,7 @@ pub fn order_paths(paths: &[LLoop], start: Pt) -> Vec<LLoop> {
             pts.reverse();
         }
         head = if p.closed { at(&pts, 0) } else { at(&pts, pts.len().wrapping_sub(1)) };
-        out.push(LLoop { pts, closed: p.closed, fixed: p.fixed });
+        out.push((orig, LLoop { pts, closed: p.closed, fixed: p.fixed }));
     }
     out
 }
@@ -973,7 +979,8 @@ pub fn region_parts(loops: &[Vec<Pt>]) -> Vec<Part> {
     }
     let d = depths(&src);
     let sizes: Vec<f64> = src.iter().map(|p| area(p).abs()).collect();
-    let turned: Vec<Vec<Pt>> = src.iter().enumerate().map(|(i, p)| if (at_us(&d, i) % 2 == 0) == (area(p) > 0.0) { p.clone() } else { flip(p) }).collect();
+    let turned: Vec<Vec<Pt>> =
+        src.iter().enumerate().map(|(i, p)| if (at_us(&d, i) % 2 == 0) == (area(p) > 0.0) { p.clone() } else { flip(p) }).collect();
     // parts keep the order of their outline's index (a Map of integer keys is walked in insertion order: ascending here)
     let mut parts: Vec<(usize, Part)> = Vec::new();
     for (i, t) in turned.iter().enumerate() {
@@ -1023,7 +1030,8 @@ pub fn corners(pts: &[Pt], deg: f64) -> Vec<Corner> {
     let mut out = Vec::new();
     for i in 0..n {
         let (a, b, c) = (at(&p, (i + n - 1) % n), at(&p, i), at(&p, (i + 1) % n));
-        let turn = ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)).atan2((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)).abs();
+        let turn =
+            ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)).atan2((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)).abs();
         if turn > deg * DEG {
             out.push(Corner { x: b.x, y: b.y, turn });
         }

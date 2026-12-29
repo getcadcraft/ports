@@ -227,6 +227,7 @@ pub mod knurl;
 pub mod laser;
 pub mod laser_geom;
 pub mod laser_image;
+pub mod laser_plan;
 pub mod laser_register;
 pub mod laser_rotary;
 pub mod lineage;
