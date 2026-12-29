@@ -230,6 +230,21 @@ pub trait Host {
     fn redraw(&self) -> HR<()>;
     fn layout_names(&self) -> HR<Vec<String>>;
     fn vla(&self, op: VlaOp) -> HR<Pv>;
+    /// MW.173: one `vlax-curve-` function (`op` = the name after `vlax-curve-` in capitals, GETPOINTATDIST …) on an object given as
+    /// `Pv::E` or `Pv::Vla`; `args` are what follows it (numbers, points, a flag as `Pv::T` / `Pv::Nil`). The answer is a number, a
+    /// point, `Pv::T`, `Pv::Nil`; an error is `HostErr::Msg`. (Missing: "no drawing: curve")
+    fn curve(&self, _op: &str, _obj: &Pv, _args: &[Pv]) -> HR<Pv> {
+        Err(HostErr::Missing)
+    }
+    /// ORS2.11: XDROOM → the bytes of extended data an object can still take (None: no such object).
+    fn xdroom(&self, _id: &EId) -> HR<Option<i64>> {
+        Err(HostErr::Missing)
+    }
+    /// MW.411: follow the pointer. The next event as plain data: `(5 pt)` a move (only with `track`), `(3 pt)` a click, `(2 code)` a typed
+    /// character, `(11 0)` Enter or Space, `(25 0)` a right-click; points are in the UCS, as getpoint gives them.
+    fn grread(&self, _track: bool, _bits: i32) -> LFut<HR<Pv>> {
+        Box::pin(async { Err(HostErr::Missing) })
+    }
 
     // ---- dialogs (DCL) ----
     fn dialog_open(&self, _tree: &Tile) -> HR<()> {
@@ -250,6 +265,13 @@ pub trait Host {
     /// acad_colordlg's dialog → the colour picked (None: cancelled)
     fn color_dialog(&self, _color: i32) -> LFut<HR<Option<i32>>> {
         Box::pin(async { Err(HostErr::Missing) })
+    }
+
+    /// reactors.js: how many reactors of each kind (command, acdb, object) are added now.
+    fn reactors_changed(&self, _command: usize, _acdb: usize, _object: usize) {}
+    /// host-cad.js `drawingKey()`: which drawing an object reactor was made in.
+    fn drawing_key(&self) -> HR<Option<u64>> {
+        Ok(None)
     }
 
     /// A pause for the window every few thousand steps (Esc gets through); None = run straight on.

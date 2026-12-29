@@ -425,7 +425,8 @@ pub fn pdf_out(e: &Entity, mm: Option<&M>, alpha: Option<f64>) -> Option<PdfOut>
         mono: js::truthy(p.get("mono")),
         contrast: js::finite(p.get("contrast")).unwrap_or(50.0),
         layers: match p.get("layers") {
-            Some(v @ Value::Object(_)) => v.clone(),
+            // JS: `typeof p.layers === 'object'`, so an array passes too (null does not)
+            Some(v @ (Value::Object(_) | Value::Array(_))) => v.clone(),
             _ => serde_json::json!({}),
         },
         alpha: alpha.unwrap_or(1.0) * (1.0 - fade),

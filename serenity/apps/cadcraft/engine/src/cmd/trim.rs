@@ -324,6 +324,24 @@ async fn choose_edges(c: &Ctx, is_trim: bool) -> R<Option<IdSet>> {
 fn run(c: &Ctx, edges: Option<&IdSet>, how: &How, do_trim: bool) -> R {
     let m = mode_of(c.sh());
     let is_pick = matches!(how, How::Pick { .. });
+    if do_trim && let How::Pick { id, at } = how {
+        // ORS.29: a picked hatch loses the piece on that side of the cutting edges (hatch-trim.js)
+        let r = {
+            let mut d = c.sh().doc.borrow_mut();
+            cc_cad_geom::hatch_trim::trim_hatch_at(&mut d, *id, *at, edges.map(|e| e.0.as_slice()))
+        };
+        match r {
+            cc_cad_geom::hatch_trim::HatchTrim::NotHatch => {}
+            cc_cad_geom::hatch_trim::HatchTrim::Done => {
+                c.print(&c.t("hatchtrim.done"));
+                return Ok(());
+            }
+            cc_cad_geom::hatch_trim::HatchTrim::Error(code) => {
+                c.print(&c.t(&format!("hatchtrim.err.{code}")));
+                return Ok(());
+            }
+        }
+    }
     if do_trim {
         let plan = {
             let d = c.doc();

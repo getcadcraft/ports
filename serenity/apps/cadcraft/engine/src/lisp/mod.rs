@@ -10,6 +10,7 @@ pub mod aliases;
 pub mod delblocks;
 pub mod dxflist;
 pub mod host;
+pub mod react_watch;
 pub mod vlahost;
 
 use std::cell::{Cell, RefCell};
@@ -75,6 +76,8 @@ struct OutBuffer {
 
 /// One LISP session per window.
 pub struct LispSession {
+    /// what reactors are added and which steps were told to them (react-watch.js)
+    pub watch: RefCell<react_watch::ReactorWatch>,
     /// the interpreter (taken out while a run has it)
     lisp: RefCell<Option<Box<Lisp>>>,
     pub loaded: RefCell<Vec<Loaded>>,
@@ -109,6 +112,7 @@ impl LispSession {
         let s = Rc::new_cyclic(|w: &Weak<LispSession>| {
             let cad = host::CadHost::make(sh.clone(), pr, w.clone());
             LispSession {
+                watch: RefCell::default(),
                 lisp: RefCell::new(None),
                 loaded: RefCell::new(Vec::new()),
                 defined: RefCell::new(Vec::new()),
@@ -196,7 +200,9 @@ impl LispSession {
         }
         if let Some(sh) = self.shared() {
             let lang = sh.lang.clone();
+            let lang2 = lang.clone();
             l.missing_note = Rc::new(move |name: &str| lang.t("lisp.missing.known", &[("name", name.to_string())]));
+            l.react_note = Rc::new(move |name: &str| lang2.t("lisp.react.noevent", &[("name", name.to_string())]));
         }
         if let Ok(mut slot) = self.lisp.try_borrow_mut() {
             *slot = Some(Box::new(l));
@@ -349,6 +355,36 @@ impl LispSession {
         }
         self.cad.finish_nested(c).await;
         res
+    }
+
+    /// `session.react(events)`: the reactors' callbacks for what a command did (the interpreter prints and handles their errors).
+    pub async fn react(self: &Rc<Self>, events: Vec<cc_lisp::reactors::ReactEvent>) -> cc_lisp::Outcome {
+        self.watch.borrow_mut().delivering = true;
+        let res = self.run(async move |l: &mut Lisp| l.react(&events).await, busy_outcome()).await;
+        self.watch.borrow_mut().delivering = false;
+        res
+    }
+
+    /// The reactor events for a command that just ended (react-watch.js `after`); empty with no reactor added.
+    pub fn events_after(&self, name: &str, ended: react_watch::Ended) -> Vec<cc_lisp::reactors::ReactEvent> {
+        let Some(sh) = self.shared() else { return Vec::new() };
+        if !self.watch.borrow().active() {
+            return Vec::new();
+        }
+        let lisp = self.defined.borrow().iter().any(|(k, _)| k.as_str() == name);
+        let doc = sh.doc.borrow();
+        let dwg = self.cad.drawing_key_value();
+        self.watch.borrow_mut().after(&doc, name, lisp, ended, dwg)
+    }
+
+    /// Steps made since the last look are seen (after the callbacks' own changes were folded in).
+    pub fn reactions_done(&self) {
+        if let Some(sh) = self.shared()
+            && self.watch.borrow().active()
+        {
+            let doc = sh.doc.borrow();
+            self.watch.borrow_mut().take(&doc);
+        }
     }
 
     /// prin1's text of a value (the interpreter's symbols name it).

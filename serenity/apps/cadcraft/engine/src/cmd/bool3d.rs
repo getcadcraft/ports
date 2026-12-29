@@ -7,6 +7,7 @@
 //! them), and the two batch unions a subtraction makes are never deleted there — they stay until the end too (the lazy
 //! CSG tree only folds a node no other handle holds, so this decides the result).
 
+use crate::curves_round::{Circle, ExactCut, exact_solid, find_rim, is_planar, refine_round, shape_sig};
 use cc_m3d::Model;
 use cc_m3d::def::face_tris;
 use cc_m3d::meshin::{PolyIn, mesh_def_in};
@@ -135,6 +136,292 @@ fn strip_count(s: &str) -> String {
 /// taken away, for subtract; for the others a holds every solid and b is empty). One new solid in place of all of
 /// them, in one change of the model (one undo step) → its instance id, or the plain message why not.
 pub fn boolean_solids(model: &mut Model, op: &str, a: &[f64], b: &[f64], tv: Tv<'_>) -> Result<f64, String> {
+    boolean_solids_full(model, op, a, b, tv).map(|r| r.iid)
+}
+
+/// What `booleanSolids` gives besides the new instance: `{ iid, faces, volume, closed, curve }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoolResult {
+    pub iid: f64,
+    pub faces: f64,
+    /// m³ in the solid's own units (the true volume of its circles when `curve`, else the facets')
+    pub volume: f64,
+    pub closed: bool,
+    /// the volume is worked out from true circles (`curves_round::exact_solid`)
+    pub curve: bool,
+}
+
+/// An operand as it was: its triangles and the true circles it still knows (boolean3d.js `{ tris, circles }`).
+#[derive(Clone)]
+struct Leaf {
+    tris: Vec<[P3; 3]>,
+    circles: Vec<Circle>,
+}
+
+/// A boolean's operand tree (boolean3d.js nodes): a solid as it was, or an operation on trees. Kept with a solid a boolean cut
+/// a circle into (`def.exactCut.tree`), so that a later boolean can draw the circles finer.
+#[derive(Clone)]
+enum Node {
+    Leaf(Leaf),
+    Op { op: String, a: Vec<Node>, b: Vec<Node> },
+}
+
+/// Triangles kept with one solid at most (a saved file carries them).
+const KEPT_MAX: usize = 6000;
+/// Deepest tree read from a file or moved.
+const NODE_DEPTH: usize = 40;
+
+fn leaves<'a>(n: &'a Node, out: &mut Vec<&'a Leaf>) {
+    match n {
+        Node::Leaf(l) => out.push(l),
+        Node::Op { a, b, .. } => {
+            for x in a.iter().chain(b.iter()) {
+                leaves(x, out);
+            }
+        }
+    }
+}
+
+/// `moved(node, m)`: the tree moved by the matrix `m` (uniform scale); `None` when it is too deep.
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+fn moved(n: &Node, m: &M4, depth: usize) -> Option<Node> {
+    if depth > NODE_DEPTH {
+        return None;
+    }
+    match n {
+        Node::Op { op, a, b } => {
+            let a = a.iter().map(|x| moved(x, m, depth + 1)).collect::<Option<Vec<_>>>()?;
+            let b = b.iter().map(|x| moved(x, m, depth + 1)).collect::<Option<Vec<_>>>()?;
+            Some(Node::Op { op: op.clone(), a, b })
+        }
+        Node::Leaf(l) => {
+            let s = cc_m3d::js::hypot3(m[0], m[1], m[2]);
+            Some(Node::Leaf(Leaf {
+                tris: l.tris.iter().map(|t| [apply(m, t[0]), apply(m, t[1]), apply(m, t[2])]).collect(),
+                circles: l
+                    .circles
+                    .iter()
+                    .map(|q| Circle {
+                        c: apply(m, q.c),
+                        axis: [0usize, 1, 2].map(|i| (m[i] * q.axis[0] + m[4 + i] * q.axis[1] + m[8 + i] * q.axis[2]) / s),
+                        r: q.r * s,
+                        n: q.n,
+                    })
+                    .collect(),
+            }))
+        }
+    }
+}
+
+fn p3_value(p: &P3) -> serde_json::Value {
+    serde_json::Value::Array(p.iter().map(|&x| cc_m3d::file::jn(x)).collect())
+}
+fn p3_of(v: &serde_json::Value) -> Option<P3> {
+    let a = v.as_array()?;
+    if a.len() != 3 {
+        return None;
+    }
+    Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+}
+
+/// The tree as the file keeps it (`{op, a, b}` or `{tris, circles}`).
+fn node_value(n: &Node) -> serde_json::Value {
+    use serde_json::{Map, Value};
+    let mut m = Map::new();
+    match n {
+        Node::Op { op, a, b } => {
+            m.insert("op".into(), Value::String(op.clone()));
+            m.insert("a".into(), Value::Array(a.iter().map(node_value).collect()));
+            m.insert("b".into(), Value::Array(b.iter().map(node_value).collect()));
+        }
+        Node::Leaf(l) => {
+            m.insert("tris".into(), Value::Array(l.tris.iter().map(|t| Value::Array(t.iter().map(p3_value).collect())).collect()));
+            let circles = l.circles.iter().map(|q| {
+                let mut c = Map::new();
+                c.insert("c".into(), p3_value(&q.c));
+                c.insert("axis".into(), p3_value(&q.axis));
+                c.insert("r".into(), cc_m3d::file::jn(q.r));
+                c.insert("n".into(), cc_m3d::file::jn(q.n));
+                Value::Object(c)
+            });
+            m.insert("circles".into(), Value::Array(circles.collect()));
+        }
+    }
+    Value::Object(m)
+}
+
+/// A tree read from a file (an untrusted one: anything that is not a tree makes `None`, and the solid is read from its circles).
+fn node_of_value(v: &serde_json::Value, depth: usize) -> Option<Node> {
+    if depth > NODE_DEPTH {
+        return None;
+    }
+    if let Some(op) = v.get("op").and_then(serde_json::Value::as_str) {
+        let side = |k: &str| v.get(k)?.as_array()?.iter().map(|x| node_of_value(x, depth.saturating_add(1))).collect::<Option<Vec<_>>>();
+        return Some(Node::Op { op: op.to_string(), a: side("a")?, b: side("b")? });
+    }
+    let tris = v
+        .get("tris")?
+        .as_array()?
+        .iter()
+        .map(|t| {
+            let t = t.as_array()?;
+            Some([p3_of(t.first()?)?, p3_of(t.get(1)?)?, p3_of(t.get(2)?)?])
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let circles = v
+        .get("circles")?
+        .as_array()?
+        .iter()
+        .map(|q| Some(Circle { c: p3_of(q.get("c")?)?, axis: p3_of(q.get("axis")?)?, r: q.get("r")?.as_f64()?, n: q.get("n")?.as_f64()? }))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Node::Leaf(Leaf { tris, circles }))
+}
+
+/// `nodeOf(model, iid, tris)`: one operand as a node; `None` when it has a curve nothing accounts for (or is stretched). A solid
+/// that carries the tree of the boolean that made it gives that tree, moved to where the solid stands.
+#[allow(clippy::indexing_slicing)]
+fn node_of(model: &Model, iid: f64, tris: &[[P3; 3]]) -> Option<Node> {
+    let inst = model.root()?.insts.get(iid)?;
+    let def = model.def(&inst.def)?;
+    let m = inst.m;
+    if !def.insts.is_empty() {
+        return None;
+    }
+    if let Some(c) = &def.exact_cut
+        && let Some(tree) = &c.tree
+        && c.sig == shape_sig(&def.verts, &def.faces)
+    {
+        let s: Vec<f64> =
+            [0usize, 4, 8].iter().map(|&k| cc_m3d::js::hypot3(m[k], m[k.saturating_add(1)], m[k.saturating_add(2)])).collect();
+        if s.iter().any(|x| (x - s[0]).abs() > 1e-9 * s[0]) {
+            return None;
+        }
+        return node_of_value(tree, 0).and_then(|n| moved(&n, &m, 0));
+    }
+    circles_of(model, iid).map(|circles| Node::Leaf(Leaf { tris: tris.to_vec(), circles }))
+}
+
+/// `circlesOf(model, iid)`: the true circles one operand still knows, in world meters; `None` when it has a curve they do not
+/// account for (or is stretched).
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+fn circles_of(model: &Model, iid: f64) -> Option<Vec<Circle>> {
+    let inst = model.root()?.insts.get(iid)?;
+    let def = model.def(&inst.def)?;
+    let m = inst.m;
+    if !def.insts.is_empty() {
+        return None;
+    }
+    let cut = crate::curves_round::cut_of(def);
+    let q0 = exact_solid(&def.verts, &def.faces, &def.edges, cut.as_ref());
+    let Some(q0) = q0.filter(|q| !q.circles.is_empty()) else {
+        return is_planar(&def.verts, &def.faces, &def.edges).then(Vec::new);
+    };
+    let s: Vec<f64> = [0usize, 4, 8].iter().map(|&c| cc_m3d::js::hypot3(m[c], m[c + 1], m[c + 2])).collect();
+    if s.iter().any(|x| (x - s[0]).abs() > 1e-9 * s[0]) {
+        return None;
+    }
+    Some(
+        q0.circles
+            .iter()
+            .map(|q| Circle {
+                c: apply(&m, q.c),
+                axis: [0usize, 1, 2].map(|i| (m[i] * q.axis[0] + m[4 + i] * q.axis[1] + m[8 + i] * q.axis[2]) / s[0]),
+                r: q.r * s[0],
+                n: q.n,
+            })
+            .collect(),
+    )
+}
+
+/// `keepCircles(def, circles, o)`: mark the rims that came through a boolean whole as circles again (a boolean makes new
+/// edges). A rim cut into is left unmarked.
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+fn keep_circles(def: &mut cc_m3d::def::Def, circles: &[Circle], o: P3) {
+    for q in circles {
+        let c = [q.c[0] - o[0], q.c[1] - o[1], q.c[2] - o[2]];
+        let moved = Circle { c, ..q.clone() };
+        for ring in find_rim(&def.verts, &moved) {
+            let n = ring.len();
+            let whole = (0..n).all(|i| {
+                let (a, b) = (ring.get(i).copied().unwrap_or(f64::NAN), ring.get((i + 1) % n).copied().unwrap_or(f64::NAN));
+                match cc_m3d::def::edge_between(def, a, b) {
+                    Some(e) => def.edges.get(e).is_some_and(|e| e.curve.as_deref().is_none_or(str::is_empty)),
+                    None => false,
+                }
+            });
+            if !whole {
+                continue;
+            }
+            for &id in &ring {
+                // the boolean rounds corners to 1 µm: put them back on their circle
+                let p = def.v(id);
+                let h = (p[0] - c[0]) * q.axis[0] + (p[1] - c[1]) * q.axis[1] + (p[2] - c[2]) * q.axis[2];
+                let out = [0usize, 1, 2].map(|i| p[i] - c[i] - h * q.axis[i]);
+                let k = q.r / cc_m3d::js::hypot3(out[0], out[1], out[2]);
+                def.verts.set(id, [0usize, 1, 2].map(|i| c[i] + h * q.axis[i] + out[i] * k));
+            }
+            let pts: Vec<P3> = ring.iter().map(|&v| def.v(v)).collect();
+            cc_m3d::ops::tag_curve(def, &pts, "circle", true);
+        }
+    }
+}
+
+/// `combine(M, op, A, B)` on manifolds.
+fn combine(op: &str, a: &[Manifold], b: &[Manifold]) -> Manifold {
+    match op {
+        "union" => Manifold::union(a),
+        "intersect" => Manifold::intersection(a),
+        _ => Manifold::union(a).subtract(&Manifold::union(b)),
+    }
+}
+
+/// `fineVolume(M, node, o)`: the true volume (m³) of a boolean that cuts into a circle: the same boolean on the operands with
+/// their circles drawn 8 and 16 times finer, and the limit of the two (the error falls with the square of the segment count).
+/// `None`: not every curve is known.
+fn fine_volume(node: &Node, o: P3, tv: Tv<'_>) -> Option<f64> {
+    let mut ls = Vec::new();
+    leaves(node, &mut ls);
+    if !ls.iter().any(|x| !x.circles.is_empty()) {
+        return None;
+    }
+    fn run(n: &Node, levels: u32, o: P3, tv: Tv<'_>) -> Option<Manifold> {
+        match n {
+            Node::Leaf(x) => to_manifold(&refine_round(&x.tris, &x.circles, levels), o, "", tv).ok(),
+            Node::Op { op, a, b } => {
+                let ma = a.iter().map(|x| run(x, levels, o, tv)).collect::<Option<Vec<_>>>()?;
+                let mb = b.iter().map(|x| run(x, levels, o, tv)).collect::<Option<Vec<_>>>()?;
+                Some(combine(op, &ma, &mb))
+            }
+        }
+    }
+    let at = |levels: u32| -> Option<f64> {
+        let r = run(node, levels, o, tv)?;
+        let g = r.get_mesh();
+        let np = usize::try_from(g.num_prop).unwrap_or(3);
+        let vp = |i: u32, k: usize| {
+            f64::from(
+                g.vert_properties
+                    .get(usize::try_from(i).unwrap_or(usize::MAX).saturating_mul(np).saturating_add(k))
+                    .copied()
+                    .unwrap_or(f32::NAN),
+            )
+        };
+        let mut v = 0.0;
+        for &[p, q, s] in g.tri_verts.as_chunks::<3>().0 {
+            let (p, q, s) = ([vp(p, 0), vp(p, 1), vp(p, 2)], [vp(q, 0), vp(q, 1), vp(q, 2)], [vp(s, 0), vp(s, 1), vp(s, 2)]);
+            v += (p[0] * (q[1] * s[2] - q[2] * s[1]) - p[1] * (q[0] * s[2] - q[2] * s[0]) + p[2] * (q[0] * s[1] - q[1] * s[0])) / 6.0;
+        }
+        Some(v.abs())
+    };
+    let coarse = at(3)?;
+    let fine = at(4)?;
+    Some(fine + (fine - coarse) / 3.0)
+}
+
+/// `booleanSolids(M, model, op, a, b)` with the whole result. The true volume a boolean that cuts into a circle works out
+/// (`fineVolume`) is reported in `volume` and `curve` and kept with the new definition (`def.exactCut`, with the operand tree
+/// when it is small enough, so that a later boolean can draw the circles finer).
+pub fn boolean_solids_full(model: &mut Model, op: &str, a: &[f64], b: &[f64], tv: Tv<'_>) -> Result<BoolResult, String> {
     let all: Vec<f64> = a.iter().chain(b.iter()).copied().collect();
     let refuse = if op == "subtract" { a.is_empty() || b.is_empty() } else { all.len() < 2 };
     if refuse {
@@ -179,6 +466,11 @@ pub fn boolean_solids(model: &mut Model, op: &str, a: &[f64], b: &[f64], tv: Tv<
     let name_of = |iid: f64| names.iter().find(|(i, _)| *i == iid).map(|(_, n)| n.clone());
     let tris_of = |iid: f64| tris.iter().find(|(k, _)| *k == iid.to_bits()).map_or(&[][..], |(_, v)| v.as_slice());
     let label_of = |iid: f64| name_of(iid).unwrap_or_else(|| tv("cmd.bool.asolid", &[]));
+    // the true circles each operand still knows, and the operands as they were (for the true volume of a cut into a circle)
+    let circles: Vec<(f64, Option<Vec<Circle>>)> = all.iter().map(|&iid| (iid, circles_of(model, iid))).collect();
+    let circles_for = |iid: f64| circles.iter().find(|(i, _)| *i == iid).and_then(|(_, c)| c.clone());
+    let nodes: Vec<(f64, Option<Node>)> = all.iter().map(|&iid| (iid, node_of(model, iid, tris_of(iid)))).collect();
+    let node_for = |iid: f64| nodes.iter().find(|(i, _)| *i == iid).and_then(|(_, n)| n.clone());
     let mut a_list: Vec<Manifold> = Vec::new();
     for &iid in a {
         a_list.push(to_manifold(tris_of(iid), o, &label_of(iid), tv)?);
@@ -223,22 +515,66 @@ pub fn boolean_solids(model: &mut Model, op: &str, a: &[f64], b: &[f64], tv: Tv<
     };
     let base = a.first().and_then(|i| name_of(*i)).unwrap_or_else(|| "Solid".into());
     let all_c = all.clone();
-    let iid = model
+    let all_circles: Vec<Circle> = all.iter().flat_map(|&id| circles_for(id).unwrap_or_default()).collect();
+    let nodes_a: Option<Vec<Node>> = a.iter().map(|&i| node_for(i)).collect();
+    let nodes_b: Option<Vec<Node>> = b.iter().map(|&i| node_for(i)).collect();
+    let (iid, cut) = model
         .change(label, |m| {
             let uname = m.unique_name(&strip_count(&base));
             let nd = mesh_def_in(m, &polys, Some(&uname), "group", &[]);
+            let mut cut: Option<ExactCut> = None;
+            if let Some(def) = m.def_mut(&nd) {
+                keep_circles(def, &all_circles, o);
+                // a circle cut into leaves no whole rim: the true volume is worked out now and kept with the shape
+                let closed = cc_m3d::def::with_plain_face_tris(|| cc_m3d::solids::solid_info(def)).closed;
+                if def.insts.is_empty()
+                    && exact_solid(&def.verts, &def.faces, &def.edges, None).is_none()
+                    && closed
+                    && let (Some(na), Some(nb)) = (&nodes_a, &nodes_b)
+                {
+                    let node = Node::Op { op: op.to_string(), a: na.clone(), b: nb.clone() };
+                    if let Some(v) = fine_volume(&node, o, tv)
+                        && v > 0.0
+                    {
+                        let sig = shape_sig(&def.verts, &def.faces);
+                        let mut ls = Vec::new();
+                        leaves(&node, &mut ls);
+                        let keep = ls.iter().fold(0usize, |s, x| s.saturating_add(x.tris.len())) <= KEPT_MAX;
+                        let tree = if keep { moved(&node, &translation([-o[0], -o[1], -o[2]]), 0).map(|n| node_value(&n)) } else { None };
+                        def.exact_cut = Some(cc_m3d::def::ExactCutRec { v, sig: sig.clone(), tree });
+                        cut = Some(ExactCut { v, sig });
+                    }
+                }
+            }
             let Some(root) = m.root_mut() else { return Err(cc_m3d::Error::Type) };
             for id in &all_c {
                 root.insts.delete(*id);
             }
-            Ok(place(root, &nd, &translation(o)))
+            Ok((place(root, &nd, &translation(o)), cut))
         })
         .map_err(|_| tv("cmd.bool.empty", &[]))?;
+    let result = {
+        let def = model.root().and_then(|r| r.insts.get(iid)).and_then(|i| model.def(&i.def));
+        match def {
+            Some(def) => {
+                let info = cc_m3d::def::with_plain_face_tris(|| cc_m3d::solids::solid_info(def));
+                let exact = if info.closed { exact_solid(&def.verts, &def.faces, &def.edges, cut.as_ref()) } else { None };
+                BoolResult {
+                    iid,
+                    faces: info.faces,
+                    volume: exact.as_ref().map_or_else(|| info.volume.unwrap_or(0.0).abs(), |e| e.volume),
+                    closed: info.closed,
+                    curve: exact.is_some(),
+                }
+            }
+            None => BoolResult { iid, faces: 0.0, volume: 0.0, closed: false, curve: false },
+        }
+    };
     drop(r);
     drop(a_list);
     drop(b_list);
     drop(temps);
-    Ok(iid)
+    Ok(result)
 }
 
 #[cfg(test)]

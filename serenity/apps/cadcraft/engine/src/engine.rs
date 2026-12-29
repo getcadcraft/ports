@@ -614,6 +614,8 @@ pub struct State {
     pub(crate) waiting: Option<Waiting>,
     reply: Option<(Reply, IdSet)>,
     pub running: Option<&'static str>,
+    /// the reactors' callbacks are running for the command that just ended (react-watch.js `deliver`)
+    reacting: bool,
     keep_selection: bool,
     /// the last command, for Enter-to-repeat
     pub last: Option<&'static str>,
@@ -1000,6 +1002,10 @@ impl Engine {
         cc_gcons::install();
         // dims-assoc.js `installDimAssoc(Doc)`: tied dimensions follow their objects (cc-cad's edit hook)
         cc_cad::dimassoc::install();
+        // ... with 0.17.0's wall, block and 3D-solid ties (dims-assoc.js `followSolids`, `tieToWalls`, …)
+        crate::dimassoc_ext::install();
+        // doc.js `visible`: an annotative object not listed for the annotation scale is out of sight (ORS.26)
+        crate::anno_visible::install();
         // ... and the automatic break gaps stay true when objects move (the same hook's `breakCuts` pass)
         cc_cad_geom::dimbreak::install();
         // chamfernote-cmd.js `Doc.editHooks.add(…)`: a chamfer note follows its chamfer
@@ -1010,6 +1016,10 @@ impl Engine {
         cc_cad_geom::arrays::install();
         // tables-cmd.js `installTablesHook(Doc)`: a table reference given a record is packed and its block redrawn in the same step
         cc_cad_geom::tables_doc::install();
+        // xref-session.js `Doc.editHooks.add(follow)`: in-place editing of an xref's blocks follows each step into the link's names
+        cc_cad::doc::install_op_hook(cc_io_cad::xref_session::follow);
+        // groups.js `Doc.editHooks.add(groupCopyHook)`: a full copy of a group becomes a new unnamed group
+        cc_cad::groups::install();
         cc_cad::i18n::set_catalog(lang.cat());
         cc_gcons::finish_load(&mut doc);
         let sh = Rc::new(Shared {
@@ -1198,10 +1208,41 @@ impl Engine {
             return;
         }
         let Some(name) = self.sh.st.borrow().running else { return };
-        match self.runner.last_result.take() {
-            Some(Err(CmdError::Cancelled)) => self.sh.print("*Cancel*"),
-            Some(Err(CmdError::Msg(m))) => self.sh.print(&format!("Error: {m}")),
-            _ => {}
+        let ended = match self.runner.last_result.take() {
+            Some(Err(CmdError::Cancelled)) => {
+                self.sh.print("*Cancel*");
+                crate::lisp::react_watch::Ended::Cancelled
+            }
+            Some(Err(CmdError::Msg(m))) => {
+                self.sh.print(&format!("Error: {m}"));
+                crate::lisp::react_watch::Ended::Failed
+            }
+            _ => crate::lisp::react_watch::Ended::Ended,
+        };
+        // reactors (react-watch.js `after`): the callbacks run now, inside the command's own undo step; what they change joins it
+        if self.sh.st.borrow().reacting {
+            self.sh.st.borrow_mut().reacting = false;
+            let sess = self.sh.st.borrow().lisp.clone();
+            if let Some(s) = sess {
+                s.reactions_done();
+            }
+        } else {
+            let sess = self.sh.st.borrow().lisp.clone();
+            if let Some(s) = sess {
+                let events = s.events_after(name, ended);
+                if !events.is_empty() {
+                    self.sh.st.borrow_mut().reacting = true;
+                    let fut: crate::prompt::CmdFuture = Box::pin(async move {
+                        s.react(events).await;
+                        Ok(())
+                    });
+                    self.runner.start(fut);
+                    if self.runner.running() {
+                        return;
+                    }
+                    return self.after_poll();
+                }
+            }
         }
         let (mark, keep) = {
             let st = self.sh.st.borrow();

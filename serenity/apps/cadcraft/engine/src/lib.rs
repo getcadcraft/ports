@@ -34,6 +34,7 @@
 #![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
 pub mod anno_viewport;
+pub mod anno_visible;
 pub mod backup_save;
 pub mod bomzones_cad;
 pub mod boundarycut_3d;
@@ -43,6 +44,8 @@ pub mod cmd;
 pub mod cmdline_keys;
 pub mod compare;
 pub mod cuix;
+pub mod curves_round;
+pub mod dimassoc_ext;
 pub mod dims_solid;
 pub mod drawing_lock;
 pub mod engine;
@@ -62,6 +65,9 @@ pub mod selectpoly;
 pub mod sheetset;
 pub mod sheetset_io;
 pub mod shortcuts;
+pub mod stdlib_cards;
+pub mod stdlib_items;
+pub mod stdlib_parts;
 pub mod tancircle;
 pub mod tween;
 pub mod ucs;

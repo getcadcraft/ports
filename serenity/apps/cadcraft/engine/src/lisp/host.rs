@@ -1179,7 +1179,32 @@ pub fn lasso_hits(entities: &[Entity], pts: &[P2], mode: &str, doc: &Doc) -> Vec
 
 // ---- the drawing side cc-lisp calls ----
 
+/// Which drawing this is (host-cad.js `drawingKey`): one window shows one drawing here.
+const DRAWING_KEY: u64 = 1;
+
+impl CadHost {
+    /// `drawingKey()`.
+    pub fn drawing_key_value(&self) -> Option<u64> {
+        Some(DRAWING_KEY)
+    }
+}
+
 impl cc_lisp::Host for CadHost {
+    /// GRREAD (host-cad.js `grread`: `c.raw({ track })`): the engine has no raw pointer-event wait (a `Kind` that takes a click,
+    /// a move, a typed character, Enter and a right-click as plain events; adding one breaks the studio crates' exhaustive
+    /// `match` on `prompt::Kind`), so the routine gets an error it can catch, naming what is missing.
+    fn grread(&self, _track: bool, _bits: i32) -> LFut<HR<Pv>> {
+        Box::pin(async { Err(HostErr::Msg("grread: this build has no raw pointer-event wait".into())) })
+    }
+    fn reactors_changed(&self, command: usize, acdb: usize, object: usize) {
+        let (Some(s), Some(sh)) = (self.session.upgrade(), self.sh.upgrade()) else { return };
+        let busy = sh.st.borrow().running.is_some();
+        let doc = sh.doc.borrow();
+        s.watch.borrow_mut().set(&doc, [command, acdb, object], busy);
+    }
+    fn drawing_key(&self) -> HR<Option<u64>> {
+        Ok(self.drawing_key_value())
+    }
     fn get(&self, kind: GetKind, o: GetOpts) -> LFut<HR<GetAns>> {
         let me = self.me.clone();
         Box::pin(async move {
@@ -1653,6 +1678,47 @@ impl cc_lisp::Host for CadHost {
     fn layout_names(&self) -> HR<Vec<String>> {
         let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
         Ok(sh.doc.borrow().layouts.iter().map(|l| l.name.clone()).collect())
+    }
+    fn curve(&self, op: &str, obj: &Pv, args: &[Pv]) -> HR<Pv> {
+        use cc_cad_geom::lisp_curve::{Answer, NOT_A_CURVE, curve_call};
+        let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
+        let id = match obj {
+            Pv::E(id) => Some(id.clone()),
+            Pv::Vla(h) if h.kind == "Ent" => match self.vla(VlaOp::ToEname(h.clone()))? {
+                Pv::E(id) => Some(id),
+                _ => None,
+            },
+            _ => None,
+        };
+        let found = id.and_then(|id| CadHost::find(&sh.doc.borrow(), &id));
+        let Some(f) = found else { return Err(HostErr::Msg(NOT_A_CURVE.into())) };
+        let vals: Vec<Value> = args
+            .iter()
+            .map(|a| match a {
+                Pv::Num(n) => json!(n),
+                Pv::T => Value::Bool(true),
+                Pv::List(p) => Value::Array(p.iter().map(|x| x.num().map_or(Value::Null, |n| json!(n))).collect()),
+                _ => Value::Null,
+            })
+            .collect();
+        Ok(match curve_call(&f.e.to_obj(), op, &vals) {
+            Answer::Num(n) => Pv::Num(n),
+            Answer::Point(p) => Pv::pt(&p),
+            Answer::Bool(b) => {
+                if b {
+                    Pv::T
+                } else {
+                    Pv::Nil
+                }
+            }
+            Answer::Nil => Pv::Nil,
+            Answer::Error(m) => return Err(HostErr::Msg(m.into())),
+        })
+    }
+    fn xdroom(&self, id: &EId) -> HR<Option<i64>> {
+        let Some(sh) = self.shared() else { return Err(HostErr::Missing) };
+        let d = sh.doc.borrow();
+        Ok(CadHost::find(&d, id).map(|f| cc_cad::xdata::room(&f.e)))
     }
     fn vla(&self, op: VlaOp) -> HR<Pv> {
         let Some(sh) = self.shared() else { return Err(HostErr::Missing) };

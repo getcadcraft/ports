@@ -35,6 +35,7 @@ pub mod dcl;
 pub mod host;
 pub mod interp;
 pub mod missing;
+pub mod reactors;
 pub mod reader;
 pub mod syms;
 pub mod value;
@@ -56,6 +57,7 @@ pub fn new_lisp(host: Option<Rc<dyn Host>>, out: Rc<dyn Fn(&str)>) -> Lisp {
     vl::install(&mut l);
     vla::install(&mut l);
     dcl::install(&mut l);
+    reactors::install(&mut l);
     l
 }
 

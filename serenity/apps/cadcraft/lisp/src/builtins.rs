@@ -139,6 +139,7 @@ fn identical(a: &V, b: &V) -> bool {
         (V::Vla(x), V::Vla(y)) => Rc::ptr_eq(x, y),
         (V::Variant(x), V::Variant(y)) => Rc::ptr_eq(x, y),
         (V::SafeArray(x), V::SafeArray(y)) => Rc::ptr_eq(x, y),
+        (V::Reactor(x), V::Reactor(y)) => Rc::ptr_eq(x, y),
         (V::CatchErr(x), V::CatchErr(y)) => Rc::ptr_eq(x, y),
         _ => false,
     }

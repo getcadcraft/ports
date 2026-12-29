@@ -58,6 +58,81 @@ pub fn show_vla(h: &VlaH) -> String {
     }
     format!("#<VLA-OBJECT {} {:016x}>", iface(&h.kind), n)
 }
+// ---- MW.173: the curve functions (installCurves) ----
+
+fn curve_arg_num(l: &Lisp, x: &V) -> R<f64> {
+    x.num().ok_or_else(|| LErr::new(format!("bad argument type: numberp {}", l.show(x, true))))
+}
+fn curve_arg_point(l: &Lisp, x: &V) -> R<Pv> {
+    let inner = match x {
+        V::Variant(v) => v.value.clone(),
+        other => other.clone(),
+    };
+    let items: Option<Vec<V>> = match &inner {
+        V::SafeArray(sa) => sa.try_borrow().ok().map(|s| s.data.clone()),
+        V::Cons(_) => Some(to_vec(&inner)),
+        _ => None,
+    };
+    match items {
+        Some(a) if (2..=3).contains(&a.len()) && a.iter().all(V::is_num) => Ok(Pv::pt(&a.iter().filter_map(V::num).collect::<Vec<_>>())),
+        _ => Err(LErr::new(format!("bad argument type: 2D/3D point: {}", l.show(x, true)))),
+    }
+}
+/// One `vlax-curve-` function: `spec` says what follows the object: n number, p point, v direction, f optional flag.
+fn curve_fn(l: &mut Lisp, a: &[V], op: &str, spec: &str) -> R<V> {
+    let optional = usize::from(spec.ends_with('f'));
+    arity(a, 1usize.saturating_add(spec.len()).saturating_sub(optional), 1usize.saturating_add(spec.len()))?;
+    let obj = match arg(a, 0) {
+        V::Ename(id) => Pv::E((*id).clone()),
+        V::Vla(h) => Pv::Vla((*h).clone()),
+        other => return Err(LErr::new(format!("bad argument type: VLA-OBJECT {}", l.show(&other, true)))),
+    };
+    let mut args: Vec<Pv> = Vec::new();
+    for (i, k) in spec.chars().enumerate() {
+        let x = arg(a, i.saturating_add(1));
+        args.push(match k {
+            'f' => {
+                if x.truthy() {
+                    Pv::T
+                } else {
+                    Pv::Nil
+                }
+            }
+            'n' => Pv::Num(curve_arg_num(l, &x)?),
+            _ => curve_arg_point(l, &x)?,
+        });
+    }
+    let Some(h) = l.host.clone() else { return Err(LErr::new("no drawing: curve")) };
+    let r = match h.curve(op, &obj, &args) {
+        Ok(r) => r,
+        Err(HostErr::Cancel) => return Err(LErr::cancel()),
+        Err(HostErr::Msg(m)) => return Err(LErr::new(m)),
+        Err(HostErr::Missing) => return Err(LErr::new("no drawing: curve")),
+    };
+    Ok(match r {
+        Pv::List(items) => from_vec(items.iter().map(|x| x.num().map_or(V::Nil, V::Real)).collect(), V::Nil),
+        Pv::Num(n) => V::Real(n),
+        Pv::T => V::Sym(S_T),
+        _ => V::Nil,
+    })
+}
+macro_rules! curve_fns {
+    ($($f:ident $op:literal $spec:literal),* $(,)?) => {
+        $(fn $f(l: &mut Lisp, a: &[V]) -> R<V> { curve_fn(l, a, $op, $spec) })*
+        fn install_curves(l: &mut Lisp) {
+            $(l.def(concat!("VLAX-CURVE-", $op), Bf::Sync($f));)*
+        }
+    };
+}
+curve_fns! {
+    cv_getstartparam "GETSTARTPARAM" "", cv_getendparam "GETENDPARAM" "", cv_getstartpoint "GETSTARTPOINT" "",
+    cv_getendpoint "GETENDPOINT" "", cv_getpointatparam "GETPOINTATPARAM" "n", cv_getparamatpoint "GETPARAMATPOINT" "p",
+    cv_getpointatdist "GETPOINTATDIST" "n", cv_getdistatpoint "GETDISTATPOINT" "p", cv_getdistatparam "GETDISTATPARAM" "n",
+    cv_getparamatdist "GETPARAMATDIST" "n", cv_getfirstderiv "GETFIRSTDERIV" "n", cv_getsecondderiv "GETSECONDDERIV" "n",
+    cv_getclosestpointto "GETCLOSESTPOINTTO" "pf", cv_getclosestpointtoprojection "GETCLOSESTPOINTTOPROJECTION" "pvf",
+    cv_getarea "GETAREA" "", cv_isclosed "ISCLOSED" "", cv_isperiodic "ISPERIODIC" "", cv_isplanar "ISPLANAR" "",
+}
+
 /// Two handles for the same object.
 pub fn same(a: &VlaH, b: &VlaH) -> bool {
     a.kind == b.kind
@@ -687,6 +762,7 @@ pub fn install(l: &mut Lisp) {
         l.def(n, S(f));
     }
     l.def("VLAX-FOR", Sp(sp_vlax_for));
+    install_curves(l);
     for (n, f) in [
         ("VLAX-MAKE-VARIANT", f_make_variant as fn(&mut Lisp, &[V]) -> R<V>),
         ("VLAX-VARIANT-VALUE", f_variant_value),

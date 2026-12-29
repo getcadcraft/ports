@@ -252,11 +252,40 @@ fn run_boolean(c: &Ctx, op: &str, a: &[f64], b: &[f64]) {
     }
 }
 
-/// `volumeText` of a model in hand (`k`: meters per drawing unit).
+/// `volumeText` of a model in hand (`k`: meters per drawing unit): the volume of the solids asked for, from their true circles
+/// when one of them has circular rims (`cmd3d.volume.curve`), else from their facets. A solid a boolean cut into a circle
+/// has the true volume the boolean kept with it (`def.exactCut`).
 fn volume_of(c: &Ctx, m: &Model, iids: &[f64], k: f64) -> String {
-    let s: f64 = m3::solid_volumes(m).iter().filter(|(iid, _)| iids.contains(iid)).map(|(_, v)| v.unwrap_or(0.0)).sum();
+    let (s, curve) = solids_volume(m, iids);
     let v = s / (k * k * k);
-    c.tv("cmd3d.volume", &[("n", js::num_to_string(v)), ("v", fmt(v))])
+    c.tv(if curve { "cmd3d.volume.curve" } else { "cmd3d.volume" }, &[("n", js::num_to_string(v)), ("v", fmt(v))])
+}
+
+/// `solidsOf(model)` of model3d.js, summed over `iids`: the volume (m³) and whether any of them was worked out from its true
+/// circles (`curve`).
+pub fn solids_volume(m: &Model, iids: &[f64]) -> (f64, bool) {
+    let Some(root) = m.root() else { return (0.0, false) };
+    let (mut sum, mut curve) = (0.0, false);
+    for (iid, inst) in root.insts.iter() {
+        if !iids.contains(&iid) {
+            continue;
+        }
+        let Some(d) = m.def(&inst.def) else { continue };
+        let info = cc_m3d::def::with_plain_face_tris(|| cc_m3d::solids::solid_info(d));
+        if !info.closed {
+            continue;
+        }
+        let g = |i: usize| inst.m.get(i).copied().unwrap_or(f64::NAN);
+        let det = (g(0) * (g(5) * g(10) - g(9) * g(6)) - g(4) * (g(1) * g(10) - g(9) * g(2)) + g(8) * (g(1) * g(6) - g(5) * g(2))).abs();
+        let exact = if d.insts.is_empty() {
+            crate::curves_round::exact_solid(&d.verts, &d.faces, &d.edges, crate::curves_round::cut_of(d).as_ref())
+        } else {
+            None
+        };
+        curve |= exact.is_some();
+        sum += exact.map_or_else(|| info.volume.unwrap_or(f64::NAN).abs(), |e| e.volume) * det;
+    }
+    (sum, curve)
 }
 
 pub async fn union(c: Ctx) -> R {

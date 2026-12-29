@@ -165,6 +165,8 @@ pub enum V {
     Vla(Rc<VlaH>),
     Variant(Rc<Variant>),
     SafeArray(Rc<RefCell<SafeArray>>),
+    /// a reactor (reactors.js)
+    Reactor(Rc<crate::reactors::Reactor>),
     /// what vl-catch-all-apply returns when the call failed: the message
     CatchErr(Rc<str>),
 }
@@ -293,7 +295,7 @@ fn drop_later(kids: [V; 2]) {
 
 /// Is this a container that may hold more containers?
 fn needs_queue(v: &V) -> bool {
-    matches!(v, V::Cons(_) | V::Variant(_) | V::SafeArray(_) | V::Fun(_))
+    matches!(v, V::Cons(_) | V::Variant(_) | V::SafeArray(_) | V::Fun(_) | V::Reactor(_))
 }
 
 impl Drop for Cons {

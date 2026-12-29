@@ -463,6 +463,15 @@ pub fn install_key_hook(h: KeyHook) {
     let _ = KEY_HOOK.set(h);
 }
 
+/// What `visible` asks of an annotative object (`e.ann && annoHidden(doc, e)`, given by cc-cad-geom's annotation scale lists
+/// through the engine): true = left out of the model at the drawing's annotation scale.
+pub type VisibleHook = fn(&Doc, &Entity) -> bool;
+static VISIBLE_HOOK: std::sync::OnceLock<VisibleHook> = std::sync::OnceLock::new();
+/// Install the annotative-object test (once; later calls change nothing).
+pub fn install_visible_hook(h: VisibleHook) {
+    let _ = VISIBLE_HOOK.set(h);
+}
+
 /// One entity operation of a change, as an add-on's edit hook sees it (doc.js `op`): the space, the object's id, the
 /// object before the change (`None` = the change added it) and the object after it (`None` = the change removed it).
 #[derive(Clone, Debug)]
@@ -497,6 +506,14 @@ pub fn empty_params() -> Value {
 pub struct Step {
     pub label: String,
     pub ops: Vec<Op>,
+    /// a step Undo does not pass, with the note it gives (`step.wall`: a linked drawing edited in place and written)
+    pub wall: Option<String>,
+    /// `setSolids` in this step: the kept solids before the first call and after the last (carried beside the ops, not as one:
+    /// the live-session code matches every [`Op`])
+    pub solids: Option<(Vec<Value>, Vec<Value>)>,
+    /// ORS.4: a space's draw order before the first removal of the step (`noteRemoval`), so an undo puts the objects back where
+    /// they stood (kept beside the ops for the same reason as `solids`)
+    pub order: Vec<(SpaceId, Vec<u64>)>,
 }
 
 /// What doc.js emits to its listeners.
@@ -506,6 +523,8 @@ pub enum DocEvent {
     Layers,
     Load,
     Space,
+    /// objhide.js `doc.emit('ors-hidden')`: the hidden set of HIDEOBJECTS / ISOLATEOBJECTS moved
+    OrsHidden,
 }
 impl DocEvent {
     pub fn name(self) -> &'static str {
@@ -514,6 +533,7 @@ impl DocEvent {
             DocEvent::Layers => "layers",
             DocEvent::Load => "load",
             DocEvent::Space => "space",
+            DocEvent::OrsHidden => "ors-hidden",
         }
     }
 }
@@ -548,6 +568,83 @@ pub enum LiveReq {
     Release(Vec<String>),
     Lock(Vec<String>),
     Unlock(Vec<String>),
+}
+
+/// A set of object ids that keeps the order they came in (a JavaScript `Set` of numbers).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IdSet {
+    order: Vec<u64>,
+    seen: std::collections::HashSet<u64>,
+}
+impl IdSet {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// `add`: false when it was there already.
+    pub fn add(&mut self, id: u64) -> bool {
+        let new = self.seen.insert(id);
+        if new {
+            self.order.push(id);
+        }
+        new
+    }
+    pub fn has(&self, id: u64) -> bool {
+        self.seen.contains(&id)
+    }
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+    /// The ids in the order they were added.
+    pub fn iter(&self) -> impl Iterator<Item = u64> + '_ {
+        self.order.iter().copied()
+    }
+}
+
+/// One object of a linked drawing as the session placed it: its id, the object as the link's block held it and the copy placed
+/// in the drawing (xref-inplace.js `link.items`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkItem {
+    pub id: u64,
+    pub orig: Value,
+    pub placed: Entity,
+}
+
+/// The `link` of an in-place edit of a linked drawing (xref-inplace.js `openLinkEdit`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkSession {
+    pub name: String,
+    pub items: Vec<LinkItem>,
+    /// the copies are being placed: the follow-up pass waits
+    pub opening: bool,
+    /// the drawing counted as changed when the session began
+    pub was_dirty: bool,
+    /// what the drawing held that was not the link (`ownState` when the session began)
+    pub own: String,
+    /// the current layer when the session began
+    pub current: String,
+    /// the undo step the session's copies went in (its absolute position: [`Doc::mark`] before it)
+    pub step: Option<usize>,
+}
+
+/// REFEDIT (0.6 DF.5): a block, or a linked drawing, being edited in place: `{ ref, name, map, ids (the working set), m, mark,
+/// attdefs0, link? }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefEdit {
+    /// the reference's id
+    pub ref_id: u64,
+    pub name: String,
+    /// the space the working set is in
+    pub map: SpaceId,
+    pub ids: IdSet,
+    /// the matrix that placed the copies (geom.js `insertMatrix`)
+    pub m: [f64; 6],
+    /// the undo mark of the session's start
+    pub mark: usize,
+    pub attdefs0: Vec<Value>,
+    pub link: Option<LinkSession>,
 }
 
 /// How many undo steps a drawing keeps (doc.js).
@@ -628,6 +725,15 @@ pub struct Doc {
     pub m3d_records: u64,
     /// the file's dynamic-block objects (dwg-save.js)
     pub dyn_src: Option<Value>,
+    /// other programs' 3D solids (ACIS): `[{ type, layer, color, acis | mesh }]`, shown read-only, written back on save
+    /// (`doc.solids`; acis-cad.js; a file's list is checked by io-cad `clean_solids` before it is put here)
+    pub solids: Vec<Value>,
+    /// ORS.5 (objhide.js): ids hidden for this session (HIDEOBJECTS / ISOLATEOBJECTS); never saved, no undo (`doc.orsHidden`)
+    pub ors_hidden: Option<std::collections::HashSet<u64>>,
+    /// bumps when the hidden set moves (`doc.orsHiddenVersion`; a picture cache keys on it)
+    pub ors_hidden_version: u64,
+    /// a block or a linked drawing being edited in place (`doc.refEdit`)
+    pub ref_edit: Option<RefEdit>,
     /// what a view label shows for a viewport with no view name (commands.js `field.vpview.none`; the engine sets
     /// it from its catalog)
     pub unnamed_view: String,
@@ -715,6 +821,10 @@ impl Doc {
             m3d: None,
             m3d_records: 0,
             dyn_src: None,
+            solids: Vec::new(),
+            ors_hidden: None,
+            ors_hidden_version: 0,
+            ref_edit: None,
             unnamed_view: "Unnamed view".into(),
             pictures: crate::pictures::Pictures::new(),
             picture_version: 0,
@@ -724,7 +834,7 @@ impl Doc {
     }
 
     // ---- events
-    fn emit(&mut self, e: DocEvent) {
+    pub(crate) fn emit(&mut self, e: DocEvent) {
         self.events.push(e);
     }
     /// The events since the last call, in order.
@@ -952,13 +1062,28 @@ impl Doc {
         }
     }
     pub fn visible(&self, e: &Entity) -> bool {
-        match self.layers.get(e.layer_str()) {
+        (match self.layers.get(e.layer_str()) {
             None => true,
             Some(l) => l.on && !l.frozen,
-        }
+        }) && !self.ref_hidden(e)
+            && crate::classes::shown_by_class(self, e)
+            && crate::floors::shown_by_floor(self, e)
+            && !self.ors_hidden.as_ref().is_some_and(|h| e.id.is_some_and(|id| h.contains(&id)))
+            && !(js::truthy(e.extra.get("ann")) && VISIBLE_HOOK.get().is_some_and(|h| h(self, e)))
     }
     pub fn editable(&self, e: &Entity) -> bool {
-        self.visible(e) && !self.layers.get(e.layer_str()).is_some_and(|l| l.locked)
+        self.visible(e)
+            && !self.layers.get(e.layer_str()).is_some_and(|l| l.locked)
+            && !self.ref_faded(e)
+            && crate::floors::editable_on_floor(self, e)
+    }
+    /// REFEDIT: the reference being edited stays out of sight (`refHidden`).
+    pub fn ref_hidden(&self, e: &Entity) -> bool {
+        self.ref_edit.as_ref().is_some_and(|r| e.id == Some(r.ref_id) && self.space == r.map)
+    }
+    /// REFEDIT: only the working set can be changed (`refFaded`).
+    pub fn ref_faded(&self, e: &Entity) -> bool {
+        self.ref_edit.as_ref().is_some_and(|r| self.space == r.map && !e.id.is_some_and(|id| r.ids.has(id)))
     }
     /// `resolveColor(doc, e, byBlock, parentLayer)`.
     pub fn resolve_color(&self, e: &Entity, by_block: Option<&Color>, parent_layer: Option<&str>) -> String {
@@ -987,7 +1112,7 @@ impl Doc {
         if self.pending.is_some() {
             return f(self);
         }
-        self.pending = Some(Step { label: label.into(), ops: Vec::new() });
+        self.pending = Some(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None, order: Vec::new() });
         let mut result = f(self);
         if result.is_ok()
             && let Err(e) = self.view_label_hook()
@@ -1029,8 +1154,14 @@ impl Doc {
                 match h(self, &before) {
                     Err(e) => result = Err(e),
                     Ok(Some(msg)) => {
-                        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new() });
-                        self.rollback(&step.ops);
+                        let step = self.pending.take().unwrap_or(Step {
+                            label: label.into(),
+                            ops: Vec::new(),
+                            wall: None,
+                            solids: None,
+                            order: Vec::new(),
+                        });
+                        self.rollback_step(&step);
                         self.note(&msg);
                         return result;
                     }
@@ -1053,14 +1184,15 @@ impl Doc {
         {
             result = Err(e);
         }
-        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new() });
+        let step =
+            self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None, order: Vec::new() });
         match result {
             Err(e) => {
-                self.rollback(&step.ops);
+                self.rollback_step(&step);
                 Err(e)
             }
             Ok(r) => {
-                if !step.ops.is_empty() {
+                if !step.ops.is_empty() || step.solids.is_some() {
                     self.undo_stack.push(step);
                     self.trim_undo();
                     self.redo_stack.clear();
@@ -1071,6 +1203,10 @@ impl Doc {
                 Ok(r)
             }
         }
+    }
+    /// The undo steps from the history position `mark` ([`Doc::mark`]) on, oldest first (steps already dropped are not there).
+    pub fn steps_from(&self, mark: usize) -> &[Step] {
+        self.undo_stack.get(mark.saturating_sub(self.dropped)..).unwrap_or(&[])
     }
     /// Keep the newest [`UNDO_STEPS`] steps; while one is being gathered, its parts are not counted against the older ones.
     fn trim_undo(&mut self) {
@@ -1180,6 +1316,10 @@ impl Doc {
         }
         Ok(())
     }
+    /// Whether the open change holds an edit of the 3D model (`ops.some((op) => op.m3d)`).
+    pub fn pending_m3d(&self) -> bool {
+        self.pending.as_ref().is_some_and(|p| p.ops.iter().any(|o| matches!(o, Op::M3d { .. })))
+    }
     /// Whether a change is open (`doc.pending`).
     pub fn in_change(&self) -> bool {
         self.pending.is_some()
@@ -1200,7 +1340,8 @@ impl Doc {
             }
             out
         };
-        if ops.is_empty() {
+        // a change of the 3D model alone still reaches the passes (doc.js: `ops` holds its `m3d` op)
+        if ops.is_empty() && !self.pending_m3d() {
             return;
         }
         if let Err(e) = h(self, &ops) {
@@ -1259,6 +1400,11 @@ impl Doc {
         }
         let after = matches!(ent.geo, Geo::Viewport(_)).then(|| Box::new(ent.clone()));
         self.spaces.entry(space).or_default().insert(id, ent);
+        if let Some(r) = self.ref_edit.as_mut()
+            && r.map == space
+        {
+            r.ids.add(id); // drawn while editing in place: it joins the working set
+        }
         self.push(Op::Ent { space, id, before: None, after })?;
         Ok(id)
     }
@@ -1297,8 +1443,41 @@ impl Doc {
     }
     pub fn remove_in(&mut self, id: u64, space: SpaceId) -> Result<(), DocError> {
         self.must_be_in_change()?;
+        self.note_removal(space, id)?;
         let Some(before) = self.spaces.get_mut(&space).and_then(|m| m.remove(&id)) else { return Ok(()) };
         self.push(Op::Ent { space, id, before: Some(Box::new(before)), after: None })
+    }
+    /// `noteRemoval`: before a removal, keep the space's draw order once for this change.
+    fn note_removal(&mut self, space: SpaceId, id: u64) -> Result<(), DocError> {
+        let Some(m) = self.spaces.get(&space) else { return Ok(()) };
+        if m.len() < 2 || !m.contains_key(&id) {
+            return Ok(());
+        }
+        let keys: Vec<u64> = m.keys().copied().collect();
+        let p = self.pending.as_mut().ok_or(DocError::NotInChange)?;
+        if !p.order.iter().any(|(s, _)| *s == space) {
+            p.order.push((space, keys));
+        }
+        Ok(())
+    }
+    /// ORS.4 `placeRestored`: after an undo, a space whose objects are exactly those the step saw before its first removal gets
+    /// that draw order back (objects an undo brings back are appended otherwise).
+    fn restore_order(&mut self, order: &[(SpaceId, Vec<u64>)]) {
+        for (space, keys) in order {
+            let Some(m) = self.spaces.get_mut(space) else { continue };
+            if m.len() != keys.len() || !keys.iter().all(|k| m.contains_key(k)) || m.keys().copied().eq(keys.iter().copied()) {
+                continue;
+            }
+            let mut items = Vec::with_capacity(keys.len());
+            for k in keys {
+                if let Some(e) = m.remove(k) {
+                    items.push((*k, e));
+                }
+            }
+            for (k, e) in items {
+                m.insert(k, e);
+            }
+        }
     }
     /// Put an object back under its own id (a routine's second entdel undeletes it): `map.set(id, e)` with its undo op.
     pub fn reinsert_in(&mut self, id: u64, e: Entity, space: SpaceId) -> Result<(), DocError> {
@@ -1405,6 +1584,17 @@ impl Doc {
         }
     }
     /// Replace the named views (undoable).
+    /// `setSolids(list)` inside a change: the kept solids, surfaces and meshes of model space, replaced as part of the undo step.
+    pub fn set_solids(&mut self, list: Vec<Value>) -> Result<(), DocError> {
+        self.must_be_in_change()?;
+        let before = core::mem::replace(&mut self.solids, list.clone());
+        let p = self.pending.as_mut().ok_or(DocError::NotInChange)?;
+        match &mut p.solids {
+            Some((_, after)) => *after = list,
+            None => p.solids = Some((before, list)),
+        }
+        Ok(())
+    }
     /// `setParametric({ constraints, params })` inside a change: one undo step with the geometry.
     pub fn set_parametric(&mut self, constraints: Vec<crate::constraint::Con>, params: Value) -> Result<(), DocError> {
         self.must_be_in_change()?;
@@ -1515,6 +1705,14 @@ impl Doc {
             }
         }
     }
+    /// [`Doc::rollback`] of a whole step: its ops, then the kept solids it replaced.
+    fn rollback_step(&mut self, step: &Step) {
+        self.rollback(&step.ops);
+        self.restore_order(&step.order);
+        if let Some((before, _)) = &step.solids {
+            self.solids = before.clone();
+        }
+    }
     fn rollback(&mut self, ops: &[Op]) {
         for op in ops.iter().rev() {
             self.apply(op, false);
@@ -1567,9 +1765,35 @@ impl Doc {
         // appended to the first, not collected anew: a script folds step after step into one
         let rest = self.undo_stack.split_off(at.saturating_add(1));
         if let Some(first) = self.undo_stack.last_mut() {
+            for s in &rest {
+                if let Some((b, a)) = &s.solids {
+                    first.solids = Some((first.solids.take().map_or_else(|| b.clone(), |x| x.0), a.clone()));
+                }
+            }
+            for s in &rest {
+                for (sp, keys) in &s.order {
+                    if !first.order.iter().any(|(x, _)| x == sp) {
+                        first.order.push((*sp, keys.clone()));
+                    }
+                }
+            }
             first.ops.extend(rest.into_iter().flat_map(|s| s.ops));
             first.label = label.into();
         }
+    }
+    /// `step.wall = wall` for the undo step whose [`Doc::mark`] (the mark taken before it) is `at`; false = no such step.
+    pub fn set_wall(&mut self, at: usize, wall: Option<String>) -> bool {
+        match self.undo_stack.get_mut(at.saturating_sub(self.dropped)) {
+            Some(step) if at >= self.dropped => {
+                step.wall = wall;
+                true
+            }
+            _ => false,
+        }
+    }
+    /// Take the redo steps away (`doc.redoStack.length = 0`).
+    pub fn clear_redo(&mut self) {
+        self.redo_stack.clear();
     }
     pub fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
@@ -1582,9 +1806,17 @@ impl Doc {
         if self.floor.is_some_and(|floor| self.mark() <= floor) {
             return None;
         }
+        if let Some(w) = self.undo_stack.last().and_then(|t| t.wall.clone()) {
+            self.note(&w); // a step Undo does not pass (a linked drawing edited in place and written)
+            return None;
+        }
         let mut step = self.undo_stack.pop()?;
         for op in step.ops.iter_mut().rev() {
             self.apply_moving(op, false);
+        }
+        self.restore_order(&step.order);
+        if let Some((before, _)) = &step.solids {
+            self.solids = before.clone();
         }
         let label = step.label.clone();
         self.redo_stack.push(step);
@@ -1595,6 +1827,9 @@ impl Doc {
         let mut step = self.redo_stack.pop()?;
         for op in &mut step.ops {
             self.apply_moving(op, true);
+        }
+        if let Some((_, after)) = &step.solids {
+            self.solids = after.clone();
         }
         let label = step.label.clone();
         self.undo_stack.push(step);
@@ -1645,6 +1880,9 @@ impl Doc {
         self.faces3d = faces;
         self.model3d_text = get("model3d").and_then(Value::as_str).map(str::to_string);
         self.view3d = get("view3d").cloned();
+        // `solids` (kept 3D solids, 0.7 D7.25): objects only; io-cad `clean_solids` checks a file's list before it is given here
+        self.solids = list("solids").into_iter().filter(Value::is_object).collect();
+        self.ref_edit = None;
         self.m3d = None;
         let mut blocks = list("blocks");
         blocks.retain(|b| !b.get("name").is_some_and(|n| js::to_js_string(n).to_uppercase() == "CADCRAFT_3D"));
@@ -1656,6 +1894,7 @@ impl Doc {
         self.space = MODEL;
         self.next_space = 1;
         self.next_id = 1;
+        self.ors_hidden = None; // ORS.5: ids start again at 1
         self.add_layer(&serde_json::json!({ "name": "0", "color": 7 }));
         for l in list("layers") {
             self.add_layer(&l);
