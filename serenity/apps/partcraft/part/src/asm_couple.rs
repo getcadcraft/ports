@@ -335,6 +335,10 @@ pub fn check_coupling(asm: &Value, c: &Value, others: &[Value]) -> Result<(), St
     for side in ["driver", "driven"] {
         let e = c.get(side).cloned().unwrap_or(Value::Null);
         let Some(j) = joint_of(asm, jv::s(&e, "joint")) else { return Err(t("asm.couple.err.joint", &[])) };
+        if crate::sketch::proto_key(jv::s(j, "type")) {
+            // `JOINT_DOF['constructor']` is a function: `.includes` is not one
+            return Err("dofOf(...).includes is not a function".to_string());
+        }
         if !dof(jv::s(j, "type")).contains(&jv::s(&e, "key")) {
             return Err(t("asm.couple.err.value", &[("name", F::from(jv::s(j, "name")))]));
         }
@@ -390,17 +394,12 @@ pub fn read_couplings(
     for c in arr {
         let ty = jv::s(c, "type");
         let phase_ok = finite(c.get("phase"), 1e6).is_some() || c.get("phase").is_none_or(Value::is_null);
-        if !c.is_object()
-            || !COUPLING_TYPES.contains(&ty)
-            || c.get("driver").is_none_or(|d| !d.is_object())
-            || c.get("driven").is_none_or(|d| !d.is_object())
-            || !phase_ok
-        {
+        if !c.is_object() || !COUPLING_TYPES.contains(&ty) || !jv::truthy(c.get("driver")) || !jv::truthy(c.get("driven")) || !phase_ok {
             return Err(t("asm.couple.err.file", &[]));
         }
         let mut clean = jv::obj(vec![
             ("id", "".into()),
-            ("name", js::slice16(&js::strip_ctrl(jv::s(c, "name")), 60).into()),
+            ("name", js::slice16(&js::strip_ctrl(&js::str_of(c.get("name"))), 60).into()),
             ("type", ty.into()),
             (
                 "driver",

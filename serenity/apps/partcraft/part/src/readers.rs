@@ -76,10 +76,43 @@ fn wrap<T>(r: Result<T, String>, key: &str, name: &str) -> Result<T, String> {
 
 /// `readPlane(p, ids, types)` (types: Some = check `ref` targets are planes).
 pub fn read_plane(p: Option<&Value>, c: &Ctx, with_types: bool) -> Result<Value, String> {
+    read_plane_round(p, c, with_types, false)
+}
+
+/// `readPlane(p, ids, types, round)` of 0.17: `round` lets a sketch stand on a cylinder or a cone (MW.1526); a flat face of an
+/// imported mesh (`face: 'flat'`) and the fixed plane's own x axis are read too.
+pub fn read_plane_round(p: Option<&Value>, c: &Ctx, with_types: bool, round: bool) -> Result<Value, String> {
     let Some(p) = p.filter(|p| jv::truthy(Some(p)) && jv::is_obj_like(Some(p))) else {
         return Err(t("model.part.file.plane_missing", &[]));
     };
     let kind = p.get("kind").and_then(Value::as_str).unwrap_or("\u{0}");
+    if round && kind == "round" {
+        let r = p.get("face");
+        let ok = r.is_some_and(|r| jv::truthy(Some(r)) && good_name(r.get("name")))
+            && r.and_then(|r| r.get("name")).and_then(Value::as_str).is_some_and(|n| re::name_features(n).iter().all(|x| c.has_str(x)))
+            && r.is_some_and(|r| r.get("at").is_none() || vec3(r.get("at")))
+            && num(p.get("angle"), -3600.0, 3600.0)
+            && num(p.get("shift"), -1e5, 1e5)
+            && matches!(p.get("flip"), Some(Value::Bool(_)));
+        if !ok {
+            return Err(t("model.part.file.face_bad", &[]));
+        }
+        let r = r.unwrap_or(&Value::Null);
+        let name = jv::s(r, "name");
+        let mut face = jv::obj(vec![("name", name.into())]);
+        if jv::truthy(r.get("at")) {
+            jv::set(&mut face, "at", arr_copy(r.get("at")));
+        }
+        let feature = re::name_features(name).into_iter().next().unwrap_or_default();
+        return Ok(jv::obj(vec![
+            ("kind", "round".into()),
+            ("feature", feature.into()),
+            ("face", face),
+            ("angle", p.get("angle").cloned().unwrap_or(Value::Null)),
+            ("shift", p.get("shift").cloned().unwrap_or(Value::Null)),
+            ("flip", p.get("flip").cloned().unwrap_or(Value::Null)),
+        ]));
+    }
     if kind == "ref" && c.has(p.get("feature")) && (!with_types || c.ty(p.get("feature")) == Some("plane")) {
         return Ok(jv::obj(vec![("kind", "ref".into()), ("feature", p.get("feature").cloned().unwrap_or(Value::Null))]));
     }
@@ -101,6 +134,17 @@ pub fn read_plane(p: Option<&Value>, c: &Ctx, with_types: bool) -> Result<Value,
         }
         return Ok(r);
     }
+    if kind == "face" && jv::is_str(p.get("face"), "flat") && c.has(p.get("feature")) {
+        let e = js::string_of(p.get("entity"));
+        if (1..=5).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_digit()) {
+            return Ok(jv::obj(vec![
+                ("kind", "face".into()),
+                ("feature", p.get("feature").cloned().unwrap_or(Value::Null)),
+                ("face", "flat".into()),
+                ("entity", e.into()),
+            ]));
+        }
+    }
     if kind == "face" && face == Some("named") && good_name(p.get("name")) {
         let name = jv::s(p, "name");
         let first = re::name_features(name).into_iter().next();
@@ -111,7 +155,12 @@ pub fn read_plane(p: Option<&Value>, c: &Ctx, with_types: bool) -> Result<Value,
     if kind == "fixed" && vec3(p.get("o")) && vec3(p.get("n")) {
         let n: Vec<f64> = jv::arr(p.get("n")).iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect();
         if js::hypot(&n) > 1e-9 {
-            return Ok(jv::obj(vec![("kind", "fixed".into()), ("o", arr_copy(p.get("o"))), ("n", arr_copy(p.get("n")))]));
+            let mut out = jv::obj(vec![("kind", "fixed".into()), ("o", arr_copy(p.get("o"))), ("n", arr_copy(p.get("n")))]);
+            if vec3(p.get("x")) && js::hypot(&jv::arr(p.get("x")).iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect::<Vec<_>>()) > 1e-9
+            {
+                jv::set(&mut out, "x", arr_copy(p.get("x")));
+            }
+            return Ok(out);
         }
     }
     Err(t("model.part.file.plane_bad", &[]))
