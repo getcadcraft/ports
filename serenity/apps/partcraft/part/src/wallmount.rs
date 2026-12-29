@@ -2,7 +2,7 @@
 //! sizes, the sizes each kind derives from its fields (keyhole, cleat, zip ties, board pegs and tongues, the lock tongue, the wire hook, the board
 //! joiner's plate, slot plate and clip), the grid of peg places and the closed-form volumes. The keyhole's, slot back's and wall peg's own sizes and
 //! refusals are in `slotback`, the slot peg's in `slotpeg`. The solids are `wallmount-mesh.js`.
-//! `wallmountProblem` for the `boardpanel` kind asks boardpanel.js's plan (not in this tree): the caller passes it as `board_err`.
+//! `wallmountProblem` for the `boardpanel` kind asks `boardpanel::board_plan` when the caller has a `holeOf` (`with_hole_of`).
 //! Messages are `[key, values?]` arrays. `registerParamField`-style Properties lists are not ported.
 
 use crate::hardware::screw;
@@ -929,9 +929,9 @@ fn board_problem(f: &Value) -> Option<Value> {
     hook_clash(&list, n(f, "spacing"), n(&g, "tip") + (n(&g, "d") / 2.0) * js::cos(n(&g, "turn")), n(&g, "d") / 2.0)
 }
 
-/// `wallmountProblem(f, pos, nn, SCREWS, holeOf)`: `[message key, values]` when the sizes cannot make the piece, else none. `board_err` is the
-/// `err` of boardpanel.js's `boardPlan` for a `boardpanel` kind (none when `holeOf` is absent, as the JS).
-pub fn wallmount_problem(f: &Value, board_err: Option<&dyn Fn(&Value) -> Option<Value>>) -> Option<Value> {
+/// `wallmountProblem(f, pos, nn, SCREWS, holeOf)`: `[message key, values]` when the sizes cannot make the piece, else none. `with_hole_of` is whether
+/// the caller passed `holeOf` (a `boardpanel` is only planned then, as the JS).
+pub fn wallmount_problem(f: &Value, with_hole_of: bool) -> Option<Value> {
     let kind = s(f, "kind");
     if !wallmount_ops(f).contains(&s(f, "op")) {
         return pair(
@@ -946,7 +946,9 @@ pub fn wallmount_problem(f: &Value, board_err: Option<&dyn Fn(&Value) -> Option<
         );
     }
     match kind {
-        "boardpanel" => return board_err.and_then(|b| b(f)),
+        "boardpanel" => {
+            return if with_hole_of { crate::boardpanel::board_plan(f, crate::boardpanel::board_sides(64.0)).err() } else { None };
+        }
         "boardpegs" => return board_problem(f),
         "slotback" => return conv(slotback::slotback_problem(f)),
         "wallpeg" => return conv(slotback::wallpeg_problem(f)),

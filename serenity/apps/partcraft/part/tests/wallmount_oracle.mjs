@@ -11,7 +11,7 @@ const idOf = (f) => { const k = JSON.stringify(f); if (!seen.has(k)) { seen.set(
 const call = (fn, f, ...rest) => {
   let out;
   try {
-    const g = { wallmountProblem: () => W.wallmountProblem(f, pos, nn, S, undefined), wallmountVolume: () => W.wallmountVolume(f, S, rest[0]), wallmountOps: () => W.wallmountOps(f), wallmountShows: () => W.wallmountShows(f, rest[0]),
+    const g = { wallmountProblem: () => W.wallmountProblem(f, pos, nn, S, undefined), wallmountProblemBoard: () => W.wallmountProblem(f, pos, nn, S, H.bracketHole), wallmountVolume: () => W.wallmountVolume(f, S, rest[0]), wallmountOps: () => W.wallmountOps(f), wallmountShows: () => W.wallmountShows(f, rest[0]),
       pegGeometry: () => W.pegGeometry(f), lockGeometry: () => W.lockGeometry(f), tongueGeometry: () => W.tongueGeometry(f), wireGeometry: () => W.wireGeometry(f), joinPlateGeometry: () => W.joinPlateGeometry(f),
       joinSlotGeometry: () => W.joinSlotGeometry(f), joinClipGeometry: () => W.joinClipGeometry(f), cleatGeometry: () => W.cleatGeometry(f, S), zipGeometry: () => W.zipGeometry(f), keyholeGeometry: () => W.keyholeGeometry(f, S),
       placesOf: () => W.placesOf(f), pegPlaceList: () => W.pegPlaceList(f, rest[0]), pegLocked: () => W.pegLocked(f) };
@@ -50,6 +50,7 @@ feats.push({ kind: 'nothing', op: 'new' }, { kind: 'cleat' }, { kind: 'boardpegs
 const seenOps = new Set();
 for (const f of feats) {
   call('wallmountProblem', f);
+  if (f.kind === 'boardpanel') call('wallmountProblemBoard', f);
   if (seenOps.has(f.kind + f.op + f.zipStyle)) continue;
   seenOps.add(f.kind + f.op + f.zipStyle); call('wallmountOps', f);
 }

@@ -1,5 +1,5 @@
 //! wallmount.js (0.17.0) against the JS: `node tests/wallmount_oracle.mjs <partcraft-0.17.0>/app > tests/data/wallmount_oracle.json`.
-//! The oracle lists features and, for each call, the feature's index and the JS answer. The `boardpanel` kind is asked without a board plan (as the JS did).
+//! The oracle lists features and, for each call, the feature's index and the JS answer. The `boardpanel` kind is asked without and with a `holeOf` (`wallmountProblemBoard`).
 
 mod p1common;
 
@@ -95,7 +95,8 @@ fn wallmount_matches_the_js() {
         let name = c["fn"].as_str().unwrap_or("");
         let arg = &c["arg"];
         let got: Value = match name {
-            "wallmountProblem" => w::wallmount_problem(&f, None).unwrap_or(Value::Null),
+            "wallmountProblem" => w::wallmount_problem(&f, false).unwrap_or(Value::Null),
+            "wallmountProblemBoard" => w::wallmount_problem(&f, true).unwrap_or(Value::Null),
             "wallmountVolume" => json!(jv::num(w::wallmount_volume(&f, arg.as_f64().unwrap_or(f64::NAN)))),
             "wallmountOps" => json!(w::wallmount_ops(&f)),
             "wallmountShows" => json!(w::wallmount_shows(&f, arg.as_str().unwrap_or(""))),
