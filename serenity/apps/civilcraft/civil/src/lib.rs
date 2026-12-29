@@ -143,6 +143,7 @@ pub mod predicates;
 pub mod profile;
 pub mod profile_snap;
 pub mod profiles;
+pub mod progress;
 pub mod project;
 pub mod pv;
 pub mod pv_shade;
