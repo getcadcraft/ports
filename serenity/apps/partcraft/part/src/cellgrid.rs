@@ -477,7 +477,7 @@ pub fn uses_cellgrid_counts(part: &Value) -> bool {
 pub fn uses_cellgrid_wall(part: &Value) -> bool {
     cellgrids(part).any(|f| {
         gt0(f, "rowPitch")
-            || (jv::is_true(f.get("onWall")) && jv::arr(f.get("faces")).len() > 0 && (gt0(f, "perRow") || gt0(f, "rowCount")))
+            || (jv::is_true(f.get("onWall")) && !jv::arr(f.get("faces")).is_empty() && (gt0(f, "perRow") || gt0(f, "rowCount")))
     })
 }
 /// `usesCellgrid(part)`.
