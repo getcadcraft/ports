@@ -301,6 +301,8 @@ pub struct S17 {
     pub taken: Vec<BoxP>,
     /// what `weldSymbol` drew, as `sheet.welds` lists them
     pub welds: Vec<Value>,
+    /// the items `S.items[k].ref = true` marks
+    pub refd: std::collections::BTreeSet<usize>,
     n_dim: usize,
 }
 
@@ -315,8 +317,23 @@ impl S17 {
             track: Tracker::new(),
             taken: Vec::new(),
             welds: Vec::new(),
+            refd: Default::default(),
             n_dim: 0,
         }
+    }
+    /// The display list as the JS has it (the items marked `ref` carry it).
+    pub fn items_json(&self) -> Vec<Value> {
+        self.items
+            .iter()
+            .enumerate()
+            .map(|(k, it)| {
+                let mut j = it.j();
+                if let (true, Some(m)) = (self.refd.contains(&k), j.as_object_mut()) {
+                    m.insert("ref".into(), Value::Bool(true));
+                }
+                j
+            })
+            .collect()
     }
     /// `track.begin(view, dir, from, sig)`.
     pub fn begin(&mut self, view: &str, dir: &str, from: f64, sig: &str) {
@@ -916,4 +933,226 @@ impl Draw for Row17<'_> {
     fn end(&mut self) {
         self.s.end();
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What drawings.js draws on the sheet builder besides the views: the title blocks, a row of heights beside a view, the references to
+// the detail views and the field weld symbol.
+
+use crate::dim_adjust::ConnRef;
+use crate::dimrows::{Row, row_v};
+use crate::display::To as Opts;
+use crate::office::{OFFICE_BOX, Office, office_box};
+use crate::sideblock::{Op, fit_text, side_block};
+
+/// What `S.items[k].ref = true` marks: the items a detail reference or a 3D view drew, left out of a sheet's content hash.
+pub fn mark_ref(s: &mut S17, from: usize) {
+    for k in from..s.items.len() {
+        s.refd.insert(k);
+    }
+}
+
+fn text_of(v: Option<&Value>) -> String {
+    match v {
+        Some(x) if truthy(Some(x)) => crate::js::to_js_string(x),
+        _ => String::new(),
+    }
+}
+
+/// `frameOfSheet(S)`.
+pub fn frame_of_sheet(s: &mut S17) {
+    let (w, h) = (s.sheet.w, s.sheet.h);
+    s.rect(10.0, 10.0, w - 10.0, h - 10.0, &style::thick());
+}
+
+/// `titleBlock(S, tb, office)`: the corner title block. `tb` = { title, subtitle, project: [lines], number, scale, model, ref, date, sheet, drawnBy }.
+pub fn title_block(s: &mut S17, tb: &Value, office: &Office) {
+    let w = s.sheet.w;
+    let (x0, y0, x1, y1, mid) = (w - 170.0, 10.0, w - 10.0, 52.0, w - 90.0);
+    let box_x = if !office.name.is_empty() || !office.address.is_empty() { x1 - OFFICE_BOX } else { x1 };
+    s.rect(x0, y0, x1, y1, &style::thick());
+    s.t(&text_of(tb.get("title")), x0 + 2.0, y1 - 6.0, 3.6, Opts::left().bold(), TX::default());
+    let project = tb.get("project");
+    if truthy(tb.get("subtitle")) || truthy(project) {
+        let mut parts: Vec<String> = vec![text_of(tb.get("subtitle"))];
+        if let Some(a) = project.and_then(Value::as_array) {
+            parts.extend(a.iter().map(crate::js::to_js_string));
+        }
+        let line = parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("   ");
+        s.t(&line, x0 + 2.0, y1 - 10.5, 2.2, Opts::left(), TX::default());
+    }
+    let rows: [[String; 4]; 3] = [
+        [t("sheet.tb.drawing", &[]), text_of(tb.get("number")), t("sheet.tb.scale", &[]), text_of(tb.get("scale"))],
+        [t("sheet.tb.model", &[]), text_of(tb.get("model")), t("sheet.tb.model-ref", &[]), text_of(tb.get("ref"))],
+        [t("sheet.tb.date", &[]), text_of(tb.get("date")), t("sheet.tb.sheet", &[]), text_of(tb.get("sheet"))],
+    ];
+    s.p(vec![[x0, y1 - 12.5], [x1, y1 - 12.5]], PO::pen(&style::thin()));
+    for (i, r) in rows.iter().enumerate() {
+        let y = y1 - 12.5 - (i + 1) as f64 * 8.5;
+        s.p(vec![[x0, y], [if i < rows.len() - 1 { box_x } else { x1 }, y]], PO::pen(&style::thin()));
+        let (name, nh) = if box_x < x1 { fit_text(&r[1], 2.6, mid - x0 - 3.0, i == 0) } else { (r[1].clone(), 2.6) };
+        let (value, vh) = if box_x < x1 { fit_text(&r[3], 2.6, box_x - mid - 3.0, false) } else { (r[3].clone(), 2.6) };
+        s.t(&r[0], x0 + 2.0, y + 5.6, 1.8, Opts::left(), TX::default());
+        let nb = if i == 0 { Opts::left().bold() } else { Opts::left() };
+        s.t(&name, x0 + 2.0, y + 1.6, nh, nb, TX::default());
+        s.t(&r[2], mid + 2.0, y + 5.6, 1.8, Opts::left(), TX::default());
+        s.t(&value, mid + 2.0, y + 1.6, vh, Opts::left(), TX::default());
+    }
+    s.p(vec![[mid, y0 + 2.5], [mid, y1 - 12.5]], PO::pen(&style::thin()));
+    let date_row = y1 - 12.5 - rows.len() as f64 * 8.5;
+    if box_x < x1 {
+        let mut ps: Vec<(Vec<[f64; 2]>, f64)> = Vec::new();
+        let mut ts: Vec<(String, f64, f64, f64, bool)> = Vec::new();
+        office_box(
+            &mut |p, w| ps.push((p.to_vec(), w)),
+            &mut |s, x, y, h, b| ts.push((s.to_string(), x, y, h, b)),
+            [box_x, date_row, x1, y1 - 12.5],
+            office,
+        );
+        for (p, w) in ps {
+            s.p(p, PO::w(w));
+        }
+        for (x, a, b, c, bold) in ts {
+            s.t(&x, a, b, c, if bold { Opts::left().bold() } else { Opts::left() }, TX::default());
+        }
+    }
+    if truthy(tb.get("drawnBy")) {
+        let (value, h) = fit_text(&text_of(tb.get("drawnBy")), 2.6, mid - x0 - 43.0, false);
+        s.p(vec![[x0 + 40.0, date_row], [x0 + 40.0, date_row + 8.5]], PO::pen(&style::thin()));
+        s.t(&t("sheet.side.drawn", &[]), x0 + 42.0, date_row + 5.6, 1.8, Opts::left(), TX::default());
+        s.t(&value, x0 + 42.0, date_row + 1.6, h, Opts::left(), TX::default());
+    }
+    let foot = if crate::sheet_units::ftin() { "sheet.tb.footer.ft" } else { "sheet.tb.footer" };
+    s.t(&t(foot, &[]), x0 + 2.0, y0 + 1.0, 1.7, Opts::left(), TX::default());
+}
+
+/// `sideTitle(S, tb, log, hash, ptb, office)`: the same down the right side, with the revisions, where the sheet stands in its approval, and boxes to
+/// sign. `log` = the sheet's issue log (`{ rev, date, hash, note }`, latest last); `signer` = `ptb?.drawnBy`.
+pub fn side_title(s: &mut S17, tb: &Value, log: &[Value], hash: &str, signer: &str, office: &Office) -> Result<(), String> {
+    use crate::i18n::F;
+    let last = log.last();
+    let status = match last {
+        None => t("issue.st.new", &[]),
+        Some(l) if l.get("hash").and_then(Value::as_str) != Some(hash) => {
+            t("issue.st.changed", &[("rev", F::S(text_of(l.get("rev")))), ("date", F::S(text_of(l.get("date"))))])
+        }
+        Some(l) => {
+            if truthy(l.get("note")) {
+                text_of(l.get("note"))
+            } else {
+                t("issue.st.current", &[("rev", F::S(text_of(l.get("rev")))), ("date", F::S(text_of(l.get("date"))))])
+            }
+        }
+    };
+    let project = match tb.get("project") {
+        Some(Value::Array(a)) if !a.is_empty() => Value::Array(a.clone()),
+        _ => Value::Array(vec![tb.get("model").cloned().unwrap_or(Value::Null)]),
+    };
+    let pair = |k: &str, f: &str| Value::Array(vec![Value::String(t(k, &[])), tb.get(f).cloned().unwrap_or(Value::Null)]);
+    let o = serde_json::json!({
+        "office": { "name": office.name, "address": office.address, "drawnBy": office.drawn_by },
+        "title": tb.get("title").cloned().unwrap_or(Value::Null),
+        "sub": tb.get("subtitle").cloned().unwrap_or(Value::Null),
+        "project": project,
+        "status": status,
+        "revs": log,
+        "sign": signer,
+        "rows": [pair("sheet.tb.scale", "scale"), pair("sheet.tb.date", "date"), pair("sheet.tb.model-ref", "ref"), pair("sheet.tb.sheet", "sheet")],
+        "number": pair("sheet.tb.drawing", "number"),
+    });
+    let strip = crate::sideblock::Strip { w: s.sheet.w, h: s.sheet.h, strip: s.sheet.strip };
+    let ops = side_block(&strip, &o, &|k| t(k, &[]), crate::sheet_units::ftin())?;
+    for op in ops {
+        match op {
+            Op::P { pts, w, closed } => s.p(pts, PO { w: Some(w), closed, ..PO::default() }),
+            Op::T { s: text, x, y, h, bold } => s.t(&text, x, y, h, if bold { Opts::left().bold() } else { Opts::left() }, TX::default()),
+        }
+    }
+    Ok(())
+}
+
+/// `sideRow(S, all, at, line, from, view)`: a row of heights beside a view and the overall height after it.
+pub fn side_row(s: &mut S17, all: &[f64], at: &dyn Fn(f64) -> f64, line: f64, from: f64, view: &str) {
+    let d = dim_style();
+    let vals: Vec<f64> = if d.heights {
+        all.to_vec()
+    } else {
+        match (all.first(), all.last()) {
+            (Some(a), Some(b)) => vec![*a, *b],
+            _ => all.to_vec(),
+        }
+    };
+    let (Some(&first), Some(&last)) = (vals.first(), vals.last()) else { return };
+    if vals.len() < 2 {
+        return;
+    }
+    let sg = if line < from { -1.0 } else { 1.0 };
+    let end = if vals.len() > 2 {
+        row_v(&mut s.row("v", view), &Row { vals: &vals, at, line, from, ord: "need", lo: f64::NEG_INFINITY, hi: f64::INFINITY })
+    } else {
+        line - sg * far(5.0)
+    };
+    let by: Vec<ConnRef> = s.track.conns().iter().map(|c| ConnRef::Id(c.clone())).collect();
+    s.track.using(&[]);
+    if d.overall {
+        s.dim_v(
+            at(first),
+            at(last),
+            end + sg * far(5.0),
+            if vals.len() > 2 { end + sg * 0.5 } else { from },
+            last - first,
+            view,
+            0.0,
+            None,
+        );
+    }
+    s.track.using(&by);
+}
+
+/// `detailRefs(r, joints)`: a reference D1, D2 … at each place a detail view of a joint is cut in this view (`m` maps view mm to paper; `lo`, `hi` the
+/// depth range the view shows). `spots[i]` = the joint's `[x, y, depth]` places.
+pub fn detail_refs(s: &mut S17, m: &dyn Fn([f64; 2]) -> [f64; 2], lo: f64, hi: f64, spots: &[Vec<[f64; 3]>]) {
+    let n0 = s.items.len();
+    for (i, g) in spots.iter().enumerate() {
+        for o in g {
+            if o[2] < lo || o[2] > hi {
+                continue;
+            }
+            let [x, y] = m([o[0], o[1]]);
+            let b = Opts::left().bold();
+            let br = Opts { align: "right", ..b };
+            s.label_free(
+                &format!("D{}", i + 1),
+                &[(x + 1.5, y + 1.5, b), (x - 1.5, y + 1.5, br), (x + 1.5, y - 3.5, b), (x - 1.5, y - 3.5, br)],
+                2.0,
+                Some(&[[x, y]]),
+            );
+        }
+    }
+    mark_ref(s, n0);
+}
+
+/// `fieldWeld(S, tip, size, dir, both)`: a field fillet weld (AWS A2.4): the flag at the knee stands for site work.
+pub fn field_weld(s: &mut S17, tip: [f64; 2], size: f64, dir: f64, both: bool) {
+    let k = [tip[0] + dir * 7.0, tip[1] + 9.0];
+    let x0 = min(k[0], k[0] + dir * 14.0);
+    let a = atan2(9.0, dir * 7.0);
+    let (ca, sa) = (cos(a), sin(a));
+    s.p(vec![tip, k, [k[0] + dir * 14.0, k[1]]], PO::w(0.18));
+    s.p(
+        vec![
+            tip,
+            [tip[0] + 1.6 * ca - 0.55 * sa, tip[1] + 1.6 * sa + 0.55 * ca],
+            [tip[0] + 1.6 * ca + 0.55 * sa, tip[1] + 1.6 * sa - 0.55 * ca],
+        ],
+        PO::w(0.18).closed().filled(),
+    );
+    let sides: &[f64] = if both { &[1.0, -1.0] } else { &[-1.0] };
+    for &sg in sides {
+        s.p(vec![[x0 + 7.0, k[1]], [x0 + 7.0, k[1] + sg * 2.6], [x0 + 9.6, k[1]]], PO::w(0.18));
+        s.t(&num_to_string(size), x0 + 6.2, if sg > 0.0 { k[1] + 0.8 } else { k[1] - 2.6 }, 2.0, Opts::right(), TX::default());
+    }
+    s.p(vec![k, [k[0], k[1] + 5.5]], PO::w(0.18));
+    s.p(vec![[k[0], k[1] + 5.5], [k[0] + dir * 3.0, k[1] + 4.5], [k[0], k[1] + 3.5]], PO::w(0.18).closed().filled());
+    s.taken.push(BoxP { x0: x0 - 0.5, x1: x0 + 14.5, y0: k[1] - 3.2, y1: k[1] + 6.0 });
 }
