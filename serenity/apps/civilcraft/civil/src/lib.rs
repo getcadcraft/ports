@@ -50,6 +50,7 @@ pub mod eg_agent;
 pub mod element_scene;
 pub mod element_styles;
 pub mod element_styles_data;
+pub mod env_water;
 pub mod erosion;
 pub mod extra_surfaces;
 pub mod feature_groups;
