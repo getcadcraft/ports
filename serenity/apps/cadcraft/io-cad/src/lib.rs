@@ -81,6 +81,7 @@ pub mod solid_imprint;
 pub mod svgin;
 pub mod svgread;
 pub mod text;
+pub mod thumbnail;
 pub mod vault_facts;
 pub mod viewstate;
 pub mod vports;
