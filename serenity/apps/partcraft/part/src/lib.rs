@@ -277,6 +277,7 @@ pub mod script4;
 pub mod script5;
 pub mod script6;
 pub mod seatpad;
+pub mod seatpad_mesh;
 pub mod shapes_parts;
 pub mod sheet_bend_mesh;
 pub mod sheet_check;
