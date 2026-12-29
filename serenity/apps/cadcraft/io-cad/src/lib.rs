@@ -64,6 +64,7 @@ pub mod layerstates_file;
 pub mod lbrn_read;
 pub mod m3dmodel;
 pub mod metafile;
+pub mod metafile_out;
 pub mod model3d;
 pub mod ole;
 pub mod pagesetup;
