@@ -1008,6 +1008,8 @@ impl Engine {
         cc_cad_geom::holenote::install();
         // arrays-cmd.js `Doc.editHooks.add(arrayHook)`: arrays whose numbers changed are built again, followed curves
         cc_cad_geom::arrays::install();
+        // tables-cmd.js `installTablesHook(Doc)`: a table reference given a record is packed and its block redrawn in the same step
+        cc_cad_geom::tables_doc::install();
         cc_cad::i18n::set_catalog(lang.cat());
         cc_gcons::finish_load(&mut doc);
         let sh = Rc::new(Shared {

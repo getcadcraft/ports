@@ -476,10 +476,15 @@ pub struct EntOp {
 /// arrays-cmd.js `Doc.editHooks.add(arrayHook)`: an array whose numbers changed is built again, a followed curve's
 /// array follows it, an erased array takes its unnamed blocks). Its edits go into the same step.
 pub type OpHook = fn(&mut Doc, &[EntOp]) -> Result<(), DocError>;
-static OP_HOOK: std::sync::OnceLock<OpHook> = std::sync::OnceLock::new();
-/// Install the entity-operations pass (once; later calls change nothing).
+static OP_HOOKS: std::sync::Mutex<Vec<OpHook>> = std::sync::Mutex::new(Vec::new());
+/// Install an entity-operations pass (`Doc.editHooks.add`: a pass installed twice runs once; the passes run in the order they
+/// were installed).
 pub fn install_op_hook(h: OpHook) {
-    let _ = OP_HOOK.set(h);
+    if let Ok(mut g) = OP_HOOKS.lock()
+        && !g.iter().any(|x| std::ptr::fn_addr_eq(*x, h))
+    {
+        g.push(h);
+    }
 }
 
 /// `{ vars: [], links: [] }`
@@ -998,11 +1003,11 @@ impl Doc {
         }
         // add-ons' follow-up edits with the change's entity operations (doc.js `Doc.editHooks`): inside this step,
         // before it is recorded; a hook that fails is noted and the user's own change stands (doc.js catches it)
-        if result.is_ok()
-            && !self.solving
-            && let Some(h) = OP_HOOK.get()
-        {
-            self.run_op_hook(*h);
+        if result.is_ok() && !self.solving {
+            let hooks: Vec<OpHook> = OP_HOOKS.lock().map(|g| g.clone()).unwrap_or_default();
+            for h in hooks {
+                self.run_op_hook(h);
+            }
         }
         // constrained geometry moved: the rest follows, or the whole change is refused (gcons.js afterEdit)
         if result.is_ok()

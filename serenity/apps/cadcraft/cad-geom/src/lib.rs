@@ -90,6 +90,8 @@ pub mod spline;
 pub mod standards;
 pub mod tables;
 pub mod tables_cad;
+pub mod tables_doc;
+pub mod tables_rec;
 pub mod tcircle;
 pub mod textrecover;
 pub mod tx;
