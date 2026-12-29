@@ -78,7 +78,8 @@ fn sldprt_shape_matches_the_js() {
         let got: Result<Value, String> = match op {
             "knotVector" => {
                 let xt = xt_of(&a["nodes"]);
-                Ok(s::knot_vector(&xt, &a["a"], &a["b"], f1(&a["c"])).map_or(Value::Null, |v| Value::Array(v.into_iter().map(nj).collect())))
+                Ok(s::knot_vector(&xt, &a["a"], &a["b"], f1(&a["c"]))
+                    .map_or(Value::Null, |v| Value::Array(v.into_iter().map(nj).collect())))
             }
             "polySearch" => {
                 let at = curve(a["name"].as_str().unwrap_or(""));
@@ -93,8 +94,10 @@ fn sldprt_shape_matches_the_js() {
                     Some(p) => {
                         let ts: Vec<f64> = a["ts"].as_array().map(|x| x.iter().map(f1).collect()).unwrap_or_default();
                         let xs: Vec<V3> = a["xs"].as_array().map(|x| x.iter().map(p3).collect()).unwrap_or_default();
-                        Ok(json!({"t0": nj(p.t0), "t1": nj(p.t1), "period": nj(p.period), "at": ts.iter().map(|&t| j3(p.at(t))).collect::<Vec<_>>(),
-                            "near": xs.iter().map(|&x| { let n = p.nearest(x); json!({"t": nj(n.t), "p": j3(n.p), "d": nj(n.d)}) }).collect::<Vec<_>>()}))
+                        Ok(
+                            json!({"t0": nj(p.t0), "t1": nj(p.t1), "period": nj(p.period), "at": ts.iter().map(|&t| j3(p.at(t))).collect::<Vec<_>>(),
+                            "near": xs.iter().map(|&x| { let n = p.nearest(x); json!({"t": nj(n.t), "p": j3(n.p), "d": nj(n.d)}) }).collect::<Vec<_>>()}),
+                        )
                     }
                 }
             }
@@ -129,7 +132,14 @@ fn sldprt_shape_matches_the_js() {
                 let cy = Cyl { liar: false, calls: RefCell::new(Vec::new()) };
                 let mut loops: Vec<s::SeamLoop> = a["loops"]
                     .as_array()
-                    .map(|l| l.iter().map(|x| s::SeamLoop { seam2: x.get("seam2").and_then(Value::as_f64), pts: x["pts"].as_array().map(|p| p.iter().map(p3).collect()).unwrap_or_default() }).collect())
+                    .map(|l| {
+                        l.iter()
+                            .map(|x| s::SeamLoop {
+                                seam2: x.get("seam2").and_then(Value::as_f64),
+                                pts: x["pts"].as_array().map(|p| p.iter().map(p3).collect()).unwrap_or_default(),
+                            })
+                            .collect()
+                    })
                     .unwrap_or_default();
                 s::seam_starts(&cy, &mut loops);
                 Ok(Value::Array(loops.iter().map(|l| Value::Array(l.pts.iter().map(|&p| j3(p)).collect())).collect()))

@@ -53,9 +53,12 @@ fn weldment_matches_the_js() {
         let a = &c["args"];
         let got: Result<Value, String> = match op {
             "readMember" => {
-                let ids: HashSet<String> = a["ids"].as_array().map(|x| x.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
-                let types: HashMap<String, String> =
-                    a["types"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+                let ids: HashSet<String> =
+                    a["ids"].as_array().map(|x| x.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                let types: HashMap<String, String> = a["types"]
+                    .as_object()
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+                    .unwrap_or_default();
                 let sec = a["sec"].as_str().map(str::to_string);
                 let own = (!a["own"].is_null()).then(|| a["own"].clone());
                 let ms = |_: &str| sec.clone();
@@ -80,9 +83,15 @@ fn weldment_matches_the_js() {
                 let g = |k: &str| h[k].as_f64().unwrap_or(f64::NAN);
                 Ok(json!(w::plate_holes(g("rows"), g("cols"), g("d"))))
             }
-            "sectionArcs" => Ok(Value::Array(w::section_arcs(&loops_of(a.get("loops"))).iter().map(|c| json!([nj(c[0]), nj(c[1]), nj(c[2])])).collect())),
+            "sectionArcs" => {
+                Ok(Value::Array(w::section_arcs(&loops_of(a.get("loops"))).iter().map(|c| json!([nj(c[0]), nj(c[1]), nj(c[2])])).collect()))
+            }
             "profileLoops" => {
-                let loops = if a["loops"].is_null() { by_name.get(a["ref"].as_str().unwrap_or("")).cloned().unwrap_or_default() } else { loops_of(a.get("loops")) };
+                let loops = if a["loops"].is_null() {
+                    by_name.get(a["ref"].as_str().unwrap_or("")).cloned().unwrap_or_default()
+                } else {
+                    loops_of(a.get("loops"))
+                };
                 let p = w::profile_loops_from(&loops, a["anchor"].as_str().unwrap_or(""));
                 let l: Vec<Value> = p.loops.iter().map(|l| Value::Array(l.iter().map(|q| json!([nj(q[0]), nj(q[1])])).collect())).collect();
                 Ok(json!({"loops": l, "a": [nj(p.a[0]), nj(p.a[1])], "w": nj(p.w), "h": nj(p.h), "R": nj(p.r)}))

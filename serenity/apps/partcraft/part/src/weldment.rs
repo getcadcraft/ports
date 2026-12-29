@@ -8,8 +8,8 @@
 //! `memberFamilyRows`, `memberDisplay`.
 
 use crate::i18n::{F, t};
-use crate::jv;
 use crate::js;
+use crate::jv;
 use crate::vec as v;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -159,7 +159,8 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
                 && (jv::nullish(r.get("entity")) || jv::as_str(r.get("entity")).is_some_and(|x| js::len16(x) <= 80));
         }
         if kind == Some("fixed") {
-            let a3 = |k: &str, lo: f64, hi: f64| jv::as_arr(r.get(k)).is_some_and(|a| a.len() == 3 && a.iter().all(|x| num(Some(x), lo, hi)));
+            let a3 =
+                |k: &str, lo: f64, hi: f64| jv::as_arr(r.get(k)).is_some_and(|a| a.len() == 3 && a.iter().all(|x| num(Some(x), lo, hi)));
             return a3("o", -1e9, 1e9) && a3("n", -1.0, 1.0);
         }
         false
@@ -173,7 +174,9 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
                 && (jv::nullish(cn.get("show")) || matches!(cn.get("show"), Some(Value::Bool(_))))
                 && (jv::nullish(cn.get("over"))
                     || cn.get("over").is_some_and(|o| {
-                        is_obj(Some(o)) && entries(o).len() <= 2000 && entries(o).iter().all(|(k, v)| js::len16(k) <= 80 && in_list(&CONNECTORS, Some(v)))
+                        is_obj(Some(o))
+                            && entries(o).len() <= 2000
+                            && entries(o).iter().all(|(k, v)| js::len16(k) <= 80 && in_list(&CONNECTORS, Some(v)))
                     }))
         });
     need(conn_ok, "model.file.bad.its_corners")?;
@@ -194,7 +197,9 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
                         && jv::as_arr(q.get("members")).is_some_and(|m| {
                             m.len() == 4
                                 && m.iter().all(|s| {
-                                    jv::truthy(Some(s)) && id_has(s.get("sketch")) && jv::as_str(s.get("line")).is_some_and(|l| js::len16(l) <= 40)
+                                    jv::truthy(Some(s))
+                                        && id_has(s.get("sketch"))
+                                        && jv::as_str(s.get("line")).is_some_and(|l| js::len16(l) <= 40)
                                 })
                         })
                         && num(q.get("t"), 0.1, 1000.0)
@@ -213,8 +218,7 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
             && jv::truthy(Some(v))
             && is_obj(Some(v))
             && (jv::nullish(v.get("type")) || in_list(&CORNERS, v.get("type")))
-            && (jv::nullish(v.get("through"))
-                || jv::as_str(v.get("through")).is_some_and(|th| k.split('|').any(|p| p == th)))
+            && (jv::nullish(v.get("through")) || jv::as_str(v.get("through")).is_some_and(|th| k.split('|').any(|p| p == th)))
             && (jv::nullish(v.get("gap")) || num(v.get("gap"), 0.0, MAX_GAP))
             && (jv::nullish(v.get("clear")) || num(v.get("clear"), 0.0, MAX_CLEAR))
     };
@@ -222,7 +226,8 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
         || fc.is_some_and(|x| matches!(x, Value::Object(m) if m.len() <= MAX_CORNERS && m.iter().all(|(k, v)| ok_corner(k, v))));
     need(corners_ok, "model.file.bad.its_corners")?;
     need(
-        (jv::nullish(f.get("gap")) || num(f.get("gap"), 0.0, MAX_GAP)) && (jv::nullish(f.get("clear")) || num(f.get("clear"), 0.0, MAX_CLEAR)),
+        (jv::nullish(f.get("gap")) || num(f.get("gap"), 0.0, MAX_GAP))
+            && (jv::nullish(f.get("clear")) || num(f.get("clear"), 0.0, MAX_CLEAR)),
         "model.file.bad.its_corners",
     )?;
     let caps = f.get("caps");
@@ -239,7 +244,8 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
             && num(q.get("t"), 0.1, 1000.0)
             && in_list(&PLATE_WHERE, pick(q.get("where"), &Value::String("free".into())))
             && (num(q.get("over"), 0.0, 1000.0)
-                || q.get("over").is_some_and(|o| jv::truthy(Some(o)) && is_obj(Some(o)) && num(o.get("w"), 1.0, 1e5) && num(o.get("h"), 1.0, 1e5)))
+                || q.get("over")
+                    .is_some_and(|o| jv::truthy(Some(o)) && is_obj(Some(o)) && num(o.get("w"), 1.0, 1e5) && num(o.get("h"), 1.0, 1e5)))
             && (jv::nullish(q.get("ends"))
                 || jv::as_arr(q.get("ends")).is_some_and(|e| {
                     e.len() <= 2 * MAX_SEGS
@@ -313,7 +319,11 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
     jv::set(g, "rotate", rot);
     jv::set(g, "anchor", anc);
     jv::set(g, "corner", cor);
-    jv::set(g, "caps", if jv::truthy(caps) { jv::obj(vec![("t", caps.and_then(|c| c.get("t")).cloned().unwrap_or(Value::Null))]) } else { Value::Null });
+    jv::set(
+        g,
+        "caps",
+        if jv::truthy(caps) { jv::obj(vec![("t", caps.and_then(|c| c.get("t")).cloned().unwrap_or(Value::Null))]) } else { Value::Null },
+    );
     jv::set(
         g,
         "gussets",
@@ -341,7 +351,12 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
                 "ends",
                 Value::Array(
                     ends.iter()
-                        .map(|x| jv::obj(vec![("seg", x.get("seg").cloned().unwrap_or(Value::Null)), ("end", x.get("end").cloned().unwrap_or(Value::Null))]))
+                        .map(|x| {
+                            jv::obj(vec![
+                                ("seg", x.get("seg").cloned().unwrap_or(Value::Null)),
+                                ("end", x.get("end").cloned().unwrap_or(Value::Null)),
+                            ])
+                        })
                         .collect(),
                 ),
             ));
@@ -417,7 +432,11 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
             }
         }
     }
-    if corners.is_empty() { jv::del(g, "corners") } else { jv::set(g, "corners", Value::Object(corners)) }
+    if corners.is_empty() {
+        jv::del(g, "corners")
+    } else {
+        jv::set(g, "corners", Value::Object(corners))
+    }
     for key in ["gap", "clear"] {
         match jv::as_num(f.get(key)) {
             Some(n) if n > 0.0 => jv::set(g, key, f.get(key).cloned().unwrap_or(Value::Null)),
@@ -430,7 +449,9 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
     }
     let conn_on = cn.is_some_and(|cn| {
         let all = cn.get("all");
-        (jv::truthy(all) && !jv::is_str(all, "none")) || jv::truthy(cn.get("show")) || cn.get("over").is_some_and(|o| !entries(o).is_empty())
+        (jv::truthy(all) && !jv::is_str(all, "none"))
+            || jv::truthy(cn.get("show"))
+            || cn.get("over").is_some_and(|o| !entries(o).is_empty())
     });
     if conn_on {
         let cn = cn.unwrap_or(&Value::Null);
@@ -462,7 +483,12 @@ pub fn read_member(f: &Value, g: &mut Value, c: &ReadCtx) -> Result<bool, String
                     .map(|q| {
                         let members: Vec<Value> = jv::arr(q.get("members"))
                             .iter()
-                            .map(|s| jv::obj(vec![("sketch", s.get("sketch").cloned().unwrap_or(Value::Null)), ("line", s.get("line").cloned().unwrap_or(Value::Null))]))
+                            .map(|s| {
+                                jv::obj(vec![
+                                    ("sketch", s.get("sketch").cloned().unwrap_or(Value::Null)),
+                                    ("line", s.get("line").cloned().unwrap_or(Value::Null)),
+                                ])
+                            })
                             .collect();
                         jv::obj(vec![
                             ("members", Value::Array(members)),
@@ -551,8 +577,20 @@ pub fn profile_loops_from(loops: &[Vec<[f64; 2]>], anchor: &str) -> Profile {
     let ch: Vec<char> = anchor.chars().collect();
     let c1 = ch.get(1).copied();
     let c0 = ch.first().copied();
-    let au = if c1 == Some('l') { lo[0] } else if c1 == Some('r') { hi[0] } else { (lo[0] + hi[0]) / 2.0 };
-    let av = if c0 == Some('t') { hi[1] } else if c0 == Some('b') { lo[1] } else { (lo[1] + hi[1]) / 2.0 };
+    let au = if c1 == Some('l') {
+        lo[0]
+    } else if c1 == Some('r') {
+        hi[0]
+    } else {
+        (lo[0] + hi[0]) / 2.0
+    };
+    let av = if c0 == Some('t') {
+        hi[1]
+    } else if c0 == Some('b') {
+        lo[1]
+    } else {
+        (lo[1] + hi[1]) / 2.0
+    };
     let a = if anchor == "c" {
         [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]
     } else if anchor == "ml" {
@@ -587,7 +625,11 @@ pub fn section_arcs(loops: &[Vec<[f64; 2]>]) -> Vec<[f64; 3]> {
         let ux = (sq(a) * (m[1] - z[1]) + sq(m) * (z[1] - a[1]) + sq(z) * (a[1] - m[1])) / d;
         let uy = (sq(a) * (z[0] - m[0]) + sq(m) * (a[0] - z[0]) + sq(z) * (m[0] - a[0])) / d;
         let r = js::hypot2(a[0] - ux, a[1] - uy);
-        if r > 1e-9 && pts.iter().all(|q| (js::hypot2(q[0] - ux, q[1] - uy) - r).abs() <= 1e-6 * r + 1e-9) { Some([ux, uy, r]) } else { None }
+        if r > 1e-9 && pts.iter().all(|q| (js::hypot2(q[0] - ux, q[1] - uy) - r).abs() <= 1e-6 * r + 1e-9) {
+            Some([ux, uy, r])
+        } else {
+            None
+        }
     };
     for lp in loops {
         let n = lp.len() as i64;
@@ -598,7 +640,10 @@ pub fn section_arcs(loops: &[Vec<[f64; 2]>]) -> Vec<[f64; 3]> {
         let len = |i: i64| js::hypot2(at(i + 1)[0] - at(i)[0], at(i + 1)[1] - at(i)[1]);
         let turn = |i: i64| {
             let (a, b, c) = (at(i - 1), at(i), at(i + 1));
-            js::atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))
+            js::atan2(
+                (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]),
+                (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]),
+            )
         };
         let inner: Vec<bool> = (0..n)
             .map(|i| {

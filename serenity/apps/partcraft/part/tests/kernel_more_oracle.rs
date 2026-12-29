@@ -6,9 +6,9 @@
 mod common;
 
 use cc_manifold::{CrossSection, Manifold};
+use cc_part::kernel_more as k;
 use cc_part::meshfaces::FaceRec;
 use cc_part::vec::Frame;
-use cc_part::kernel_more as k;
 use common::compare;
 use serde_json::{Value, json};
 
@@ -67,7 +67,11 @@ fn kernel_more_matches_the_js() {
     let root: Value = serde_json::from_str(DATA).expect("oracle json");
     let cases = root["cases"].as_array().expect("cases");
     let sph = Manifold::sphere(3.0, 12).get_mesh();
-    let sp: Vec<V3> = (0..sph.vert_properties.len() / 3).map(|i| [f64::from(sph.vert_properties[i * 3]), f64::from(sph.vert_properties[i * 3 + 1]), f64::from(sph.vert_properties[i * 3 + 2])]).collect();
+    let sp: Vec<V3> = (0..sph.vert_properties.len() / 3)
+        .map(|i| {
+            [f64::from(sph.vert_properties[i * 3]), f64::from(sph.vert_properties[i * 3 + 1]), f64::from(sph.vert_properties[i * 3 + 2])]
+        })
+        .collect();
     let tri_list: Vec<[u32; 3]> = sph.tri_verts.chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
     let mut bad = Vec::new();
     let mut missing = 0usize;
@@ -122,7 +126,8 @@ fn kernel_more_matches_the_js() {
                     })
                     .unwrap_or_default();
                 let idx: Vec<u32> = fv(&m["indices"]).iter().map(|&v| v as u32).collect();
-                Ok(k::import_face_body(&fv(&m["positions"]), &idx, tf.as_deref(), f1(&a["nFaces"]), &solids).map_or(Value::Null, Value::Array))
+                Ok(k::import_face_body(&fv(&m["positions"]), &idx, tf.as_deref(), f1(&a["nFaces"]), &solids)
+                    .map_or(Value::Null, Value::Array))
             }
             "shellWallCheck" => {
                 let b = &a["B"];
@@ -136,7 +141,20 @@ fn kernel_more_matches_the_js() {
                             .map(|f| {
                                 let n = fv(&f["n"]);
                                 let o = fv(&f["o"]);
-                                FaceRec { name: f["name"].as_str().map(str::to_string), ty: f["type"].as_str().unwrap_or("").to_string(), area: 0.0, at: [0.0; 3], n: Some([n[0], n[1], n[2]]), o: Some([o[0], o[1], o[2]]), axis: None, r: None, surf: None, was: None, split: false, line: None }
+                                FaceRec {
+                                    name: f["name"].as_str().map(str::to_string),
+                                    ty: f["type"].as_str().unwrap_or("").to_string(),
+                                    area: 0.0,
+                                    at: [0.0; 3],
+                                    n: Some([n[0], n[1], n[2]]),
+                                    o: Some([o[0], o[1], o[2]]),
+                                    axis: None,
+                                    r: None,
+                                    surf: None,
+                                    was: None,
+                                    split: false,
+                                    line: None,
+                                }
                             })
                             .collect()
                     })
@@ -148,7 +166,8 @@ fn kernel_more_matches_the_js() {
                     "top" => cube([2.0, 2.0, 2.0], [8.0, 8.0, 9.5]),
                     _ => Manifold::cube([1e-3, 1e-3, 1e-3], false).translate([20.0, 20.0, 20.0]),
                 };
-                let walls: Vec<(usize, f64)> = a["walls"].as_array().map(|w| w.iter().map(|x| (f1(&x["fi"]) as usize, f1(&x["t"]))).collect()).unwrap_or_default();
+                let walls: Vec<(usize, f64)> =
+                    a["walls"].as_array().map(|w| w.iter().map(|x| (f1(&x["fi"]) as usize, f1(&x["t"]))).collect()).unwrap_or_default();
                 let open: Vec<usize> = fv(&a["open"]).iter().map(|&v| v as usize).collect();
                 k::shell_wall_check(&walls, &faces, &pos, &idx, &tf, &open, &hollow, f1(&a["th"])).map(|()| json!("fine"))
             }
@@ -168,7 +187,8 @@ fn kernel_more_matches_the_js() {
                     } else {
                         Frame { o: [0.0, 0.0, 0.0], x: [0.0, 1.0, 0.0], y: [0.0, 0.0, 1.0], n: [1.0, 0.0, 0.0] }
                     };
-                    let pts: Vec<[f64; 2]> = a["pts"].as_array().map(|p| p.iter().map(|x| [f1(&x["x"]), f1(&x["y"])]).collect()).unwrap_or_default();
+                    let pts: Vec<[f64; 2]> =
+                        a["pts"].as_array().map(|p| p.iter().map(|x| [f1(&x["x"]), f1(&x["y"])]).collect()).unwrap_or_default();
                     let disk = |r: f64, x: f64, y: f64| CrossSection::circle(r, 24).translate([x, y]);
                     return_insert(&k::insert_check(Some(&body), &fr, f1(&a["sign"]), &pts, f1(&a["hd"]), f1(&a["depth"]), &disk))
                 }

@@ -1073,7 +1073,19 @@ pub struct Bc {
 }
 impl Bc {
     pub fn new(kind: &str, facets: Vec<usize>) -> Bc {
-        Bc { kind: kind.to_string(), facets, t: None, q: None, p: None, h: None, tamb: None, eps: None, scale: 1.0, mesh_area: f64::NAN, area: f64::NAN }
+        Bc {
+            kind: kind.to_string(),
+            facets,
+            t: None,
+            q: None,
+            p: None,
+            h: None,
+            tamb: None,
+            eps: None,
+            scale: 1.0,
+            mesh_area: f64::NAN,
+            area: f64::NAN,
+        }
     }
     fn s(&self) -> f64 {
         truthy_or(self.scale, 1.0)
@@ -1294,7 +1306,13 @@ pub fn solve_heat(mesh: &Mesh, opts: &HeatOpts, mut on_progress: Option<&mut dyn
                     area += lf[c];
                 }
             }
-            let q = if bc.kind == "flux" { nz(bc.q) * s } else if area > 0.0 { nz(bc.p) / area } else { 0.0 };
+            let q = if bc.kind == "flux" {
+                nz(bc.q) * s
+            } else if area > 0.0 {
+                nz(bc.p) / area
+            } else {
+                0.0
+            };
             for &f in &bc.facets {
                 facet_x(mesh, f, &mut xf);
                 el.face_load(&xf, &mut lf);
@@ -1413,7 +1431,18 @@ pub fn solve_heat(mesh: &Mesh, opts: &HeatOpts, mut on_progress: Option<&mut dyn
             tvec = full(&sol.x);
         }
         let balance = balance_of(mesh, k, bcs, &item_load, &hr, &rad, &gen_n, &fixed_nodes, &fix_owner, &tvec, None);
-        return Ok(HeatResult { t: tvec, iterations, residual, converged, radiation: rad_info, balance, frames, times, fixed_nodes, nfree });
+        return Ok(HeatResult {
+            t: tvec,
+            iterations,
+            residual,
+            converged,
+            radiation: rad_info,
+            balance,
+            frames,
+            times,
+            fixed_nodes,
+            nfree,
+        });
     }
     let Some(tr) = opts.transient else { return Err(String::new()) };
     let (t0, tt, steps, theta) = (tr.t0, tr.t, tr.steps, tr.theta);
@@ -1783,8 +1812,13 @@ pub fn heat_summary(mesh: &Mesh, tt: &[f64], flux: Option<&Flux>) -> HeatSummary
             hi_n = n as i64;
         }
     }
-    let at = |n: i64| if n >= 0 { Some([mesh.xyz[3 * n as usize], mesh.xyz[3 * n as usize + 1], mesh.xyz[3 * n as usize + 2]]) } else { None };
-    HeatSummary { min_t: Spot { value: lo, at: at(lo_n) }, max_t: Spot { value: hi, at: at(hi_n) }, max_flux: flux.map_or(0.0, |f| f.max / SI.flux) }
+    let at =
+        |n: i64| if n >= 0 { Some([mesh.xyz[3 * n as usize], mesh.xyz[3 * n as usize + 1], mesh.xyz[3 * n as usize + 2]]) } else { None };
+    HeatSummary {
+        min_t: Spot { value: lo, at: at(lo_n) },
+        max_t: Spot { value: hi, at: at(hi_n) },
+        max_flux: flux.map_or(0.0, |f| f.max / SI.flux),
+    }
 }
 
 /// The thermal values of a material already read (`readMaterial` is materials.js, not in the tree).
@@ -1839,7 +1873,14 @@ pub struct HeatOnMesh {
     pub summary: HeatSummary,
 }
 /// `heatOnMesh(job, mesh, { steadyOnly, frameSteps })`.
-pub fn heat_on_mesh(job: &HeatJob, mesh: &Mesh, steady_only: bool, frame_steps: Option<Vec<f64>>, cancelled: Option<&dyn Fn() -> bool>, on_progress: Option<&mut dyn FnMut(f64, &str)>) -> FR<HeatOnMesh> {
+pub fn heat_on_mesh(
+    job: &HeatJob,
+    mesh: &Mesh,
+    steady_only: bool,
+    frame_steps: Option<Vec<f64>>,
+    cancelled: Option<&dyn Fn() -> bool>,
+    on_progress: Option<&mut dyn FnMut(f64, &str)>,
+) -> FR<HeatOnMesh> {
     let tr = if !steady_only { job.transient } else { None };
     let (k, rc) = thermal_material(&job.material, tr.is_some(), false)?;
     let bcs = heat_bcs(mesh, &job.heat, job.face_areas.as_deref())?;
@@ -1851,11 +1892,17 @@ pub fn heat_on_mesh(job: &HeatJob, mesh: &Mesh, steady_only: bool, frame_steps: 
     o.cancelled = cancelled;
     let res = solve_heat(mesh, &o, on_progress)?;
     if !res.converged {
-        return Err(t("study.thermal.solve.not_converged", &[("residual", F::S(to_exponential1(res.residual))), ("n", F::from(res.iterations))]));
+        return Err(t(
+            "study.thermal.solve.not_converged",
+            &[("residual", F::S(to_exponential1(res.residual))), ("n", F::from(res.iterations))],
+        ));
     }
     if let Some(r) = &res.radiation {
         if !r.converged && r.change.is_some() {
-            return Err(t("study.thermal.solve.radiation_unsettled", &[("change", F::S(to_exponential1(r.change.unwrap_or(f64::NAN)))), ("n", F::N(r.iterations))]));
+            return Err(t(
+                "study.thermal.solve.radiation_unsettled",
+                &[("change", F::S(to_exponential1(r.change.unwrap_or(f64::NAN)))), ("n", F::N(r.iterations))],
+            ));
         }
     }
     let flux = heat_flux(mesh, &res.t, k);
@@ -1863,7 +1910,14 @@ pub fn heat_on_mesh(job: &HeatJob, mesh: &Mesh, steady_only: bool, frame_steps: 
     Ok(HeatOnMesh { k, bcs, res, flux, summary })
 }
 /// `heatOnGrid(job, grid, ...)`: the mesh is `voxelMesh(grid, { type: job.elem || 'h8i' })`.
-pub fn heat_on_grid(job: &HeatJob, grid: &Grid, steady_only: bool, frame_steps: Option<Vec<f64>>, cancelled: Option<&dyn Fn() -> bool>, on_progress: Option<&mut dyn FnMut(f64, &str)>) -> FR<(Mesh, HeatOnMesh)> {
+pub fn heat_on_grid(
+    job: &HeatJob,
+    grid: &Grid,
+    steady_only: bool,
+    frame_steps: Option<Vec<f64>>,
+    cancelled: Option<&dyn Fn() -> bool>,
+    on_progress: Option<&mut dyn FnMut(f64, &str)>,
+) -> FR<(Mesh, HeatOnMesh)> {
     let kind = if job.elem.is_empty() { "h8i" } else { job.elem.as_str() };
     let mesh = voxel_mesh(grid, kind, None);
     let r = heat_on_mesh(job, &mesh, steady_only, frame_steps, cancelled, on_progress)?;

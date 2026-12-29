@@ -6,8 +6,8 @@
 //! Not here (blocked on `step/geom.js` and `step/tess.js` (cc-step's geometry and tessellator), `sldprt/container.js` and
 //! `sldprt/xt.js`, none in the Rust tree): `makeGeometry`, `makeEdges`, `wholeSpun`, `xtBodies`.
 
-use crate::jv;
 use crate::js;
+use crate::jv;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 
@@ -212,8 +212,20 @@ impl PolyIndex<'_> {
         let b = pts[i];
         let d = self.cum[i] - self.cum[i - 1];
         let f = if d > 0.0 { (t - self.cum[i - 1]) / d } else { 0.0 };
-        let p = if i >= 2 { pts[i - 2] } else if self.closed { pts[pts.len() - 2] } else { gsub(gmul(a, 2.0), b) };
-        let q = if i + 1 < pts.len() { pts[i + 1] } else if self.closed { pts[1] } else { gsub(gmul(b, 2.0), a) };
+        let p = if i >= 2 {
+            pts[i - 2]
+        } else if self.closed {
+            pts[pts.len() - 2]
+        } else {
+            gsub(gmul(a, 2.0), b)
+        };
+        let q = if i + 1 < pts.len() {
+            pts[i + 1]
+        } else if self.closed {
+            pts[1]
+        } else {
+            gsub(gmul(b, 2.0), a)
+        };
         if !(f > 0.0 && f < 1.0) {
             return gadd(a, gmul(gsub(b, a), f));
         }
@@ -221,7 +233,11 @@ impl PolyIndex<'_> {
         let f3 = f2 * f;
         let mut out = [0.0; 3];
         for k in 0..3 {
-            out[k] = 0.5 * (2.0 * a[k] + (b[k] - p[k]) * f + (2.0 * p[k] - 5.0 * a[k] + 4.0 * b[k] - q[k]) * f2 + (3.0 * a[k] - p[k] - 3.0 * b[k] + q[k]) * f3);
+            out[k] = 0.5
+                * (2.0 * a[k]
+                    + (b[k] - p[k]) * f
+                    + (2.0 * p[k] - 5.0 * a[k] + 4.0 * b[k] - q[k]) * f2
+                    + (3.0 * a[k] - p[k] - 3.0 * b[k] + q[k]) * f3);
         }
         match (pull, self.refine) {
             (true, Some(r)) => r(out),
@@ -361,7 +377,13 @@ pub fn in_millimeters(xt: &Xt, k: f64) -> Xt {
             Some((_, a)) => a.clone(),
             None => {
                 let upto = if jv::truthy(u.get("rational")) { dim - 1.0 } else { dim };
-                let cap = if upto.is_nan() { 0.0 } else if upto < 0.0 { (3.0 + upto).max(0.0) } else { upto.min(3.0) };
+                let cap = if upto.is_nan() {
+                    0.0
+                } else if upto < 0.0 {
+                    (3.0 + upto).max(0.0)
+                } else {
+                    upto.min(3.0)
+                };
                 (0..cap as usize).map(|x| x as f64).collect()
             }
         };
@@ -456,10 +478,15 @@ pub fn exact_surf(n: Option<&Value>, k: f64) -> Option<Value> {
     let mut put = |pairs: Vec<(&str, Value)>| Some(jv::obj(pairs));
     match name {
         Some("PLANE") => put(vec![("type", "plane".into()), ("n", jv::pt3(gnorm(num3(n.get("normal"))))), ("o", pm(num3(n.get("pvec"))))]),
-        Some("CYLINDER") if f("radius") > 0.0 => {
-            put(vec![("type", "cylinder".into()), ("o", pm(num3(n.get("pvec")))), ("d", jv::pt3(gnorm(num3(n.get("axis"))))), ("r", jv::num(f("radius") * k))])
+        Some("CYLINDER") if f("radius") > 0.0 => put(vec![
+            ("type", "cylinder".into()),
+            ("o", pm(num3(n.get("pvec")))),
+            ("d", jv::pt3(gnorm(num3(n.get("axis"))))),
+            ("r", jv::num(f("radius") * k)),
+        ]),
+        Some("SPHERE") if f("radius") > 0.0 => {
+            put(vec![("type", "sphere".into()), ("c", pm(num3(n.get("centre")))), ("r", jv::num(f("radius") * k))])
         }
-        Some("SPHERE") if f("radius") > 0.0 => put(vec![("type", "sphere".into()), ("c", pm(num3(n.get("centre")))), ("r", jv::num(f("radius") * k))]),
         Some("TORUS") if f("major_radius") > 0.0 && f("minor_radius") > 0.0 => put(vec![
             ("type", "torus".into()),
             ("c", pm(num3(n.get("centre")))),
@@ -474,7 +501,12 @@ pub fn exact_surf(n: Option<&Value>, k: f64) -> Option<Value> {
             }
             let z = gnorm(num3(n.get("axis")));
             let apex = gadd(num3(n.get("pvec")), gmul(z, -f("radius") / g));
-            put(vec![("type", "cone".into()), ("o", pm(apex)), ("d", jv::pt3(if g > 0.0 { z } else { gmul(z, -1.0) })), ("k", jv::num(g.abs()))])
+            put(vec![
+                ("type", "cone".into()),
+                ("o", pm(apex)),
+                ("d", jv::pt3(if g > 0.0 { z } else { gmul(z, -1.0) })),
+                ("k", jv::num(g.abs())),
+            ])
         }
         _ => None,
     }

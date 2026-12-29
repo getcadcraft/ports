@@ -169,7 +169,13 @@ pub struct BoxSolid {
 }
 /// `importFaceBody(mesh, nFaces, solids)`: the body (solid id) of every face of an imported mesh, by the bounding boxes of its
 /// connected pieces; None when a piece matches no solid or a solid has no box.
-pub fn import_face_body(positions: &[f64], indices: &[u32], tri_face: Option<&[i32]>, n_faces: f64, solids: &[BoxSolid]) -> Option<Vec<Value>> {
+pub fn import_face_body(
+    positions: &[f64],
+    indices: &[u32],
+    tri_face: Option<&[i32]>,
+    n_faces: f64,
+    solids: &[BoxSolid],
+) -> Option<Vec<Value>> {
     let t = tri_face?;
     if n_faces == 0.0 || n_faces.is_nan() || !solids.iter().all(|s| s.bbox.is_some()) {
         return None;
@@ -297,7 +303,8 @@ pub fn shell_wall_check(
             continue;
         }
         let cs = CrossSection::new(&polys, FillRule::Positive);
-        let prism = crate::kernel::cs_extrude(&cs, tg, 0, 0.0, [1.0, 1.0]).transform_mat4(&v::basis_matrix(x, y, n, v::sub(fo, v::mul(n, tg))));
+        let prism =
+            crate::kernel::cs_extrude(&cs, tg, 0, 0.0, [1.0, 1.0]).transform_mat4(&v::basis_matrix(x, y, n, v::sub(fo, v::mul(n, tg))));
         let hit = hollow.intersect(&prism);
         if hit.volume() > 1e-4 + 1e-6 * prism.volume() {
             return Err(t("kernel.mesh.shell_wall_thins", &[("face", F::S(name.to_string()))]));
@@ -313,7 +320,15 @@ pub const INSERT_FLOOR_PER_D: f64 = 0.3;
 
 /// `insertCheck(f, ctx, frame, sign, pts, hd, depth, disk)`: the wall around, and the floor under, a threaded-insert hole, measured
 /// in the body: the warnings in words when either is short. `disk(r, x, y)` is the circle of radius r at (x, y).
-pub fn insert_check(body: Option<&Manifold>, frame: &Frame, sign: f64, pts: &[[f64; 2]], hd: f64, depth: f64, disk: &dyn Fn(f64, f64, f64) -> CrossSection) -> Vec<String> {
+pub fn insert_check(
+    body: Option<&Manifold>,
+    frame: &Frame,
+    sign: f64,
+    pts: &[[f64; 2]],
+    hd: f64,
+    depth: f64,
+    disk: &dyn Fn(f64, f64, f64) -> CrossSection,
+) -> Vec<String> {
     let Some(body) = body.filter(|b| !b.is_empty()) else { return Vec::new() };
     let m = v::frame_matrix(frame);
     let r = hd / 2.0;
@@ -359,10 +374,16 @@ pub fn insert_check(body: Option<&Manifold>, frame: &Frame, sign: f64, pts: &[[f
     let num = |x: f64| js::fixed_num(x, 2);
     let mut out = Vec::new();
     if wall < need_wall - 0.05 {
-        out.push(t("app.hole.insert_wall", &[("wall", F::N(num(wall))), ("need", F::N(num(need_wall))), ("short", F::N(num(need_wall - wall)))]));
+        out.push(t(
+            "app.hole.insert_wall",
+            &[("wall", F::N(num(wall))), ("need", F::N(num(need_wall))), ("short", F::N(num(need_wall - wall)))],
+        ));
     }
     if floor < need_floor - 0.05 {
-        out.push(t("app.hole.insert_floor", &[("floor", F::N(num(floor))), ("need", F::N(num(need_floor))), ("short", F::N(num(need_floor - floor)))]));
+        out.push(t(
+            "app.hole.insert_floor",
+            &[("floor", F::N(num(floor))), ("need", F::N(num(need_floor))), ("short", F::N(num(need_floor - floor)))],
+        ));
     }
     out
 }

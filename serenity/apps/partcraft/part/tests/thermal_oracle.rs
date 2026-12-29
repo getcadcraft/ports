@@ -3,6 +3,8 @@
 //! inputs (hostile ones too): `node tests/thermal_oracle.mjs <partcraft-0.16.0>/app > tests/data/thermal_oracle.json`.
 //! Long arrays are compared by their summary (count, NaN count, sum, weighted sum, min, max, first and last five).
 
+#![allow(clippy::unit_arg)]
+
 mod common;
 
 use cc_part::thermal as th;
@@ -193,11 +195,13 @@ fn heat_case(a: &Value, grid: &th::Grid) -> Result<Value, String> {
         })
         .collect();
     let spot = |s: &th::Spot| json!({"value": nj(s.value), "at": s.at.map_or(Value::Null, |p| arr(&p))});
-    Ok(json!({"k": nj(r.k * 1e-3 / 1e-3), "T": summ(&r.res.t), "iterations": r.res.iterations, "residual": nj(r.res.residual), "converged": r.res.converged,
+    Ok(
+        json!({"k": nj(r.k * 1e-3 / 1e-3), "T": summ(&r.res.t), "iterations": r.res.iterations, "residual": nj(r.res.residual), "converged": r.res.converged,
         "radiation": rad, "balance": {"items": arr(&b.items), "gen": nj(b.generation), "stored": nj(b.stored), "inflow": nj(b.inflow), "outflow": nj(b.outflow), "imbalance": nj(b.imbalance)},
         "frames": r.res.frames.iter().map(|f| summ(f)).collect::<Vec<_>>(), "times": arr(&r.res.times), "fixedNodes": summ(&usz(&r.res.fixed_nodes)), "nfree": r.res.nfree,
         "bcs": bcs, "fluxElem": summ(&r.flux.elem), "fluxNode": summ(&r.flux.node), "fluxMax": nj(r.flux.max), "fluxMaxElem": r.flux.max_elem,
-        "summary": {"minT": spot(&r.summary.min_t), "maxT": spot(&r.summary.max_t), "maxFlux": nj(r.summary.max_flux)}}))
+        "summary": {"minT": spot(&r.summary.min_t), "maxT": spot(&r.summary.max_t), "maxFlux": nj(r.summary.max_flux)}}),
+    )
 }
 
 #[test]
@@ -211,21 +215,25 @@ fn thermal_matches_the_js() {
         let a = &c["args"];
         let got: Result<Value, String> = match op {
             "hex" => Ok(hex_case(a)),
-            "stressCorrection" => th::stress_correction(a["type"].as_str().unwrap_or(""), f1(a.get("nu"))).map(|o| o.map_or(Value::Null, |v| arr(&v))),
+            "stressCorrection" => {
+                th::stress_correction(a["type"].as_str().unwrap_or(""), f1(a.get("nu"))).map(|o| o.map_or(Value::Null, |v| arr(&v)))
+            }
             "mesh" => Ok(mesh_case(a)),
             "heat" => heat_case(a, &grid_of(&a["grid"])),
             "loadvec" => {
                 let g = grid_of(&a["grid"]);
                 let m = th::voxel_mesh(&g, a["type"].as_str().unwrap_or(""), None);
                 let dt: Vec<f64> = (0..m.nn).map(|n| (n % 7) as f64 * 3.0 + 0.5).collect();
-                let scale: Option<Vec<f64>> = a["scaled"].as_bool().unwrap_or(false).then(|| (0..m.ne).map(|e| 0.5 + (e % 3) as f64 * 0.25).collect());
+                let scale: Option<Vec<f64>> =
+                    a["scaled"].as_bool().unwrap_or(false).then(|| (0..m.ne).map(|e| 0.5 + (e % 3) as f64 * 0.25).collect());
                 th::thermal_load_vector(&m, f1(a.get("E")), f1(a.get("nu")), f1(a.get("alpha")), &dt, scale.as_deref()).map(|v| summ(&v))
             }
             "material" => {
                 let m = &a["m"];
                 let mat = th::Material { density: f1(m.get("density")), k: of(m.get("k")), cp: of(m.get("cp")), alpha: of(m.get("alpha")) };
                 let o = &a["o"];
-                th::thermal_material(&mat, o["transient"].as_bool().unwrap_or(false), o["expansion"].as_bool().unwrap_or(false)).map(|(k, rc)| json!({"k": nj(k), "rc": nj(rc)}))
+                th::thermal_material(&mat, o["transient"].as_bool().unwrap_or(false), o["expansion"].as_bool().unwrap_or(false))
+                    .map(|(k, rc)| json!({"k": nj(k), "rc": nj(rc)}))
             }
             other => Err(format!("unknown op {other}")),
         };

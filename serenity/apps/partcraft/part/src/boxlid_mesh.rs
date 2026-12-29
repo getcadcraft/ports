@@ -30,7 +30,12 @@ pub fn rrect(l: f64, w: f64, r: f64, n: f64, cx: f64, cy: f64) -> Vec<[f64; 2]> 
     if !(r > 1e-9) {
         return vec![[cx - x, cy - y], [cx + x, cy - y], [cx + x, cy + y], [cx - x, cy + y]];
     }
-    let corners = [[x - r, y - r, 0.0], [-x + r, y - r, std::f64::consts::PI / 2.0], [-x + r, -y + r, std::f64::consts::PI], [x - r, -y + r, 1.5 * std::f64::consts::PI]];
+    let corners = [
+        [x - r, y - r, 0.0],
+        [-x + r, y - r, std::f64::consts::PI / 2.0],
+        [-x + r, -y + r, std::f64::consts::PI],
+        [x - r, -y + r, 1.5 * std::f64::consts::PI],
+    ];
     let mut p = Vec::new();
     for [ox, oy, a0] in corners {
         let mut i = 0.0;
@@ -81,7 +86,8 @@ pub fn ring_solid(l: f64, w: f64, r: f64, n: f64, profile: &[[f64; 2]]) -> Resul
             t0 += 6;
         }
     }
-    let build = |tri: &[u32]| Manifold::from_mesh(&cc_manifold::Mesh::new(3, pos.clone(), tri.to_vec())).map_err(|s| s.as_str().to_string());
+    let build =
+        |tri: &[u32]| Manifold::from_mesh(&cc_manifold::Mesh::new(3, pos.clone(), tri.to_vec())).map_err(|s| s.as_str().to_string());
     let solid = build(&tri)?;
     if solid.volume() < 0.0 {
         let mut t2 = tri.clone();
@@ -161,7 +167,11 @@ pub fn face_ring_of(positions: &[f64], indices: &[u32], tri_face: &[i32], faces:
     }
     let pt = |i: u32| -> V3 {
         let b = i as usize * 3;
-        [positions.get(b).copied().unwrap_or(f64::NAN), positions.get(b + 1).copied().unwrap_or(f64::NAN), positions.get(b + 2).copied().unwrap_or(f64::NAN)]
+        [
+            positions.get(b).copied().unwrap_or(f64::NAN),
+            positions.get(b + 1).copied().unwrap_or(f64::NAN),
+            positions.get(b + 2).copied().unwrap_or(f64::NAN),
+        ]
     };
     let flat = |i: u32| -> [f64; 2] {
         let w = v::sub(pt(i), fo);
@@ -174,8 +184,7 @@ pub fn face_ring_of(positions: &[f64], indices: &[u32], tri_face: &[i32], faces:
         let mut seen: HashMap<u32, usize> = HashMap::new();
         seen.insert(st, 0);
         let mut cur = st;
-        loop {
-            let Some(&at) = next_ix.get(&cur) else { break };
+        while let Some(&at) = next_ix.get(&cur) {
             let Some(vv) = next[at].1.pop() else { break };
             cur = vv;
             if let Some(&s) = seen.get(&cur) {
