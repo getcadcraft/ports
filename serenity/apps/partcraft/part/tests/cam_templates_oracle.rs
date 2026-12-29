@@ -29,12 +29,11 @@ fn resolve(a: &Value, fix: &Value) -> Value {
 }
 
 fn scenario(i: &Value, fix: &Value) -> Value {
-    let init: Vec<(String, String)> = jv::arr(i.get("init"))
-        .iter()
-        .map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string()))
-        .collect();
+    let init: Vec<(String, String)> =
+        jv::arr(i.get("init")).iter().map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string())).collect();
     let o = &i["opts"];
-    let mut st = MemoryStorage { items: init, limit: o.get("limit").and_then(Value::as_u64).map(|n| n as usize), off: jv::truthy(o.get("off")) };
+    let mut st =
+        MemoryStorage { items: init, limit: o.get("limit").and_then(Value::as_u64).map(|n| n as usize), off: jv::truthy(o.get("off")) };
     let mut res = Vec::new();
     for step in jv::arr(i.get("steps")) {
         let f = step[0].as_str().unwrap_or("");
@@ -89,11 +88,14 @@ fn cam_templates_matches_the_js() {
         "scenario" => Ok(scenario(i, &fix)),
         "tooBig" => {
             let mut big = fix["pk"].clone();
-            let ops: Vec<Value> = jv::arr(big.get("ops")).iter().map(|o| {
-                let mut o = o.clone();
-                jv::set(&mut o, "name", json!("n".repeat(2_621_440)));
-                o
-            }).collect();
+            let ops: Vec<Value> = jv::arr(big.get("ops"))
+                .iter()
+                .map(|o| {
+                    let mut o = o.clone();
+                    jv::set(&mut o, "name", json!("n".repeat(2_621_440)));
+                    o
+                })
+                .collect();
             jv::set(&mut big, "ops", Value::Array(ops));
             let mut st = MemoryStorage::default();
             Ok(match k::save_template("big", &big, Some(&mut st), false) {

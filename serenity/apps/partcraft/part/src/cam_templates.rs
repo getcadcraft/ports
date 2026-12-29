@@ -1,6 +1,6 @@
 //! cam-templates.js (0.17.0): Manufacture operations, or a whole setup, kept under a name for the next job. A template is
 //! `{name, packet}`: the packet of cam-copy with nothing picked on a part left in it. The browser's store is the [`Storage`]
-//! trait here (`getItem` / `setItem`); a store that is switched off or full answers `Err(())`, as the JS catches.
+//! trait here (`getItem` / `setItem`); a store that is switched off or full answers `Err(StoreError)`, as the JS catches.
 
 use crate::cam_copy::{packet_text, read_packet};
 use crate::i18n::t;
@@ -14,10 +14,14 @@ pub const TEMPLATE_MAX: usize = 100;
 /// A template file: a packet (2 MB) and its wrapping.
 pub const TEMPLATE_BYTES: usize = 2_621_440;
 
+/// A store that is switched off or full.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoreError;
+
 /// The browser's key/value store (`localStorage`).
 pub trait Storage {
-    fn get_item(&self, key: &str) -> Result<Option<String>, ()>;
-    fn set_item(&mut self, key: &str, value: &str) -> Result<(), ()>;
+    fn get_item(&self, key: &str) -> Result<Option<String>, StoreError>;
+    fn set_item(&mut self, key: &str, value: &str) -> Result<(), StoreError>;
 }
 
 /// A store in memory; `limit` is the most bytes (keys and values) it will hold, as a full browser store refuses.
@@ -29,19 +33,19 @@ pub struct MemoryStorage {
 }
 
 impl Storage for MemoryStorage {
-    fn get_item(&self, key: &str) -> Result<Option<String>, ()> {
+    fn get_item(&self, key: &str) -> Result<Option<String>, StoreError> {
         if self.off {
-            return Err(());
+            return Err(StoreError);
         }
         Ok(self.items.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))
     }
-    fn set_item(&mut self, key: &str, value: &str) -> Result<(), ()> {
+    fn set_item(&mut self, key: &str, value: &str) -> Result<(), StoreError> {
         if self.off {
-            return Err(());
+            return Err(StoreError);
         }
         let others: usize = self.items.iter().filter(|(k, _)| k != key).map(|(k, v)| k.len() + v.len()).sum();
         if self.limit.is_some_and(|l| others + key.len() + value.len() > l) {
-            return Err(());
+            return Err(StoreError);
         }
         match self.items.iter_mut().find(|(k, _)| k == key) {
             Some(e) => e.1 = value.to_string(),
@@ -149,7 +153,7 @@ pub fn open_store(storage: Option<&dyn Storage>) -> Opened {
     let Some(s) = storage else { return empty };
     let raw = match s.get_item(TEMPLATE_KEY) {
         Ok(r) => r,
-        Err(()) => return empty,
+        Err(StoreError) => return empty,
     };
     let Some(raw) = raw.filter(|r| !r.is_empty()) else { return empty };
     if let Some(j) = jv::parse(&raw) {
@@ -191,7 +195,8 @@ pub fn save_template(name: &str, packet: &Value, storage: Option<&mut dyn Storag
     if n.is_empty() {
         return Ok(Saved::no("name"));
     }
-    let ops = packet.get("ops").and_then(Value::as_array).ok_or_else(|| "Cannot read properties of undefined (reading 'length')".to_string())?;
+    let ops =
+        packet.get("ops").and_then(Value::as_array).ok_or_else(|| "Cannot read properties of undefined (reading 'length')".to_string())?;
     if ops.is_empty() {
         return Ok(Saved::no("empty"));
     }
