@@ -177,6 +177,7 @@ pub mod drawing_dims;
 pub mod drawing_dims_rows;
 pub mod drawing_ends;
 pub mod drawing_map;
+pub mod drawing_model;
 pub mod drawing_model_uses;
 pub mod drawing_units;
 pub mod emboss;
