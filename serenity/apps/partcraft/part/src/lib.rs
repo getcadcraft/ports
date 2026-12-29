@@ -84,6 +84,7 @@ pub mod bodies_rows;
 pub mod body_export;
 pub mod bom;
 pub mod boxlid;
+pub mod boxlid_caps_mesh;
 pub mod boxlid_mesh;
 pub mod boxlid_parts;
 pub mod boxlid_screw_mesh;
