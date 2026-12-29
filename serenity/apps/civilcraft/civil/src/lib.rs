@@ -80,6 +80,7 @@ pub mod parking;
 pub mod parking_apply;
 pub mod parking_regions;
 pub mod pipes;
+pub mod pit_geom;
 pub mod platform;
 pub mod point_controls;
 pub mod point_create;
