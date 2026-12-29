@@ -38,20 +38,6 @@ fn deq(got: &Value, want: &Value, at: &str) {
         (a, b) => assert_eq!(a, b, "{at}"),
     }
 }
-/// The 0.17 output node has `stretch_x/y/z` and `stretch_link` parameters (MW.1585) that `shading_nodes.rs` (0.16 node set,
-/// pinned by the older tests/shading_graph.rs oracle) does not have yet: the expected graph is compared without them.
-fn without_stretch(mut g: Value) -> Value {
-    if let Some(nodes) = g.get_mut("nodes").and_then(Value::as_array_mut) {
-        for n in nodes {
-            if let Some(p) = n.get_mut("params").and_then(Value::as_object_mut) {
-                for k in ["stretch_x", "stretch_y", "stretch_z", "stretch_link"] {
-                    p.remove(k);
-                }
-            }
-        }
-    }
-    g
-}
 fn tree(e: &XmlEl) -> Value {
     let attrs: Map<String, Value> = e.attrs.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
     json!({"name": e.name, "attrs": attrs, "children": e.children.iter().map(tree).collect::<Vec<_>>()})
@@ -82,7 +68,7 @@ fn reader_agrees_with_the_js() {
                 for (i, (m, w)) in r.materials.iter().zip(ms.iter()).enumerate() {
                     assert_eq!(m.name.as_deref(), w["name"].as_str(), "{k}/{i}: name");
                     assert_eq!(json!(m.notes), w["notes"], "{k}/{i}: notes");
-                    deq(&m.graph, &without_stretch(w["graph"].clone()), &format!("{k}/{i}"));
+                    deq(&m.graph, &w["graph"], &format!("{k}/{i}"));
                 }
                 assert_eq!(json!(r.notes), want["notes"], "{k}: notes");
             }

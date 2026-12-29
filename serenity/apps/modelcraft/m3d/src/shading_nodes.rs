@@ -191,6 +191,12 @@ fn build_defs() -> Vec<NodeDef> {
             p_enum("mapping", "uv", OPTS_MAPPING),
             p_float("width", 1.0, 0.001, 1000.0),
             p_float("height", 1.0, 0.001, 1000.0),
+            // MW.1585: the picture is this many times longer along each of the object's own axes (0.17; the JS also marks them
+            // `group: 'stretch'`, z `off` for the uv mapping, and `stretch_link` as `link: 'stretch'`: editor hints, not kept here)
+            p_float("stretch_x", 1.0, 0.1, 10.0),
+            p_float("stretch_y", 1.0, 0.1, 10.0),
+            p_float("stretch_z", 1.0, 0.1, 10.0),
+            p_bool("stretch_link", false),
             p_float("sharpness", 4.0, 1.0, 64.0),
             p_float("normal_strength", 1.0, 0.0, 8.0),
             p_float("displacement_scale", 0.02, 0.0, 10.0),
