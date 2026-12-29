@@ -640,8 +640,7 @@ pub fn rims(m: &Welded, tris: &[usize]) -> Vec<Vec<usize>> {
     let mut out = Vec::new();
     for e in 0..order.len() {
         let Some(start) = order.get(e).map(|o| o.0) else { break };
-        loop {
-            let Some(mut v) = order.get_mut(e).and_then(|o| o.1.pop()) else { break };
+        while let Some(mut v) = order.get_mut(e).and_then(|o| o.1.pop()) {
             let mut lp = vec![start];
             let mut guard = 0u32;
             while v != start && guard < 1_000_000 {
@@ -742,7 +741,8 @@ fn walls_about(w: &Plate, c: P2, reach: f64, tol: f64) -> (Vec<WallHit>, Vec<Wal
     (cyl, cone)
 }
 fn round_set(items: &[WallHit]) -> bool {
-    let set: HashSet<i64> = items.iter().map(|q| js::i64_of(js::trunc((q.ang + core::f64::consts::PI) / (core::f64::consts::PI / 6.0))) % 12).collect();
+    let set: HashSet<i64> =
+        items.iter().map(|q| js::i64_of(js::trunc((q.ang + core::f64::consts::PI) / (core::f64::consts::PI / 6.0))) % 12).collect();
     set.len() >= 9
 }
 
@@ -835,7 +835,8 @@ pub fn hole_at(w: &Plate, seed: &Seed, reach: f64, tol: f64) -> HoleWalls {
                 continue;
             }
             let set: HashSet<usize> = ids.iter().copied().collect();
-            let tris: Vec<WallHit> = cyl.iter().filter(|q| w.walls.get(q.t).is_some_and(|t| t.v.iter().all(|i| set.contains(i)))).copied().collect();
+            let tris: Vec<WallHit> =
+                cyl.iter().filter(|q| w.walls.get(q.t).is_some_and(|t| t.v.iter().all(|i| set.contains(i)))).copied().collect();
             if !round_set(&tris) {
                 continue;
             }
@@ -952,8 +953,20 @@ pub fn classify(w: &Plate, h: &HoleWalls, t: f64, tol: f64) -> R<Option<Hole>> {
     walls.sort_by(|a, b| (a.r - b.r).partial_cmp(&0.0).unwrap_or(core::cmp::Ordering::Equal));
     let Some(bore) = walls.first().cloned() else { return Ok(None) };
     let mut out = Hole {
-        kind: "simple", x: h.x, y: h.y, d: 2.0 * bore.r, spread: bore.spread, depth: 0.0, through: false, side: 0,
-        cbore_d: None, cbore_depth: None, csink_d: None, csink_angle: None, one_face: false, d_raw: None,
+        kind: "simple",
+        x: h.x,
+        y: h.y,
+        d: 2.0 * bore.r,
+        spread: bore.spread,
+        depth: 0.0,
+        through: false,
+        side: 0,
+        cbore_d: None,
+        cbore_depth: None,
+        csink_d: None,
+        csink_angle: None,
+        one_face: false,
+        d_raw: None,
     };
     let mut side: Option<i32> = None;
     if let Some(s) = &h.sink {
@@ -1119,7 +1132,12 @@ pub fn best_group(pts: &[P2], tol: f64) -> Option<Group> {
                 }
                 let ids: Vec<usize> = seen.iter().filter_map(|k| cells.get(k).copied()).collect();
                 let gr = Group {
-                    kind: "grid", ids, nx, ny, dx, dy,
+                    kind: "grid",
+                    ids,
+                    nx,
+                    ny,
+                    dx,
+                    dy,
                     origin: [p(o)[0] + i0 as f64 * dx, p(o)[1] + j0 as f64 * dy],
                     cells: seen.iter().map(|&(i, j)| [i - i0, j - j0]).collect(),
                     ..Group::default()
@@ -1182,7 +1200,17 @@ pub fn best_group(pts: &[P2], tol: f64) -> Option<Group> {
                     let slack = js::max(0.3 * DEG, tol / f.r * 1.5);
                     let full = (0..m).all(|k| (gap(k) - 2.0 * core::f64::consts::PI / m as f64).abs() <= slack);
                     if full {
-                        let gr = Group { kind: "circle", ids: on.iter().map(|q| q.0).collect(), cx: f.x, cy: f.y, r: f.r, start: on[0].1, count: m, angle: 360.0, ..Group::default() };
+                        let gr = Group {
+                            kind: "circle",
+                            ids: on.iter().map(|q| q.0).collect(),
+                            cx: f.x,
+                            cy: f.y,
+                            r: f.r,
+                            start: on[0].1,
+                            count: m,
+                            angle: 360.0,
+                            ..Group::default()
+                        };
                         offer(gr, 1.5);
                         continue;
                     }
@@ -1200,7 +1228,17 @@ pub fn best_group(pts: &[P2], tol: f64) -> Option<Group> {
                         }
                         if k + 1 >= 4 {
                             let ids: Vec<usize> = (0..=k).map(|i| on.get((s + i) % m).map_or(0, |e| e.0)).collect();
-                            let gr = Group { kind: "circle", ids, cx: f.x, cy: f.y, r: f.r, start: on.get(s).map_or(0.0, |e| e.1), count: k + 1, angle: k as f64 * gp / DEG, ..Group::default() };
+                            let gr = Group {
+                                kind: "circle",
+                                ids,
+                                cx: f.x,
+                                cy: f.y,
+                                r: f.r,
+                                start: on.get(s).map_or(0.0, |e| e.1),
+                                count: k + 1,
+                                angle: k as f64 * gp / DEG,
+                                ..Group::default()
+                            };
                             offer(gr, 1.0);
                         }
                     }
@@ -1269,7 +1307,7 @@ pub fn group_holes(holes: &mut [Hole], tol: f64, size: f64) -> Vec<HoleGroup> {
             groups.push(HoleGroup { group: Group { kind: "single", ..Group::default() }, holes: vec![h] });
         }
     }
-    groups.sort_by(|a, b| b.holes.len().cmp(&a.holes.len()));
+    groups.sort_by_key(|g| std::cmp::Reverse(g.holes.len()));
     groups
 }
 
@@ -1416,7 +1454,8 @@ pub fn read_plate(positions: &[f64], indices: &[u32], surfs: Option<&[Surf]>) ->
     }
     let mut residual = Vec::new();
     for f in [&ups[0], &downs[0]] {
-        let ws: Vec<f64> = f.tris.iter().flat_map(|&t| m.tris.get(t).map_or([0usize; 3], |t| t.v)).map(|i| vec::dot(g(&m.p, i), n)).collect();
+        let ws: Vec<f64> =
+            f.tris.iter().flat_map(|&t| m.tris.get(t).map_or([0usize; 3], |t| t.v)).map(|i| vec::dot(g(&m.p, i), n)).collect();
         let md = median(&ws);
         for w in &ws {
             residual.push((w - md).abs());
@@ -1441,7 +1480,8 @@ pub fn read_plate(positions: &[f64], indices: &[u32], surfs: Option<&[Surf]>) ->
     let tw = if scan { js::max(0.02, 4.8 * noise) } else { 0.004 };
     let w: Vec<f64> = m.p.iter().map(|p| vec::dot(*p, n)).collect();
     let face_level = |lv: &Level| -> f64 {
-        let mids: Vec<f64> = lv.tris.iter().map(|&t| m.tris.get(t).map_or(0.0, |t| (g(&w, t.v[0]) + g(&w, t.v[1]) + g(&w, t.v[2])) / 3.0)).collect();
+        let mids: Vec<f64> =
+            lv.tris.iter().map(|&t| m.tris.get(t).map_or(0.0, |t| (g(&w, t.v[0]) + g(&w, t.v[1]) + g(&w, t.v[2])) / 3.0)).collect();
         let md = median(&mids);
         if !scan {
             return md;
@@ -1472,7 +1512,8 @@ pub fn read_plate(positions: &[f64], indices: &[u32], surfs: Option<&[Surf]>) ->
     }
 
     let f = vec::frame_for(n, vec::mul(n, w_bot));
-    let u0: Vec<V3> = m.p.iter().map(|p| [vec::dot(vec::sub(*p, f.o), f.x), vec::dot(vec::sub(*p, f.o), f.y), vec::dot(*p, n) - w_bot]).collect();
+    let u0: Vec<V3> =
+        m.p.iter().map(|p| [vec::dot(vec::sub(*p, f.o), f.x), vec::dot(vec::sub(*p, f.o), f.y), vec::dot(*p, n) - w_bot]).collect();
     let on_face = |level: f64| -> Vec<usize> {
         (0..m.tris.len()).filter(|&ti| m.tris[ti].v.iter().all(|&i| (g(&u0, i)[2] - level).abs() <= tw)).collect()
     };
@@ -1554,7 +1595,8 @@ pub fn read_plate(positions: &[f64], indices: &[u32], surfs: Option<&[Surf]>) ->
     }
     let mut holes: Vec<Hole> = Vec::new();
     for (si, s) in seeds.iter().enumerate() {
-        let others: Vec<f64> = seeds.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, q)| hyp(q.x - s.x, q.y - s.y) - q.rmax).collect();
+        let others: Vec<f64> =
+            seeds.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, q)| hyp(q.x - s.x, q.y - s.y) - q.rmax).collect();
         let mut lim = js::min(s.rmax * 3.0 + 1.0, dist_to_loop(&[s.x, s.y], &outer.pts) - 2.0 * tol);
         for d in &others {
             lim = js::min(lim, d - 2.0 * tol);
@@ -1568,8 +1610,20 @@ pub fn read_plate(positions: &[f64], indices: &[u32], surfs: Option<&[Surf]>) ->
                     continue;
                 }
                 Hole {
-                    kind: "simple", x: s.x, y: s.y, d: 2.0 * s.r, spread: 0.0, depth: t, through: true, side: 1,
-                    cbore_d: None, cbore_depth: None, csink_d: None, csink_angle: None, one_face: true, d_raw: None,
+                    kind: "simple",
+                    x: s.x,
+                    y: s.y,
+                    d: 2.0 * s.r,
+                    spread: 0.0,
+                    depth: t,
+                    through: true,
+                    side: 1,
+                    cbore_d: None,
+                    cbore_depth: None,
+                    csink_d: None,
+                    csink_angle: None,
+                    one_face: true,
+                    d_raw: None,
                 }
             }
         };
@@ -1689,12 +1743,30 @@ pub fn read_plate(positions: &[f64], indices: &[u32], surfs: Option<&[Surf]>) ->
     let volume = shape_volume(&shape);
     let denom = js::max(1e-9, outline_area - open_area);
     Ok(PlateRead {
-        exact, scan, noise, tol, closed: m.closed,
+        exact,
+        scan,
+        noise,
+        tol,
+        closed: m.closed,
         coverage: [tidy(areas[0] / denom, 3), tidy(areas[1] / denom, 3)],
-        n, frame: f, base: w_bot, theta, thickness: shape.t, raw_thickness: t,
+        n,
+        frame: f,
+        base: w_bot,
+        theta,
+        thickness: shape.t,
+        raw_thickness: t,
         raw_holes: holes.iter().map(|h| (h.d, h.depth)).collect(),
-        size: shape.size, mid: shape.mid, loops: shape.loops, holes: shape.holes, groups, rounding, volume,
-        mesh_volume: m.volume, mesh_triangles: m.tris.len(), mesh_size: m.size, points: m.p,
+        size: shape.size,
+        mid: shape.mid,
+        loops: shape.loops,
+        holes: shape.holes,
+        groups,
+        rounding,
+        volume,
+        mesh_volume: m.volume,
+        mesh_triangles: m.tris.len(),
+        mesh_size: m.size,
+        points: m.p,
     })
 }
 fn g_lv(l: &[Level]) -> Vec<usize> {
@@ -1756,7 +1828,13 @@ pub fn regularize(loops: &[RawLoop], holes: &[Hole], theta: f64, t: f64, rr: &Ro
         for p in outer.pieces.iter().filter(|p| !p.arc) {
             let [dx, dy] = turn(p.f.dx, p.f.dy);
             let [x, y] = turn(p.f.x, p.f.y);
-            let k: i32 = if dx.abs() > 0.9999 { 1 } else if dy.abs() > 0.9999 { 0 } else { -1 };
+            let k: i32 = if dx.abs() > 0.9999 {
+                1
+            } else if dy.abs() > 0.9999 {
+                0
+            } else {
+                -1
+            };
             if k < 0 {
                 continue;
             }
@@ -1813,7 +1891,17 @@ pub fn regularize(loops: &[RawLoop], holes: &[Hole], theta: f64, t: f64, rr: &Ro
                 pieces.push(RPiece { arc: false, x, y, dx, dy, from, to: end, ..RPiece::default() });
             } else {
                 let [x, y] = local(p.f.x, p.f.y);
-                pieces.push(RPiece { arc: true, x, y, r: p.f.r, ccw: p.f.sweep > 0.0, from, to: end, pts: p.pts.iter().map(|q| local(q[0], q[1])).collect(), ..RPiece::default() });
+                pieces.push(RPiece {
+                    arc: true,
+                    x,
+                    y,
+                    r: p.f.r,
+                    ccw: p.f.sweep > 0.0,
+                    from,
+                    to: end,
+                    pts: p.pts.iter().map(|q| local(q[0], q[1])).collect(),
+                    ..RPiece::default()
+                });
             }
         }
         let np = pieces.len();
@@ -1916,7 +2004,8 @@ pub fn join(mut pieces: Vec<RPiece>, tol: f64) -> R<Vec<RPiece>> {
         }
         let ls: Vec<RPiece> = [(i + n - 1) % n, (i + 1) % n].iter().map(|&k| pieces[k].clone()).filter(|p| !p.arc).collect();
         let a = &mut pieces[i];
-        let tan: Vec<&RPiece> = ls.iter().filter(|l| (((a.x - l.x) * -l.dy + (a.y - l.y) * l.dx).abs() - a.r).abs() <= slack(a.r)).collect();
+        let tan: Vec<&RPiece> =
+            ls.iter().filter(|l| (((a.x - l.x) * -l.dy + (a.y - l.y) * l.dx).abs() - a.r).abs() <= slack(a.r)).collect();
         for l in tan {
             let h = (a.x - l.x) * -l.dy + (a.y - l.y) * l.dx;
             let want = js::sign(h) * a.r;

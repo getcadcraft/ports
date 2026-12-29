@@ -18,10 +18,16 @@ fn f64s(v: &Value) -> Vec<f64> {
     v.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
 }
 fn p2s(v: &Value) -> Vec<[f64; 2]> {
-    v.as_array().map(|a| a.iter().map(|p| {
-        let x = f64s(p);
-        [x.first().copied().unwrap_or(0.0), x.get(1).copied().unwrap_or(0.0)]
-    }).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|p| {
+                    let x = f64s(p);
+                    [x.first().copied().unwrap_or(0.0), x.get(1).copied().unwrap_or(0.0)]
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 fn v3(v: &Value) -> [f64; 3] {
     let x = f64s(v);

@@ -7,7 +7,7 @@
 use crate::boxlid_parts::*;
 use crate::hardware::{Problem, screw};
 use crate::readers as rd;
-use crate::{jv, js, re};
+use crate::{js, jv, re};
 use serde_json::Value;
 use std::f64::consts::PI;
 
@@ -29,11 +29,34 @@ pub fn boxlid_defaults(mode: &str) -> Value {
     let x = jv::num;
     jv::obj(vec![
         ("mode", if mode == "opening" { "opening" } else { "sizes" }.into()),
-        ("plane", jv::obj(vec![("kind", "base".into()), ("name", "top".into())])), ("at", jv::nums(&[0.0, 0.0])), ("angle", x(0.0)),
-        ("length", x(80.0)), ("width", x(50.0)), ("height", x(30.0)), ("wall", x(2.0)), ("floor", x(2.0)), ("radius", x(4.0)), ("faces", Value::Array(vec![])),
-        ("style", "plug".into()), ("thick", x(2.0)), ("depth", x(4.0)), ("clearance", x(0.2)), ("gap", x(10.0)),
-        ("posts", x(0.0)), ("postD", x(7.0)), ("postScrew", "M3".into()), ("postHole", "tap".into()), ("postHoleD", x(2.5)), ("postDepth", x(10.0)), ("lidHole", "plain".into()),
-        ("mounts", Value::Array(vec![])), ("mountH", x(5.0)), ("mountD", x(6.0)), ("mountHole", "tap".into()), ("mountHoleD", x(2.5)), ("mountDepth", x(4.0)),
+        ("plane", jv::obj(vec![("kind", "base".into()), ("name", "top".into())])),
+        ("at", jv::nums(&[0.0, 0.0])),
+        ("angle", x(0.0)),
+        ("length", x(80.0)),
+        ("width", x(50.0)),
+        ("height", x(30.0)),
+        ("wall", x(2.0)),
+        ("floor", x(2.0)),
+        ("radius", x(4.0)),
+        ("faces", Value::Array(vec![])),
+        ("style", "plug".into()),
+        ("thick", x(2.0)),
+        ("depth", x(4.0)),
+        ("clearance", x(0.2)),
+        ("gap", x(10.0)),
+        ("posts", x(0.0)),
+        ("postD", x(7.0)),
+        ("postScrew", "M3".into()),
+        ("postHole", "tap".into()),
+        ("postHoleD", x(2.5)),
+        ("postDepth", x(10.0)),
+        ("lidHole", "plain".into()),
+        ("mounts", Value::Array(vec![])),
+        ("mountH", x(5.0)),
+        ("mountD", x(6.0)),
+        ("mountHole", "tap".into()),
+        ("mountHoleD", x(2.5)),
+        ("mountDepth", x(4.0)),
     ])
 }
 
@@ -112,7 +135,14 @@ pub fn boxlid_problem(f: &Value) -> Option<Problem> {
     if opening {
         return None;
     }
-    if !(pos(n(f, "length")) && pos(n(f, "width")) && pos(n(f, "height")) && pos(n(f, "wall")) && pos(n(f, "floor")) && n(f, "radius").is_finite() && n(f, "radius") >= 0.0) {
+    if !(pos(n(f, "length"))
+        && pos(n(f, "width"))
+        && pos(n(f, "height"))
+        && pos(n(f, "wall"))
+        && pos(n(f, "floor"))
+        && n(f, "radius").is_finite()
+        && n(f, "radius") >= 0.0)
+    {
         return Some(pb("boxlid.err.positive"));
     }
     let short = js::min(n(f, "length"), n(f, "width"));
@@ -180,7 +210,10 @@ pub fn notch_fields_ok(f: &Value) -> bool {
 /// `screwFieldsOk(f)`: the screw fields hold usable numbers.
 pub fn screw_fields_ok(f: &Value) -> bool {
     let posn = |k: &str| f.get(k).is_none() || jv::finite(f.get(k)).is_some_and(|v| v > 0.0);
-    posn("pitch") && posn("threadDepth") && posn("turns") && posn("ringWall")
+    posn("pitch")
+        && posn("threadDepth")
+        && posn("turns")
+        && posn("ringWall")
         && (f.get("grip").is_none() || BOXLID_GRIPS.iter().any(|g| jv::is_str(f.get("grip"), g)))
         && (f.get("flats").is_none() || jv::int(f.get("flats")).is_some_and(|v| v >= 3.0 && v <= 24.0))
         && (f.get("ring").is_none() || matches!(f.get("ring"), Some(Value::Bool(_))))
@@ -287,7 +320,10 @@ pub fn post_problem(f: &Value) -> Option<Problem> {
     }
     let m_ok = match mounts_json {
         None | Some(Value::Null) => true,
-        Some(Value::Array(a)) => !(a.len() == 1 || a.len() > 6) && a.iter().all(|q| jv::as_arr(Some(q)).is_some_and(|p| p.len() == 2 && p.iter().all(|v| jv::finite(Some(v)).is_some()))),
+        Some(Value::Array(a)) => {
+            !(a.len() == 1 || a.len() > 6)
+                && a.iter().all(|q| jv::as_arr(Some(q)).is_some_and(|p| p.len() == 2 && p.iter().all(|v| jv::finite(Some(v)).is_some())))
+        }
         Some(_) => false,
     };
     if !m_ok {
@@ -306,7 +342,13 @@ pub fn post_problem(f: &Value) -> Option<Problem> {
         if n(f, "postD") > js::min(in_l, in_w) {
             return Some(pv("boxlid.err.post_wide", vec![("max", p6(js::min(in_l, in_w)))]));
         }
-        let need = if n_posts >= 8 { [3.0, 3.0] } else if n_posts >= 6 { [3.0, 2.0] } else { [2.0, 2.0] };
+        let need = if n_posts >= 8 {
+            [3.0, 3.0]
+        } else if n_posts >= 6 {
+            [3.0, 2.0]
+        } else {
+            [2.0, 2.0]
+        };
         if need[0] * n(f, "postD") >= in_l || need[1] * n(f, "postD") >= in_w {
             return Some(pb("boxlid.err.posts_meet"));
         }
@@ -321,7 +363,10 @@ pub fn post_problem(f: &Value) -> Option<Problem> {
             let head = 2.0 * sc.d;
             let cone = (head - sc.clear) / 2.0;
             if head / 2.0 > n(f, "wall") + n(f, "postD") / 2.0 || cone >= n(f, "thick") {
-                return Some(pv("boxlid.err.countersink", vec![("max", p6(js::min(2.0 * (n(f, "wall") + n(f, "postD") / 2.0), sc.clear + 2.0 * n(f, "thick"))))]));
+                return Some(pv(
+                    "boxlid.err.countersink",
+                    vec![("max", p6(js::min(2.0 * (n(f, "wall") + n(f, "postD") / 2.0), sc.clear + 2.0 * n(f, "thick"))))],
+                ));
             }
         }
     }
@@ -342,7 +387,8 @@ pub fn post_problem(f: &Value) -> Option<Problem> {
             return Some(pv("boxlid.err.mount_hole", vec![("max", f.get("mountD").cloned().unwrap_or(Value::Null))]));
         }
         let r = n(f, "mountD") / 2.0;
-        let pts: Vec<[f64; 2]> = m.iter().map(|q| [jv::as_num(q.get(0)).unwrap_or(f64::NAN), jv::as_num(q.get(1)).unwrap_or(f64::NAN)]).collect();
+        let pts: Vec<[f64; 2]> =
+            m.iter().map(|q| [jv::as_num(q.get(0)).unwrap_or(f64::NAN), jv::as_num(q.get(1)).unwrap_or(f64::NAN)]).collect();
         let centres = post_centres(f);
         for (i, [mx, my]) in pts.iter().enumerate() {
             if *mx < r || *my < r || *mx > in_l - r || *my > in_w - r {
@@ -356,13 +402,31 @@ pub fn post_problem(f: &Value) -> Option<Problem> {
             for [px, py] in &centres {
                 let (qx, qy, pr) = (px + in_l / 2.0, py + in_w / 2.0, n(f, "postD") / 2.0);
                 let mut d = js::hypot2(mx - qx, my - qy) - pr;
-                let sx = if px.abs() < 1e-9 { 0.0 } else if *px > 0.0 { 1.0 } else { -1.0 };
-                let sy = if py.abs() < 1e-9 { 0.0 } else if *py > 0.0 { 1.0 } else { -1.0 };
+                let sx = if px.abs() < 1e-9 {
+                    0.0
+                } else if *px > 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let sy = if py.abs() < 1e-9 {
+                    0.0
+                } else if *py > 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                };
                 if sx != 0.0 {
-                    d = js::min(d, dist_to_rect(*mx, *my, if sx > 0.0 { qx } else { 0.0 }, if sx > 0.0 { in_l } else { qx }, qy - pr, qy + pr));
+                    d = js::min(
+                        d,
+                        dist_to_rect(*mx, *my, if sx > 0.0 { qx } else { 0.0 }, if sx > 0.0 { in_l } else { qx }, qy - pr, qy + pr),
+                    );
                 }
                 if sy != 0.0 {
-                    d = js::min(d, dist_to_rect(*mx, *my, qx - pr, qx + pr, if sy > 0.0 { qy } else { 0.0 }, if sy > 0.0 { in_w } else { qy }));
+                    d = js::min(
+                        d,
+                        dist_to_rect(*mx, *my, qx - pr, qx + pr, if sy > 0.0 { qy } else { 0.0 }, if sy > 0.0 { in_w } else { qy }),
+                    );
                 }
                 if d < r {
                     return Some(pv("boxlid.err.mount_meet_post", vec![("n", x(i as f64 + 1.0))]));
@@ -425,7 +489,11 @@ pub fn boxlid_facts(f: &Value) -> Value {
             &mut fa,
             "stack",
             jv::obj(vec![
-                ("depth", x(sd)), ("gap", x(sg)), ("rim", x(STACK_RIM)), ("inset", x(inset)), ("foot", jv::nums(&[l - 2.0 * inset, w - 2.0 * inset])),
+                ("depth", x(sd)),
+                ("gap", x(sg)),
+                ("rim", x(STACK_RIM)),
+                ("inset", x(inset)),
+                ("foot", jv::nums(&[l - 2.0 * inset, w - 2.0 * inset])),
                 ("tray", jv::nums(&[l - 2.0 * STACK_RIM, w - 2.0 * STACK_RIM])),
             ]),
         );
@@ -437,15 +505,28 @@ pub fn boxlid_facts(f: &Value) -> Value {
 
 /// `baseFacts(f)`.
 pub fn base_facts(f: &Value) -> Value {
-    let (l, w, h, wall, fl, r, t, d, c) =
-        (n(f, "length"), n(f, "width"), n(f, "height"), n(f, "wall"), n(f, "floor"), n(f, "radius"), n(f, "thick"), n(f, "depth"), n(f, "clearance"));
+    let (l, w, h, wall, fl, r, t, d, c) = (
+        n(f, "length"),
+        n(f, "width"),
+        n(f, "height"),
+        n(f, "wall"),
+        n(f, "floor"),
+        n(f, "radius"),
+        n(f, "thick"),
+        n(f, "depth"),
+        n(f, "clearance"),
+    );
     let rin = js::max(r - wall, 0.0);
     let bx = rounded_area(l, w, r) * h - rounded_area(l - 2.0 * wall, w - 2.0 * wall, rin) * (h - fl);
     let open = [l - 2.0 * wall, w - 2.0 * wall];
     let (step_l, step_w, step_r) = (open[0] - 2.0 * c, open[1] - 2.0 * c, js::max(rin - c, 0.0));
     let ring = |lx: f64, wx: f64, rx: f64| -> f64 {
         let (il, iw) = (lx - 2.0 * wall, wx - 2.0 * wall);
-        if il > 0.0 && iw > 0.0 { rounded_area(lx, wx, rx) - rounded_area(il, iw, js::max(rx - wall, 0.0)) } else { rounded_area(lx, wx, rx) }
+        if il > 0.0 && iw > 0.0 {
+            rounded_area(lx, wx, rx) - rounded_area(il, iw, js::max(rx - wall, 0.0))
+        } else {
+            rounded_area(lx, wx, rx)
+        }
     };
     let mounts_n = mounts_len(f);
     let st = style(f);
@@ -459,34 +540,68 @@ pub fn base_facts(f: &Value) -> Value {
         let pl = [l + 2.0 * out, w + 2.0 * out];
         let lid_v = offset_area(l, w, r, out) * (t + d) - offset_area(l, w, r, c) * d + bead_volume(l, w, r, c, b);
         return jv::obj(vec![
-            ("posts", x(posts)), ("mounts", x(mounts_n)), ("screwUpTo", x(if or0(n(f, "posts")) > 0 { t + n(f, "postDepth") } else { 0.0 })),
-            ("box", x(bx - bead_volume(l, w, r, 0.0, b) - seal_groove(f, None))), ("lid", x(lid_v)), ("opening", jv::nums(&open)), ("step", jv::nums(&[0.0, 0.0])),
-            ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])), ("groove", x(0.0)), ("plate", jv::nums(&pl)), ("snap", snap_facts(f)),
+            ("posts", x(posts)),
+            ("mounts", x(mounts_n)),
+            ("screwUpTo", x(if or0(n(f, "posts")) > 0 { t + n(f, "postDepth") } else { 0.0 })),
+            ("box", x(bx - bead_volume(l, w, r, 0.0, b) - seal_groove(f, None))),
+            ("lid", x(lid_v)),
+            ("opening", jv::nums(&open)),
+            ("step", jv::nums(&[0.0, 0.0])),
+            ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])),
+            ("groove", x(0.0)),
+            ("plate", jv::nums(&pl)),
+            ("snap", snap_facts(f)),
         ]);
     }
     if st == "slide" {
         let s = slide_facts(f);
         return jv::obj(vec![
-            ("posts", x(0.0)), ("mounts", x(mounts_n)), ("screwUpTo", x(0.0)), ("box", x(f64::NAN)), ("lid", x(f64::NAN)), ("opening", jv::nums(&open)),
-            ("step", jv::nums(&[0.0, 0.0])), ("skirtInside", jv::nums(&[0.0, 0.0])), ("groove", s["groove"].clone()), ("plate", s["plate"].clone()), ("slide", s),
+            ("posts", x(0.0)),
+            ("mounts", x(mounts_n)),
+            ("screwUpTo", x(0.0)),
+            ("box", x(f64::NAN)),
+            ("lid", x(f64::NAN)),
+            ("opening", jv::nums(&open)),
+            ("step", jv::nums(&[0.0, 0.0])),
+            ("skirtInside", jv::nums(&[0.0, 0.0])),
+            ("groove", s["groove"].clone()),
+            ("plate", s["plate"].clone()),
+            ("slide", s),
         ]);
     }
     if st == "slideover" {
         let s = slide_over_facts(f);
         let sw = n(&s, "skirtWall");
         let hk = h + c - n(&s, "skirtFoot");
-        let pl = [s["plate"].get(0).and_then(Value::as_f64).unwrap_or(f64::NAN), s["plate"].get(1).and_then(Value::as_f64).unwrap_or(f64::NAN)];
+        let pl =
+            [s["plate"].get(0).and_then(Value::as_f64).unwrap_or(f64::NAN), s["plate"].get(1).and_then(Value::as_f64).unwrap_or(f64::NAN)];
         let lid_v = pl[0] * pl[1] * t + 2.0 * sw * pl[0] * hk + sw * (w + 2.0 * c) * hk + 2.0 * (l - wall) * n(&s, "railArea");
         return jv::obj(vec![
-            ("posts", x(0.0)), ("mounts", x(mounts_n)), ("screwUpTo", x(0.0)),
-            ("box", x(bx - 2.0 * n(&s, "groove") * (n(&s, "mouth") - n(&s, "groove")) * (l - wall))), ("lid", x(lid_v)), ("opening", jv::nums(&open)),
-            ("step", jv::nums(&[0.0, 0.0])), ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])), ("groove", s["groove"].clone()), ("plate", s["plate"].clone()), ("over", s),
+            ("posts", x(0.0)),
+            ("mounts", x(mounts_n)),
+            ("screwUpTo", x(0.0)),
+            ("box", x(bx - 2.0 * n(&s, "groove") * (n(&s, "mouth") - n(&s, "groove")) * (l - wall))),
+            ("lid", x(lid_v)),
+            ("opening", jv::nums(&open)),
+            ("step", jv::nums(&[0.0, 0.0])),
+            ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])),
+            ("groove", s["groove"].clone()),
+            ("plate", s["plate"].clone()),
+            ("over", s),
         ]);
     }
     if cap_style(f) {
         return jv::obj(vec![
-            ("posts", x(0.0)), ("mounts", x(0.0)), ("screwUpTo", x(0.0)), ("box", x(f64::NAN)), ("lid", x(f64::NAN)), ("opening", jv::nums(&open)),
-            ("step", jv::nums(&[0.0, 0.0])), ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])), ("groove", x(0.0)), ("plate", jv::nums(&plate)),
+            ("posts", x(0.0)),
+            ("mounts", x(0.0)),
+            ("screwUpTo", x(0.0)),
+            ("box", x(f64::NAN)),
+            ("lid", x(f64::NAN)),
+            ("opening", jv::nums(&open)),
+            ("step", jv::nums(&[0.0, 0.0])),
+            ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])),
+            ("groove", x(0.0)),
+            ("plate", jv::nums(&plate)),
             ("cap", cap_facts(f).unwrap_or(Value::Null)),
         ]);
     }
@@ -506,24 +621,48 @@ pub fn base_facts(f: &Value) -> Value {
     }
     if st == "screw" && screw_problem(f).is_none() {
         if let Ok(sd) = screw_dims(f, (l - 2.0 * wall) / 2.0, wall, false) {
-            let rp = [sd["rPlug"].get(0).and_then(Value::as_f64).unwrap_or(f64::NAN), sd["rPlug"].get(1).and_then(Value::as_f64).unwrap_or(f64::NAN)];
+            let rp = [
+                sd["rPlug"].get(0).and_then(Value::as_f64).unwrap_or(f64::NAN),
+                sd["rPlug"].get(1).and_then(Value::as_f64).unwrap_or(f64::NAN),
+            ];
             let lid2 = rounded_area(l, w, r) * t + PI * rp[0].powi(2) * n(&sd, "lp");
             return jv::obj(vec![
-                ("posts", x(posts)), ("mounts", x(0.0)), ("screwUpTo", x(0.0)), ("box", x(bx - seal_groove(f, Some(&sd)))), ("lid", x(lid2)), ("opening", jv::nums(&open)),
-                ("step", jv::nums(&[2.0 * rp[1], 2.0 * rp[1]])), ("skirtInside", jv::nums(&[0.0, 0.0])), ("groove", x(0.0)), ("plate", jv::nums(&plate)),
+                ("posts", x(posts)),
+                ("mounts", x(0.0)),
+                ("screwUpTo", x(0.0)),
+                ("box", x(bx - seal_groove(f, Some(&sd)))),
+                ("lid", x(lid2)),
+                ("opening", jv::nums(&open)),
+                ("step", jv::nums(&[2.0 * rp[1], 2.0 * rp[1]])),
+                ("skirtInside", jv::nums(&[0.0, 0.0])),
+                ("groove", x(0.0)),
+                ("plate", jv::nums(&plate)),
                 (
                     "screw",
                     jv::obj(vec![
-                        ("form", SCREW_FORM.into()), ("pitch", sd["pitch"].clone()), ("depth", sd["depth"].clone()), ("where", sd["where"].clone()), ("plug", sd["lp"].clone()),
-                        ("hole", x(2.0 * n(&sd, "hole"))), ("major", x(2.0 * rp[1])), ("minor", x(2.0 * rp[0])),
+                        ("form", SCREW_FORM.into()),
+                        ("pitch", sd["pitch"].clone()),
+                        ("depth", sd["depth"].clone()),
+                        ("where", sd["where"].clone()),
+                        ("plug", sd["lp"].clone()),
+                        ("hole", x(2.0 * n(&sd, "hole"))),
+                        ("major", x(2.0 * rp[1])),
+                        ("minor", x(2.0 * rp[0])),
                     ]),
                 ),
             ]);
         }
     }
     jv::obj(vec![
-        ("posts", x(posts)), ("mounts", x(mounts_n)), ("screwUpTo", x(if posts > 0.0 { t + n(f, "postDepth") } else { 0.0 })), ("box", x(bx)), ("lid", x(lid)),
-        ("opening", jv::nums(&open)), ("step", jv::nums(&[step_l, step_w])), ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])), ("groove", x(wall + 2.0 * c)),
+        ("posts", x(posts)),
+        ("mounts", x(mounts_n)),
+        ("screwUpTo", x(if posts > 0.0 { t + n(f, "postDepth") } else { 0.0 })),
+        ("box", x(bx)),
+        ("lid", x(lid)),
+        ("opening", jv::nums(&open)),
+        ("step", jv::nums(&[step_l, step_w])),
+        ("skirtInside", jv::nums(&[l + 2.0 * c, w + 2.0 * c])),
+        ("groove", x(wall + 2.0 * c)),
         ("plate", jv::nums(&plate)),
     ])
 }
@@ -536,7 +675,9 @@ pub fn seal_groove(f: &Value, thread: Option<&Value>) -> f64 {
     let Ok(d) = seal_dims(f, &seal_room(f, n(f, "wall"), thread)) else { return 0.0 };
     let (l, w, r, wall, c) = (n(f, "length"), n(f, "width"), n(f, "radius"), n(f, "wall"), n(f, "clearance"));
     if jv::is_str(d.get("where"), "rim") {
-        return (offset_area(l, w, r, -(n(&d, "mid") - n(&d, "width") / 2.0)) - offset_area(l, w, r, -(n(&d, "mid") + n(&d, "width") / 2.0))) * n(&d, "depth");
+        return (offset_area(l, w, r, -(n(&d, "mid") - n(&d, "width") / 2.0))
+            - offset_area(l, w, r, -(n(&d, "mid") + n(&d, "width") / 2.0)))
+            * n(&d, "depth");
     }
     let (sl, sw) = (l - 2.0 * wall - 2.0 * c, w - 2.0 * wall - 2.0 * c);
     let sr = js::max(js::max(r - wall, 0.0) - c, 0.0);
@@ -551,7 +692,8 @@ pub fn ring_facts(f: &Value, thread: Option<&Value>) -> Option<Value> {
     let d = seal_dims(f, &seal_room(f, n(f, "wall"), thread)).ok()?;
     let (l, w, r, wall, c) = (n(f, "length"), n(f, "width"), n(f, "radius"), n(f, "wall"), n(f, "clearance"));
     let plug = jv::is_str(d.get("where"), "plug");
-    let (bl, bw, br) = if plug { (l - 2.0 * wall - 2.0 * c, w - 2.0 * wall - 2.0 * c, js::max(js::max(r - wall, 0.0) - c, 0.0)) } else { (l, w, r) };
+    let (bl, bw, br) =
+        if plug { (l - 2.0 * wall - 2.0 * c, w - 2.0 * wall - 2.0 * c, js::max(js::max(r - wall, 0.0) - c, 0.0)) } else { (l, w, r) };
     let [a, b] = ring_edges(&d);
     let m = (a + b) / 2.0;
     let rr = if br > 0.0 { js::max(br + m, 0.0) } else { 0.0 };
@@ -560,9 +702,16 @@ pub fn ring_facts(f: &Value, thread: Option<&Value>) -> Option<Value> {
     let proud = n(&g, "h") - n(&d, "depth");
     let squeeze = if plug { proud - c } else { proud };
     Some(jv::obj(vec![
-        ("where", d["where"].clone()), ("length", x(2.0 * (bl + bw + 4.0 * m) - (8.0 - 2.0 * PI) * rr)), ("middle", x(m)), ("across", x(b - a)), ("rise", x(rise)),
-        ("section", jv::nums(&[n(&g, "w"), n(&g, "h")])), ("volume", x((offset_area(bl, bw, br, b) - offset_area(bl, bw, br, a)) * rise)), ("squeeze", x(squeeze)),
-        ("share", x(100.0 * squeeze / n(&g, "h"))), ("proud", x(proud)),
+        ("where", d["where"].clone()),
+        ("length", x(2.0 * (bl + bw + 4.0 * m) - (8.0 - 2.0 * PI) * rr)),
+        ("middle", x(m)),
+        ("across", x(b - a)),
+        ("rise", x(rise)),
+        ("section", jv::nums(&[n(&g, "w"), n(&g, "h")])),
+        ("volume", x((offset_area(bl, bw, br, b) - offset_area(bl, bw, br, a)) * rise)),
+        ("squeeze", x(squeeze)),
+        ("share", x(100.0 * squeeze / n(&g, "h"))),
+        ("proud", x(proud)),
     ]))
 }
 
@@ -584,7 +733,8 @@ pub fn read_boxlid(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), String> 
 pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg> {
     let gname = js::str_of(g.get("name"));
     let need = |ok: bool, key: &'static str| if ok { Ok(()) } else { Err(Msg(key, vec![("name", gname.clone())])) };
-    let num = |v: Option<&Value>, lo: f64, hi: f64| matches!(v, Some(Value::Number(_))) && jv::finite(v).is_some_and(|q| q >= lo && q <= hi);
+    let num =
+        |v: Option<&Value>, lo: f64, hi: f64| matches!(v, Some(Value::Number(_))) && jv::finite(v).is_some_and(|q| q >= lo && q <= hi);
     let num_u = |v: Option<&Value>, lo: f64, hi: f64| v.is_none() || num(v, lo, hi);
     let mode = jv::s(f, "mode");
     let st = jv::s(f, "style");
@@ -603,13 +753,22 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
         need(num(f.get(k), 1e-6, 1e6), "boxlid.file.bad.size")?;
     }
     need(
-        num(f.get("radius"), 0.0, 1e6) && num(f.get("thick"), 1e-6, 1e5) && num(f.get("depth"), 1e-6, 1e5) && num(f.get("clearance"), 0.0, 100.0) && num(f.get("gap"), 0.0, 1e6),
+        num(f.get("radius"), 0.0, 1e6)
+            && num(f.get("thick"), 1e-6, 1e5)
+            && num(f.get("depth"), 1e-6, 1e5)
+            && num(f.get("clearance"), 0.0, 100.0)
+            && num(f.get("gap"), 0.0, 1e6),
         "boxlid.file.bad.size",
     )?;
     let faces = jv::as_arr(f.get("faces"));
     need(
         faces.is_some_and(|a| {
-            a.len() <= 1 && a.iter().all(|r| jv::truthy(Some(r)) && rd::good_name(r.get("name")) && re::name_features(jv::s(r, "name")).iter().all(|x| c.ids.contains(x)))
+            a.len() <= 1
+                && a.iter().all(|r| {
+                    jv::truthy(Some(r))
+                        && rd::good_name(r.get("name"))
+                        && re::name_features(jv::s(r, "name")).iter().all(|x| c.ids.contains(x))
+                })
         }),
         "boxlid.file.bad.rim",
     )?;
@@ -625,7 +784,9 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
         need(screw_fields_ok(&sx), "boxlid.file.bad.screw")?;
     } else {
         need(
-            SCREW_KEYS.iter().all(|k| f.get(*k).is_none() || (st == "screwcap" && SCREWCAP_KEYS.contains(k)) || (st == "bayonet" && BAYONET_KEYS.contains(k))),
+            SCREW_KEYS.iter().all(|k| {
+                f.get(*k).is_none() || (st == "screwcap" && SCREWCAP_KEYS.contains(k)) || (st == "bayonet" && BAYONET_KEYS.contains(k))
+            }),
             "boxlid.file.bad.screw",
         )?;
     }
@@ -656,7 +817,9 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
             && (cpn("grip").is_none() || BOXLID_GRIPS.iter().any(|gr| jv::is_str(cpn("grip"), gr)))
             && (cpn("flats").is_none() || jv::int(cpn("flats")).is_some_and(|v| v >= 3.0 && v <= 24.0))
             && notch_fields_ok(&cp)
-            && ["pitch", "threadDepth", "turns", "lugW", "lugH", "lugD", "tetherW", "tetherT"].iter().all(|k| cpn(k).is_none() || num(cpn(k), 1e-6, 1e5))
+            && ["pitch", "threadDepth", "turns", "lugW", "lugH", "lugD", "tetherW", "tetherT"]
+                .iter()
+                .all(|k| cpn(k).is_none() || num(cpn(k), 1e-6, 1e5))
             && (cpn("tetherLen").is_none() || num(cpn("tetherLen"), 0.0, 1e5)),
         "boxlid.file.bad.cap",
     )?;
@@ -698,10 +861,23 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
             jv::set(&mut cl, k, v.clone());
         }
     }
-    need(closure_fields_ok(&cl) && (f.get("seal").is_none() || (jv::is_true(f.get("seal")) && SEAL_STYLES.contains(&st))), "boxlid.file.bad.closure")?;
-    let all_closure: Vec<&str> = SNAP_KEYS.iter().chain(SLIDE_KEYS.iter()).chain(SEAL_KEYS.iter()).chain(LATCH_KEYS.iter()).chain(STACK_KEYS.iter()).copied().collect();
+    need(
+        closure_fields_ok(&cl) && (f.get("seal").is_none() || (jv::is_true(f.get("seal")) && SEAL_STYLES.contains(&st))),
+        "boxlid.file.bad.closure",
+    )?;
+    let all_closure: Vec<&str> = SNAP_KEYS
+        .iter()
+        .chain(SLIDE_KEYS.iter())
+        .chain(SEAL_KEYS.iter())
+        .chain(LATCH_KEYS.iter())
+        .chain(STACK_KEYS.iter())
+        .copied()
+        .collect();
     need(all_closure.iter().all(|k| f.get(*k).is_none() || carried.contains(k)), "boxlid.file.bad.closure")?;
-    need((f.get("latch").is_none() || jv::is_true(f.get("latch"))) && (f.get("stack").is_none() || jv::is_true(f.get("stack"))), "boxlid.file.bad.closure")?;
+    need(
+        (f.get("latch").is_none() || jv::is_true(f.get("latch"))) && (f.get("stack").is_none() || jv::is_true(f.get("stack"))),
+        "boxlid.file.bad.closure",
+    )?;
     for k in ["seal", "latch", "stack"].iter().copied().chain(all_closure.iter().copied()) {
         jv::del(g, k);
     }
@@ -720,14 +896,19 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
     let group_n = if jv::nullish(ce.get("lidGroup")) { 2.0 } else { jv::n(&ce, "lidGroup") };
     let cells_l = if jv::nullish(ce.get("cellsL")) { 1.0 } else { jv::n(&ce, "cellsL") };
     need(
-        whole("cellsL", 1.0) && whole("cellsW", 1.0) && whole("lidGroup", 2.0)
+        whole("cellsL", 1.0)
+            && whole("cellsW", 1.0)
+            && whole("lidGroup", 2.0)
             && (ce.get("divider").is_none() || num(ce.get("divider"), LEAST_DIVIDER, 1e5))
             && (lids_v.is_none() || BOXLID_LIDS.iter().any(|l| jv::is_str(lids_v, l)))
             && (ce.get("lidGroup").is_none() || jv::is_str(lids_v, "group"))
             && (!jv::is_str(lids_v, "group") || group_n <= cells_l),
         "boxlid.file.bad.cells",
     )?;
-    need(ce.get("doorGap").is_none() || (jv::is_str(lids_v, "doors") && num(ce.get("doorGap"), DOOR_GAP_MIN, DOOR_GAP_MAX)), "boxlid.file.bad.cells")?;
+    need(
+        ce.get("doorGap").is_none() || (jv::is_str(lids_v, "doors") && num(ce.get("doorGap"), DOOR_GAP_MIN, DOOR_GAP_MAX)),
+        "boxlid.file.bad.cells",
+    )?;
     for k in CELL_KEYS {
         jv::del(g, k);
     }
@@ -742,7 +923,10 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
     let lx_empty = lx.as_object().is_none_or(|m| m.is_empty());
     let ce_lids_one = jv::nullish(ce.get("lids")) || jv::is_str(ce.get("lids"), "one");
     need(lid_fields_ok(&lx) && (lx_empty || (mode == "sizes" && !ce_lids_one)), "boxlid.file.bad.lids")?;
-    need(!["magnetD", "magnetT", "magnetFit", "magnetShape", "magnetTurn"].iter().any(|k| lx.get(*k).is_some()) || is(&lx, "lidMagnet"), "boxlid.file.bad.lids")?;
+    need(
+        !["magnetD", "magnetT", "magnetFit", "magnetShape", "magnetTurn"].iter().any(|k| lx.get(*k).is_some()) || is(&lx, "lidMagnet"),
+        "boxlid.file.bad.lids",
+    )?;
     need(!["labelL", "labelW", "labelDepth"].iter().any(|k| lx.get(*k).is_some()) || is(&lx, "lidLabel"), "boxlid.file.bad.lids")?;
     for k in LID_KEYS {
         jv::del(g, k);
@@ -751,7 +935,20 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
     // screw posts and board mounts
     let dflt = boxlid_defaults("sizes");
     let mut px = jv::obj(vec![]);
-    for k in ["posts", "postD", "postScrew", "postHole", "postHoleD", "postDepth", "lidHole", "mountH", "mountD", "mountHole", "mountHoleD", "mountDepth"] {
+    for k in [
+        "posts",
+        "postD",
+        "postScrew",
+        "postHole",
+        "postHoleD",
+        "postDepth",
+        "lidHole",
+        "mountH",
+        "mountD",
+        "mountHole",
+        "mountHoleD",
+        "mountDepth",
+    ] {
         jv::set(&mut px, k, f.get(k).or_else(|| dflt.get(k)).cloned().unwrap_or(Value::Null));
     }
     need(
@@ -763,13 +960,20 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
             && screw(jv::s(&px, "postScrew")).is_some(),
         "boxlid.file.bad.posts",
     )?;
-    need(["postD", "postHoleD", "postDepth", "mountH", "mountD", "mountHoleD", "mountDepth"].iter().all(|k| num(px.get(*k), 1e-6, 1e5)), "boxlid.file.bad.posts")?;
+    need(
+        ["postD", "postHoleD", "postDepth", "mountH", "mountD", "mountHoleD", "mountDepth"].iter().all(|k| num(px.get(*k), 1e-6, 1e5)),
+        "boxlid.file.bad.posts",
+    )?;
     let mounts: Vec<Value> = match f.get("mounts") {
         None => Vec::new(),
         Some(Value::Array(a)) => a.clone(),
         Some(_) => return need(false, "boxlid.file.bad.posts"),
     };
-    need(mounts.len() <= 6 && mounts.iter().all(|q| jv::as_arr(Some(q)).is_some_and(|p| p.len() == 2 && p.iter().all(|v| num(Some(v), -1e9, 1e9)))), "boxlid.file.bad.posts")?;
+    need(
+        mounts.len() <= 6
+            && mounts.iter().all(|q| jv::as_arr(Some(q)).is_some_and(|p| p.len() == 2 && p.iter().all(|v| num(Some(v), -1e9, 1e9)))),
+        "boxlid.file.bad.posts",
+    )?;
     merge(g, &px);
     jv::set(g, "mounts", Value::Array(mounts.iter().map(|q| Value::Array(jv::arr(Some(q)).to_vec())).collect()));
     let face_list: Vec<Value> = faces
@@ -786,10 +990,21 @@ pub fn read_boxlid_msg(f: &Value, g: &mut Value, c: &rd::Ctx) -> Result<(), Msg>
         })
         .unwrap_or_default();
     for (k, v) in [
-        ("mode", f.get("mode").cloned().unwrap_or(Value::Null)), ("style", f.get("style").cloned().unwrap_or(Value::Null)), ("plane", plane),
-        ("at", Value::Array(jv::arr(f.get("at")).to_vec())), ("angle", if jv::nullish(f.get("angle")) { x(0.0) } else { f["angle"].clone() }),
-        ("length", f["length"].clone()), ("width", f["width"].clone()), ("height", f["height"].clone()), ("wall", f["wall"].clone()), ("floor", f["floor"].clone()),
-        ("radius", f["radius"].clone()), ("thick", f["thick"].clone()), ("depth", f["depth"].clone()), ("clearance", f["clearance"].clone()), ("gap", f["gap"].clone()),
+        ("mode", f.get("mode").cloned().unwrap_or(Value::Null)),
+        ("style", f.get("style").cloned().unwrap_or(Value::Null)),
+        ("plane", plane),
+        ("at", Value::Array(jv::arr(f.get("at")).to_vec())),
+        ("angle", if jv::nullish(f.get("angle")) { x(0.0) } else { f["angle"].clone() }),
+        ("length", f["length"].clone()),
+        ("width", f["width"].clone()),
+        ("height", f["height"].clone()),
+        ("wall", f["wall"].clone()),
+        ("floor", f["floor"].clone()),
+        ("radius", f["radius"].clone()),
+        ("thick", f["thick"].clone()),
+        ("depth", f["depth"].clone()),
+        ("clearance", f["clearance"].clone()),
+        ("gap", f["gap"].clone()),
         ("faces", Value::Array(face_list)),
     ] {
         jv::set(g, k, v);

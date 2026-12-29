@@ -222,7 +222,8 @@ pub fn hypoid_dims(p: &Value) -> Result<Dims, Problem> {
     if !fin(m, 1e-3, 1e3) || !fin(pressure, 5.0, 35.0) || !fin(fw, 1e-6, 1e6) {
         return Err(bad("gear.err.hyp_size", json!({})));
     }
-    let (m, fw, e_off, spiral, pressure) = (m.unwrap_or(0.0), fw.unwrap_or(0.0), e_in.unwrap_or(0.0), spiral.unwrap_or(0.0), pressure.unwrap_or(0.0));
+    let (m, fw, e_off, spiral, pressure) =
+        (m.unwrap_or(0.0), fw.unwrap_or(0.0), e_in.unwrap_or(0.0), spiral.unwrap_or(0.0), pressure.unwrap_or(0.0));
     let d2 = m * n2;
     let b2 = spiral * DEG;
     let al = pressure * DEG;
@@ -279,9 +280,37 @@ pub fn hypoid_dims(p: &Value) -> Result<Dims, Problem> {
     let cl = js::hypot2(c[0], c[1]);
     let ca = js::atan2(c[1], c[0]);
     let mut d = Dims {
-        p: pp, n1, n2, ratio: n2 / n1, m, f: fw, e_off, off_sign: sign, s, hand, below, alpha: al, b2, b1: b2 + e, mn, rc, ro, ri, x1, y1,
-        backlash: truthy_num(p.get("backlash")), bore: truthy_num(p.get("bore")), bore2: truthy_num(p.get("bore2")), d2, k: n2 / n1, ca,
-        branch: 0.0, cl, half: core::f64::consts::PI / (2.0 * n2), za: 0.0, zb: 0.0,
+        p: pp,
+        n1,
+        n2,
+        ratio: n2 / n1,
+        m,
+        f: fw,
+        e_off,
+        off_sign: sign,
+        s,
+        hand,
+        below,
+        alpha: al,
+        b2,
+        b1: b2 + e,
+        mn,
+        rc,
+        ro,
+        ri,
+        x1,
+        y1,
+        backlash: truthy_num(p.get("backlash")),
+        bore: truthy_num(p.get("bore")),
+        bore2: truthy_num(p.get("bore2")),
+        d2,
+        k: n2 / n1,
+        ca,
+        branch: 0.0,
+        cl,
+        half: core::f64::consts::PI / (2.0 * n2),
+        za: 0.0,
+        zb: 0.0,
     };
     let g_r2 = d.gam(big_r2);
     d.branch = if (ca - g_r2).abs() < (ca + g_r2).abs() { -1.0 } else { 1.0 };
@@ -332,7 +361,13 @@ pub fn wheel_flank(p: &Value, nu: usize, nv: usize) -> Result<(Vec<Vec<FlankAt>>
             .map(|i| {
                 (0..=nv)
                     .map(|j| {
-                        wheel_flank_at(&d, side, d.ri + d.f * i as f64 / nu as f64, -HYP_DED + (HYP_ADD + HYP_DED) * j as f64 / nv as f64, d.backlash / 4.0 / d.p.r2)
+                        wheel_flank_at(
+                            &d,
+                            side,
+                            d.ri + d.f * i as f64 / nu as f64,
+                            -HYP_DED + (HYP_ADD + HYP_DED) * j as f64 / nv as f64,
+                            d.backlash / 4.0 / d.p.r2,
+                        )
                     })
                     .collect()
             })
@@ -424,7 +459,15 @@ pub fn contact_at(d: &Dims, side: f64, rho: f64, eta: f64, guess: Option<f64>) -
     let qn = rot_k(nr, a1, back);
     let (u, v, z) = (dot(qq, d.x1), dot(qq, d.y1), dot(qq, a1));
     Some(Contact {
-        phi: x, p: q, n: nr, f: f(x), z, r: js::hypot2(u, v), psi: js::atan2(v, u), q: [u, v, z], nn: [dot(qn, d.x1), dot(qn, d.y1), dot(qn, a1)],
+        phi: x,
+        p: q,
+        n: nr,
+        f: f(x),
+        z,
+        r: js::hypot2(u, v),
+        psi: js::atan2(v, u),
+        q: [u, v, z],
+        nn: [dot(qn, d.x1), dot(qn, d.y1), dot(qn, a1)],
     })
 }
 
@@ -675,7 +718,8 @@ pub fn pinion_flank(d: &Dims, nu: usize, nv: usize) -> Option<PinionFlank> {
         let mut cur = (from.rho, from.eta);
         let n = 1.0f64.max((js::hypot2(zz - from.z, r - from.r) / (0.5 * d.mn)).ceil()) as i64;
         for i in 1..=n {
-            let got = crossing(d, s, from.phi, from.z + (zz - from.z) * i as f64 / n as f64, from.r + (r - from.r) * i as f64 / n as f64, cur)?;
+            let got =
+                crossing(d, s, from.phi, from.z + (zz - from.z) * i as f64 / n as f64, from.r + (r - from.r) * i as f64 / n as f64, cur)?;
             cur = (got.rho, got.eta);
         }
         Some(Seed { rho: cur.0, eta: cur.1, phi: from.phi, z: zz, r })
@@ -798,12 +842,19 @@ pub fn hypoid_check(d: &Dims, fl: &PinionFlank, steps: usize, pinion_lead: f64) 
     for side in [1.0, -1.0] {
         for i in 0..=nu {
             for j in 0..=nv {
-                pts.push(wheel_point(d, side, d.ri + d.f * i as f64 / nu as f64, -HYP_DED + (HYP_ADD + HYP_DED) * j as f64 / nv as f64, thin2));
+                pts.push(wheel_point(
+                    d,
+                    side,
+                    d.ri + d.f * i as f64 / nu as f64,
+                    -HYP_DED + (HYP_ADD + HYP_DED) * j as f64 / nv as f64,
+                    thin2,
+                ));
             }
         }
     }
     let reach = fl.tip.iter().fold(f64::NEG_INFINITY, |a, b| js::max(a, *b)) * 1.02;
-    let teeth: Vec<usize> = (0..d.n2 as usize).filter(|k| js::atan2(js::sin(*k as f64 * pitch2), js::cos(*k as f64 * pitch2)).abs() < 1.3).collect();
+    let teeth: Vec<usize> =
+        (0..d.n2 as usize).filter(|k| js::atan2(js::sin(*k as f64 * pitch2), js::cos(*k as f64 * pitch2)).abs() < 1.3).collect();
     let dz = (d.zb - d.za) / fl.nu as f64;
     let (mut min, mut max, mut points) = (f64::INFINITY, f64::NEG_INFINITY, 0usize);
     let (a1, big_a1) = (d.a1(), d.big_a1());
@@ -971,7 +1022,9 @@ impl MeshMaker {
         let mut vol = 0.0;
         for c in t.chunks_exact(3) {
             let (a, b, cc) = (c[0] as usize * 3, c[1] as usize * 3, c[2] as usize * 3);
-            vol += p[a] * (p[b + 1] * p[cc + 2] - p[b + 2] * p[cc + 1]) + p[a + 1] * (p[b + 2] * p[cc] - p[b] * p[cc + 2]) + p[a + 2] * (p[b] * p[cc + 1] - p[b + 1] * p[cc]);
+            vol += p[a] * (p[b + 1] * p[cc + 2] - p[b + 2] * p[cc + 1])
+                + p[a + 1] * (p[b + 2] * p[cc] - p[b] * p[cc + 2])
+                + p[a + 2] * (p[b] * p[cc + 1] - p[b + 1] * p[cc]);
         }
         vol /= 6.0;
         if vol < 0.0 {
@@ -1042,7 +1095,8 @@ fn tooth_ring(mm: &mut MeshMaker, rows: &[Vec<Tooth>], end_tag: &'static str) ->
         }
     }
     let caps = |mm: &mut MeshMaker, st: &[TIds], flip: bool| {
-        let mut f = |mm: &mut MeshMaker, a: usize, b: usize, c: usize| if flip { mm.face(a, c, b, end_tag) } else { mm.face(a, b, c, end_tag) };
+        let mut f =
+            |mm: &mut MeshMaker, a: usize, b: usize, c: usize| if flip { mm.face(a, c, b, end_tag) } else { mm.face(a, b, c, end_tag) };
         for t in st {
             let n = t.a.len();
             let a = &t.a;
@@ -1060,12 +1114,22 @@ fn tooth_ring(mm: &mut MeshMaker, rows: &[Vec<Tooth>], end_tag: &'static str) ->
     };
     caps(mm, &ids[0], false);
     caps(mm, &ids[ids.len() - 1], true);
-    let ring = |st: &[TIds]| -> Vec<usize> { st.iter().flat_map(|t| core::iter::once(t.a[0]).chain(core::iter::once(t.b[t.b.len() - 1])).chain(t.root.iter().copied())).collect() };
+    let ring = |st: &[TIds]| -> Vec<usize> {
+        st.iter().flat_map(|t| core::iter::once(t.a[0]).chain(core::iter::once(t.b[t.b.len() - 1])).chain(t.root.iter().copied())).collect()
+    };
     (ring(&ids[0]), ring(&ids[ids.len() - 1]))
 }
 
 /// `disc(mm, outer, z, rb, flip, tag, cuts)`: close an end: the root ring to the bore circle (or a centre point). Returns the bore ring's ids.
-fn disc(mm: &mut MeshMaker, outer: &[usize], z: f64, rb: f64, flip: bool, tag: &'static str, cuts: &dyn Fn(usize) -> usize) -> Option<Vec<usize>> {
+fn disc(
+    mm: &mut MeshMaker,
+    outer: &[usize],
+    z: f64,
+    rb: f64,
+    flip: bool,
+    tag: &'static str,
+    cuts: &dyn Fn(usize) -> usize,
+) -> Option<Vec<usize>> {
     let n = outer.len();
     let f = |mm: &mut MeshMaker, a: usize, b: usize, c: usize| if flip { mm.face(a, c, b, tag) } else { mm.face(a, b, c, tag) };
     if !(rb > 0.0) {
@@ -1102,31 +1166,30 @@ pub fn pinion_mesh(b: &Built) -> HypMesh {
     let (d, fl) = (&b.d, &b.flank);
     let pitch = TAU / d.n1;
     let thin = d.backlash / 4.0 / d.p.r1;
-    let rows: Vec<Vec<Tooth>> = fl
-        .z
-        .iter()
-        .enumerate()
-        .map(|(i, zz)| {
-            let z = zz - d.za;
-            let (rr, rt) = (fl.root[i], fl.tip[i]);
-            let radius = |j: usize| rr + (rt - rr) * j as f64 / fl.nv as f64;
-            let at = |r: f64, th: f64| -> V3 { [r * js::cos(th), r * js::sin(th), z] };
-            (0..d.n1 as usize)
-                .map(|k| {
-                    let kf = k as f64;
-                    let from: Vec<f64> = fl.hi[i].iter().map(|v| v + thin + kf * pitch).collect();
-                    let to: Vec<f64> = fl.lo[i].iter().map(|v| v - thin + (kf + 1.0) * pitch).collect();
-                    let a: Vec<V3> = from.iter().enumerate().map(|(j, th)| at(radius(j), *th)).collect();
-                    let bb: Vec<V3> = to.iter().enumerate().map(|(j, th)| at(radius(j), *th)).rev().collect();
-                    let (t0, t1, r0) = (from[fl.nv], to[fl.nv], to[0]);
-                    let r1 = fl.hi[i][0] + thin + (kf + 1.0) * pitch;
-                    let tip: Vec<V3> = [1.0, 2.0].iter().map(|q| at(rt, t0 + (t1 - t0) * q / 3.0)).collect();
-                    let root: Vec<V3> = [1.0, 2.0, 3.0].iter().map(|q| at(rr, r0 + (r1 - r0) * q / 4.0)).collect();
-                    Tooth { a, tip, b: bb, root }
-                })
-                .collect()
-        })
-        .collect();
+    let rows: Vec<Vec<Tooth>> =
+        fl.z.iter()
+            .enumerate()
+            .map(|(i, zz)| {
+                let z = zz - d.za;
+                let (rr, rt) = (fl.root[i], fl.tip[i]);
+                let radius = |j: usize| rr + (rt - rr) * j as f64 / fl.nv as f64;
+                let at = |r: f64, th: f64| -> V3 { [r * js::cos(th), r * js::sin(th), z] };
+                (0..d.n1 as usize)
+                    .map(|k| {
+                        let kf = k as f64;
+                        let from: Vec<f64> = fl.hi[i].iter().map(|v| v + thin + kf * pitch).collect();
+                        let to: Vec<f64> = fl.lo[i].iter().map(|v| v - thin + (kf + 1.0) * pitch).collect();
+                        let a: Vec<V3> = from.iter().enumerate().map(|(j, th)| at(radius(j), *th)).collect();
+                        let bb: Vec<V3> = to.iter().enumerate().map(|(j, th)| at(radius(j), *th)).rev().collect();
+                        let (t0, t1, r0) = (from[fl.nv], to[fl.nv], to[0]);
+                        let r1 = fl.hi[i][0] + thin + (kf + 1.0) * pitch;
+                        let tip: Vec<V3> = [1.0, 2.0].iter().map(|q| at(rt, t0 + (t1 - t0) * q / 3.0)).collect();
+                        let root: Vec<V3> = [1.0, 2.0, 3.0].iter().map(|q| at(rr, r0 + (r1 - r0) * q / 4.0)).collect();
+                        Tooth { a, tip, b: bb, root }
+                    })
+                    .collect()
+            })
+            .collect();
     let mut mm = MeshMaker::default();
     let (first, last) = tooth_ring(&mut mm, &rows, "end");
     let len = d.zb - d.za;
@@ -1270,32 +1333,48 @@ impl Dims {
         let mut put = |k: &str, v: Value| {
             m.insert(k.to_string(), v);
         };
-        for (k, v) in [
-            ("e", p.e), ("delta1", p.delta1), ("delta2", p.delta2), ("r1", p.r1), ("r2", p.r2), ("R1", p.big_r1), ("R2", p.big_r2),
-        ] {
+        for (k, v) in
+            [("e", p.e), ("delta1", p.delta1), ("delta2", p.delta2), ("r1", p.r1), ("r2", p.r2), ("R1", p.big_r1), ("R2", p.big_r2)]
+        {
             put(k, json!(v));
         }
         for (k, v) in [("M", p.m), ("g1", p.g1), ("g2", p.g2), ("nn", p.nn), ("a1", p.a1), ("A1", p.big_a1)] {
             put(k, json!(v));
         }
         for (k, v) in [
-            ("off", p.off), ("N1", self.n1), ("N2", self.n2), ("ratio", self.ratio), ("m", self.m), ("F", self.f), ("E", self.e_off),
-            ("offSign", self.off_sign), ("s", self.s),
+            ("off", p.off),
+            ("N1", self.n1),
+            ("N2", self.n2),
+            ("ratio", self.ratio),
+            ("m", self.m),
+            ("F", self.f),
+            ("E", self.e_off),
+            ("offSign", self.off_sign),
+            ("s", self.s),
         ] {
             put(k, json!(v));
         }
         put("hand", json!(self.hand));
         put("below", json!(self.below));
-        for (k, v) in [
-            ("alpha", self.alpha), ("b2", self.b2), ("b1", self.b1), ("mn", self.mn), ("rc", self.rc), ("Ro", self.ro), ("Ri", self.ri),
-        ] {
+        for (k, v) in
+            [("alpha", self.alpha), ("b2", self.b2), ("b1", self.b1), ("mn", self.mn), ("rc", self.rc), ("Ro", self.ro), ("Ri", self.ri)]
+        {
             put(k, json!(v));
         }
         put("x1", json!(self.x1));
         put("y1", json!(self.y1));
         for (k, v) in [
-            ("backlash", self.backlash), ("bore", self.bore), ("bore2", self.bore2), ("d2", self.d2), ("k", self.k), ("Ca", self.ca),
-            ("branch", self.branch), ("Cl", self.cl), ("half", self.half), ("za", self.za), ("zb", self.zb),
+            ("backlash", self.backlash),
+            ("bore", self.bore),
+            ("bore2", self.bore2),
+            ("d2", self.d2),
+            ("k", self.k),
+            ("Ca", self.ca),
+            ("branch", self.branch),
+            ("Cl", self.cl),
+            ("half", self.half),
+            ("za", self.za),
+            ("zb", self.zb),
         ] {
             put(k, json!(v));
         }

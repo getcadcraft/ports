@@ -85,7 +85,10 @@ fn boxlid_matches_the_js() {
     assert!(cases.len() > 200);
     let mut bad = Vec::new();
     let ids: HashSet<String> = ["f1", "f2", "f3", "f4"].iter().map(|s| (*s).to_string()).collect();
-    let types: HashMap<String, String> = [("f1", "sketch"), ("f2", "plane"), ("f3", "extrude"), ("f4", "extrude")].iter().map(|(a, b)| ((*a).to_string(), (*b).to_string())).collect();
+    let types: HashMap<String, String> = [("f1", "sketch"), ("f2", "plane"), ("f3", "extrude"), ("f4", "extrude")]
+        .iter()
+        .map(|(a, b)| ((*a).to_string(), (*b).to_string()))
+        .collect();
     for (n, c) in cases.iter().enumerate() {
         let op = c["op"].as_str().unwrap_or("");
         let tag = format!("#{n} {op} {}", c["name"].as_str().unwrap_or(""));
@@ -103,9 +106,28 @@ fn boxlid_matches_the_js() {
             "misc" => {
                 let o = &c["out"];
                 let pr = |v: &Option<(f64, f64, f64)>| v.map_or(Value::Null, |(cx, cy, r)| json!({ "cx": cx, "cy": cy, "r": r }));
-                let circle = |n: usize| -> Vec<[f64; 2]> { (0..n).map(|i| { let i = i as f64; [5.0 + 3.0 * i.cos(), 2.0 + 3.0 * i.sin()] }).collect() };
-                let lumpy: Vec<[f64; 2]> = (0..10).map(|i| { let i = f64::from(i); let r = (i % 2.0 + 1.0).max(1.0); [r * i.cos(), r * i.sin()] }).collect();
-                let clr = |extra: Vec<(&str, Value)>| { let mut v = json!({ "clearance": 0.2 }); for (k, x) in extra { v[k] = x; } v };
+                let circle = |n: usize| -> Vec<[f64; 2]> {
+                    (0..n)
+                        .map(|i| {
+                            let i = i as f64;
+                            [5.0 + 3.0 * i.cos(), 2.0 + 3.0 * i.sin()]
+                        })
+                        .collect()
+                };
+                let lumpy: Vec<[f64; 2]> = (0..10)
+                    .map(|i| {
+                        let i = f64::from(i);
+                        let r = (i % 2.0 + 1.0).max(1.0);
+                        [r * i.cos(), r * i.sin()]
+                    })
+                    .collect();
+                let clr = |extra: Vec<(&str, Value)>| {
+                    let mut v = json!({ "clearance": 0.2 });
+                    for (k, x) in extra {
+                        v[k] = x;
+                    }
+                    v
+                };
                 let got = json!({
                     "hingeDims": [p::hinge_dims(f64::INFINITY, None), p::hinge_dims(30.0, None), p::hinge_dims(10.0, None), p::hinge_dims(50.0, Some(12.0))],
                     "offsetArea": [p::offset_area(80.0, 50.0, 4.0, 1.0), p::offset_area(80.0, 50.0, 4.0, -6.0), p::offset_area(80.0, 50.0, 0.0, -2.0)],
@@ -129,22 +151,41 @@ fn boxlid_matches_the_js() {
                     close(&o[&k], &plain(&got[&k]), &format!("{tag} {k}"), &mut bad);
                 }
                 let words: serde_json::Map<String, Value> = p::BOXLID_WORDS_EN.iter().map(|(k, v)| ((*k).to_string(), json!(v))).collect();
-                let want: serde_json::Map<String, Value> = o["stringsClick"].as_object().into_iter().chain(o["stringsDoors"].as_object()).flatten().map(|(k, v)| (k.clone(), v.clone())).collect();
+                let want: serde_json::Map<String, Value> = o["stringsClick"]
+                    .as_object()
+                    .into_iter()
+                    .chain(o["stringsDoors"].as_object())
+                    .flatten()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
                 close(&Value::Object(want), &Value::Object(words), &format!("{tag} words"), &mut bad);
             }
             "uses" => {
                 let parts = c["parts"].as_array().expect("parts");
                 let got: Vec<Value> = parts
                     .iter()
-                    .map(|q| json!([
-                        b::uses_boxlid(q), b::uses_box_cap(q), b::uses_box_screw(q), b::uses_box_closure(q), b::uses_box_click_each(q), b::uses_printed_ring(q), b::uses_slide_over(q),
-                        b::uses_box_latch(q), b::uses_hex_lid_pockets(q), b::uses_box_lid_extras(q), b::uses_box_doors(q), b::uses_box_compartments(q),
-                    ]))
+                    .map(|q| {
+                        json!([
+                            b::uses_boxlid(q),
+                            b::uses_box_cap(q),
+                            b::uses_box_screw(q),
+                            b::uses_box_closure(q),
+                            b::uses_box_click_each(q),
+                            b::uses_printed_ring(q),
+                            b::uses_slide_over(q),
+                            b::uses_box_latch(q),
+                            b::uses_hex_lid_pockets(q),
+                            b::uses_box_lid_extras(q),
+                            b::uses_box_doors(q),
+                            b::uses_box_compartments(q),
+                        ])
+                    })
                     .collect();
                 close(&c["out"], &Value::Array(got), &tag, &mut bad);
             }
             "deps" => {
-                let got: Vec<Value> = c["deps"].as_array().expect("deps").iter().map(|f| json!(b::boxlid_deps(f, &cc_part::re::name_features))).collect();
+                let got: Vec<Value> =
+                    c["deps"].as_array().expect("deps").iter().map(|f| json!(b::boxlid_deps(f, &cc_part::re::name_features))).collect();
                 close(&c["out"], &Value::Array(got), &tag, &mut bad);
             }
             "read" => {

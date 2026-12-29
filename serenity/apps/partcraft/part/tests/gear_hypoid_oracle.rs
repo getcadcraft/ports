@@ -51,21 +51,45 @@ fn hypoid_matches_the_js() {
             }
             "wheelFlank" => {
                 let (l, r) = h::wheel_flank(p, 6, 4).expect("a pair");
-                let flat = |g: &Vec<Vec<h::FlankAt>>| -> Vec<f64> { g.iter().flatten().flat_map(|c| c.p.iter().chain(c.n.iter()).copied()).collect() };
+                let flat = |g: &Vec<Vec<h::FlankAt>>| -> Vec<f64> {
+                    g.iter().flatten().flat_map(|c| c.p.iter().chain(c.n.iter()).copied()).collect()
+                };
                 let corner: Vec<f64> = [l[0][0].p, l[0][0].n].concat();
                 json!({ "left": arr(&flat(&l)), "right": arr(&flat(&r)), "corner": corner })
             }
             "contactAt" => {
                 let d = h::hypoid_dims(p).expect("pair");
                 Value::Array(
-                    c["pts"].as_array().expect("pts").iter().map(|q| {
-                        h::contact_at(&d, q["side"].as_f64().unwrap_or(1.0), q["rho"].as_f64().unwrap_or(0.0), q["eta"].as_f64().unwrap_or(0.0), None).map_or(Value::Null, |x| x.to_json())
-                    }).collect(),
+                    c["pts"]
+                        .as_array()
+                        .expect("pts")
+                        .iter()
+                        .map(|q| {
+                            h::contact_at(
+                                &d,
+                                q["side"].as_f64().unwrap_or(1.0),
+                                q["rho"].as_f64().unwrap_or(0.0),
+                                q["eta"].as_f64().unwrap_or(0.0),
+                                None,
+                            )
+                            .map_or(Value::Null, |x| x.to_json())
+                        })
+                        .collect(),
                 )
             }
             "blank" => {
                 let d = h::hypoid_dims(p).expect("pair");
-                Value::Array(c["zs"].as_array().expect("zs").iter().map(|z| { let (tip, root) = h::pinion_blank(&d, z.as_f64().unwrap_or(0.0)); json!({ "tip": tip, "root": root }) }).collect())
+                Value::Array(
+                    c["zs"]
+                        .as_array()
+                        .expect("zs")
+                        .iter()
+                        .map(|z| {
+                            let (tip, root) = h::pinion_blank(&d, z.as_f64().unwrap_or(0.0));
+                            json!({ "tip": tip, "root": root })
+                        })
+                        .collect(),
+                )
             }
             "flank" => {
                 let d = h::hypoid_dims(p).expect("pair");

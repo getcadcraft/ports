@@ -36,7 +36,10 @@ fn a_plate_is_found_read_rebuilt_and_checked() {
         assert!(matches!(src, pb::Source::Ok { .. }));
         let tried = pb::try_plate(&src);
         let read = tried.read.as_ref().map_err(|e| e.0.clone()).expect("a plate");
-        assert!((read.thickness - t).abs() < 1e-6 && (read.size[0] - size[0]).abs() < 1e-6 && (read.size[1] - size[1]).abs() < 1e-6, "{name}");
+        assert!(
+            (read.thickness - t).abs() < 1e-6 && (read.size[0] - size[0]).abs() < 1e-6 && (read.size[1] - size[1]).abs() < 1e-6,
+            "{name}"
+        );
         let check = tried.check.expect("checked");
         assert!(check.ok && check.max < 0.05, "{name}: max {} mean {}", check.max, check.mean);
         assert_eq!(tried.made.as_ref().map(|m| (m.dof, m.conflicts)), Some((0, 0)), "{name}");
@@ -60,7 +63,11 @@ fn makeeditable_hides_the_opened_body_and_keeps_the_check() {
     assert!(ex["plateCheck"]["max"].is_number());
     // the part now rebuilds as one body
     let r = cc_part::kernel::regenerate(&p, None);
-    assert!(r.results.values().all(|v| matches!(jv::s(v, "status"), "ok" | "suppressed")), "{:?}", r.results.values().map(|v| jv::s(v, "status").to_string()).collect::<Vec<_>>());
+    assert!(
+        r.results.values().all(|v| matches!(jv::s(v, "status"), "ok" | "suppressed")),
+        "{:?}",
+        r.results.values().map(|v| jv::s(v, "status").to_string()).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -69,7 +76,8 @@ fn what_cannot_be_read_is_refused_in_a_word() {
     assert!(matches!(pb::plate_source(&empty), pb::Source::Refused { why: "no_import" }));
     let mut two = part_with_import("slotted_rect");
     let (pos, idx) = mesh_of("disc_boltcircle");
-    part::add_feature(&mut two, "import", &json!({ "mesh": mesh_import::encode_mesh(&pos, &idx, None), "units": "mm", "up": "y" })).expect("second import");
+    part::add_feature(&mut two, "import", &json!({ "mesh": mesh_import::encode_mesh(&pos, &idx, None), "units": "mm", "up": "y" }))
+        .expect("second import");
     assert!(matches!(pb::plate_source(&two), pb::Source::Refused { why: "other_steps" }));
     let mut other = part_with_import("slotted_rect");
     part::add_feature(&mut other, "extrude", &json!({ "depth": 3 })).expect("a step");
@@ -79,6 +87,7 @@ fn what_cannot_be_read_is_refused_in_a_word() {
     // a cube is no plate
     let (pos, idx) = mesh_of("cube");
     let mut cube = part::new_part("Cube");
-    part::add_feature(&mut cube, "import", &json!({ "mesh": mesh_import::encode_mesh(&pos, &idx, None), "units": "mm", "up": "y" })).expect("import");
+    part::add_feature(&mut cube, "import", &json!({ "mesh": mesh_import::encode_mesh(&pos, &idx, None), "units": "mm", "up": "y" }))
+        .expect("import");
     assert_eq!(pb::try_plate(&pb::plate_source(&cube)).read.err().map(|e| e.0), Some("too_thick".to_string()));
 }

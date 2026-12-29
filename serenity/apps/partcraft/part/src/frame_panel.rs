@@ -6,7 +6,7 @@
 //! be called from this crate, and `cleanLoads` and `cleanDyn` (frame-loads-panel.js, frame-dynamics-panel.js) are in no Rust crate yet. The caller
 //! passes them in: [`Cleaners`] and the `extremes` closure of [`part_results`].
 
-use crate::{jv, js};
+use crate::{js, jv};
 use serde_json::{Map, Value};
 
 /// `MODES`: how the results are drawn on the model.
@@ -45,22 +45,45 @@ pub struct Cleaners<'a> {
 pub fn default_analysis(t: &dyn Fn(&str) -> String, clean_design: &dyn Fn(Option<&Value>) -> Value) -> Value {
     let n = jv::num;
     jv::obj(vec![
-        ("bases", "fixed".into()), ("beamEnds", "rigid".into()), ("braces", "pinned".into()),
+        ("bases", "fixed".into()),
+        ("beamEnds", "rigid".into()),
+        ("braces", "pinned".into()),
         (
             "cases",
             Value::Array(vec![
-                jv::obj(vec![("id", "D".into()), ("name", t("frame.case.dead").into()), ("kind", "dead".into()), ("selfWeight", n(1.0)), ("loads", Value::Array(vec![]))]),
-                jv::obj(vec![("id", "L".into()), ("name", t("frame.case.live").into()), ("kind", "live".into()), ("selfWeight", n(0.0)), ("loads", Value::Array(vec![]))]),
+                jv::obj(vec![
+                    ("id", "D".into()),
+                    ("name", t("frame.case.dead").into()),
+                    ("kind", "dead".into()),
+                    ("selfWeight", n(1.0)),
+                    ("loads", Value::Array(vec![])),
+                ]),
+                jv::obj(vec![
+                    ("id", "L".into()),
+                    ("name", t("frame.case.live").into()),
+                    ("kind", "live".into()),
+                    ("selfWeight", n(0.0)),
+                    ("loads", Value::Array(vec![])),
+                ]),
             ]),
         ),
         (
             "combos",
             Value::Array(vec![jv::obj(vec![
-                ("id", "C1".into()), ("name", t("frame.case.dl").into()),
-                ("factors", Value::Array(vec![jv::obj(vec![("case", "D".into()), ("f", n(1.0))]), jv::obj(vec![("case", "L".into()), ("f", n(1.0))])])),
+                ("id", "C1".into()),
+                ("name", t("frame.case.dl").into()),
+                (
+                    "factors",
+                    Value::Array(vec![
+                        jv::obj(vec![("case", "D".into()), ("f", n(1.0))]),
+                        jv::obj(vec![("case", "L".into()), ("f", n(1.0))]),
+                    ]),
+                ),
             ])]),
         ),
-        ("supports", Value::Array(vec![])), ("ends", Value::Array(vec![])), ("design", clean_design(Some(&jv::obj(vec![])))),
+        ("supports", Value::Array(vec![])),
+        ("ends", Value::Array(vec![])),
+        ("design", clean_design(Some(&jv::obj(vec![])))),
     ])
 }
 
@@ -72,7 +95,11 @@ pub fn to_number(v: Option<&Value>) -> f64 {
         Some(Value::Bool(b)) => f64::from(u8::from(*b)),
         Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
         Some(Value::String(s)) => {
-            if let Some(x) = jv::nonfinite(&Value::String(s.clone())) { x } else { js::str_num(s) }
+            if let Some(x) = jv::nonfinite(&Value::String(s.clone())) {
+                x
+            } else {
+                js::str_num(s)
+            }
         }
         Some(Value::Array(a)) => match a.as_slice() {
             [] => 0.0,
@@ -159,7 +186,10 @@ pub fn clean_load(l: &Value) -> Option<Value> {
         let share_ok = jv::as_str(l.get("share")).is_some_and(|d| SHARES.contains(&d));
         return match f {
             Some(f) if f != 0.0 && !members.is_empty() && dir_ok && share_ok => Some(jv::obj(vec![
-                ("type", "total".into()), ("members", Value::Array(members.into_iter().map(Value::String).collect())), ("dir", l["dir"].clone()), ("F", n(f)),
+                ("type", "total".into()),
+                ("members", Value::Array(members.into_iter().map(Value::String).collect())),
+                ("dir", l["dir"].clone()),
+                ("F", n(f)),
                 ("share", l["share"].clone()),
             ])),
             _ => None,
@@ -197,7 +227,9 @@ pub fn clean_load(l: &Value) -> Option<Value> {
     if ty == Some("point") {
         let (p, a) = (fin0(l.get("P")), fin(l.get("a"), 0.0, 1e12));
         return match (p, a) {
-            (Some(p), Some(a)) => Some(jv::obj(vec![("type", "point".into()), ("member", member.into()), ("dir", dir), ("P", n(p)), ("a", n(a))])),
+            (Some(p), Some(a)) => {
+                Some(jv::obj(vec![("type", "point".into()), ("member", member.into()), ("dir", dir), ("P", n(p)), ("a", n(a))]))
+            }
             _ => None,
         };
     }
@@ -215,7 +247,10 @@ pub fn clean_analysis(a: &Value, c: &Cleaners) -> Option<Value> {
         ("bases", if jv::is_str(a.get("bases"), "pinned") { "pinned" } else { "fixed" }.into()),
         ("beamEnds", if jv::is_str(a.get("beamEnds"), "pinned") { "pinned" } else { "rigid" }.into()),
         ("braces", pick("braces", "rigid", "pinned")),
-        ("cases", Value::Array(vec![])), ("combos", Value::Array(vec![])), ("supports", Value::Array(vec![])), ("ends", Value::Array(vec![])),
+        ("cases", Value::Array(vec![])),
+        ("combos", Value::Array(vec![])),
+        ("supports", Value::Array(vec![])),
+        ("ends", Value::Array(vec![])),
         ("design", (c.design)(a.get("design"))),
     ]);
     let mut ids: Vec<String> = Vec::new();
@@ -230,8 +265,14 @@ pub fn clean_analysis(a: &Value, c: &Cleaners) -> Option<Value> {
         let name = txt(cs.get("name"), 60);
         let kind = if jv::as_str(cs.get("kind")).is_some_and(|k| CASE_KINDS.contains(&k)) { cs["kind"].clone() } else { "other".into() };
         let mut o = jv::obj(vec![
-            ("id", id.clone().into()), ("name", if name.is_empty() { id.clone() } else { name }.into()), ("kind", kind),
-            ("selfWeight", n(fin(Some(&cs.get("selfWeight").filter(|v| !nullish(Some(v))).cloned().unwrap_or(n(0.0))), -100.0, 100.0).unwrap_or(0.0))), ("loads", Value::Array(loads)),
+            ("id", id.clone().into()),
+            ("name", if name.is_empty() { id.clone() } else { name }.into()),
+            ("kind", kind),
+            (
+                "selfWeight",
+                n(fin(Some(&cs.get("selfWeight").filter(|v| !nullish(Some(v))).cloned().unwrap_or(n(0.0))), -100.0, 100.0).unwrap_or(0.0)),
+            ),
+            ("loads", Value::Array(loads)),
         ]);
         if jv::is_str(cs.get("gen"), "elf") || jv::is_str(cs.get("gen"), "wind") {
             jv::set(&mut o, "gen", cs["gen"].clone());
@@ -257,7 +298,11 @@ pub fn clean_analysis(a: &Value, c: &Cleaners) -> Option<Value> {
             })
             .collect();
         let name = txt(cb.get("name"), 60);
-        let mut o = jv::obj(vec![("id", id.clone().into()), ("name", if name.is_empty() { id.clone() } else { name }.into()), ("factors", Value::Array(factors))]);
+        let mut o = jv::obj(vec![
+            ("id", id.clone().into()),
+            ("name", if name.is_empty() { id.clone() } else { name }.into()),
+            ("factors", Value::Array(factors)),
+        ]);
         if jv::is_str(cb.get("limit"), "strength") || jv::is_str(cb.get("limit"), "service") {
             jv::set(&mut o, "limit", cb["limit"].clone());
             jv::set(&mut o, "clause", txt(cb.get("clause"), 120).into());

@@ -5,7 +5,7 @@
 //! need the Manifold kernel and are not here. Features are `serde_json` values as in the rest of the crate; a refusal is the key and its values.
 
 use crate::hardware::Problem;
-use crate::{jv, js};
+use crate::{js, jv};
 use serde_json::Value;
 
 const EPS: f64 = 1e-9;
@@ -145,8 +145,13 @@ pub fn seal_depth(f: &Value) -> f64 {
 pub fn latch_of(f: &Value) -> Value {
     merged(
         &[
-            ("latchSides", Value::String("long".into())), ("latchCount", x(2.0)), ("latchWidth", x(10.0)), ("latchLength", x(12.0)),
-            ("latchThick", x(1.2)), ("latchCatch", x(0.8)), ("latchAllow", x(0.0)),
+            ("latchSides", Value::String("long".into())),
+            ("latchCount", x(2.0)),
+            ("latchWidth", x(10.0)),
+            ("latchLength", x(12.0)),
+            ("latchThick", x(1.2)),
+            ("latchCatch", x(0.8)),
+            ("latchAllow", x(0.0)),
         ],
         f,
     )
@@ -160,22 +165,45 @@ pub fn stack_of(f: &Value) -> Value {
 pub fn closure_fields_ok(f: &Value) -> bool {
     let num = |k: &str, lo: f64, hi: f64| is_num_in(f.get(k), lo, hi);
     let b = |k: &str| is_bool_or_undef(f.get(k));
-    num("bead", 1e-6, 1e4) && num("skirtWall", 1e-6, 1e4) && num("allow", 0.0, 100.0) && num("groove", 1e-6, 1e4)
-        && b("click") && b("clickEach") && b("seal")
-        && num("cord", 0.1, 100.0) && num("squeeze", 5.0, 40.0) && num("fill", 40.0, 95.0)
-        && (!defined(f, "sealKind") || jv::is_str(f.get("sealKind"), "ring")) && num("grooveW", 0.1, 100.0) && num("grooveD", 0.1, 100.0)
-        && num("gasketH", 0.1, 100.0) && num("gasketPlay", 0.0, 0.5)
-        && b("latch") && (!defined(f, "latchSides") || LATCH_SIDES.iter().any(|s| jv::is_str(f.get("latchSides"), s)))
+    num("bead", 1e-6, 1e4)
+        && num("skirtWall", 1e-6, 1e4)
+        && num("allow", 0.0, 100.0)
+        && num("groove", 1e-6, 1e4)
+        && b("click")
+        && b("clickEach")
+        && b("seal")
+        && num("cord", 0.1, 100.0)
+        && num("squeeze", 5.0, 40.0)
+        && num("fill", 40.0, 95.0)
+        && (!defined(f, "sealKind") || jv::is_str(f.get("sealKind"), "ring"))
+        && num("grooveW", 0.1, 100.0)
+        && num("grooveD", 0.1, 100.0)
+        && num("gasketH", 0.1, 100.0)
+        && num("gasketPlay", 0.0, 0.5)
+        && b("latch")
+        && (!defined(f, "latchSides") || LATCH_SIDES.iter().any(|s| jv::is_str(f.get("latchSides"), s)))
         && (!defined(f, "latchCount") || n(f, "latchCount") == 1.0 || n(f, "latchCount") == 2.0)
-        && num("latchWidth", 1.0, 1e4) && num("latchLength", 1e-6, 1e4) && num("latchThick", 0.4, 100.0) && num("latchCatch", 1e-6, 100.0)
-        && num("latchAllow", 0.0, 100.0) && b("stack") && num("stackDepth", 0.4, 100.0) && num("stackGap", 0.0, 5.0)
+        && num("latchWidth", 1.0, 1e4)
+        && num("latchLength", 1e-6, 1e4)
+        && num("latchThick", 0.4, 100.0)
+        && num("latchCatch", 1e-6, 100.0)
+        && num("latchAllow", 0.0, 100.0)
+        && b("stack")
+        && num("stackDepth", 0.4, 100.0)
+        && num("stackGap", 0.0, 5.0)
 }
 
 /// `latchFacts(f)`: where the latches sit and how far a hook bends.
 pub fn latch_facts(f: &Value) -> Value {
     let l = latch_of(f);
     let long_axis = if n(f, "length") >= n(f, "width") { "y" } else { "x" };
-    let axis = if jv::is_str(l.get("latchSides"), "long") { long_axis } else if long_axis == "y" { "x" } else { "y" };
+    let axis = if jv::is_str(l.get("latchSides"), "long") {
+        long_axis
+    } else if long_axis == "y" {
+        "x"
+    } else {
+        "y"
+    };
     let half = (if axis == "y" { n(f, "width") } else { n(f, "length") }) / 2.0;
     let straight = (if axis == "y" { n(f, "length") } else { n(f, "width") }) - 2.0 * n(f, "radius");
     let p = n(&l, "latchCatch");
@@ -185,9 +213,19 @@ pub fn latch_facts(f: &Value) -> Value {
     let sides = if n(&l, "latchCount") == 1.0 { vec![x(-1.0)] } else { vec![x(1.0), x(-1.0)] };
     let allow = n(&l, "latchAllow");
     jv::obj(vec![
-        ("axis", axis.into()), ("sides", Value::Array(sides)), ("half", x(half)), ("straight", x(straight)), ("catch", x(p)), ("width", l["latchWidth"].clone()),
-        ("thick", l["latchThick"].clone()), ("reach", l["latchLength"].clone()), ("deflection", x(deflection)), ("length", x(length)), ("strain", x(strain)),
-        ("allow", l["latchAllow"].clone()), ("over", Value::Bool(allow > 0.0 && strain > allow)),
+        ("axis", axis.into()),
+        ("sides", Value::Array(sides)),
+        ("half", x(half)),
+        ("straight", x(straight)),
+        ("catch", x(p)),
+        ("width", l["latchWidth"].clone()),
+        ("thick", l["latchThick"].clone()),
+        ("reach", l["latchLength"].clone()),
+        ("deflection", x(deflection)),
+        ("length", x(length)),
+        ("strain", x(strain)),
+        ("allow", l["latchAllow"].clone()),
+        ("over", Value::Bool(allow > 0.0 && strain > allow)),
     ])
 }
 
@@ -219,7 +257,10 @@ pub fn extras_problem(f: &Value) -> Option<Problem> {
             return Some(pv("boxlid.err.latch_low", vec![("min", x(r4(n(&fa, "reach") + 1.0)))]));
         }
         if jv::is_true(fa.get("over")) {
-            return Some(pv("boxlid.err.latch_strain", vec![("strain", x(js::fixed_num(n(&fa, "strain"), 2))), ("allow", fa["allow"].clone())]));
+            return Some(pv(
+                "boxlid.err.latch_strain",
+                vec![("strain", x(js::fixed_num(n(&fa, "strain"), 2))), ("allow", fa["allow"].clone())],
+            ));
         }
     }
     if is(f, "stack") {
@@ -251,8 +292,15 @@ pub fn snap_facts(f: &Value) -> Value {
     let strain = 100.0 * 1.5 * n(&s, "skirtWall") * deflection / (length * length);
     let allow = n(&s, "allow");
     jv::obj(vec![
-        ("length", x(length)), ("from", x(n(f, "depth") - 3.0 * b)), ("to", f.get("depth").cloned().unwrap_or(Value::Null)), ("deflection", x(deflection)),
-        ("strain", x(strain)), ("over", Value::Bool(allow > 0.0 && strain > allow)), ("bead", x(b)), ("skirtWall", s["skirtWall"].clone()), ("allow", s["allow"].clone()),
+        ("length", x(length)),
+        ("from", x(n(f, "depth") - 3.0 * b)),
+        ("to", f.get("depth").cloned().unwrap_or(Value::Null)),
+        ("deflection", x(deflection)),
+        ("strain", x(strain)),
+        ("over", Value::Bool(allow > 0.0 && strain > allow)),
+        ("bead", x(b)),
+        ("skirtWall", s["skirtWall"].clone()),
+        ("allow", s["allow"].clone()),
     ])
 }
 
@@ -265,8 +313,12 @@ pub fn slide_facts(f: &Value) -> Value {
     let lip = t;
     let sill = n(f, "height") - lip - channel;
     jv::obj(vec![
-        ("groove", x(g)), ("channel", x(channel)), ("lip", x(lip)), ("sill", x(sill)),
-        ("plate", Value::Array(vec![x(n(f, "length") - n(f, "wall") - c), x(in_w + 2.0 * (g - c))])), ("bump", x(2.0 * c + 0.3)),
+        ("groove", x(g)),
+        ("channel", x(channel)),
+        ("lip", x(lip)),
+        ("sill", x(sill)),
+        ("plate", Value::Array(vec![x(n(f, "length") - n(f, "wall") - c), x(in_w + 2.0 * (g - c))])),
+        ("bump", x(2.0 * c + 0.3)),
     ])
 }
 
@@ -287,14 +339,16 @@ pub fn click_stations(f: &Value) -> Value {
     let closing = -n(f, "length") / 2.0 + corner + 3.0 + half;
     let apart = 2.0 * half + STATION_GAP;
     let min_length = jmax(apart + c - cells.d / 2.0, apart + offset + corner + 3.0 + half - n(f, "wall") - cells.d / 2.0);
-    let stations: Vec<Value> = across
-        .iter()
-        .enumerate()
-        .map(|(i, d)| jv::obj(vec![("k", x(i as f64 + 1.0)), ("divider", x(*d)), ("x", x(d - offset))]))
-        .collect();
+    let stations: Vec<Value> =
+        across.iter().enumerate().map(|(i, d)| jv::obj(vec![("k", x(i as f64 + 1.0)), ("divider", x(*d)), ("x", x(d - offset))])).collect();
     jv::obj(vec![
-        ("offset", x(offset)), ("ridge", x(ridge)), ("shut", x(ridge)), ("stations", Value::Array(stations)), ("closing", x(closing)),
-        ("spacing", x(cells.il + cells.d)), ("minLength", x(min_length)),
+        ("offset", x(offset)),
+        ("ridge", x(ridge)),
+        ("shut", x(ridge)),
+        ("stations", Value::Array(stations)),
+        ("closing", x(closing)),
+        ("spacing", x(cells.il + cells.d)),
+        ("minLength", x(min_length)),
     ])
 }
 /// `clickEachProblem(f)`.
@@ -328,8 +382,17 @@ pub fn slide_over_facts(f: &Value) -> Value {
     let (l, w) = (n(f, "length"), n(f, "width"));
     let sw = n(&s, "skirtWall");
     jv::obj(vec![
-        ("groove", x(g)), ("skirtWall", x(sw)), ("play", x(c)), ("flat", x(flat)), ("mouth", x(mouth)), ("top", x(top)), ("foot", x(foot)), ("skirtFoot", x(foot - OVER_BELOW)),
-        ("rail", x(g - c)), ("travel", x(l - n(f, "wall") - c)), ("plate", Value::Array(vec![x(l + c + sw), x(w + 2.0 * (c + sw))])),
+        ("groove", x(g)),
+        ("skirtWall", x(sw)),
+        ("play", x(c)),
+        ("flat", x(flat)),
+        ("mouth", x(mouth)),
+        ("top", x(top)),
+        ("foot", x(foot)),
+        ("skirtFoot", x(foot - OVER_BELOW)),
+        ("rail", x(g - c)),
+        ("travel", x(l - n(f, "wall") - c)),
+        ("plate", Value::Array(vec![x(l + c + sw), x(w + 2.0 * (c + sw))])),
         ("railArea", x(g * (mouth - 2.0 * core::f64::consts::SQRT_2 * c) - g * (g - 2.0 * c))),
     ])
 }
@@ -340,7 +403,10 @@ pub fn gland_of(f: &Value) -> Value {
     let (cord, squeeze, fill) = (n(&s, "cord"), n(&s, "squeeze"), n(&s, "fill"));
     let depth = cord * (1.0 - squeeze / 100.0);
     jv::obj(vec![
-        ("cord", x(cord)), ("squeeze", x(squeeze)), ("fill", x(fill)), ("depth", x(depth)),
+        ("cord", x(cord)),
+        ("squeeze", x(squeeze)),
+        ("fill", x(fill)),
+        ("depth", x(depth)),
         ("width", x((core::f64::consts::PI * cord * cord / 4.0) / (fill / 100.0) / depth)),
     ])
 }
@@ -414,7 +480,10 @@ fn gasket_dims(f: &Value, room: &Room) -> Result<Value, Problem> {
     let w = width - 2.0 * play;
     let squeezed = if plug { !(h > depth + c + EPS) } else { !(h > depth + EPS) };
     if squeezed {
-        return Err(pv(if plug { "boxlid.err.ring_squeeze_plug" } else { "boxlid.err.ring_squeeze" }, vec![("min", x(r4(if plug { depth + c } else { depth })))]));
+        return Err(pv(
+            if plug { "boxlid.err.ring_squeeze_plug" } else { "boxlid.err.ring_squeeze" },
+            vec![("min", x(r4(if plug { depth + c } else { depth })))],
+        ));
     }
     if h - depth > RING_MOST_SQUEEZE * h + EPS {
         return Err(pv("boxlid.err.ring_tall", vec![("max", x(r4(depth / (1.0 - RING_MOST_SQUEEZE))))]));
@@ -426,7 +495,9 @@ fn gasket_dims(f: &Value, room: &Room) -> Result<Value, Problem> {
         ));
     }
     let mut out = jv::obj(vec![
-        ("kind", "ring".into()), ("width", x(width)), ("depth", x(depth)),
+        ("kind", "ring".into()),
+        ("width", x(width)),
+        ("depth", x(depth)),
         ("gasket", jv::obj(vec![("w", x(w)), ("h", x(h)), ("play", x(play))])),
     ]);
     if plug {
@@ -537,7 +608,9 @@ pub fn closure_problem(f: &Value) -> Option<Problem> {
         if !(n(&fa, "sill") > n(f, "floor") + EPS) {
             return Some(pv("boxlid.err.slide_low", vec![("min", x(r4(n(f, "floor") + n(&fa, "lip") + n(&fa, "channel"))))]));
         }
-        if is(&s, "click") && !(0.3 + c < n(f, "thick") - EPS && n(f, "length") > 2.0 * jmax(w, n(f, "radius")) + 3.0 + 4.0 * n(&fa, "bump") + w) {
+        if is(&s, "click")
+            && !(0.3 + c < n(f, "thick") - EPS && n(f, "length") > 2.0 * jmax(w, n(f, "radius")) + 3.0 + 4.0 * n(&fa, "bump") + w)
+        {
             return Some(pb("boxlid.err.slide_click"));
         }
         if is(&s, "clickEach") {
@@ -588,8 +661,14 @@ impl Cells {
     /// The object `cellsOf` returns.
     pub fn to_json(&self) -> Value {
         jv::obj(vec![
-            ("nL", x(self.nl)), ("nW", x(self.nw)), ("d", x(self.d)), ("lids", self.lids.clone().into()), ("gap", x(self.gap)), ("group", x(self.group)),
-            ("iL", x(self.il)), ("iW", x(self.iw)),
+            ("nL", x(self.nl)),
+            ("nW", x(self.nw)),
+            ("d", x(self.d)),
+            ("lids", self.lids.clone().into()),
+            ("gap", x(self.gap)),
+            ("group", x(self.group)),
+            ("iL", x(self.il)),
+            ("iW", x(self.iw)),
         ])
     }
 }
@@ -597,11 +676,19 @@ impl Cells {
 pub fn cells_of(f: &Value) -> Cells {
     let (nl, nw) = (nn(f, "cellsL", 1.0), nn(f, "cellsW", 1.0));
     let d = nn(f, "divider", n(f, "wall"));
-    let lids = if jv::nullish(f.get("lids")) { "one".to_string() } else { f.get("lids").and_then(Value::as_str).unwrap_or("\u{1}").to_string() };
+    let lids =
+        if jv::nullish(f.get("lids")) { "one".to_string() } else { f.get("lids").and_then(Value::as_str).unwrap_or("\u{1}").to_string() };
     let gap = if lids == "doors" { nn(f, "doorGap", LID_GAP) } else { LID_GAP };
     let group = if lids == "group" { nn(f, "lidGroup", 2.0) } else { 1.0 };
     Cells {
-        nl, nw, d, gap, group, il: (n(f, "length") - 2.0 * n(f, "wall") - (nl - 1.0) * d) / nl, iw: (n(f, "width") - 2.0 * n(f, "wall") - (nw - 1.0) * d) / nw, lids,
+        nl,
+        nw,
+        d,
+        gap,
+        group,
+        il: (n(f, "length") - 2.0 * n(f, "wall") - (nl - 1.0) * d) / nl,
+        iw: (n(f, "width") - 2.0 * n(f, "wall") - (nw - 1.0) * d) / nw,
+        lids,
     }
 }
 /// `hasDividers(f)`.
@@ -650,10 +737,7 @@ pub struct LidPiece {
 impl LidPiece {
     /// `{ foot, cells }`.
     pub fn to_json(&self) -> Value {
-        jv::obj(vec![
-            ("foot", jv::nums(&self.foot)),
-            ("cells", Value::Array(self.cells.iter().map(|c| jv::nums(c)).collect())),
-        ])
+        jv::obj(vec![("foot", jv::nums(&self.foot)), ("cells", Value::Array(self.cells.iter().map(|c| jv::nums(c)).collect()))])
     }
 }
 /// `lidPieces(f)`: the separate lids, seated, in the order of the compartments (along the length first, then across the width).
@@ -713,7 +797,9 @@ fn through_problem(f: &Value, posts: &[[f64; 2]]) -> Option<Problem> {
     let strips = divider_rects(f, 0.0);
     let nv = count_up(c.nl - 1.0).min(strips.len());
     let (vertical, across) = strips.split_at(nv);
-    let hit = |x0: f64, x1: f64, y0: f64, y1: f64| vertical.iter().any(|s| over(x0, x1, s[0], s[1])) || across.iter().any(|s| over(y0, y1, s[2], s[3]));
+    let hit = |x0: f64, x1: f64, y0: f64, y1: f64| {
+        vertical.iter().any(|s| over(x0, x1, s[0], s[1])) || across.iter().any(|s| over(y0, y1, s[2], s[3]))
+    };
     let mounts = jv::arr(f.get("mounts"));
     for (i, m) in mounts.iter().enumerate() {
         let (mx, my) = (jv::as_num(m.get(0)).unwrap_or(f64::NAN), jv::as_num(m.get(1)).unwrap_or(f64::NAN));
@@ -724,8 +810,20 @@ fn through_problem(f: &Value, posts: &[[f64; 2]]) -> Option<Problem> {
     }
     let r = n(f, "postD") / 2.0;
     for [px, py] in posts {
-        let xs = if px.abs() < 1e-9 { [-r, r] } else if *px > 0.0 { [px - r, hl] } else { [-hl, px + r] };
-        let ys = if py.abs() < 1e-9 { [-r, r] } else if *py > 0.0 { [py - r, hw] } else { [-hw, py + r] };
+        let xs = if px.abs() < 1e-9 {
+            [-r, r]
+        } else if *px > 0.0 {
+            [px - r, hl]
+        } else {
+            [-hl, px + r]
+        };
+        let ys = if py.abs() < 1e-9 {
+            [-r, r]
+        } else if *py > 0.0 {
+            [py - r, hw]
+        } else {
+            [-hw, py + r]
+        };
         if hit(xs[0], xs[1], ys[0], ys[1]) {
             return Some(pb("boxlid.err.divider_post"));
         }
@@ -793,7 +891,9 @@ pub fn cells_facts(f: &Value) -> Value {
         pieces.iter().map(|p| jv::nums(&[p.foot[1] - p.foot[0], p.foot[3] - p.foot[2]])).collect()
     };
     jv::obj(vec![
-        ("compartments", x(c.nl * c.nw)), ("inside", jv::nums(&[c.il, c.iw])), ("lids", x(if pieces.is_empty() { 1.0 } else { pieces.len() as f64 })),
+        ("compartments", x(c.nl * c.nw)),
+        ("inside", jv::nums(&[c.il, c.iw])),
+        ("lids", x(if pieces.is_empty() { 1.0 } else { pieces.len() as f64 })),
         ("lidSizes", Value::Array(sizes)),
     ])
 }
@@ -801,7 +901,9 @@ pub fn cells_facts(f: &Value) -> Value {
 pub fn divider_volume(f: &Value, top: f64) -> f64 {
     let c = cells_of(f);
     let h = top - n(f, "floor");
-    ((c.nl - 1.0) * c.d * (n(f, "width") - 2.0 * n(f, "wall")) + (c.nw - 1.0) * c.d * (n(f, "length") - 2.0 * n(f, "wall")) - (c.nl - 1.0) * (c.nw - 1.0) * c.d * c.d) * h
+    ((c.nl - 1.0) * c.d * (n(f, "width") - 2.0 * n(f, "wall")) + (c.nw - 1.0) * c.d * (n(f, "length") - 2.0 * n(f, "wall"))
+        - (c.nl - 1.0) * (c.nw - 1.0) * c.d * c.d)
+        * h
 }
 
 // ---------------------------------------------------------------------------------------------------------------- boxlid-lids.js
@@ -829,7 +931,11 @@ pub const POCKET_SHAPES: [&str; 2] = ["round", "hex"];
 pub fn lid_of(f: &Value) -> Value {
     merged(
         &[
-            ("magnetD", x(6.0)), ("magnetT", x(2.0)), ("magnetFit", x(0.1)), ("magnetShape", Value::String("round".into())), ("magnetTurn", x(0.0)),
+            ("magnetD", x(6.0)),
+            ("magnetT", x(2.0)),
+            ("magnetFit", x(0.1)),
+            ("magnetShape", Value::String("round".into())),
+            ("magnetTurn", x(0.0)),
             ("labelDepth", x(0.4)),
         ],
         f,
@@ -844,7 +950,8 @@ pub fn uses_hex_lid_magnets(f: &Value) -> bool {
 }
 /// `usesLidExtras(f)`.
 pub fn uses_lid_extras(f: &Value) -> bool {
-    separate_lids(f) && (is(f, "lidMagnet") || is(f, "lidLabel") || is(f, "lidHinge") || is(f, "latch") || jv::is_str(f.get("style"), "cap"))
+    separate_lids(f)
+        && (is(f, "lidMagnet") || is(f, "lidLabel") || is(f, "lidHinge") || is(f, "latch") || jv::is_str(f.get("style"), "cap"))
 }
 
 /// `hingeDims(lidLen, span)`: the click-on hinge's sizes for a lid whose back edge is `lid_len` long (`span` defaults to `lid_len - HINGE_EDGE`).
@@ -855,15 +962,27 @@ pub fn hinge_dims(lid_len: f64, span: Option<f64>) -> Value {
     let length = jmin(jmax(span, least), HINGE_MAX_LENGTH);
     let kw = (length - 2.0 * hc) / 3.0;
     jv::obj(vec![
-        ("length", x(length)), ("kw", x(kw)), ("least", x(least)), ("Rk", x(rk)), ("rb", x(rb)), ("pinR", x(HINGE_PIN / 2.0)), ("da", x(rk + hc)),
-        ("opening", x(HINGE_PIN * (1.0 - HINGE_SNAP / 100.0))), ("arm", x(rk - rb)), ("hc", x(hc)), ("leastLid", x(least + HINGE_EDGE)),
+        ("length", x(length)),
+        ("kw", x(kw)),
+        ("least", x(least)),
+        ("Rk", x(rk)),
+        ("rb", x(rb)),
+        ("pinR", x(HINGE_PIN / 2.0)),
+        ("da", x(rk + hc)),
+        ("opening", x(HINGE_PIN * (1.0 - HINGE_SNAP / 100.0))),
+        ("arm", x(rk - rb)),
+        ("hc", x(hc)),
+        ("leastLid", x(least + HINGE_EDGE)),
     ])
 }
 /// `capDimsOf(f)`.
 pub fn cap_dims_of(f: &Value) -> Value {
     let c = n(f, "clearance");
     jv::obj(vec![
-        ("lip", x(CAP_LIP)), ("skirt", x(CAP_SKIRT)), ("high", f.get("depth").cloned().unwrap_or(Value::Null)), ("wall", x(CAP_LIP + c + CAP_SKIRT)),
+        ("lip", x(CAP_LIP)),
+        ("skirt", x(CAP_SKIRT)),
+        ("high", f.get("depth").cloned().unwrap_or(Value::Null)),
+        ("wall", x(CAP_LIP + c + CAP_SKIRT)),
         ("divider", x(CAP_LIP + 2.0 * (c + CAP_SKIRT))),
     ])
 }
@@ -922,9 +1041,19 @@ impl Spot {
     /// The object `lidSpots` gives for this lid.
     pub fn to_json(&self) -> Value {
         jv::obj(vec![
-            ("piece", self.piece.to_json()), ("row", x(self.row)), ("xc", x(self.xc)), ("yc", x(self.yc)), ("len", x(self.len)), ("wid", x(self.wid)),
-            ("hinge", x(self.hinge)), ("hspan", x(self.hspan)), ("front", x(self.front)), ("wallFront", Value::Bool(self.wall_front)), ("pocketY", x(self.pocket_y)),
-            ("label", self.label.map_or(Value::Null, |l| jv::obj(vec![("L", x(l[0])), ("W", x(l[1]))]))), ("pocketR", x(self.pocket_r)),
+            ("piece", self.piece.to_json()),
+            ("row", x(self.row)),
+            ("xc", x(self.xc)),
+            ("yc", x(self.yc)),
+            ("len", x(self.len)),
+            ("wid", x(self.wid)),
+            ("hinge", x(self.hinge)),
+            ("hspan", x(self.hspan)),
+            ("front", x(self.front)),
+            ("wallFront", Value::Bool(self.wall_front)),
+            ("pocketY", x(self.pocket_y)),
+            ("label", self.label.map_or(Value::Null, |l| jv::obj(vec![("L", x(l[0])), ("W", x(l[1]))]))),
+            ("pocketR", x(self.pocket_r)),
             ("pockets", Value::Array(self.pockets.iter().map(|p| jv::nums(p)).collect())),
         ])
     }
@@ -942,11 +1071,25 @@ pub fn lid_spots(f: &Value) -> Vec<Spot> {
         .into_iter()
         .enumerate()
         .map(|(idx, piece)| {
-            let j = if doors { idx as f64 } else if c.nw > 0.0 && c.nw.is_finite() { idx as f64 % c.nw } else { f64::NAN };
+            let j = if doors {
+                idx as f64
+            } else if c.nw > 0.0 && c.nw.is_finite() {
+                idx as f64 % c.nw
+            } else {
+                f64::NAN
+            };
             let [x0, x1, y0, y1] = piece.foot;
             let (len, wid) = (x1 - x0, y1 - y0);
             let hinge = if is(f, "lidHinge") {
-                if doors { if j == 0.0 { -1.0 } else { 1.0 } } else if c.nw == 1.0 { 1.0 } else if j == 0.0 { -1.0 } else { 1.0 }
+                if doors {
+                    if j == 0.0 { -1.0 } else { 1.0 }
+                } else if c.nw == 1.0 {
+                    1.0
+                } else if j == 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                }
             } else {
                 0.0
             };
@@ -975,8 +1118,27 @@ pub fn lid_spots(f: &Value) -> Vec<Spot> {
                 None
             };
             let reach = jmin(xc - jmax(x0, -n(f, "length") / 2.0 + n(f, "radius")), jmin(x1, n(f, "length") / 2.0 - n(f, "radius")) - xc);
-            let pockets = if doors { [-1.0, 1.0].iter().map(|sx| door_pocket(f, *sx, if j == 0.0 { -1.0 } else { 1.0 }, r)).collect() } else { vec![[xc, pocket_y]] };
-            Spot { piece, row: j, xc, yc, len, wid, hinge, hspan: jmin(len - HINGE_EDGE, 2.0 * reach), front, wall_front, pocket_y, label, pocket_r: r, pockets }
+            let pockets = if doors {
+                [-1.0, 1.0].iter().map(|sx| door_pocket(f, *sx, if j == 0.0 { -1.0 } else { 1.0 }, r)).collect()
+            } else {
+                vec![[xc, pocket_y]]
+            };
+            Spot {
+                piece,
+                row: j,
+                xc,
+                yc,
+                len,
+                wid,
+                hinge,
+                hspan: jmin(len - HINGE_EDGE, 2.0 * reach),
+                front,
+                wall_front,
+                pocket_y,
+                label,
+                pocket_r: r,
+                pockets,
+            }
         })
         .collect()
 }
@@ -1067,7 +1229,11 @@ pub fn lids_problem(f: &Value) -> Option<Problem> {
     }
     if is(f, "lidLabel") {
         let ld = n(&d, "labelDepth");
-        if !(ld > 0.0 && ld.is_finite() && (!defined(f, "labelL") || n(f, "labelL") > 0.0) && (!defined(f, "labelW") || n(f, "labelW") > 0.0)) {
+        if !(ld > 0.0
+            && ld.is_finite()
+            && (!defined(f, "labelL") || n(f, "labelL") > 0.0)
+            && (!defined(f, "labelW") || n(f, "labelW") > 0.0))
+        {
             return Some(pb("boxlid.err.positive"));
         }
         if t0 - ld < LEAST_LEFT - EPS {
@@ -1084,18 +1250,34 @@ pub fn lids_problem(f: &Value) -> Option<Problem> {
                 return Some(pv("boxlid.err.lid_label_big", vec![("l", x(r4(max_l))), ("w", x(r4(max_w)))]));
             }
             if !(lab[1] >= 2.0 * LABEL_CORNER - EPS) {
-                return Some(pv("boxlid.err.lid_label_magnet", vec![("max", x(r4(jmax(0.0, 2.0 * ((s.pocket_y - s.yc).abs() - s.pocket_r - LEAST_LEFT)))))]));
+                return Some(pv(
+                    "boxlid.err.lid_label_magnet",
+                    vec![("max", x(r4(jmax(0.0, 2.0 * ((s.pocket_y - s.yc).abs() - s.pocket_r - LEAST_LEFT)))))],
+                ));
             }
             if doors
                 && is(f, "lidMagnet")
                 && t0 - (mt + mf) - ld < LEAST_LEFT - EPS
-                && s.pockets.iter().any(|p| p[0].abs() - lab[0] / 2.0 < s.pocket_r + LEAST_LEFT - EPS && (p[1] - s.yc).abs() - lab[1] / 2.0 < s.pocket_r + LEAST_LEFT - EPS)
+                && s.pockets.iter().any(|p| {
+                    p[0].abs() - lab[0] / 2.0 < s.pocket_r + LEAST_LEFT - EPS
+                        && (p[1] - s.yc).abs() - lab[1] / 2.0 < s.pocket_r + LEAST_LEFT - EPS
+                })
             {
                 let p1 = s.pockets.get(1).map_or(f64::NAN, |p| p[0]);
-                return Some(pv("boxlid.err.doors_label_magnet", vec![("max", x(r4(jmax(0.0, 2.0 * (p1.abs() - s.pocket_r - LEAST_LEFT)))))]));
+                return Some(pv(
+                    "boxlid.err.doors_label_magnet",
+                    vec![("max", x(r4(jmax(0.0, 2.0 * (p1.abs() - s.pocket_r - LEAST_LEFT)))))],
+                ));
             }
-            if is(f, "lidMagnet") && s.wall_front && lab[1] / 2.0 + s.pocket_r + LEAST_LEFT > (s.pocket_y - s.yc).abs() + EPS && lab[0] / 2.0 + 0.0 > -1.0 {
-                return Some(pv("boxlid.err.lid_label_magnet", vec![("max", x(r4(jmax(0.0, 2.0 * ((s.pocket_y - s.yc).abs() - s.pocket_r - LEAST_LEFT)))))]));
+            if is(f, "lidMagnet")
+                && s.wall_front
+                && lab[1] / 2.0 + s.pocket_r + LEAST_LEFT > (s.pocket_y - s.yc).abs() + EPS
+                && lab[0] / 2.0 + 0.0 > -1.0
+            {
+                return Some(pv(
+                    "boxlid.err.lid_label_magnet",
+                    vec![("max", x(r4(jmax(0.0, 2.0 * ((s.pocket_y - s.yc).abs() - s.pocket_r - LEAST_LEFT)))))],
+                ));
             }
         }
     }
@@ -1126,7 +1308,11 @@ pub fn lids_problem(f: &Value) -> Option<Problem> {
             let max_step = (js::sqrt((DOOR_GAP_MAX - 0.05) * 2.0 * hinge_reach(f)) * 10.0).floor() / 10.0;
             return Some(pv(
                 if min > DOOR_GAP_MAX { "boxlid.err.doors_step_deep" } else { "boxlid.err.doors_gap" },
-                vec![("min", x(js::fixed_num((min * 100.0 - 1e-6).ceil() / 100.0, 2))), ("depth", x(r4(door_drop(f)))), ("max", x(r4(max_step)))],
+                vec![
+                    ("min", x(js::fixed_num((min * 100.0 - 1e-6).ceil() / 100.0, 2))),
+                    ("depth", x(r4(door_drop(f)))),
+                    ("max", x(r4(max_step))),
+                ],
             ));
         }
     }
@@ -1141,24 +1327,42 @@ pub fn lid_facts(f: &Value) -> Value {
     let spots = lid_spots(f);
     let d = lid_of(f);
     let magnets = if is(f, "lidMagnet") { 2.0 * spots.iter().map(|s| s.pockets.len() as f64).sum::<f64>() } else { 0.0 };
-    let pocket = if is(f, "lidMagnet") { jv::nums(&[n(&d, "magnetD") + 2.0 * n(&d, "magnetFit"), n(&d, "magnetT") + n(&d, "magnetFit")]) } else { Value::Null };
+    let pocket = if is(f, "lidMagnet") {
+        jv::nums(&[n(&d, "magnetD") + 2.0 * n(&d, "magnetFit"), n(&d, "magnetT") + n(&d, "magnetFit")])
+    } else {
+        Value::Null
+    };
     let hinge = if is(f, "lidHinge") { hinge_dims(f64::INFINITY, Some(minv(spots.iter().map(|s| s.hspan)))) } else { Value::Null };
     let label = match (is(f, "lidLabel"), spots.first().and_then(|s| s.label)) {
         (true, Some(l)) => jv::nums(&[l[0], l[1], n(&d, "labelDepth")]),
         _ => Value::Null,
     };
     jv::obj(vec![
-        ("magnets", x(magnets)), ("pocket", pocket), ("open", x(if is(f, "lidHinge") { 180.0 } else { 0.0 })), ("hinge", hinge), ("label", label),
+        ("magnets", x(magnets)),
+        ("pocket", pocket),
+        ("open", x(if is(f, "lidHinge") { 180.0 } else { 0.0 })),
+        ("hinge", hinge),
+        ("label", label),
         ("latches", x(if is(f, "latch") { spots.len() as f64 } else { 0.0 })),
     ])
 }
 /// `lidFieldsOk(f)`: the keys hold usable values.
 pub fn lid_fields_ok(f: &Value) -> bool {
-    let num = |k: &str, lo: f64, hi: f64| f.get(k).is_none() || matches!(f.get(k), Some(Value::Number(_))) && jv::finite(f.get(k)).is_some_and(|q| q >= lo && q <= hi);
+    let num = |k: &str, lo: f64, hi: f64| {
+        f.get(k).is_none() || matches!(f.get(k), Some(Value::Number(_))) && jv::finite(f.get(k)).is_some_and(|q| q >= lo && q <= hi)
+    };
     let b = |k: &str| f.get(k).is_none() || jv::is_true(f.get(k));
-    b("lidMagnet") && b("lidLabel") && b("lidHinge") && num("magnetD", 1e-6, 1e4) && num("magnetT", 1e-6, 1e4) && num("magnetFit", 0.0, 10.0)
-        && (!defined(f, "magnetShape") || POCKET_SHAPES.iter().any(|s| jv::is_str(f.get("magnetShape"), s))) && num("magnetTurn", -360.0, 360.0)
-        && num("labelL", 1e-6, 1e5) && num("labelW", 1e-6, 1e5) && num("labelDepth", 1e-6, 1e4)
+    b("lidMagnet")
+        && b("lidLabel")
+        && b("lidHinge")
+        && num("magnetD", 1e-6, 1e4)
+        && num("magnetT", 1e-6, 1e4)
+        && num("magnetFit", 0.0, 10.0)
+        && (!defined(f, "magnetShape") || POCKET_SHAPES.iter().any(|s| jv::is_str(f.get("magnetShape"), s)))
+        && num("magnetTurn", -360.0, 360.0)
+        && num("labelL", 1e-6, 1e5)
+        && num("labelW", 1e-6, 1e5)
+        && num("labelDepth", 1e-6, 1e4)
 }
 
 // ---------------------------------------------------------------------------------------------------------------- boxlid-screw.js
@@ -1177,13 +1381,24 @@ pub const SCREW_NOTCH_D: f64 = 1.5;
 /// `SCREW_DEFAULTS` as the JS object.
 pub fn screw_defaults() -> Value {
     jv::obj(vec![
-        ("turns", x(SCREW_TURNS)), ("ring", Value::Bool(false)), ("ringWall", x(SCREW_RING_WALL)), ("grip", "plain".into()), ("flats", x(SCREW_FLATS)),
-        ("notchW", x(SCREW_NOTCH_W)), ("notchD", x(SCREW_NOTCH_D)),
+        ("turns", x(SCREW_TURNS)),
+        ("ring", Value::Bool(false)),
+        ("ringWall", x(SCREW_RING_WALL)),
+        ("grip", "plain".into()),
+        ("flats", x(SCREW_FLATS)),
+        ("notchW", x(SCREW_NOTCH_W)),
+        ("notchD", x(SCREW_NOTCH_D)),
     ])
 }
 /// `autoScrewPitch(dia)`.
 pub fn auto_screw_pitch(dia: f64) -> f64 {
-    if dia <= 40.0 { 2.0 } else if dia <= 80.0 { 3.0 } else { 4.0 }
+    if dia <= 40.0 {
+        2.0
+    } else if dia <= 80.0 {
+        3.0
+    } else {
+        4.0
+    }
 }
 /// `defaultNotches(rim)`.
 pub fn default_notches(rim: f64) -> f64 {
@@ -1247,8 +1462,17 @@ pub fn screw_dims(f: &Value, ro: f64, wall_t: f64, collar_only: bool) -> Result<
         }
     }
     Ok(jv::obj(vec![
-        ("pitch", x(pitch)), ("depth", x(depth)), ("turns", x(turns)), ("lp", x(turns * pitch)), ("zone", x(turns * pitch + pitch)), ("where", wh.into()), ("ro", x(ro)),
-        ("c", x(c)), ("rSock", jv::nums(&r_sock)), ("rPlug", jv::nums(&r_plug)), ("hole", x(hole)),
+        ("pitch", x(pitch)),
+        ("depth", x(depth)),
+        ("turns", x(turns)),
+        ("lp", x(turns * pitch)),
+        ("zone", x(turns * pitch + pitch)),
+        ("where", wh.into()),
+        ("ro", x(ro)),
+        ("c", x(c)),
+        ("rSock", jv::nums(&r_sock)),
+        ("rPlug", jv::nums(&r_plug)),
+        ("hole", x(hole)),
     ]))
 }
 /// `loopCircle(loop)`: the circle an opening loop is, `(cx, cy, r)`, or `None` when it is not round.
@@ -1285,8 +1509,16 @@ const SLOT_LAND: f64 = 1.2;
 /// `CAP_DEFAULTS` as the JS object.
 pub fn cap_defaults() -> Value {
     jv::obj(vec![
-        ("turns", x(2.5)), ("grip", "plain".into()), ("flats", x(6.0)), ("lugs", x(2.0)), ("lugW", x(5.0)), ("lugH", x(2.0)), ("lugD", x(1.2)),
-        ("tetherLen", x(0.0)), ("tetherW", x(6.0)), ("tetherT", x(1.0)),
+        ("turns", x(2.5)),
+        ("grip", "plain".into()),
+        ("flats", x(6.0)),
+        ("lugs", x(2.0)),
+        ("lugW", x(5.0)),
+        ("lugH", x(2.0)),
+        ("lugD", x(1.2)),
+        ("tetherLen", x(0.0)),
+        ("tetherW", x(6.0)),
+        ("tetherT", x(1.0)),
     ])
 }
 /// `capDims(f)`: all the numbers of a cap and neck from the feature.
@@ -1374,8 +1606,17 @@ pub fn cap_dims(f: &Value) -> Result<Value, Problem> {
         }
         let ri = r + RING_GAP;
         tether = jv::obj(vec![
-            ("t", x(tt)), ("w", x(tw)), ("len", x(if len > 0.0 { len } else { auto })), ("least", x(least)), ("auto", Value::Bool(!(len > 0.0))), ("ri", x(ri)),
-            ("ro", x(ri + jmax(2.0, w))), ("seatTop", x(seat_top)), ("seatH", x(seat_h)), ("beadTop", x(bead_top)), ("beadBottom", x(bead_bottom)),
+            ("t", x(tt)),
+            ("w", x(tw)),
+            ("len", x(if len > 0.0 { len } else { auto })),
+            ("least", x(least)),
+            ("auto", Value::Bool(!(len > 0.0))),
+            ("ri", x(ri)),
+            ("ro", x(ri + jmax(2.0, w))),
+            ("seatTop", x(seat_top)),
+            ("seatH", x(seat_h)),
+            ("beadTop", x(bead_top)),
+            ("beadBottom", x(bead_bottom)),
         ]);
     }
     if lowest < n(f, "floor") + 0.5 - 1e-9 {
@@ -1384,8 +1625,19 @@ pub fn cap_dims(f: &Value) -> Result<Value, Problem> {
     pitch = if jv::is_str(f.get("style"), "screwcap") { pitch } else { 0.0 };
     alpha = if jv::is_str(f.get("style"), "screwcap") { 0.0 } else { alpha };
     for (k, v) in [
-        ("c", c), ("R", r), ("H", h), ("w", w), ("T", t), ("pitch", pitch), ("depth", depth), ("zone", zone), ("out", out), ("keep", keep), ("Ro", ro),
-        ("alpha", alpha), ("skirtBottom", skirt_bottom),
+        ("c", c),
+        ("R", r),
+        ("H", h),
+        ("w", w),
+        ("T", t),
+        ("pitch", pitch),
+        ("depth", depth),
+        ("zone", zone),
+        ("out", out),
+        ("keep", keep),
+        ("Ro", ro),
+        ("alpha", alpha),
+        ("skirtBottom", skirt_bottom),
     ] {
         jv::set(&mut d, k, x(v));
     }
@@ -1397,13 +1649,23 @@ pub fn cap_facts(f: &Value) -> Option<Value> {
     let d = cap_dims(f).ok()?;
     let screw = jv::is_str(f.get("style"), "screwcap");
     let tether = match d.get("tether") {
-        Some(t) if t.is_object() => jv::obj(vec![("length", t["len"].clone()), ("least", t["least"].clone()), ("ring", x(2.0 * n(t, "ri")))]),
+        Some(t) if t.is_object() => {
+            jv::obj(vec![("length", t["len"].clone()), ("least", t["least"].clone()), ("ring", x(2.0 * n(t, "ri")))])
+        }
         _ => Value::Null,
     };
     Some(jv::obj(vec![
-        ("neck", x(2.0 * n(&d, "R"))), ("major", x(2.0 * (n(&d, "R") + n(&d, "out")))), ("capInside", x(2.0 * (n(&d, "R") + n(&d, "c")))), ("capOutside", x(2.0 * n(&d, "Ro"))),
-        ("skirt", d["zone"].clone()), ("pitch", d["pitch"].clone()), ("depth", d["depth"].clone()), ("lugs", if jv::is_str(f.get("style"), "bayonet") { d["lugs"].clone() } else { x(0.0) }),
-        ("clearance", d["c"].clone()), ("turns", if screw { d["turns"].clone() } else { x(0.0) }), ("tether", tether),
+        ("neck", x(2.0 * n(&d, "R"))),
+        ("major", x(2.0 * (n(&d, "R") + n(&d, "out")))),
+        ("capInside", x(2.0 * (n(&d, "R") + n(&d, "c")))),
+        ("capOutside", x(2.0 * n(&d, "Ro"))),
+        ("skirt", d["zone"].clone()),
+        ("pitch", d["pitch"].clone()),
+        ("depth", d["depth"].clone()),
+        ("lugs", if jv::is_str(f.get("style"), "bayonet") { d["lugs"].clone() } else { x(0.0) }),
+        ("clearance", d["c"].clone()),
+        ("turns", if screw { d["turns"].clone() } else { x(0.0) }),
+        ("tether", tether),
     ]))
 }
 
@@ -1414,10 +1676,22 @@ pub fn cap_facts(f: &Value) -> Option<Value> {
 pub const BOXLID_WORDS_EN: &[(&str, &str)] = &[
     ("boxlid.ui.click_each", "Click at each divider"),
     ("boxlid.ui.click_each_need", "Needs at least one divider across the lid's travel: 2 or more compartments along the length."),
-    ("boxlid.err.click_each_none", "Click at each divider needs a divider across the lid's travel: make 2 or more compartments along the length, or turn it off."),
-    ("boxlid.err.click_each_along", "Click at each divider cannot work here: these dividers run along the lid's travel: there is nothing for the lid to stop at. Make 2 or more compartments along the length, or turn it off."),
-    ("boxlid.err.click_each_roof", "The dimples would leave less than {wall} mm of roof over the grooves: make the lid at least {min} mm thick, lower the clearance, or turn Click at each divider off."),
-    ("boxlid.err.click_each_narrow", "The compartments are too short for a click at each divider: make each at least {min} mm long (a longer box or fewer compartments), or turn it off."),
+    (
+        "boxlid.err.click_each_none",
+        "Click at each divider needs a divider across the lid's travel: make 2 or more compartments along the length, or turn it off.",
+    ),
+    (
+        "boxlid.err.click_each_along",
+        "Click at each divider cannot work here: these dividers run along the lid's travel: there is nothing for the lid to stop at. Make 2 or more compartments along the length, or turn it off.",
+    ),
+    (
+        "boxlid.err.click_each_roof",
+        "The dimples would leave less than {wall} mm of roof over the grooves: make the lid at least {min} mm thick, lower the clearance, or turn Click at each divider off.",
+    ),
+    (
+        "boxlid.err.click_each_narrow",
+        "The compartments are too short for a click at each divider: make each at least {min} mm long (a longer box or fewer compartments), or turn it off.",
+    ),
     ("boxlid.ui.lids.doors", "Two doors"),
     ("boxlid.field.door_gap", "Gap between the doors"),
     ("boxlid.ui.doors_hinge_on", "Each door hinges on its own long wall, so the hinge is switched on."),
@@ -1426,10 +1700,19 @@ pub const BOXLID_WORDS_EN: &[(&str, &str)] = &[
     ("boxlid.err.doors_gap_range", "The gap between the doors must be {min} to {max} mm."),
     ("boxlid.err.doors_hinge", "Two doors are held by their hinges: switch the hinge on."),
     ("boxlid.err.doors_latch", "Doors cannot have a latch: there is no wall at their free edges. Use magnets."),
-    ("boxlid.err.doors_gap", "The doors reach {depth} mm below their hinges and would catch on each other: make the gap at least {min} mm."),
-    ("boxlid.err.doors_step_deep", "The doors reach {depth} mm below their hinges and would catch on each other even with the widest gap: make the step at most {max} mm deep."),
+    (
+        "boxlid.err.doors_gap",
+        "The doors reach {depth} mm below their hinges and would catch on each other: make the gap at least {min} mm.",
+    ),
+    (
+        "boxlid.err.doors_step_deep",
+        "The doors reach {depth} mm below their hinges and would catch on each other even with the widest gap: make the step at most {max} mm deep.",
+    ),
     ("boxlid.err.doors_magnet_narrow", "Each door needs room for its magnets beside the gap: make the box at least {min} mm wide."),
-    ("boxlid.err.doors_label_magnet", "The label would thin the door too much over the magnets: make it at most {max} mm long, or the lid thicker."),
+    (
+        "boxlid.err.doors_label_magnet",
+        "The label would thin the door too much over the magnets: make it at most {max} mm long, or the lid thicker.",
+    ),
 ];
 /// `boxlidClickStrings()` / `boxlidDoorStrings()`: the text of `key` with the values filled in: the catalog's when it has the key,
 /// else the English of these two files, else the key.

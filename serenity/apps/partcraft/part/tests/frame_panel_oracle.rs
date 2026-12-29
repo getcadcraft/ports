@@ -52,7 +52,16 @@ fn frame_panel_matches_the_js() {
                     .iter()
                     .map(|p| {
                         let id = p[0].as_str().unwrap_or("").to_string();
-                        let list = p[1].as_array().expect("list").iter().map(|q| fp::Piece { k: q["k"].as_u64().unwrap_or(0) as usize, s0: q["s0"].as_f64().unwrap_or(0.0), s1: q["s1"].as_f64().unwrap_or(0.0) }).collect();
+                        let list = p[1]
+                            .as_array()
+                            .expect("list")
+                            .iter()
+                            .map(|q| fp::Piece {
+                                k: q["k"].as_u64().unwrap_or(0) as usize,
+                                s0: q["s0"].as_f64().unwrap_or(0.0),
+                                s1: q["s1"].as_f64().unwrap_or(0.0),
+                            })
+                            .collect();
                         (id, list)
                     })
                     .collect();

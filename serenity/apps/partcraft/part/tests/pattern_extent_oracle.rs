@@ -7,7 +7,7 @@ mod common;
 
 use cc_part::pattern_extent as pe;
 use common::{close, plain};
-use pe::{Bx, Hold, Helpers, Plane, Refs, Say, SayVar};
+use pe::{Bx, Helpers, Hold, Plane, Refs, Say, SayVar};
 use serde_json::{Value, json};
 
 const DATA: &str = include_str!("data/pattern_extent_oracle.json");
@@ -45,11 +45,7 @@ fn err(root: &Value, e: &Say) -> Value {
     json!({ "error": render(root, e) })
 }
 fn measure_of(kind: &str) -> Box<dyn Fn([f64; 3]) -> Option<(f64, f64)>> {
-    if kind == "none" {
-        Box::new(|_| None)
-    } else {
-        Box::new(|d| Some((-3.0 - 0.5 * d[0].abs(), 4.0 + d[1] * d[1])))
-    }
+    if kind == "none" { Box::new(|_| None) } else { Box::new(|d| Some((-3.0 - 0.5 * d[0].abs(), 4.0 + d[1] * d[1]))) }
 }
 fn offsets_json(root: &Value, o: Result<pe::Offsets, Say>) -> Value {
     match o {
@@ -141,20 +137,32 @@ fn pattern_extent_matches_the_js() {
                     Err(e) => err(&root, &e),
                     Ok(r) => {
                         let total = r.total as usize;
-                        let ring_of = r.rings.as_ref().map(|(counts, _)| (0..counts.iter().sum::<usize>()).map(|j| r.ring_of(j)).collect::<Vec<_>>());
+                        let ring_of =
+                            r.rings.as_ref().map(|(counts, _)| (0..counts.iter().sum::<usize>()).map(|j| r.ring_of(j)).collect::<Vec<_>>());
                         json!({
                             "total": r.total, "step": r.step, "rings": r.rings.as_ref().map(|x| x.0.clone()), "onAxis": r.rings.as_ref().map(|x| x.1), "ringOf": ring_of,
                             "at": (0..total.min(40)).map(|k| r.at(k as f64)).collect::<Vec<_>>(), "last": if total > 40 { json!(r.at(r.total - 1.0)) } else { Value::Null },
                         })
                     }
                 };
-                let known = f.get("id").and_then(Value::as_str).and_then(pe::ring_known_get).map_or(Value::Null, |k| json!({ "counts": k.counts, "onAxis": k.on_axis }));
+                let known = f
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .and_then(pe::ring_known_get)
+                    .map_or(Value::Null, |k| json!({ "counts": k.counts, "onAxis": k.on_axis }));
                 close(&c["known"], &plain(&known), &format!("{tag} known"), &mut bad);
                 close(&c["placesAfter"], &plain(&json!(pe::places(f))), &format!("{tag} placesAfter"), &mut bad);
                 out
             }
             "extentAlong" => {
-                let pts: Vec<Vec<f64>> = c["h"]["points"].as_array().map(|a| a.iter().map(|p| p.as_array().map(|q| q.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default()).collect()).unwrap_or_default();
+                let pts: Vec<Vec<f64>> = c["h"]["points"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|p| p.as_array().map(|q| q.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default())
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let bx = if c["h"]["boxes"].is_null() { None } else { Some(boxes_of(&c["h"]["boxes"])) };
                 let (pf, bf) = (|| pts.clone(), || bx.clone().unwrap_or_default());
                 let h = Hold { points: &pf, boxes: if bx.is_some() { Some(&bf) } else { None } };
@@ -162,15 +170,23 @@ fn pattern_extent_matches_the_js() {
                 close(&c["size"], &plain(&json!(pe::size_along(&h, v3(&c["dir"])))), &format!("{tag} size"), &mut bad);
                 e.map_or(Value::Null, |(lo, hi)| json!({ "lo": lo, "hi": hi }))
             }
-            "readExtent" => read_out(&root, &c["g"], |g| pe::read_pattern_extent(f, g, &|r| json!({ "plane": r }), &|r| json!({ "point": r }))),
+            "readExtent" => {
+                read_out(&root, &c["g"], |g| pe::read_pattern_extent(f, g, &|r| json!({ "plane": r }), &|r| json!({ "point": r })))
+            }
             "readLayers" => read_out(&root, &c["g"], |g| pe::read_pattern_layers(f, g, &|r| json!({ "dir": r }))),
             "readRings" => read_out(&root, &c["g"], |g| pe::read_pattern_rings(f, g)),
             "offsets" => {
                 let r = &c["r"];
                 let m = measure_of(c["kind"].as_str().unwrap_or(""));
                 let rf = Refs {
-                    dir: v3(&r["dir"]), dir2: opt3(r.get("dir2")), center: opt3(r.get("center")), face: r.get("face").map(plane_of), point: opt3(r.get("point")),
-                    face2: r.get("face2").map(plane_of), point2: opt3(r.get("point2")), layer_dir: opt3(r.get("layerDir")),
+                    dir: v3(&r["dir"]),
+                    dir2: opt3(r.get("dir2")),
+                    center: opt3(r.get("center")),
+                    face: r.get("face").map(plane_of),
+                    point: opt3(r.get("point")),
+                    face2: r.get("face2").map(plane_of),
+                    point2: opt3(r.get("point2")),
+                    layer_dir: opt3(r.get("layerDir")),
                     measure: if c["kind"].is_null() { None } else { Some(&*m) },
                 };
                 offsets_json(&root, pe::lpattern_offsets(f, &rf))
@@ -181,7 +197,15 @@ fn pattern_extent_matches_the_js() {
                 let point = |v: &Value| v3(&v["p"]);
                 let boxes = || vec![Bx { min: [-1.0, -1.0, 0.0], max: [3.0, 3.0, 2.0] }];
                 let points = || vec![vec![-1.0, -1.0, 0.0, 3.0, 3.0, 2.0, 3.0, -1.0, 0.0, -1.0, 3.0, 2.0]];
-                let hp = Helpers { dir: v3(&h["dir"]), dir2: opt3(h.get("dir2")), layer_dir: opt3(h.get("layerDir")), plane: &plane, point: &point, boxes: &boxes, points: &points };
+                let hp = Helpers {
+                    dir: v3(&h["dir"]),
+                    dir2: opt3(h.get("dir2")),
+                    layer_dir: opt3(h.get("layerDir")),
+                    plane: &plane,
+                    point: &point,
+                    boxes: &boxes,
+                    points: &points,
+                };
                 offsets_json(&root, pe::pattern_places(f, &hp))
             }
             other => panic!("unknown op {other}"),

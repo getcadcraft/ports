@@ -7,7 +7,7 @@ use crate::i18n::F;
 use crate::mesh_import::{self, UNITS};
 use crate::plate_read::{Group, HoleGroup, PlateRead, Surf, SurfKind, tidy};
 use crate::vec::{self, V3};
-use crate::{jv, js, kernel, part, sketch};
+use crate::{js, jv, kernel, part, sketch};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -66,7 +66,11 @@ pub fn check_plate(read: &PlateRead, positions: &[f64], indices: &[u32], volume:
     let cell = js::max(1.0, read.mesh_size / 40.0);
     let at = |i: u32| -> V3 {
         let i = i as usize;
-        [positions.get(i * 3).copied().unwrap_or(0.0), positions.get(i * 3 + 1).copied().unwrap_or(0.0), positions.get(i * 3 + 2).copied().unwrap_or(0.0)]
+        [
+            positions.get(i * 3).copied().unwrap_or(0.0),
+            positions.get(i * 3 + 1).copied().unwrap_or(0.0),
+            positions.get(i * 3 + 2).copied().unwrap_or(0.0),
+        ]
     };
     let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
     let mut tris: Vec<[V3; 3]> = Vec::new();
@@ -247,10 +251,14 @@ pub fn build_plate(part: &mut Value, read: &PlateRead) -> Result<Made, String> {
             continue;
         }
         let m = l.pieces.len();
-        let pts: Vec<String> = l.pieces.iter().map(|q| {
-            let [x, y] = uv(q.start[0], q.start[1]);
-            sketch::add_point(&mut sk, x, y, false)
-        }).collect();
+        let pts: Vec<String> = l
+            .pieces
+            .iter()
+            .map(|q| {
+                let [x, y] = uv(q.start[0], q.start[1]);
+                sketch::add_point(&mut sk, x, y, false)
+            })
+            .collect();
         let mut ents: Vec<String> = Vec::new();
         for (i, q) in l.pieces.iter().enumerate() {
             let (a, b) = (pts[i].clone(), pts[(i + 1) % m].clone());
@@ -262,7 +270,11 @@ pub fn build_plate(part: &mut Value, read: &PlateRead) -> Result<Made, String> {
                 let [x, y] = uv(q.x, q.y);
                 let cp = sketch::add_point(&mut sk, x, y, false);
                 let (s0, e0) = if q.ccw { (a, b) } else { (b, a) };
-                let e = push_entity(&mut sk, "a", vec![("type", "arc".into()), ("c", cp.as_str().into()), ("s", s0.as_str().into()), ("e", e0.as_str().into())]);
+                let e = push_entity(
+                    &mut sk,
+                    "a",
+                    vec![("type", "arc".into()), ("c", cp.as_str().into()), ("s", s0.as_str().into()), ("e", e0.as_str().into())],
+                );
                 radii.push(Radius { r: q.r, e: e.clone(), cp });
                 ents.push(e);
             }
@@ -312,7 +324,8 @@ pub fn build_plate(part: &mut Value, read: &PlateRead) -> Result<Made, String> {
     if axis_aligned {
         for vertical in [true, false] {
             let ty = if vertical { "hdistance" } else { "vdistance" };
-            let mut list: Vec<&Straight> = straight.iter().filter(|x| x.outer && (if vertical { x.dx == 0.0 } else { x.dy == 0.0 })).collect();
+            let mut list: Vec<&Straight> =
+                straight.iter().filter(|x| x.outer && (if vertical { x.dx == 0.0 } else { x.dy == 0.0 })).collect();
             list.sort_by(|p, q| {
                 let (a, b) = if vertical { (p.x, q.x) } else { (p.y, q.y) };
                 (a - b).partial_cmp(&0.0).unwrap_or(core::cmp::Ordering::Equal)
@@ -355,7 +368,14 @@ pub fn build_plate(part: &mut Value, read: &PlateRead) -> Result<Made, String> {
         let d = vec::add(vec::mul(f.x, c * x - s * y), vec::mul(f.y, s * x + c * y));
         vec::norm(d)
     };
-    let mut made = Made { sketch: sketch_f, extrude: extrude.clone(), holes: Vec::new(), patterns: Vec::new(), dof: solved.dof, conflicts: solved.conflicts.len() };
+    let mut made = Made {
+        sketch: sketch_f,
+        extrude: extrude.clone(),
+        holes: Vec::new(),
+        patterns: Vec::new(),
+        dof: solved.dof,
+        conflicts: solved.conflicts.len(),
+    };
     for hg in &read.groups {
         let HoleGroup { group: g, holes } = hg;
         let gh = |i: usize| holes.get(i).and_then(|&k| read.holes.get(k));
@@ -364,7 +384,10 @@ pub fn build_plate(part: &mut Value, read: &PlateRead) -> Result<Made, String> {
         match g.kind {
             "grid" => {
                 let has: std::collections::HashSet<(i64, i64)> = g.cells.iter().map(|c| (c[0], c[1])).collect();
-                let corner = [[0, 0], [g.nx - 1, 0], [0, g.ny - 1], [g.nx - 1, g.ny - 1]].into_iter().find(|c| has.contains(&(c[0], c[1]))).unwrap_or([0, 0]);
+                let corner = [[0, 0], [g.nx - 1, 0], [0, g.ny - 1], [g.nx - 1, g.ny - 1]]
+                    .into_iter()
+                    .find(|c| has.contains(&(c[0], c[1])))
+                    .unwrap_or([0, 0]);
                 let sx = if corner[0] != 0 { -1.0 } else { 1.0 };
                 let sy = if corner[1] != 0 { -1.0 } else { 1.0 };
                 seed = [g.origin[0] + corner[0] as f64 * g.dx, g.origin[1] + corner[1] as f64 * g.dy];
@@ -428,7 +451,11 @@ pub fn build_plate(part: &mut Value, read: &PlateRead) -> Result<Made, String> {
         for ty in ["hdistance", "vdistance"] {
             let _ = sketch::add_constraint(&mut hs, ty, &[c2.clone(), pt.clone()], None, None);
         }
-        let hsk = part::add_feature(part, "sketch", &json!({ "plane": { "kind": "face", "feature": extrude["id"], "face": if top { "end" } else { "start" } }, "sketch": hs }))?;
+        let hsk = part::add_feature(
+            part,
+            "sketch",
+            &json!({ "plane": { "kind": "face", "feature": extrude["id"], "face": if top { "end" } else { "start" } }, "sketch": hs }),
+        )?;
         let mut props = json!({ "sketch": hsk["id"], "kind": h.kind, "d": h.d, "through": h.through, "depth": if h.through { read.thickness } else { h.depth } });
         if h.kind == "cbore" {
             jv::set(&mut props, "cboreD", jv::num(h.cbore_d.unwrap_or(f64::NAN)));
@@ -487,7 +514,10 @@ pub fn step_maps(f: &Value, scale: f64) -> (impl Fn(V3) -> V3 + '_, impl Fn(V3) 
     let at = move |p: V3| -> V3 {
         let q = if zup { [p[0] * scale, p[2] * scale, -p[1] * scale] } else { [p[0] * scale, p[1] * scale, p[2] * scale] };
         match (&rot, &tr) {
-            (Some(r), Some(t)) => vec::add(turn9(r, q), [t.first().copied().unwrap_or(0.0), t.get(1).copied().unwrap_or(0.0), t.get(2).copied().unwrap_or(0.0)]),
+            (Some(r), Some(t)) => vec::add(
+                turn9(r, q),
+                [t.first().copied().unwrap_or(0.0), t.get(1).copied().unwrap_or(0.0), t.get(2).copied().unwrap_or(0.0)],
+            ),
             _ => q,
         }
     };
@@ -505,7 +535,10 @@ pub fn step_maps(f: &Value, scale: f64) -> (impl Fn(V3) -> V3 + '_, impl Fn(V3) 
 /// (`no_import` or `other_steps`).
 pub fn plate_source(part: &Value) -> Source {
     let feats = part::features(part);
-    let imports: Vec<&Value> = feats.iter().filter(|f| jv::is_str(f.get("type"), "import") && jv::truthy(f.get("mesh")) && !jv::truthy(f.get("suppressed"))).collect();
+    let imports: Vec<&Value> = feats
+        .iter()
+        .filter(|f| jv::is_str(f.get("type"), "import") && jv::truthy(f.get("mesh")) && !jv::truthy(f.get("suppressed")))
+        .collect();
     if imports.len() != 1 {
         return Source::Refused { why: if imports.is_empty() { "no_import" } else { "other_steps" } };
     }
@@ -534,7 +567,9 @@ pub fn plate_source(part: &Value) -> Source {
                 };
                 match q.get("type").and_then(Value::as_str) {
                     Some("plane") => Surf { kind: SurfKind::Plane, n: dir(v3("n")), o: at(v3("o")), d: [0.0; 3], r: 0.0 },
-                    Some("cylinder") => Surf { kind: SurfKind::Cylinder, n: [0.0; 3], o: at(v3("o")), d: dir(v3("d")), r: jv::n(q, "r") * s },
+                    Some("cylinder") => {
+                        Surf { kind: SurfKind::Cylinder, n: [0.0; 3], o: at(v3("o")), d: dir(v3("d")), r: jv::n(q, "r") * s }
+                    }
                     _ => Surf { kind: SurfKind::Other, n: [0.0; 3], o: [0.0; 3], d: [0.0; 3], r: 0.0 },
                 }
             })
@@ -604,7 +639,11 @@ pub fn make_editable(part: &mut Value, feature_id: &str, read: &PlateRead, check
     jv::set(part, "rollback", Value::Null);
     if let Some(c) = check {
         let vd = c.volume_diff.map_or(Value::Null, |v| jv::num(tidy(v, 6)));
-        jv::set(&mut made.extrude, "plateCheck", json!({ "max": tidy(c.max, 4), "mean": tidy(c.mean, 4), "volumeDiff": vd, "noise": tidy(read.noise, 4) }));
+        jv::set(
+            &mut made.extrude,
+            "plateCheck",
+            json!({ "max": tidy(c.max, 4), "mean": tidy(c.mean, 4), "volumeDiff": vd, "noise": tidy(read.noise, 4) }),
+        );
         let ex_id = js::str_of(made.extrude.get("id"));
         let pc = made.extrude.get("plateCheck").cloned().unwrap_or(Value::Null);
         if let Some(fs) = part.get_mut("features").and_then(Value::as_array_mut) {
@@ -700,11 +739,16 @@ fn vars_of(v: &Value) -> Vec<(&str, F)> {
     v.as_object()
         .map(|o| {
             o.iter()
-                .map(|(k, x)| (k.as_str(), match x {
-                    Value::Number(n) => F::N(n.as_f64().unwrap_or(f64::NAN)),
-                    Value::String(s) => F::S(s.clone()),
-                    other => F::S(other.to_string()),
-                }))
+                .map(|(k, x)| {
+                    (
+                        k.as_str(),
+                        match x {
+                            Value::Number(n) => F::N(n.as_f64().unwrap_or(f64::NAN)),
+                            Value::String(s) => F::S(s.clone()),
+                            other => F::S(other.to_string()),
+                        },
+                    )
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -728,7 +772,13 @@ pub fn plate_text(
     if let Some(c) = &o.circle {
         out.push(t("plate.outline_circle", &[("d", n(2.0 * c[2]))]));
     } else {
-        out.push(t("plate.outline", &[("lines", F::N(o.pieces.iter().filter(|p| !p.arc).count() as f64)), ("arcs", F::N(o.pieces.iter().filter(|p| p.arc).count() as f64))]));
+        out.push(t(
+            "plate.outline",
+            &[
+                ("lines", F::N(o.pieces.iter().filter(|p| !p.arc).count() as f64)),
+                ("arcs", F::N(o.pieces.iter().filter(|p| p.arc).count() as f64)),
+            ],
+        ));
     }
     let mut radii: Vec<f64> = Vec::new();
     for p in o.pieces.iter().filter(|p| p.arc) {
@@ -750,12 +800,8 @@ pub fn plate_text(
             _ => "plate.hole.simple",
         };
         let big = h.cbore_d.filter(|v| *v != 0.0).or(h.csink_d.filter(|v| *v != 0.0)).unwrap_or(0.0);
-        let mut s = t(key, &[
-            ("d", n(h.d)),
-            ("D", n(big)),
-            ("deep", n(h.cbore_depth.unwrap_or(0.0))),
-            ("angle", n(h.csink_angle.unwrap_or(0.0))),
-        ]);
+        let mut s =
+            t(key, &[("d", n(h.d)), ("D", n(big)), ("deep", n(h.cbore_depth.unwrap_or(0.0))), ("angle", n(h.csink_angle.unwrap_or(0.0)))]);
         if !h.through {
             s.push_str(&t("plate.hole.blind", &[("depth", n(h.depth))]));
         }
@@ -774,13 +820,21 @@ pub fn plate_text(
         let g = &hg.group;
         let cnt = F::N(hg.holes.len() as f64);
         match g.kind {
-            "grid" => out.push(t("plate.pattern.grid", &[("n", cnt), ("cols", F::N(g.nx as f64)), ("rows", F::N(g.ny as f64)), ("dx", n(g.dx)), ("dy", n(g.dy))])),
+            "grid" => out.push(t(
+                "plate.pattern.grid",
+                &[("n", cnt), ("cols", F::N(g.nx as f64)), ("rows", F::N(g.ny as f64)), ("dx", n(g.dx)), ("dy", n(g.dy))],
+            )),
             "row" => out.push(t("plate.pattern.row", &[("n", cnt), ("step", n(g.step))])),
-            "circle" => out.push(t("plate.pattern.circle", &[("n", cnt), ("d", F::S(num(2.0 * g.r, 2))), ("angle", F::S(num(g.angle, 1)))])),
+            "circle" => {
+                out.push(t("plate.pattern.circle", &[("n", cnt), ("d", F::S(num(2.0 * g.r, 2))), ("angle", F::S(num(g.angle, 1)))]))
+            }
             _ => {}
         }
     }
-    out.push(t(if read.exact { "plate.rounding_exact" } else { "plate.rounding" }, &[("step", n(read.rounding.step)), ("hole", n(read.rounding.hole)), ("angle", n(read.rounding.angle))]));
+    out.push(t(
+        if read.exact { "plate.rounding_exact" } else { "plate.rounding" },
+        &[("step", n(read.rounding.step)), ("hole", n(read.rounding.hole)), ("angle", n(read.rounding.angle))],
+    ));
     if read.scan {
         out.push(t("plate.scan", &[("noise", F::S(num(read.noise, 3)))]));
     }

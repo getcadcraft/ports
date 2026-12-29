@@ -3,7 +3,7 @@
 
 use crate::i18n::{self, F};
 use crate::vec::{self, M4, V3};
-use crate::{jv, js};
+use crate::{js, jv};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -67,11 +67,20 @@ impl Say {
     }
     /// The words: `t(key, vars)` (for the gap-form keys, `gt`).
     pub fn text(&self) -> String {
-        let vars: Vec<(&str, F)> = self.vars.iter().map(|(k, v)| (*k, match v {
-            SayVar::N(x) => F::N(*x),
-            SayVar::S(s) => F::S(s.clone()),
-            SayVar::Say(m) => F::S(m.text()),
-        })).collect();
+        let vars: Vec<(&str, F)> = self
+            .vars
+            .iter()
+            .map(|(k, v)| {
+                (
+                    *k,
+                    match v {
+                        SayVar::N(x) => F::N(*x),
+                        SayVar::S(s) => F::S(s.clone()),
+                        SayVar::Say(m) => F::S(m.text()),
+                    },
+                )
+            })
+            .collect();
         let said = i18n::t(self.key, &vars);
         if said == self.key {
             if let Some(en) = gap_en(self.key) {
@@ -86,11 +95,20 @@ impl Say {
     }
     /// The key with its values, names in order, nested messages inline: `key\u{1}a=1\u{1}b=2` (what the tests compare).
     pub fn keys(&self) -> String {
-        let mut vs: Vec<(&str, String)> = self.vars.iter().map(|(k, v)| (*k, match v {
-            SayVar::N(x) => js::num_str(*x),
-            SayVar::S(s) => s.clone(),
-            SayVar::Say(m) => m.keys(),
-        })).collect();
+        let mut vs: Vec<(&str, String)> = self
+            .vars
+            .iter()
+            .map(|(k, v)| {
+                (
+                    *k,
+                    match v {
+                        SayVar::N(x) => js::num_str(*x),
+                        SayVar::S(s) => s.clone(),
+                        SayVar::Say(m) => m.keys(),
+                    },
+                )
+            })
+            .collect();
         vs.sort_by(|a, b| a.0.cmp(b.0));
         let mut out = self.key.to_string();
         for (k, v) in vs {
@@ -105,8 +123,12 @@ impl Say {
 /// `GAP_EN[key]` of pattern-gap-words.js.
 fn gap_en(key: &str) -> Option<&'static str> {
     Some(match key {
-        "pattern.gapform.err.size" => "The size of what is repeated could not be worked out along this direction, so the gap cannot be used. Untick \"Spacing is the gap between the copies\".",
-        "pattern.gapform.err.length" => "The copies would overlap: {len} mm from outer face to outer face is too short for copies that need {size} mm side by side.",
+        "pattern.gapform.err.size" => {
+            "The size of what is repeated could not be worked out along this direction, so the gap cannot be used. Untick \"Spacing is the gap between the copies\"."
+        }
+        "pattern.gapform.err.length" => {
+            "The copies would overlap: {len} mm from outer face to outer face is too short for copies that need {size} mm side by side."
+        }
         _ => return None,
     })
 }
@@ -133,18 +155,14 @@ fn fnum(f: &Value, k: &str) -> f64 {
 }
 /// `countOf(f, s)`.
 pub fn count_of(f: &Value, second: bool) -> f64 {
-    if second {
-        if is_second(f) { fnum(f, "count2") } else { 1.0 }
-    } else {
-        jv::finite(f.get("count")).unwrap_or(1.0)
-    }
+    if second { if is_second(f) { fnum(f, "count2") } else { 1.0 } } else { jv::finite(f.get("count")).unwrap_or(1.0) }
 }
 /// `backOf(f, s)`: copies the other way in a direction: 0 unless Both sides is on.
 pub fn back_of(f: &Value, second: bool) -> f64 {
-    if !live(f, second) || !jv::is_true(f.get(&key2("both", second))) {
+    if !live(f, second) || !jv::is_true(f.get(key2("both", second))) {
         return 0.0;
     }
-    match jv::int(f.get(&key2("countBack", second))) {
+    match jv::int(f.get(key2("countBack", second))) {
         Some(b) if b >= 0.0 => js::min(b, BACK_MAX),
         _ => js::max(0.0, count_of(f, second) - 1.0),
     }
@@ -234,7 +252,13 @@ pub fn ring_plan(f: &Value, r0: f64, size: f64) -> Result<RingPlan, Say> {
     for k in 0..total {
         let kf = k as f64;
         let c = if on_axis {
-            if k == 0 { 1.0 } else if more { count * kf } else { count }
+            if k == 0 {
+                1.0
+            } else if more {
+                count * kf
+            } else {
+                count
+            }
         } else if !more {
             count
         } else {
@@ -244,7 +268,10 @@ pub fn ring_plan(f: &Value, r0: f64, size: f64) -> Result<RingPlan, Say> {
         counts.push(c as usize);
         sum += c;
         if sum * layers_of(f) > LAYER_PLACES_MAX {
-            return Err(Say::with("pattern.err.ring_many", vec![("n", SayVar::N(sum * layers_of(f))), ("max", SayVar::N(LAYER_PLACES_MAX))]));
+            return Err(Say::with(
+                "pattern.err.ring_many",
+                vec![("n", SayVar::N(sum * layers_of(f))), ("max", SayVar::N(LAYER_PLACES_MAX))],
+            ));
         }
     }
     Ok(RingPlan { counts, on_axis, spacing: s })
@@ -260,11 +287,7 @@ pub fn uses_own_layer_dir(part: &Value) -> bool {
 }
 /// `basePlaces(f)`: the places of one layer, the original included (a circular pattern: its count).
 pub fn base_places(f: &Value) -> f64 {
-    if rings_of(f) > 1.0 {
-        ring_places(f)
-    } else {
-        (count_of(f, false) + back_of(f, false)) * (count_of(f, true) + back_of(f, true))
-    }
+    if rings_of(f) > 1.0 { ring_places(f) } else { (count_of(f, false) + back_of(f, false)) * (count_of(f, true) + back_of(f, true)) }
 }
 /// `places(f)`: how many places a pattern has in all, the original included.
 pub fn places(f: &Value) -> f64 {
@@ -283,7 +306,11 @@ pub fn uses_pattern_layers(part: &Value) -> bool {
 pub fn square_axis(d: V3) -> char {
     let mut best = 'z';
     for (a, i) in [('y', 1usize), ('x', 0usize)] {
-        let bi = match best { 'x' => 0, 'y' => 1, _ => 2 };
+        let bi = match best {
+            'x' => 0,
+            'y' => 1,
+            _ => 2,
+        };
         if d[i].abs() < d[bi].abs() - 1e-9 {
             best = a;
         }
@@ -291,7 +318,11 @@ pub fn square_axis(d: V3) -> char {
     best
 }
 fn axis_vec(a: char) -> V3 {
-    match a { 'x' => [1.0, 0.0, 0.0], 'y' => [0.0, 1.0, 0.0], _ => [0.0, 0.0, 1.0] }
+    match a {
+        'x' => [1.0, 0.0, 0.0],
+        'y' => [0.0, 1.0, 0.0],
+        _ => [0.0, 0.0, 1.0],
+    }
 }
 /// `layerProblem(f)`: why the layers cannot be built, or `None`.
 pub fn layer_problem(f: &Value) -> Option<Say> {
@@ -313,7 +344,7 @@ pub fn angle_step_of(f: &Value) -> f64 {
 }
 /// `stepOfDir(f, s)`: the spacing step of a direction that acts (percent; 0 = none).
 pub fn step_of_dir(f: &Value, second: bool) -> f64 {
-    if live(f, second) && jv::truthy(f.get(&key2("spacingStep", second))) { fnum(f, &key2("spacingStep", second)) } else { 0.0 }
+    if live(f, second) && jv::truthy(f.get(key2("spacingStep", second))) { fnum(f, &key2("spacingStep", second)) } else { 0.0 }
 }
 /// `stepped(i, percent)`: how far i steps reach, in units of the first gap: i when there is no step; negative i mirrors.
 pub fn stepped(i: f64, percent: f64) -> f64 {
@@ -336,7 +367,13 @@ pub fn ring_angles(f: &Value, c: usize) -> Result<RingAngles, Say> {
     let full = (angle - 360.0).abs() < 1e-9;
     let p = angle_step_of(f);
     let cf = c as f64;
-    let base = if full { 360.0 / cf } else if c > 1 { angle / (cf - 1.0) } else { 0.0 };
+    let base = if full {
+        360.0 / cf
+    } else if c > 1 {
+        angle / (cf - 1.0)
+    } else {
+        0.0
+    };
     let n = if full { c as i64 } else { c as i64 - 1 };
     if p == 0.0 || c < 2 {
         let at: Vec<f64> = (0..c).map(|i| base * i as f64).collect();
@@ -388,7 +425,13 @@ impl RingCopies<'_> {
     fn step_of(&self, c: usize) -> f64 {
         let angle = fnum(self.f, "angle");
         let full = (angle - 360.0).abs() < 1e-9;
-        (if full { 360.0 / c as f64 } else if c > 1 { angle / (c as f64 - 1.0) } else { 0.0 }) * self.sgn
+        (if full {
+            360.0 / c as f64
+        } else if c > 1 {
+            angle / (c as f64 - 1.0)
+        } else {
+            0.0
+        }) * self.sgn
     }
     fn layer_shift(&self, mut m: M4, n: f64) -> M4 {
         if n != 0.0 {
@@ -439,7 +482,19 @@ pub fn ring_copies<'a>(f: &'a Value, o: V3, d: V3, boxes: Option<&dyn Fn() -> Ve
     let up = vec::norm(d);
     let spacing = jv::as_num(f.get("layerSpacing")).unwrap_or(f64::NAN);
     let count = jv::finite(f.get("count")).unwrap_or(0.0) as usize;
-    let mut rc = RingCopies { total: 0.0, step: 0.0, rings: None, f, o, d, up, sgn, spacing, ring_geom: None, cache: std::cell::RefCell::new(HashMap::new()) };
+    let mut rc = RingCopies {
+        total: 0.0,
+        step: 0.0,
+        rings: None,
+        f,
+        o,
+        d,
+        up,
+        sgn,
+        spacing,
+        ring_geom: None,
+        cache: std::cell::RefCell::new(HashMap::new()),
+    };
     let step_on = angle_step_of(f) != 0.0;
     let first_gap = |rc: &RingCopies, c: usize| -> f64 {
         if step_on && c > 1 {
@@ -582,20 +637,20 @@ pub fn read_pattern_extent(f: &Value, g: &mut Value, plane: &dyn Fn(&Value) -> V
         if !s && jv::is_str(f.get("spacingIs"), "gap") {
             jv::set(g, "spacingIs", "gap".into());
         }
-        let both = f.get(&key2("both", s));
+        let both = f.get(key2("both", s));
         if !(both.is_none() || both.is_some_and(Value::is_boolean)) {
             return Err(file_err("pattern.err.file", g));
         }
         if jv::is_true(both) {
             jv::set(g, &key2("both", s), true.into());
-            if let Some(back) = f.get(&key2("countBack", s)) {
+            if let Some(back) = f.get(key2("countBack", s)) {
                 if !(jv::int(Some(back)).is_some_and(|b| b >= 0.0 && b <= BACK_MAX)) {
                     return Err(file_err("pattern.err.file", g));
                 }
                 jv::set(g, &key2("countBack", s), back.clone());
             }
         }
-        let ext = f.get(&key2("extent", s));
+        let ext = f.get(key2("extent", s));
         if ext.is_none() || jv::is_str(ext, "spacing") {
             continue;
         }
@@ -603,7 +658,7 @@ pub fn read_pattern_extent(f: &Value, g: &mut Value, plane: &dyn Fn(&Value) -> V
         let Some(e) = e else { return Err(file_err("pattern.err.file", g)) };
         jv::set(g, &key2("extent", s), e.into());
         if e == "length" {
-            let l = f.get(&key2("length", s));
+            let l = f.get(key2("length", s));
             if !num(l, 1e-6, 1e6) {
                 return Err(file_err("pattern.err.file", g));
             }
@@ -614,7 +669,7 @@ pub fn read_pattern_extent(f: &Value, g: &mut Value, plane: &dyn Fn(&Value) -> V
         if let Some(v) = f.get(&key).filter(|v| !v.is_null()) {
             jv::set(g, &key, if e == "face" { plane(v) } else { point(v) });
         }
-        if let Some(gp) = f.get(&key2("gap", s)) {
+        if let Some(gp) = f.get(key2("gap", s)) {
             if !num(Some(gp), 0.0, 1e6) {
                 return Err(file_err("pattern.err.file", g));
             }
@@ -738,7 +793,7 @@ fn spacing_of(f: &Value, second: bool, dir: V3, r: &Refs) -> Result<f64, Say> {
     }
     let u = [dir[0] * sign, dir[1] * sign, dir[2] * sign];
     let c = r.center.unwrap_or([0.0; 3]);
-    let gap = if jv::truthy(f.get(&key2("gap", second))) { fnum(f, &key2("gap", second)) } else { 0.0 };
+    let gap = if jv::truthy(f.get(key2("gap", second))) { fnum(f, &key2("gap", second)) } else { 0.0 };
     let hyp = |v: V3| js::hypot3(v[0], v[1], v[2]);
     let (dist, scale);
     if ext == "face" {
@@ -758,7 +813,10 @@ fn spacing_of(f: &Value, second: bool, dir: V3, r: &Refs) -> Result<f64, Say> {
         return Err(Say::new("pattern.err.behind"));
     }
     if !(dist - gap > 1e-9 * scale) {
-        return Err(Say::with("pattern.err.gap", vec![("d", SayVar::N(js::fixed_num(dist, 4))), ("gap", SayVar::N(js::fixed_num(gap, 4)))]));
+        return Err(Say::with(
+            "pattern.err.gap",
+            vec![("d", SayVar::N(js::fixed_num(dist, 4))), ("gap", SayVar::N(js::fixed_num(gap, 4)))],
+        ));
     }
     Ok(sign * (dist - gap) / (n - 1.0))
 }
@@ -835,7 +893,10 @@ pub fn lpattern_offsets(f: &Value, r: &Refs) -> Result<Offsets, Say> {
     let mut rows: [Option<Row>; 2] = [None, None];
     let mut between: (Option<Between>, Option<Between>, Option<Between>) = (None, None, None);
     if gap {
-        let list: Vec<(bool, V3)> = match d2 { Some(dd2) => vec![(false, d), (true, dd2)], None => vec![(false, d)] };
+        let list: Vec<(bool, V3)> = match d2 {
+            Some(dd2) => vec![(false, d), (true, dd2)],
+            None => vec![(false, d)],
+        };
         for (s, dd) in list {
             let typed = fnum(f, &key2("spacing", s));
             let ext = extent_of(f, s);
@@ -856,16 +917,30 @@ pub fn lpattern_offsets(f: &Value, r: &Refs) -> Result<Offsets, Say> {
                 }
                 free = (fnum(f, &key2("length", s)) - sizes) / (n - 1.0);
                 if free < -1e-9 * js::max(1.0, sizes) {
-                    let why = Say::with("pattern.gapform.err.length", vec![("len", SayVar::N(js::fixed_num(fnum(f, &key2("length", s)), 4))), ("size", SayVar::N(js::fixed_num(sizes, 4)))]);
+                    let why = Say::with(
+                        "pattern.gapform.err.length",
+                        vec![
+                            ("len", SayVar::N(js::fixed_num(fnum(f, &key2("length", s)), 4))),
+                            ("size", SayVar::N(js::fixed_num(sizes, 4))),
+                        ],
+                    );
                     return Err(if s { second_nested(why) } else { why });
                 }
             } else if ext != "spacing" {
                 free = xs.abs() - piece;
             }
             let ns = sign * (if ext == "face" || ext == "point" { xs.abs() } else { piece + free });
-            if s { b_sp = Some(ns) } else { a_sp = ns }
+            if s {
+                b_sp = Some(ns)
+            } else {
+                a_sp = ns
+            }
             let bt = Between { piece, step: ns.abs(), gap: free };
-            if s { between.1 = Some(bt) } else { between.0 = Some(bt) }
+            if s {
+                between.1 = Some(bt)
+            } else {
+                between.0 = Some(bt)
+            }
             rows[usize::from(s)] = Some(Row { sign, lo, hi, free, q, pct: step_of_dir(f, s) });
         }
     }
@@ -875,7 +950,8 @@ pub fn lpattern_offsets(f: &Value, r: &Refs) -> Result<Offsets, Say> {
         while k <= i.abs() {
             let near = js::pow(row.q, k - 1.0);
             let far = js::pow(row.q, k);
-            v += row.free * js::pow(1.0 + row.pct / 100.0, k - 1.0) + scale * (if i > 0.0 { row.hi * near - row.lo * far } else { row.hi * far - row.lo * near });
+            v += row.free * js::pow(1.0 + row.pct / 100.0, k - 1.0)
+                + scale * (if i > 0.0 { row.hi * near - row.lo * far } else { row.hi * far - row.lo * near });
             k += 1.0;
         }
         row.sign * js::sign(i) * v
@@ -898,8 +974,20 @@ pub fn lpattern_offsets(f: &Value, r: &Refs) -> Result<Offsets, Say> {
         let si = js::pow(grow[0], i.abs());
         let sj = js::pow(grow[1], j.abs());
         let u = if gap { rows[0].as_ref().map_or(f64::NAN, |row| along(row, i, sj)) } else { a_sp * stepped(i, step_of_dir(f, false)) };
-        let w = if d2.is_none() { 0.0 } else if gap { rows[1].as_ref().map_or(f64::NAN, |row| along(row, j, si)) } else { b_sp.unwrap_or(f64::NAN) * stepped(j, step_of_dir(f, true)) };
-        let lay = if n == 0.0 { 0.0 } else if let Some((sign, piece)) = layer_e { n * sign * (piece * si * sj + fnum(f, "layerSpacing").abs()) } else { n * fnum(f, "layerSpacing") };
+        let w = if d2.is_none() {
+            0.0
+        } else if gap {
+            rows[1].as_ref().map_or(f64::NAN, |row| along(row, j, si))
+        } else {
+            b_sp.unwrap_or(f64::NAN) * stepped(j, step_of_dir(f, true))
+        };
+        let lay = if n == 0.0 {
+            0.0
+        } else if let Some((sign, piece)) = layer_e {
+            n * sign * (piece * si * sj + fnum(f, "layerSpacing").abs())
+        } else {
+            n * fnum(f, "layerSpacing")
+        };
         if !(u.abs() <= STEP_REACH && w.abs() <= STEP_REACH) && (step_of_dir(f, false) != 0.0 || step_of_dir(f, true) != 0.0) {
             return Err(Say::with("pattern.step.err.far", vec![("n", SayVar::N(k))]));
         }
@@ -916,7 +1004,13 @@ pub fn lpattern_offsets(f: &Value, r: &Refs) -> Result<Offsets, Say> {
         k += 1.0;
     }
     Ok(Offsets {
-        total, offsets, spacing: a_sp, dir: d, spacing2: if d2.is_some() { b_sp } else { None }, dir2: d2, layer: up,
+        total,
+        offsets,
+        spacing: a_sp,
+        dir: d,
+        spacing2: if d2.is_some() { b_sp } else { None },
+        dir2: d2,
+        layer: up,
         between: if gap { Some(between) } else { None },
     })
 }
@@ -944,13 +1038,13 @@ pub fn pattern_places(f: &Value, h: &Helpers) -> Result<Offsets, Say> {
             r.center = Some(box_center(&(h.boxes)()));
         }
         if ext == "face" {
-            if let Some(u) = f.get(&key2("upto", s)).filter(|v| jv::truthy(Some(v))) {
+            if let Some(u) = f.get(key2("upto", s)).filter(|v| jv::truthy(Some(v))) {
                 let pl = (h.plane)(u);
                 if s { r.face2 = Some(pl) } else { r.face = Some(pl) }
             }
         }
         if ext == "point" {
-            if let Some(v) = f.get(&key2("vertex", s)).filter(|v| jv::truthy(Some(v))) {
+            if let Some(v) = f.get(key2("vertex", s)).filter(|v| jv::truthy(Some(v))) {
                 let p = (h.point)(v);
                 if s { r.point2 = Some(p) } else { r.point = Some(p) }
             }
