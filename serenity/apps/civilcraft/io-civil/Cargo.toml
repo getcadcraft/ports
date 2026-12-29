@@ -42,7 +42,7 @@ cc-proj.workspace = true
 # crs.js / raster.js patterns
 regex = "1"
 # LAZ (LASzip) point decompression: laz-rs
-laz = "0.13"
+laz = "0.14"
 # DBF / shapefile code pages
 encoding_rs = "0.8"
 # WMS / WMTS / XYZ map URLs
