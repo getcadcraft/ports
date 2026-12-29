@@ -3,9 +3,9 @@
 //! horizontal predictor) and CCITT Group 4; 1/2/4/8/16 bits, grey, palette and RGB(A); strips or tiles; interleaved or
 //! separate colour planes; several pages; reduced copies (NewSubfileType bit 0, or sub-pages by tag 330).
 //!
-//! Not ported: baseline JPEG inside a TIFF (compression 7) needs raster/jpeg.js, which does not exist in Rust yet. Such pages
-//! are listed (tiffInfo / tiffLayout / openTiff) exactly as the JS lists them, but decoding one gives `compression: jpeg`
-//! (an all-empty segment still decodes to zeros, as in the JS). `blobSource` is a browser Blob wrapper: implement [`Source`].
+//! Baseline JPEG inside a TIFF (compression 7) is decoded by [`crate::raster_jpeg::read_jpeg`] (a segment holding no bytes still
+//! decodes to zeros, as in the JS; progressive files are refused as the JS refuses them). `blobSource` is a browser Blob wrapper:
+//! implement [`Source`].
 //! Deviations: a read that falls outside the bytes is `damaged` (the JS throws a RangeError); sizes, tile sizes and strip
 //! offsets given as rationals or as negative numbers are refused as `size` / `damaged` / read as empty rather than guessed.
 
@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use crate::raster_ccitt::decode_g4;
+use crate::raster_jpeg::read_jpeg;
 use crate::raster_util::{MAX_BYTES, MAX_PAGES, RasterError, check_size, refuse};
 
 type R<T> = Result<T, RasterError>;
@@ -603,7 +604,31 @@ pub fn decode_segment(l: &Layout, le: bool, src: &[u8], rows: usize) -> R<Vec<u8
         if src.is_empty() {
             return Ok(out);
         }
-        return refuse("compression", "jpeg"); // needs raster/jpeg.js
+        let mut stream: Vec<u8> = src.clone();
+        if let Some(t) = l.tables.as_ref().filter(|t| t.len() > 4) {
+            // the shared tables (tag 347) go before this segment's own marks
+            if src.len() > 2 && src.first() == Some(&0xff) && src.get(1) == Some(&0xd8) {
+                let tl = t.len();
+                let cut = if t.get(tl - 2) == Some(&0xff) && t.get(tl - 1) == Some(&0xd9) { tl - 2 } else { tl };
+                stream = t.get(..cut).unwrap_or(&[]).to_vec();
+                stream.extend_from_slice(src.get(2..).unwrap_or(&[]));
+            }
+        }
+        if !(stream.first() == Some(&0xff) && stream.get(1) == Some(&0xd8)) {
+            return refuse("compression", "jpeg");
+        }
+        let j = read_jpeg(&stream, photometric != 6)?;
+        let n = spp.min(j.channels);
+        let (cw, ch) = (tw.min(j.w), rows.min(j.h));
+        for y in 0..ch {
+            for x in 0..cw {
+                for c in 0..n {
+                    let v = j.data.get((y * j.w + x) * j.channels + c).copied().unwrap_or(0);
+                    set8(&mut out, (y * tw + x) * spp + c, v);
+                }
+            }
+        }
+        return Ok(out);
     }
     let row_bytes = (tw * spp * bits).div_ceil(8);
     let mut raw = if bits == 8 { std::mem::take(&mut out) } else { vec![0u8; row_bytes * rows] };
