@@ -52,6 +52,7 @@ pub mod gis_state;
 pub mod gis_symbology;
 pub mod gis_table;
 pub mod grading;
+pub mod hardscape;
 pub mod gridding;
 pub mod ground_classify;
 pub mod ground_surface;
