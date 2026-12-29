@@ -1,8 +1,7 @@
 //! model-footings.js, the rules and numbers (no model, no writer): the defaults, where piles stand under a cap, the size of a cap,
 //! the corners of a footing on the plan and which footing holds a point.
 //!
-//! Not here: `readFootings`, `readPiles`, `planAt`, `writeFooting`, `writePile`, `lowerColumnsOnto`, the `place*`, `change*` and
-//! `remove*` operations and `columnsOntoFootings`; they stand on struct-types.js (`setTyping`, `sizeText`, `typeFor`, profiles),
+//! `lowerColumnsOnto` and `columnsOntoFootings` stand on model_columns.rs (FP21.303). The operations stand on struct-types.js (`setTyping`, `sizeText`, `typeFor`, profiles),
 //! model-columns.js and `model-ops.js`' `op`, none of which is in the tree (see the ledger).
 
 use crate::draw::m;
@@ -928,6 +927,7 @@ pub fn place_footings(w: &mut W<'_>, spec: &J, follower: Follower<'_>) -> R<Foot
     };
     let st = level_of(w, &sstr(get(spec, "storey")))?;
     let mut out = FootOut::default();
+    let mut foots: Vec<Footing> = Vec::new();
     for p in pts_of_spec(spec, "points") {
         let guid = w.guid().val_str().unwrap_or_default();
         let f = FootingW {
@@ -952,12 +952,53 @@ pub fn place_footings(w: &mut W<'_>, spec: &J, follower: Follower<'_>) -> R<Foot
         let id = write_footing(w, &f, Some(&[]))?;
         out.made.push((guid, id));
         out.ids.push(id);
+        foots.push(Footing { at: p, width: f.width, length: f.length, angle: f.angle, top: f.top });
+    }
+    if crate::jsv::truthy(get(spec, "lowerColumns")) {
+        lower_columns_onto(w, st, &foots, &[])?;
     }
     if let Some(f) = follower {
         f(w, st)?;
     }
     out.id = out.ids.first().copied();
     Ok(out)
+}
+/// `lowerColumnsOnto(w, storey, foots, piles)`: columns of the level standing over one of `foots` (or a lone pile of `piles`) get their base on that top → n changed
+pub fn lower_columns_onto(w: &mut W<'_>, storey: Id, foots: &[Footing], piles: &[PileRec]) -> R<usize> {
+    let mut n = 0;
+    for c in crate::draw::model_columns::read_columns(w, Some(storey))? {
+        let top = match footing_at(foots, c.at) {
+            Some(f) => Some(f.top),
+            None => piles
+                .iter()
+                .find(|x| x.cap.is_empty() && cc_io_ifc::jsmath::hypot2(x.at[0] - c.at[0], x.at[1] - c.at[1]) <= x.diameter / 2.0 + 0.5)
+                .map(|p| p.top),
+        };
+        let Some(top) = top else { continue };
+        let have = if c.base_offset.is_nan() { 0.0 } else { c.base_offset };
+        if (have - top).abs() < 0.5 {
+            continue;
+        }
+        let mut c2 = c.clone();
+        c2.base_offset = top;
+        crate::draw::model_columns::remake_column(w, &c2)?;
+        n += 1;
+    }
+    Ok(n)
+}
+/// `columnsOntoFootings(storeyGuid)` inside an open writer: every column of the level standing over a footing or a pile gets its base on that top → n
+pub fn columns_onto_footings_in(w: &mut W<'_>, storey_guid: &str) -> R<usize> {
+    let st = level_of(w, storey_guid)?;
+    let foots: Vec<Footing> = read_footings(w, Some(st))?
+        .iter()
+        .map(|f| Footing { at: f.at, width: f.width, length: f.length, angle: f.angle, top: f.top })
+        .collect();
+    let piles = read_piles(w, Some(st))?;
+    let n = lower_columns_onto(w, st, &foots, &piles)?;
+    if n == 0 {
+        return refuse("struct.err.ft.nocolumn");
+    }
+    Ok(n)
 }
 /// `changeFooting(guid, ch)`
 pub fn change_footing(w: &mut W<'_>, guid: &str, ch: &J, follower: Follower<'_>) -> R<FootOut> {

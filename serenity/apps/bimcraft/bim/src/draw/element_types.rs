@@ -241,3 +241,11 @@ pub fn type_ifc(kind: &str) -> Option<(&'static str, &'static str)> {
     };
     Some((class, k.predefined))
 }
+
+/// mass-link.js `slabThickness(w, key)`: a typed slab's total, else a concrete floor's 6 in (`SLAB_T`)
+pub fn slab_thickness(w: &mut W<'_>, key: Option<&str>) -> R<f64> {
+    match key.filter(|k| !k.is_empty()) {
+        None => Ok(6.0 * 25.4),
+        Some(k) => Ok(element_type("floor", k, Source::Writer(w))?.map_or(0.0, |t| type_total(&t))),
+    }
+}

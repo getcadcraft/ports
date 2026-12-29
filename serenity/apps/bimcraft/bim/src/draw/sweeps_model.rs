@@ -124,6 +124,36 @@ pub struct Member {
 fn name_of(w: &W<'_>, id: Id) -> String {
     w.line(id).ok().flatten().and_then(|l| l.a("Name").val_str()).unwrap_or_default()
 }
+/// `memberUsers(w)` (MW.624): beams, columns and railings whose section is a drawn profile (a reader that fails leaves its kind out)
+pub fn member_users(w: &mut W<'_>) -> Vec<Member> {
+    let mut out = Vec::new();
+    if let Ok(list) = crate::draw::model_beam_ops::read_beams(w, None) {
+        for b in list.iter().filter(|b| b.shape == "profile" && !b.profile_id.is_empty()) {
+            if let (Some(id), Some(g)) = (b.id, &b.guid) {
+                out.push(Member { kind: "beam".into(), guid: g.clone(), profile_id: b.profile_id.clone(), name: name_of(w, id) });
+            }
+        }
+    }
+    if let Ok(list) = crate::draw::model_columns::read_columns(w, None) {
+        for c in list.iter().filter(|c| c.shape == "profile" && !c.profile_id.is_empty()) {
+            if let (Some(id), Some(g)) = (c.id, &c.guid) {
+                out.push(Member { kind: "column".into(), guid: g.clone(), profile_id: c.profile_id.clone(), name: name_of(w, id) });
+            }
+        }
+    }
+    if let Ok(list) = crate::draw::resops::read_railings(w) {
+        for r in list {
+            let pid = match w.read_pset(r.id, crate::draw::resops::RAIL_PSET) {
+                Ok(Some(ps)) => ps.get("ProfileId").filter(|p| p.truthy()).map(P::string).unwrap_or_default(),
+                _ => String::new(),
+            };
+            if !pid.is_empty() {
+                out.push(Member { kind: "railing".into(), guid: r.guid.clone(), profile_id: pid, name: name_of(w, r.id) });
+            }
+        }
+    }
+    out
+}
 /// `usersOf(w, profileId)`: the elements that use one profile, by name
 pub fn users_of(w: &mut W<'_>, profile_id: &str, members: &[Member]) -> R<Vec<String>> {
     let mut out = Vec::new();
