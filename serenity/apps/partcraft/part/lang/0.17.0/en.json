@@ -379,6 +379,7 @@
   "plate.volume": "Volume differs from the file by {diff} %.",
   "plate.windows": "Slots and windows kept in the sketch: {n}.",
   "rule.err.sharp_cmp": "Sharp is compared with < or >, for example sharp > 45.",
+  "s3d.sweep.tight": "The path curves tighter than the profile is wide, so the solid would fold into itself. Ease the bend or make the profile smaller.",
   "shape.err.ellipse_wall": "The wall must be under {max} mm for this ellipse: a thicker even wall would cross itself at the long ends.",
   "shape.err.oval_inner": "An ellipse or slot bar takes Inside: None or Same as outside.",
   "shape.err.oval_length": "The length must be at least the width.",

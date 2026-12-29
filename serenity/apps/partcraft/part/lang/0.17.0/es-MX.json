@@ -361,6 +361,7 @@
   "mw781.problem.held": "{name} también está sujeta por una unión o un grupo, así que su colocación de marco no se aplica.",
   "mw781.problem.lost": "No se encuentra ya el marco en {part}, así que {name} se queda donde estaba ({why}).",
   "rule.err.sharp_cmp": "Sharp se compara con < o >, por ejemplo sharp > 45.",
+  "s3d.sweep.tight": "La trayectoria se curva más cerrada de lo que el perfil es ancho, así que el sólido se doblaría sobre sí mismo. Suavice la curva o haga el perfil más pequeño.",
   "shape.err.ellipse_wall": "La pared debe ser menor de {max} mm para esta elipse: una pared uniforme más gruesa se cruzaría consigo misma en los extremos largos.",
   "shape.err.oval_inner": "Una barra de elipse o ranura admite Interior: Ninguno o Igual que exterior.",
   "shape.err.oval_length": "La longitud debe ser al menos igual al ancho.",
