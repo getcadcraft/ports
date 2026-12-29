@@ -2071,7 +2071,7 @@ fn face_uv(loops: &[Vec<P3>], n: [f64; 3], ftc: Option<&[f64; 9]>, tile_w: f64, 
 }
 
 /// Newell normal of a loop (for checking orientation against the stored plane).
-fn newell(pts: &[P3]) -> P3 {
+pub(crate) fn newell(pts: &[P3]) -> P3 {
     let (mut x, mut y, mut z) = (0.0, 0.0, 0.0);
     let n = pts.len();
     for (i, a) in pts.iter().enumerate() {

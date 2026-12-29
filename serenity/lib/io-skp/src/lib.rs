@@ -21,6 +21,7 @@
 
 #[allow(unused_imports)]
 pub mod legacy;
+pub mod legacy_text;
 pub mod messages;
 pub mod model;
 pub mod read;
