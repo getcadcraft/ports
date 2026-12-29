@@ -156,6 +156,7 @@ pub mod sides;
 pub mod sides_ui;
 pub mod site3d;
 pub mod site3d_landscape;
+pub mod sitelink_civil;
 pub mod siteplan_set;
 pub mod siteplan_words;
 pub mod solar;
