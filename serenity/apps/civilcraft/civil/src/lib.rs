@@ -42,6 +42,7 @@ pub mod delaunator;
 pub mod desckeys;
 pub mod design_points;
 pub mod detention;
+pub mod drawing;
 pub mod drawing_arcs;
 pub mod drive;
 pub mod e57;

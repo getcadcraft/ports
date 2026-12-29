@@ -280,23 +280,49 @@ pub fn offset_feature(f: &Feature, dist: f64, dz: Option<f64>, slope: Option<f64
         (None, Some(s)) => dist.abs() * s,
         _ => 0.0,
     };
-    let p = &f.pts;
-    let n = p.len();
-    let norm = |a: &P3, b: &P3| {
-        let l = seg_len(a, b);
-        if l > 1e-12 { Some(((b.y - a.y) / l, -(b.x - a.x) / l)) } else { None }
+    let n = f.pts.len();
+    let bulge = |i: usize| f.bulges.get(i).copied().unwrap_or(0.0);
+    let right = |dir: f64| (dir.jsin(), -dir.jcos()); // right of the direction of travel
+    // each segment's right-hand normal where it starts (s) and ends (e): the same for a straight one, radial on an arc (0.6 WL.24)
+    let norm = |i: usize, j: usize| {
+        let (a, b) = (pt(f, i), pt(f, j));
+        if !(seg_len(&a, &b) > 1e-12) {
+            return None;
+        }
+        let (p0, p1) = (point_on_seg(a, b, bulge(i), 0.0), point_on_seg(a, b, bulge(i), 1.0));
+        Some((right(p0.dir), right(p1.dir)))
     };
     let m = if f.closed { n } else { n.saturating_sub(1) };
-    let seg_n: Vec<Option<(f64, f64)>> = (0..m).map(|i| norm(&pt(f, i), &pt(f, (i + 1) % n))).collect();
+    let seg_n: Vec<Option<((f64, f64), (f64, f64))>> = (0..m).map(|i| norm(i, (i + 1) % n)).collect();
     if seg_n.iter().any(Option::is_none) {
         return (None, Some(tr!("fl.offset.repeat")));
     }
-    let sn = |i: i64| -> Option<(f64, f64)> { usize::try_from(i).ok().and_then(|i| seg_n.get(i)).copied().flatten() };
+    // an arc curving toward the offset side shrinks by the distance: at zero or below it would turn inside out
+    for i in 0..m {
+        if let Some(a) = arc_of(pt(f, i), pt(f, (i + 1) % n), bulge(i)) {
+            let sg = if a.sweep > 0.0 {
+                1.0
+            } else if a.sweep < 0.0 {
+                -1.0
+            } else {
+                a.sweep
+            };
+            if a.r + sg * dist <= 1e-9 * max(1.0, a.r) {
+                return (None, Some(tr!("fl.offset.fold")));
+            }
+        }
+    }
+    let sn = |i: i64| -> Option<((f64, f64), (f64, f64))> { usize::try_from(i).ok().and_then(|i| seg_n.get(i)).copied().flatten() };
     let mut out = Vec::with_capacity(n);
+    let mut out_b = Vec::with_capacity(n);
     let mi = i64::try_from(m).unwrap_or(0);
     for i in 0..n {
         let ii = i64::try_from(i).unwrap_or(0);
-        let (n_in, n_out) = if f.closed { (sn((ii - 1 + mi).rem_euclid(mi.max(1))), sn(ii % mi.max(1))) } else { (sn(ii - 1), sn(ii)) };
+        let (n_in, n_out) = if f.closed {
+            (sn((ii - 1 + mi).rem_euclid(mi.max(1))).map(|s| s.1), sn(ii % mi.max(1)).map(|s| s.0))
+        } else {
+            (sn(ii - 1).map(|s| s.1), sn(ii).map(|s| s.0))
+        };
         let (ox, oy) = match (n_in, n_out) {
             (None, Some(no)) => (no.0 * dist, no.1 * dist),
             (Some(ni), None) => (ni.0 * dist, ni.1 * dist),
@@ -315,6 +341,7 @@ pub fn offset_feature(f: &Feature, dist: f64, dz: Option<f64>, slope: Option<f64
         };
         let q = pt(f, i);
         out.push(P3 { x: q.x + ox, y: q.y + oy, z: q.z + raise_by });
+        out_b.push(bulge(i)); // an arc stays an arc with the same sweep (concentric where its ends are tangent)
     }
     // the offset must keep every segment's direction
     for i in 0..m {
@@ -324,7 +351,7 @@ pub fn offset_feature(f: &Feature, dist: f64, dz: Option<f64>, slope: Option<f64
             return (None, Some(tr!("fl.offset.fold")));
         }
     }
-    (Some(Feature { id: None, pts: out, ..f.clone() }), None)
+    (Some(Feature { id: None, pts: out, bulges: out_b, ..f.clone() }), None)
 }
 
 /// `featureBreaklines(features, use)` → [{ name, pts, feature }].
