@@ -4,7 +4,7 @@
 //! Ported: `hull`, `convexParts`, `outlineOf`, `prismsOf`, `slice`, `slicesOf`, `outlinesOf`, `shadow`, `cutFlat`, `cutPaths`, `keepFlat`, `keepPaths`,
 //! `unionRings` (with the `wallPlanEdges` of wall-plan-graphics.js it stands on, the plain small-group path: the JS's grid-indexed path for big groups
 //! gives the same lines in the same order), `featuresOf`, `changes`, `joinRow`, `grown`. The model-reading ones (`addedPrism`, `solidsByHost`) are in
-//! [`crate::draw::cutters_solids_host`]; `cutSectionFaces` is here on the JSON view the page draws.
+//! solids-model.js (not ported: see the ledger); `cutSectionFaces` is here on the JSON view the page draws.
 
 use serde_json::{Map, Value as J, json};
 

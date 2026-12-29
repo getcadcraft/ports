@@ -8,6 +8,7 @@ pub mod classify_propose;
 pub mod clip;
 pub mod clipjob;
 pub mod cut_priority;
+pub mod cutters_geo;
 pub mod cutters_model;
 pub mod cutters_read;
 pub mod cutters_shape;

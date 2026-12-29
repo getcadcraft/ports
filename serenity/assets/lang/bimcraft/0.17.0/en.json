@@ -4,6 +4,8 @@
   "mep.spec.err.pairdup": "Size pair {row}: {from} to {to} is listed twice.",
   "mep.spec.err.pairs": "A spec holds at most {n} size pairs.",
   "mep.spec.err.pairsize": "Size pair {row} ({from} to {to}): name two different sizes of this spec.",
+  "model.cutter": "Cutting solid",
+  "model.join.opening": "Join cut",
   "sweep.strip.matname": "Light strip",
   "sweep.used.sweep": "Trim {name}",
   "wall.taper.err.arc": "A curved wall has one thickness. Make it straight, or split it into straight walls, to give it two.",

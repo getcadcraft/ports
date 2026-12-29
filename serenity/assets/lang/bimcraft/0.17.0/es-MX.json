@@ -4,6 +4,7 @@
   "mep.spec.err.pairdup": "Par de tamaños {row}: {from} a {to} aparece dos veces.",
   "mep.spec.err.pairs": "Una especificación admite como máximo {n} pares de tamaños.",
   "mep.spec.err.pairsize": "Par de tamaños {row} ({from} a {to}): nombre dos tamaños distintos de esta especificación.",
+  "model.cutter": "Cutting solid",
   "sweep.strip.matname": "Tira de luz",
   "sweep.used.sweep": "Trim {name}",
   "wall.taper.err.arc": "Un muro curvo tiene un solo espesor. Hágalo recto, o divídalo en muros rectos, para darle dos.",
