@@ -269,7 +269,14 @@ impl SlopeOpts {
 /// `slopeToGround(from, theta, slope, side, groundAt, opts)`: walk from `from` (x, y, z) on the plan direction `theta`, rising or
 /// falling `slope`, until the line first meets the ground (`ground_at` returns `None` off the surface). `side` is `up`, `down` or
 /// anything else (either). → `{ok, x, y, z, run, rise, up}` | `{ok: false, why}`.
-pub fn slope_to_ground(from: (f64, f64, f64), theta: f64, slope: f64, side: &str, ground_at: &dyn Fn(f64, f64) -> Option<f64>, o: &SlopeOpts) -> Value {
+pub fn slope_to_ground(
+    from: (f64, f64, f64),
+    theta: f64,
+    slope: f64,
+    side: &str,
+    ground_at: &dyn Fn(f64, f64) -> Option<f64>,
+    o: &SlopeOpts,
+) -> Value {
     let (fx, fy, fz) = from;
     let max = o.max;
     if !(fx.is_finite() && fy.is_finite()) || !theta.is_finite() || !slope.is_finite() || !max.is_finite() || !(max > 0.0) {

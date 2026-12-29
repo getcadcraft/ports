@@ -114,7 +114,13 @@ pub fn profiles_of(a: &Value, default_name: &str) -> Vec<Profile> {
     }];
     for p in others(a) {
         let s = |k: &str| js::string_or_empty(p.get(k));
-        out.push(Profile { id: s("id"), name: s("name"), color: s("color"), active: false, pvis: p.get("pvis").cloned().unwrap_or(Value::Null) });
+        out.push(Profile {
+            id: s("id"),
+            name: s("name"),
+            color: s("color"),
+            active: false,
+            pvis: p.get("pvis").cloned().unwrap_or(Value::Null),
+        });
     }
     js::sort_by(&mut out, |x, y| num(&x.id) - num(&y.id));
     out
@@ -126,7 +132,8 @@ pub fn count_of(a: &Value) -> usize {
 
 /// `uniqueName(a, base, defaultName, except)`: a name no other profile of the alignment has: `base`, else "base 2", "base 3" ….
 pub fn unique_name(a: &Value, base: &str, default_name: &str, except: Option<&str>) -> String {
-    let used: HashSet<String> = profiles_of(a, default_name).iter().filter(|p| Some(p.id.as_str()) != except).map(|p| js::lower(&p.name)).collect();
+    let used: HashSet<String> =
+        profiles_of(a, default_name).iter().filter(|p| Some(p.id.as_str()) != except).map(|p| js::lower(&p.name)).collect();
     let b0 = clean_name(Some(&Value::String(base.to_string())));
     let b = if b0.is_empty() { default_name.to_string() } else { b0 };
     if !used.contains(&js::lower(&b)) {
@@ -188,7 +195,11 @@ pub fn rename_profile(a: &mut Value, id: &str, name: &str, default_name: &str) -
     }
     if me.active {
         put(a, "profName", Value::String(nm.clone()));
-    } else if let Some(p) = a.get_mut("profiles").and_then(Value::as_array_mut).and_then(|l| l.iter_mut().find(|p| p.get("id").and_then(Value::as_str) == Some(id))) {
+    } else if let Some(p) = a
+        .get_mut("profiles")
+        .and_then(Value::as_array_mut)
+        .and_then(|l| l.iter_mut().find(|p| p.get("id").and_then(Value::as_str) == Some(id)))
+    {
         put(p, "name", Value::String(nm.clone()));
     }
     json!({ "ok": true, "name": nm })
@@ -205,7 +216,11 @@ pub fn set_color(a: &mut Value, id: &str, color: &str, _default_name: &str) -> b
         }
         return true;
     }
-    match a.get_mut("profiles").and_then(Value::as_array_mut).and_then(|l| l.iter_mut().find(|p| p.get("id").and_then(Value::as_str) == Some(id))) {
+    match a
+        .get_mut("profiles")
+        .and_then(Value::as_array_mut)
+        .and_then(|l| l.iter_mut().find(|p| p.get("id").and_then(Value::as_str) == Some(id)))
+    {
         Some(p) => {
             put(p, "color", json!(c));
             true
@@ -226,10 +241,13 @@ pub fn set_active(a: &mut Value, id: &str, default_name: &str) -> bool {
     old.insert("id".into(), json!(active_id(a)));
     old.insert("name".into(), json!(active_name(a, default_name)));
     old.insert("color".into(), json!(active_color(a)));
-    old.insert("pvis".into(), match get(a, "pvis") {
-        Some(v) if truthy(Some(v)) => v.clone(),
-        _ => json!([]),
-    });
+    old.insert(
+        "pvis".into(),
+        match get(a, "pvis") {
+            Some(v) if truthy(Some(v)) => v.clone(),
+            _ => json!([]),
+        },
+    );
     if let Some(es) = get(a, "profEs").filter(|v| truthy(Some(v))) {
         old.insert("es".into(), es.clone());
     }
@@ -263,12 +281,15 @@ pub fn delete_profile(a: &mut Value, id: &str, default_name: &str) -> bool {
         return false;
     }
     let keep = |a: &mut Value, id: &str| {
-        let kept: Vec<Value> = js::arr(a.get("profiles")).iter().filter(|p| p.get("id").and_then(Value::as_str) != Some(id)).cloned().collect();
+        let kept: Vec<Value> =
+            js::arr(a.get("profiles")).iter().filter(|p| p.get("id").and_then(Value::as_str) != Some(id)).cloned().collect();
         put(a, "profiles", Value::Array(kept));
     };
     if id == active_id(a) {
         let mut l: Vec<Value> = others(a).to_vec();
-        js::sort_by(&mut l, |x, y| num(x.get("id").and_then(Value::as_str).unwrap_or("")) - num(y.get("id").and_then(Value::as_str).unwrap_or("")));
+        js::sort_by(&mut l, |x, y| {
+            num(x.get("id").and_then(Value::as_str).unwrap_or("")) - num(y.get("id").and_then(Value::as_str).unwrap_or(""))
+        });
         let Some(first) = l.first().and_then(|p| p.get("id")).and_then(Value::as_str).map(str::to_string) else { return false };
         set_active(a, &first, default_name);
         keep(a, id);

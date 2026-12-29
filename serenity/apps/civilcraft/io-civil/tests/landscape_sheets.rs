@@ -36,9 +36,16 @@ fn sheet_json(s: &Sheet) -> Value {
 #[test]
 fn the_landscape_sheets_match_the_javascript() {
     let o = oracle();
-    let env = Env(o["sym"].as_object().cloned().unwrap_or_default().into_iter().map(|(k, v)| (k, v.as_array().cloned().unwrap_or_default())).collect());
+    let env = Env(o["sym"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v)| (k, v.as_array().cloned().unwrap_or_default()))
+        .collect());
     let items: Vec<Value> = o["scene"]["items"].as_array().cloned().unwrap_or_default();
-    let layers: Vec<String> = o["scene"]["layers"].as_array().cloned().unwrap_or_default().iter().map(|l| l["name"].as_str().unwrap_or("").to_string()).collect();
+    let layers: Vec<String> =
+        o["scene"]["layers"].as_array().cloned().unwrap_or_default().iter().map(|l| l["name"].as_str().unwrap_or("").to_string()).collect();
     let lvl = |v: f64| cc_civil::js::to_fixed(v, 2);
     let thick = |v: f64| cc_civil::js::to_fixed(v, 3);
     let len = |v: f64| format!("{} m", cc_civil::js::to_fixed(v, 1));
@@ -81,10 +88,8 @@ fn the_landscape_sheets_match_the_javascript() {
                     if let Some(x) = t.get_mut(2) {
                         x["text"] = Value::Null;
                     }
-                    if plan {
-                        if let Some(x) = t.get_mut(1) {
-                            x["text"] = Value::Null;
-                        }
+                    if plan && let Some(x) = t.get_mut(1) {
+                        x["text"] = Value::Null;
                     }
                 }
             }

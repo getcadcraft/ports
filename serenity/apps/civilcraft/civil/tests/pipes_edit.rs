@@ -13,7 +13,9 @@ fn oracle() -> Value {
 }
 fn drop_nulls(v: &Value) -> Value {
     match v {
-        Value::Object(m) => Value::Object(m.iter().filter(|(_, x)| !x.is_null()).map(|(k, x)| (k.clone(), drop_nulls(x))).collect::<Map<_, _>>()),
+        Value::Object(m) => {
+            Value::Object(m.iter().filter(|(_, x)| !x.is_null()).map(|(k, x)| (k.clone(), drop_nulls(x))).collect::<Map<_, _>>())
+        }
         Value::Array(a) => Value::Array(a.iter().map(drop_nulls).collect()),
         x => x.clone(),
     }
@@ -44,5 +46,9 @@ fn typed_slopes_lengths_and_default_diameters_match_the_javascript() {
         assert_same(&drop_nulls(&row[3]), &drop_nulls(&got), &format!("setPipeLength {} {} {}", row[0], row[1], row[2]));
     }
     assert!(pipe_ends(&net, "q3").is_none() && pipe_ends(&net, "q1").is_some_and(|e| (e.len - 100.0).abs() < 1e-12));
-    assert!((off_seg(5.0, 3.0, (0.0, 0.0), (10.0, 0.0)) - 3.0).abs() < 1e-12 && (off_seg(-3.0, 4.0, (0.0, 0.0), (10.0, 0.0)) - 5.0).abs() < 1e-12 && (off_seg(3.0, 4.0, (1.0, 1.0), (1.0, 1.0)) - 3.605_551_275_463_989).abs() < 1e-9);
+    assert!(
+        (off_seg(5.0, 3.0, (0.0, 0.0), (10.0, 0.0)) - 3.0).abs() < 1e-12
+            && (off_seg(-3.0, 4.0, (0.0, 0.0), (10.0, 0.0)) - 5.0).abs() < 1e-12
+            && (off_seg(3.0, 4.0, (1.0, 1.0), (1.0, 1.0)) - 3.605_551_275_463_989).abs() < 1e-9
+    );
 }

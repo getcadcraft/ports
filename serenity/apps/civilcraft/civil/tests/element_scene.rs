@@ -32,7 +32,18 @@ fn styles_applied_to_the_plan_scene_match_the_javascript() {
     }
     for t in list(&o["tags"]) {
         let mut items: Vec<Value> = list(&json!([
-            "C-TOPO-MAJR", "C-TOPO-MINR", "C-TOPO-TEXT", "C-TOPO-TINN", "C-TOPO-BNDY", "C-TOPO-SLOP", "C-TOPO-BRKL", "V-NODE", "V-NODE-TEXT", "OTHER", "toString", "constructor"
+            "C-TOPO-MAJR",
+            "C-TOPO-MINR",
+            "C-TOPO-TEXT",
+            "C-TOPO-TINN",
+            "C-TOPO-BNDY",
+            "C-TOPO-SLOP",
+            "C-TOPO-BRKL",
+            "V-NODE",
+            "V-NODE-TEXT",
+            "OTHER",
+            "toString",
+            "constructor"
         ]))
         .iter()
         .map(|l| json!({ "layer": l }))
@@ -51,7 +62,13 @@ fn styles_applied_to_the_plan_scene_match_the_javascript() {
 fn codes_looks_and_strokes_match_the_javascript() {
     let o = oracle();
     let styles = styles_of(Some(&o["state"]));
-    let tpls = [o["state"]["templates"].clone(), json!([]), Value::Null, json!([{ "points": [{ "code": "A", "es": "x" }] }, { "points": [{ "code": "B", "existing": true }, { "code": "C", "es": 0 }] }]), json!([{}])];
+    let tpls = [
+        o["state"]["templates"].clone(),
+        json!([]),
+        Value::Null,
+        json!([{ "points": [{ "code": "A", "es": "x" }] }, { "points": [{ "code": "B", "existing": true }, { "code": "C", "es": 0 }] }]),
+        json!([{}]),
+    ];
     for (i, t) in tpls.iter().enumerate() {
         let got = code_styles(Some(t)).map_or(Value::Null, Value::Object);
         assert_same(&o["codes"][i], &got, &format!("codeStyles {i}"));
@@ -67,7 +84,8 @@ fn codes_looks_and_strokes_match_the_javascript() {
     }
     for r in list(&o["strokes"]) {
         let dash: Option<Vec<f64>> = r[3].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect());
-        let (c, w, d) = stroke_of(if r[0].is_null() { None } else { Some(&r[0]) }, r[1].as_str().unwrap_or(""), r[2].as_f64().unwrap_or(0.0), dash);
+        let (c, w, d) =
+            stroke_of(if r[0].is_null() { None } else { Some(&r[0]) }, r[1].as_str().unwrap_or(""), r[2].as_f64().unwrap_or(0.0), dash);
         assert_same(&r[4], &json!([c, w, d]), &format!("strokeOf {}", r[0]));
     }
     assert!((PX_MM - 96.0 / 25.4).abs() < 1e-12);
@@ -111,7 +129,10 @@ fn the_profile_section_and_3d_looks_match_the_javascript() {
             key: v["key"].as_str().unwrap_or("").to_string(),
             color: v["color"].as_str().map(str::to_string),
             positions: list(&v["positions"]).iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect(),
-            seg_code: v.get("segCode").filter(|c| c.is_array()).map(|c| list(c).iter().map(|s| s.as_str().unwrap_or("").to_string()).collect()),
+            seg_code: v
+                .get("segCode")
+                .filter(|c| c.is_array())
+                .map(|c| list(c).iter().map(|s| s.as_str().unwrap_or("").to_string()).collect()),
             owners: v.get("owners").filter(|c| c.is_array()).map(list),
             seg_owner: v.get("segOwner").filter(|c| c.is_array()).map(|c| list(c).iter().map(|s| s.as_u64().unwrap_or(0) as u32).collect()),
             rest,

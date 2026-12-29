@@ -43,7 +43,10 @@ pub fn clean_ranges(list: Option<&Value>) -> Vec<Value> {
         }
         let code_s = r.get("code").map_or_else(|| "undefined".to_string(), js::to_js_string);
         let cb = code_s.as_bytes();
-        let code_ok = !cb.is_empty() && cb.len() <= 16 && cb[0].is_ascii_uppercase() && cb[1..].iter().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_');
+        let code_ok = !cb.is_empty()
+            && cb.len() <= 16
+            && cb[0].is_ascii_uppercase()
+            && cb[1..].iter().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_');
         let (Some(from), Some(to)) = (num(r.get("from"), -1e9, 1e9), num(r.get("to"), -1e9, 1e9)) else { continue };
         if !code_ok || r["to"].as_f64().unwrap_or(f64::NAN) < r["from"].as_f64().unwrap_or(f64::NAN) {
             continue;

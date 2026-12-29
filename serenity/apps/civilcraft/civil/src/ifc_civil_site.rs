@@ -121,7 +121,11 @@ fn value(v: &Value, key: &str) -> (&'static str, PropVal) {
         }
         _ => {
             let t = string_or_empty(Some(v));
-            if crate::js::len16(&t) > 255 { ("text", PropVal::Str(slice16_range(&to_js_string(v), 0, Some(2000)))) } else { ("label", PropVal::Str(t)) }
+            if crate::js::len16(&t) > 255 {
+                ("text", PropVal::Str(slice16_range(&to_js_string(v), 0, Some(2000))))
+            } else {
+                ("label", PropVal::Str(t))
+            }
         }
     }
 }
@@ -135,7 +139,10 @@ fn entries(pr: Option<&Value>) -> Vec<(&String, &Value)> {
 
 fn rect(ctx: &mut dyn SiteIfcCtx, ax2d0: &Id, xd: f64, yd: f64) -> Id {
     let (x, y) = (ctx.r(xd), ctx.r(yd));
-    ctx.w_ent("IfcRectangleProfileDef", &[("ProfileType", raw(".AREA.".into())), ("Position", id(ax2d0)), ("XDim", raw(x)), ("YDim", raw(y))])
+    ctx.w_ent(
+        "IfcRectangleProfileDef",
+        &[("ProfileType", raw(".AREA.".into())), ("Position", id(ax2d0)), ("XDim", raw(x)), ("YDim", raw(y))],
+    )
 }
 
 /// `solidAlong(a, b, xd, yd, midUp)`: a rectangle `xd` by `yd` swept from `a` to `b`.
@@ -158,7 +165,10 @@ fn solid_along(ctx: &mut dyn SiteIfcCtx, ax2d0: &Id, a: (f64, f64, f64), b: (f64
     let pos = ctx.w_ent("IfcAxis2Placement3D", &[("Location", id(&loc)), ("Axis", id(&axis)), ("RefDirection", id(&refd))]);
     let ext = ctx.w_dir(&[0.0, 0.0, 1.0]);
     let depth = ctx.r(l3);
-    Some(ctx.w_ent("IfcExtrudedAreaSolid", &[("SweptArea", id(&area)), ("Position", id(&pos)), ("ExtrudedDirection", id(&ext)), ("Depth", raw(depth))]))
+    Some(ctx.w_ent(
+        "IfcExtrudedAreaSolid",
+        &[("SweptArea", id(&area)), ("Position", id(&pos)), ("ExtrudedDirection", id(&ext)), ("Depth", raw(depth))],
+    ))
 }
 
 struct Ls<'a> {
@@ -171,7 +181,10 @@ fn ext(ctx: &mut dyn SiteIfcCtx, k: &Ls, prof: &Id, z0: f64, z1: f64) -> Id {
     let pt = ctx.w_pt(&[0.0, 0.0, z0]);
     let pos = ctx.w_ent("IfcAxis2Placement3D", &[("Location", id(&pt))]);
     let depth = ctx.r(crate::js::max(1e-4, z1 - z0));
-    ctx.w_ent("IfcExtrudedAreaSolid", &[("SweptArea", id(prof)), ("Position", id(&pos)), ("ExtrudedDirection", id(k.z)), ("Depth", raw(depth))])
+    ctx.w_ent(
+        "IfcExtrudedAreaSolid",
+        &[("SweptArea", id(prof)), ("Position", id(&pos)), ("ExtrudedDirection", id(k.z)), ("Depth", raw(depth))],
+    )
 }
 
 fn poly_prof(ctx: &mut dyn SiteIfcCtx, pts: &[Value]) -> Id {
@@ -192,7 +205,10 @@ fn ls_solids(ctx: &mut dyn SiteIfcCtx, k: &Ls, b: Option<&Value>) -> Vec<(String
         "cylinders" => {
             for p in arr(b.get("parts")).iter().filter(|p| numf(p.get("r")) > 0.0 && numf(p.get("z1")) > numf(p.get("z0"))) {
                 let radius = ctx.r(numf(p.get("r")));
-                let prof = ctx.w_ent("IfcCircleProfileDef", &[("ProfileType", raw(".AREA.".into())), ("Position", id(k.ax2d0)), ("Radius", raw(radius))]);
+                let prof = ctx.w_ent(
+                    "IfcCircleProfileDef",
+                    &[("ProfileType", raw(".AREA.".into())), ("Position", id(k.ax2d0)), ("Radius", raw(radius))],
+                );
                 out.push(("SweptSolid".to_string(), ext(ctx, k, &prof, numf(p.get("z0")), numf(p.get("z1")))));
             }
         }
@@ -278,7 +294,8 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             extra,
         };
         for p in arr(fm.get("posts")) {
-            let sp = spec("IfcMember", "POST", format!("{fname} post"), "Fence post", format!("{ptag}|{}", string_of(p.get("id"))), Vec::new());
+            let sp =
+                spec("IfcMember", "POST", format!("{fname} post"), "Fence post", format!("{ptag}|{}", string_of(p.get("id"))), Vec::new());
             let size = numf(p.get("size"));
             let area = rect(ctx, &ax2d0, size, size);
             let pt = ctx.w_pt(&[ctx.lx(numf(p.get("x"))), ctx.ly(numf(p.get("y"))), ctx.lz(numf(p.get("base")))]);
@@ -286,17 +303,41 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             let dir = ctx.w_dir(&[0.0, 0.0, 1.0]);
             let len = numf(p.get("top")) - numf(p.get("base"));
             let depth = ctx.r(len);
-            let solid = ctx.w_ent("IfcExtrudedAreaSolid", &[("SweptArea", id(&area)), ("Position", id(&pos)), ("ExtrudedDirection", id(&dir)), ("Depth", raw(depth))]);
+            let solid = ctx.w_ent(
+                "IfcExtrudedAreaSolid",
+                &[("SweptArea", id(&area)), ("Position", id(&pos)), ("ExtrudedDirection", id(&dir)), ("Depth", raw(depth))],
+            );
             add(ctx, &mut members, sp, Some(solid), "post", vec![prop("PostKind", pv(p.get("kind")), "label"), pnum("Length", len, "len")]);
         }
         for n in arr(fm.get("panels")) {
-            let sp = spec("IfcRailing", "USERDEFINED", format!("{fname} panel"), "Fence panel", format!("{ptag}|{}", string_of(n.get("id"))), Vec::new());
+            let sp = spec(
+                "IfcRailing",
+                "USERDEFINED",
+                format!("{fname} panel"),
+                "Fence panel",
+                format!("{ptag}|{}", string_of(n.get("id"))),
+                Vec::new(),
+            );
             let h = numf(n.get("height"));
             let solid = solid_along(ctx, &ax2d0, xyz(n.get("a")), xyz(n.get("b")), or_num(panel_thk, h * 0.02), h, h / 2.0);
-            add(ctx, &mut members, sp, solid, "panel", vec![prop("Height", pv(n.get("height")), "len"), prop("Length", pv(n.get("len")), "len")]);
+            add(
+                ctx,
+                &mut members,
+                sp,
+                solid,
+                "panel",
+                vec![prop("Height", pv(n.get("height")), "len"), prop("Length", pv(n.get("len")), "len")],
+            );
         }
         for r in arr(fm.get("rails")) {
-            let sp = spec("IfcMember", "USERDEFINED", format!("{fname} rail"), "Fence rail", format!("{ptag}|{}", string_of(r.get("id"))), Vec::new());
+            let sp = spec(
+                "IfcMember",
+                "USERDEFINED",
+                format!("{fname} rail"),
+                "Fence rail",
+                format!("{ptag}|{}", string_of(r.get("id"))),
+                Vec::new(),
+            );
             let size = numf(r.get("size"));
             let solid = solid_along(ctx, &ax2d0, xyz(r.get("a")), xyz(r.get("b")), size, size, 0.0);
             add(ctx, &mut members, sp, solid, "rail", Vec::new());
@@ -306,7 +347,14 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             let hl = if hl == 0.0 || hl.is_nan() { 1.0 } else { hl };
             let kw = numf(k.get("w"));
             let thk = or_num(panel_thk, kw * 0.5);
-            let sp = spec("IfcMember", "USERDEFINED", format!("{fname} picket"), "Fence picket", format!("{ptag}|{}", string_of(k.get("id"))), Vec::new());
+            let sp = spec(
+                "IfcMember",
+                "USERDEFINED",
+                format!("{fname} picket"),
+                "Fence picket",
+                format!("{ptag}|{}", string_of(k.get("id"))),
+                Vec::new(),
+            );
             let area = rect(ctx, &ax2d0, kw, thk);
             let pt = ctx.w_pt(&[ctx.lx(numf(k.get("x"))), ctx.ly(numf(k.get("y"))), ctx.lz(numf(k.get("z")))]);
             let axis = ctx.w_dir(&[0.0, 0.0, 1.0]);
@@ -314,7 +362,10 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             let pos = ctx.w_ent("IfcAxis2Placement3D", &[("Location", id(&pt)), ("Axis", id(&axis)), ("RefDirection", id(&rd))]);
             let dir = ctx.w_dir(&[0.0, 0.0, 1.0]);
             let depth = ctx.r(numf(k.get("height")));
-            let solid = ctx.w_ent("IfcExtrudedAreaSolid", &[("SweptArea", id(&area)), ("Position", id(&pos)), ("ExtrudedDirection", id(&dir)), ("Depth", raw(depth))]);
+            let solid = ctx.w_ent(
+                "IfcExtrudedAreaSolid",
+                &[("SweptArea", id(&area)), ("Position", id(&pos)), ("ExtrudedDirection", id(&dir)), ("Depth", raw(depth))],
+            );
             add(ctx, &mut members, sp, Some(solid), "picket", vec![prop("Height", pv(k.get("height")), "len")]);
         }
         for g in arr(fm.get("gates")) {
@@ -323,12 +374,27 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             let extra = vec![("OverallHeight".to_string(), raw(ctx.r(h))), ("OverallWidth".to_string(), raw(ctx.r(numf(g.get("width")))))];
             let sp = spec("IfcDoor", "GATE", name, "Fence gate", format!("{ptag}|{}", string_of(g.get("id"))), extra);
             let solid = solid_along(ctx, &ax2d0, xyz(g.get("a")), xyz(g.get("b")), or_num(panel_thk, h * 0.02), h, h / 2.0);
-            add(ctx, &mut members, sp, solid, "gate", vec![prop("Width", pv(g.get("width")), "len"), prop("Leaves", pv(g.get("leaves")), "int")]);
+            add(
+                ctx,
+                &mut members,
+                sp,
+                solid,
+                "gate",
+                vec![prop("Width", pv(g.get("width")), "len"), prop("Leaves", pv(g.get("leaves")), "int")],
+            );
         }
         if !members.is_empty() {
             let cls = if ctx.w_has("IfcDistributionSystem") { "IfcDistributionSystem" } else { "IfcSystem" };
-            let sys = ctx.root(cls, &format!("system|{ptag}"), &[("Name", s(&fence_name)), ("ObjectType", s("Fence")), ("PredefinedType", raw(".NOTDEFINED.".into()))]);
-            ctx.root("IfcRelAssignsToGroup", &format!("system|{ptag}|members"), &[("RelatedObjects", l(&members)), ("RelatingGroup", id(&sys))]);
+            let sys = ctx.root(
+                cls,
+                &format!("system|{ptag}"),
+                &[("Name", s(&fence_name)), ("ObjectType", s("Fence")), ("PredefinedType", raw(".NOTDEFINED.".into()))],
+            );
+            ctx.root(
+                "IfcRelAssignsToGroup",
+                &format!("system|{ptag}|members"),
+                &[("RelatedObjects", l(&members)), ("RelatingGroup", id(&sys))],
+            );
         }
     }
 
@@ -385,17 +451,27 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             None
         } else {
             let ty = if kinds.len() == 1 { kinds[0].clone() } else { "SolidModel".to_string() };
-            Some(ctx.shape(&[ShapeRep { context: c_body.clone(), ident: "Body".into(), ty, items: items.iter().map(|x| x.1.clone()).collect() }]))
+            Some(ctx.shape(&[ShapeRep {
+                context: c_body.clone(),
+                ident: "Body".into(),
+                ty,
+                items: items.iter().map(|x| x.1.clone()).collect(),
+            }]))
         };
         let predefined = e.get("predefined");
         let label = if truthy(e.get("objectType")) {
             string_of(e.get("objectType"))
         } else {
             let pre = string_or_empty(predefined);
-            let text = if truthy(predefined) && pre != "NOTDEFINED" && pre != "USERDEFINED" { pre } else { string_or_empty(e.get("cls")).strip_prefix("Ifc").map(str::to_string).unwrap_or_else(|| string_or_empty(e.get("cls"))) };
+            let text = if truthy(predefined) && pre != "NOTDEFINED" && pre != "USERDEFINED" {
+                pre
+            } else {
+                string_or_empty(e.get("cls")).strip_prefix("Ifc").map(str::to_string).unwrap_or_else(|| string_or_empty(e.get("cls")))
+            };
             ctx.words(&text)
         };
-        let extra = if truthy(e.get("objectType")) { vec![("ObjectType".to_string(), s(&string_of(e.get("objectType"))))] } else { Vec::new() };
+        let extra =
+            if truthy(e.get("objectType")) { vec![("ObjectType".to_string(), s(&string_of(e.get("objectType"))))] } else { Vec::new() };
         let el = ctx.element(ElementSpec {
             cls: string_or_empty(e.get("cls")),
             pre: or_text(predefined, "NOTDEFINED"),
@@ -410,7 +486,13 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
         ctx.count(SiteCount::Landscape);
         if let Some(ps) = e.get("psets").and_then(Value::as_object) {
             for (pn, pr) in ps {
-                let rows: Vec<Prop> = entries(Some(pr)).into_iter().map(|(key, v)| { let (f, x) = value(v, key); Prop { name: key.clone(), value: x, kind: f } }).collect();
+                let rows: Vec<Prop> = entries(Some(pr))
+                    .into_iter()
+                    .map(|(key, v)| {
+                        let (f, x) = value(v, key);
+                        Prop { name: key.clone(), value: x, kind: f }
+                    })
+                    .collect();
                 ctx.pset(&[el.clone()], pn, &rows, &tag);
             }
         }
@@ -424,28 +506,43 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
                 materials.push((n.to_string(), m.clone()));
                 m
             };
-            let reference = match mat_v {
-                Some(Value::String(t)) => mat(ctx, t),
-                _ => {
-                    let mut layers: Vec<Id> = Vec::new();
-                    for m in arr(mat_v) {
-                        let name = string_of(m.get("name"));
-                        let material = mat(ctx, &name);
-                        let thick = ctx.r(crate::js::max(numf(m.get("thickness")), 1e-6));
-                        layers.push(ctx.w_ent("IfcMaterialLayer", &[("Material", id(&material)), ("LayerThickness", raw(thick)), ("Name", s(&name))]));
+            let reference =
+                match mat_v {
+                    Some(Value::String(t)) => mat(ctx, t),
+                    _ => {
+                        let mut layers: Vec<Id> = Vec::new();
+                        for m in arr(mat_v) {
+                            let name = string_of(m.get("name"));
+                            let material = mat(ctx, &name);
+                            let thick = ctx.r(crate::js::max(numf(m.get("thickness")), 1e-6));
+                            layers.push(ctx.w_ent(
+                                "IfcMaterialLayer",
+                                &[("Material", id(&material)), ("LayerThickness", raw(thick)), ("Name", s(&name))],
+                            ));
+                        }
+                        ctx.w_ent("IfcMaterialLayerSet", &[("MaterialLayers", l(&layers)), ("LayerSetName", s(&tag))])
                     }
-                    ctx.w_ent("IfcMaterialLayerSet", &[("MaterialLayers", l(&layers)), ("LayerSetName", s(&tag))])
-                }
-            };
-            ctx.root("IfcRelAssociatesMaterial", &format!("mat|{tag}"), &[("RelatedObjects", l(std::slice::from_ref(&el))), ("RelatingMaterial", id(&reference))]);
+                };
+            ctx.root(
+                "IfcRelAssociatesMaterial",
+                &format!("mat|{tag}"),
+                &[("RelatedObjects", l(std::slice::from_ref(&el))), ("RelatingMaterial", id(&reference))],
+            );
         }
         if let Some(ty_v) = e.get("type").filter(|v| truthy(Some(*v))) {
             let key = string_of(ty_v.get("key"));
             let pos = match types.iter().position(|(k2, _)| *k2 == key) {
                 Some(p) => p,
                 None => {
-                    let want = if truthy(ty_v.get("cls")) { string_of(ty_v.get("cls")) } else { format!("{}Type", string_of(e.get("cls"))) };
-                    let tcls = if ctx.w_has(&want) { want.clone() } else if ctx.w_has("IfcCivilElementType") { "IfcCivilElementType".to_string() } else { "IfcBuildingElementProxyType".to_string() };
+                    let want =
+                        if truthy(ty_v.get("cls")) { string_of(ty_v.get("cls")) } else { format!("{}Type", string_of(e.get("cls"))) };
+                    let tcls = if ctx.w_has(&want) {
+                        want.clone()
+                    } else if ctx.w_has("IfcCivilElementType") {
+                        "IfcCivilElementType".to_string()
+                    } else {
+                        "IfcBuildingElementProxyType".to_string()
+                    };
                     let mut sets: Vec<Id> = Vec::new();
                     if let Some(ps) = ty_v.get("psets").filter(|v| truthy(Some(*v))).and_then(Value::as_object) {
                         for (pn, pr) in ps {
@@ -459,10 +556,15 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
                                 continue;
                             }
                             ctx.count(SiteCount::Psets);
-                            sets.push(ctx.root("IfcPropertySet", &format!("tpset|{key}|{pn}"), &[("Name", s(pn)), ("HasProperties", l(&single))]));
+                            sets.push(ctx.root(
+                                "IfcPropertySet",
+                                &format!("tpset|{key}|{pn}"),
+                                &[("Name", s(pn)), ("HasProperties", l(&single))],
+                            ));
                         }
                     }
-                    let pre = if truthy(ty_v.get("predefined")) { string_of(ty_v.get("predefined")) } else { or_text(predefined, "NOTDEFINED") };
+                    let pre =
+                        if truthy(ty_v.get("predefined")) { string_of(ty_v.get("predefined")) } else { or_text(predefined, "NOTDEFINED") };
                     let attrs = [
                         ("Name", s(&string_of(ty_v.get("name")))),
                         ("HasPropertySets", if sets.is_empty() { Attr::Null } else { l(&sets) }),
@@ -504,7 +606,11 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
         let bpt = ctx.w_pt(&[0.0, 0.0, ctx.lz(z0)]);
         let bpl = ctx.w_ent("IfcAxis2Placement3D", &[("Location", id(&bpt))]);
         let b_lp = ctx.place(Some(site_lp.clone()), Some(bpl));
-        let building = ctx.root("IfcBuilding", &format!("building|{tag}"), &[("Name", s(&string_of(m.get("name")))), ("ObjectPlacement", id(&b_lp)), ("CompositionType", raw(".ELEMENT.".into()))]);
+        let building = ctx.root(
+            "IfcBuilding",
+            &format!("building|{tag}"),
+            &[("Name", s(&string_of(m.get("name")))), ("ObjectPlacement", id(&b_lp)), ("CompositionType", raw(".ELEMENT.".into()))],
+        );
         ctx.site_kids_push(building.clone());
         let mut storeys: Vec<Id> = Vec::new();
         let mut kk = 0.0;
@@ -516,7 +622,12 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             storeys.push(ctx.root(
                 "IfcBuildingStorey",
                 &format!("storey|{tag}|{}", num_to_string(kk)),
-                &[("Name", s(&format!("Level {}", num_to_string(kk + 1.0)))), ("ObjectPlacement", id(&placed)), ("CompositionType", raw(".ELEMENT.".into())), ("Elevation", raw(elev))],
+                &[
+                    ("Name", s(&format!("Level {}", num_to_string(kk + 1.0)))),
+                    ("ObjectPlacement", id(&placed)),
+                    ("CompositionType", raw(".ELEMENT.".into())),
+                    ("Elevation", raw(elev)),
+                ],
             ));
             kk += 1.0;
         }
@@ -529,13 +640,22 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
         let o3 = ctx.o3();
         let pos = ctx.w_ent("IfcAxis2Placement3D", &[("Location", id(&o3))]);
         let depth = ctx.r(hm);
-        let solid = ctx.w_ent("IfcExtrudedAreaSolid", &[("SweptArea", id(&prof)), ("Position", id(&pos)), ("ExtrudedDirection", id(&z)), ("Depth", raw(depth))]);
+        let solid = ctx.w_ent(
+            "IfcExtrudedAreaSolid",
+            &[("SweptArea", id(&prof)), ("Position", id(&pos)), ("ExtrudedDirection", id(&z)), ("Depth", raw(depth))],
+        );
         let placed = ctx.place(Some(b_lp.clone()), None);
         let rep = ctx.shape(&[ShapeRep { context: c_body.clone(), ident: "Body".into(), ty: "SweptSolid".into(), items: vec![solid] }]);
         let proxy = ctx.root(
             "IfcBuildingElementProxy",
             &format!("mass|{tag}"),
-            &[("Name", s(&string_of(m.get("name")))), ("Description", s("Building mass")), ("ObjectPlacement", id(&placed)), ("Representation", id(&rep)), ("PredefinedType", raw(".NOTDEFINED.".into()))],
+            &[
+                ("Name", s(&string_of(m.get("name")))),
+                ("Description", s("Building mass")),
+                ("ObjectPlacement", id(&placed)),
+                ("Representation", id(&rep)),
+                ("PredefinedType", raw(".NOTDEFINED.".into())),
+            ],
         );
         let rows = vec![
             plabel("MassId", tag.clone()),

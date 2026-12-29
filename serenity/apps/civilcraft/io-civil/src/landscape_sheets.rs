@@ -70,11 +70,21 @@ fn rgb(aci: i64) -> String {
     rgb_of(aci).unwrap_or(INK).to_string()
 }
 fn txt(sh: &mut Sheet, x: f64, y: f64, text: &str, h: f64, align: &str) {
-    sh.chrome_texts.push(PText { color: INK.into(), x, y, h, rot: 0.0, text: slice16_range(text, 0, Some(80)), align: align.into(), middle: None });
+    sh.chrome_texts.push(PText {
+        color: INK.into(),
+        x,
+        y,
+        h,
+        rot: 0.0,
+        text: slice16_range(text, 0, Some(80)),
+        align: align.into(),
+        middle: None,
+    });
 }
 fn line(sh: &mut Sheet, pts: Vec<(f64, f64)>, w: f64, color: &str, closed: bool) {
     sh.chrome.push(Stroke { color: color.into(), width: w, pts, closed: Some(closed), arc: None, dash: None });
 }
+#[allow(clippy::too_many_arguments)]
 fn arc(sh: &mut Sheet, x: f64, y: f64, r: f64, a0: f64, a1: f64, color: &str, w: f64) {
     sh.chrome.push(Stroke { color: color.into(), width: w, pts: Vec::new(), closed: None, arc: Some((x, y, r, a0, a1)), dash: None });
 }
@@ -107,7 +117,19 @@ pub fn plan_with_legend(items: &[Value], layers: &[String], kind: &str, o: &LsOp
     let s = o.scale.mm_per_unit;
     let ext = Ext { max_x: o.extents.max_x + LEGEND_W / s, ..o.extents };
     let title = t(&format!("ls.sh.title.{kind}"), &[("name", F::from(o.title.as_str()))]);
-    let mut sh = plan_sheet(items, &ext, &o.paper, o.landscape, &o.scale, Some(&title), &o.units, &o.notes, &hidden_for(kind, layers), &[], o.made_ms);
+    let mut sh = plan_sheet(
+        items,
+        &ext,
+        &o.paper,
+        o.landscape,
+        &o.scale,
+        Some(&title),
+        &o.units,
+        &o.notes,
+        &hidden_for(kind, layers),
+        &[],
+        o.made_ms,
+    );
     let x0 = sh.single.clip.2 - LEGEND_W;
     sh.single.clip.2 = x0;
     let (cy0, cy1) = (sh.single.clip.1, sh.single.clip.3);
@@ -141,19 +163,35 @@ pub fn planting_legend(sh: &mut Sheet, col: &Col, plants: &Value, env: &dyn Lege
             for e in &ents {
                 match e.get("type").and_then(Value::as_str) {
                     Some("circle") => arc(sh, cx + n_of(e, "x"), cy + n_of(e, "y"), n_of(e, "r"), 0.0, 2.0 * PI, &color, 0.18),
-                    Some("line") => line(sh, vec![(cx + n_of(e, "x1"), cy + n_of(e, "y1")), (cx + n_of(e, "x2"), cy + n_of(e, "y2"))], 0.13, &color, false),
+                    Some("line") => line(
+                        sh,
+                        vec![(cx + n_of(e, "x1"), cy + n_of(e, "y1")), (cx + n_of(e, "x2"), cy + n_of(e, "y2"))],
+                        0.13,
+                        &color,
+                        false,
+                    ),
                     Some("poly") => {
                         let pts = arr(e.get("pts")).iter().map(|p| (cx + numf(p.get(0)), cy + numf(p.get(1)))).collect();
                         line(sh, pts, 0.13, &color, cc_civil::js::truthy(e.get("closed")));
                     }
-                    Some("arc") => arc(sh, cx + n_of(e, "x"), cy + n_of(e, "y"), n_of(e, "r"), (n_of(e, "a0") * PI) / 180.0, (n_of(e, "a1") * PI) / 180.0, &color, 0.18),
+                    Some("arc") => arc(
+                        sh,
+                        cx + n_of(e, "x"),
+                        cy + n_of(e, "y"),
+                        n_of(e, "r"),
+                        (n_of(e, "a0") * PI) / 180.0,
+                        (n_of(e, "a1") * PI) / 180.0,
+                        &color,
+                        0.18,
+                    ),
                     _ => {}
                 }
             }
         }
         txt(sh, col.x0 + 12.0, y + 1.5, &string_of(r.get("botanical")), 2.0, "left");
         let container = r.get("container");
-        let name = string_of(r.get("name")) + &if cc_civil::js::truthy(container) { format!(" · {}", string_of(container)) } else { String::new() };
+        let name = string_of(r.get("name"))
+            + &if cc_civil::js::truthy(container) { format!(" · {}", string_of(container)) } else { String::new() };
         txt(sh, col.x0 + 12.0, y - 1.5, &name, 1.6, "left");
         txt(sh, col.x1, y, &string_of(r.get("qty")), 2.2, "right");
         y -= 9.0;
@@ -206,7 +244,10 @@ pub fn grading_legend(sh: &mut Sheet, col: &Col, units: &str, t: Words) {
         },
         "ls.sh.g.flow"
     );
-    row!(|sh: &mut Sheet, x: f64, yy: f64| line(sh, vec![(x, yy - 2.0), (x + 10.0, yy - 2.0), (x + 5.0, yy + 2.0)], 0.18, &rgb(1), true), "ls.sh.g.steep");
+    row!(
+        |sh: &mut Sheet, x: f64, yy: f64| line(sh, vec![(x, yy - 2.0), (x + 10.0, yy - 2.0), (x + 5.0, yy + 2.0)], 0.18, &rgb(1), true),
+        "ls.sh.g.steep"
+    );
     row!(|sh: &mut Sheet, x: f64, yy: f64| arc(sh, x + 5.0, yy, 2.5, 0.0, 2.0 * PI, &rgb(4), 0.18), "ls.sh.g.pond");
     txt(sh, col.x0, y, &t("ls.sh.g.units", &[("u", F::from(if units == "m" { "m" } else { "ft" }))]), 1.8, "left");
 }
@@ -295,7 +336,11 @@ pub fn table_layout(res: &Value, x0: f64, y1: f64, width: f64, row_h: f64, text_
         all.push((string_of(b.get("kind")), arr(b.get("cells")).to_vec()));
     }
     if let Some(tot) = res.get("totals").filter(|v| cc_civil::js::truthy(Some(v))) {
-        let cells = arr(Some(tot)).iter().enumerate().map(|(i, v)| if i == 0 && v == &Value::String(String::new()) { Value::String(total_label.to_string()) } else { v.clone() }).collect();
+        let cells = arr(Some(tot))
+            .iter()
+            .enumerate()
+            .map(|(i, v)| if i == 0 && v == &Value::String(String::new()) { Value::String(total_label.to_string()) } else { v.clone() })
+            .collect();
         all.push(("total".into(), cells));
     }
     all.truncate(max_rows);
@@ -320,6 +365,7 @@ pub fn table_layout(res: &Value, x0: f64, y1: f64, width: f64, row_h: f64, text_
     let mut y = y1;
     for r in &all {
         let mut x = x0;
+        #[allow(clippy::needless_range_loop)]
         for i in 0..n {
             let v = r.1.get(i);
             let numeric = fin(v);
@@ -328,7 +374,11 @@ pub fn table_layout(res: &Value, x0: f64, y1: f64, width: f64, row_h: f64, text_
                 None => cell_text(r, i),
             };
             let fits = max(1.0, (cw[i] / (text_h * 0.55)).floor()) as usize;
-            let shown = if len16(&text) > fits { format!("{}…", slice16_range(&text, 0, Some(fits as i64 - 1))) } else { text };
+            let shown = if len16(&text) > fits {
+                format!("{}…", slice16_range(&text, 0, Some(i64::try_from(fits).unwrap_or(i64::MAX) - 1)))
+            } else {
+                text
+            };
             texts.push(TText {
                 x: if numeric.is_some() { x + cw[i] - 1.0 } else { x + 1.0 },
                 y: y - row_h + (row_h - text_h) / 2.0 + 0.2,
@@ -339,7 +389,10 @@ pub fn table_layout(res: &Value, x0: f64, y1: f64, width: f64, row_h: f64, text_
             });
             x += cw[i];
         }
-        strokes.push(TStroke { pts: vec![(x0, y - row_h), (x0 + width, y - row_h)], w: if r.0 == "head" || r.0 == "total" { 0.35 } else { 0.13 } });
+        strokes.push(TStroke {
+            pts: vec![(x0, y - row_h), (x0 + width, y - row_h)],
+            w: if r.0 == "head" || r.0 == "total" { 0.35 } else { 0.13 },
+        });
         y -= row_h;
     }
     strokes.push(TStroke { pts: vec![(x0, y1), (x0 + width, y1)], w: 0.35 });
@@ -353,7 +406,19 @@ pub fn table_layout(res: &Value, x0: f64, y1: f64, width: f64, row_h: f64, text_
 
 // ---------------------------------------------------------------------------------------------------------------- details / worksheets
 fn blank_sheet(o: &LsOpts, title: &str) -> Sheet {
-    plan_sheet(&[], &Ext { min_x: 0.0, min_y: 0.0, max_x: 1.0, max_y: 1.0 }, &o.paper, o.landscape, &o.scale, Some(title), &o.units, &[], &[], &[], o.made_ms)
+    plan_sheet(
+        &[],
+        &Ext { min_x: 0.0, min_y: 0.0, max_x: 1.0, max_y: 1.0 },
+        &o.paper,
+        o.landscape,
+        &o.scale,
+        Some(title),
+        &o.units,
+        &[],
+        &[],
+        &[],
+        o.made_ms,
+    )
 }
 fn strip_to_title(sh: &mut Sheet, line2: &str) {
     sh.chrome.truncate(2);
@@ -419,25 +484,80 @@ pub fn details_sheet(o: &LsOpts, t: Words) -> Sheet {
                 let fw = (n_in(&w, "footing", "width") / 2.0) * k;
                 let ft = min(n_in(&w, "footing", "depth") * 0.6, 0.3 * m_or_ft) * k;
                 let bat = ((n_of(&w, "batter") * PI) / 180.0).tan() * (top - footing) * k;
-                line(&mut sh, vec![(bx - fw, z(footing) - ft), (bx + fw, z(footing) - ft), (bx + fw, z(footing)), (bx - fw, z(footing))], 0.35, INK, true);
-                line(&mut sh, vec![(bx - half, z(footing)), (bx + half, z(footing)), (bx + half - bat, z(top)), (bx - half - bat, z(top))], 0.5, INK, true);
+                line(
+                    &mut sh,
+                    vec![(bx - fw, z(footing) - ft), (bx + fw, z(footing) - ft), (bx + fw, z(footing)), (bx - fw, z(footing))],
+                    0.35,
+                    INK,
+                    true,
+                );
+                line(
+                    &mut sh,
+                    vec![(bx - half, z(footing)), (bx + half, z(footing)), (bx + half - bat, z(top)), (bx - half - bat, z(top))],
+                    0.5,
+                    INK,
+                    true,
+                );
                 let co = n_in(&w, "coping", "overhang") * k;
                 let ct = n_in(&w, "coping", "thickness") * k;
                 if ct > 0.0 {
-                    line(&mut sh, vec![(bx - half - bat - co, z(top)), (bx + half - bat + co, z(top)), (bx + half - bat + co, z(top) + ct), (bx - half - bat - co, z(top) + ct)], 0.35, INK, true);
+                    line(
+                        &mut sh,
+                        vec![
+                            (bx - half - bat - co, z(top)),
+                            (bx + half - bat + co, z(top)),
+                            (bx + half - bat + co, z(top) + ct),
+                            (bx - half - bat - co, z(top) + ct),
+                        ],
+                        0.35,
+                        INK,
+                        true,
+                    );
                 }
                 let retaining = w.get("wall").and_then(Value::as_str) == Some("retaining");
                 let drain = n_of(&w, "drain");
                 if retaining && drain > 0.0 {
-                    line(&mut sh, vec![(bx + half, z(footing)), (bx + half + drain * k, z(footing)), (bx + half + drain * k - bat, z(top) - 0.1 * k), (bx + half - bat, z(top) - 0.1 * k)], 0.18, &rgb(8), true);
+                    line(
+                        &mut sh,
+                        vec![
+                            (bx + half, z(footing)),
+                            (bx + half + drain * k, z(footing)),
+                            (bx + half + drain * k - bat, z(top) - 0.1 * k),
+                            (bx + half - bat, z(top) - 0.1 * k),
+                        ],
+                        0.18,
+                        &rgb(8),
+                        true,
+                    );
                 }
                 line(&mut sh, vec![(cx0 + 6.0, z(ground)), (bx - half, z(ground))], 0.35, &rgb(8), false);
                 let dr = if cc_civil::js::truthy(w.get("drain")) { drain } else { 0.0 };
                 let zr = z(if retaining { top - 0.1 * m_or_ft } else { ground });
                 line(&mut sh, vec![(bx + half + dr * k, zr), (cx0 + cell_w - 6.0, zr)], 0.35, &rgb(8), false);
-                txt(&mut sh, cx0 + 6.0, cy1 - 4.0, &t("ls.sh.d.wall", &[("name", F::from(string_of(w.get("name")).as_str()))]), 2.6, "left");
-                txt(&mut sh, cx0 + 6.0, cy1 - 8.0, &t("ls.sh.d.wallsub", &[("h", F::from((o.fmt.lvl)(height).as_str())), ("scale", F::from(label.as_str()))]), 1.8, "left");
-                txt(&mut sh, bx + half + 2.0, z(top), &t("ls.h.tw.bw", &[("tw", F::from((o.fmt.lvl)(top).as_str())), ("bw", F::from((o.fmt.lvl)(ground).as_str()))]), 1.6, "left");
+                txt(
+                    &mut sh,
+                    cx0 + 6.0,
+                    cy1 - 4.0,
+                    &t("ls.sh.d.wall", &[("name", F::from(string_of(w.get("name")).as_str()))]),
+                    2.6,
+                    "left",
+                );
+                txt(
+                    &mut sh,
+                    cx0 + 6.0,
+                    cy1 - 8.0,
+                    &t("ls.sh.d.wallsub", &[("h", F::from((o.fmt.lvl)(height).as_str())), ("scale", F::from(label.as_str()))]),
+                    1.8,
+                    "left",
+                );
+                txt(
+                    &mut sh,
+                    bx + half + 2.0,
+                    z(top),
+                    &t("ls.h.tw.bw", &[("tw", F::from((o.fmt.lvl)(top).as_str())), ("bw", F::from((o.fmt.lvl)(ground).as_str()))]),
+                    1.6,
+                    "left",
+                );
             }
             "paving" => {
                 let layers = arr(d.get("layers"));
@@ -447,10 +567,24 @@ pub fn details_sheet(o: &LsOpts, t: Words) -> Sheet {
                 for l in layers {
                     let h = n_of(l, "thickness") * k;
                     line(&mut sh, vec![(x0, y), (x1, y), (x1, y - h), (x0, y - h)], 0.25, INK, true);
-                    txt(&mut sh, x1 + 3.0, y - h / 2.0 - 0.8, &format!("{} {}", string_of(l.get("name")), (o.fmt.thick)(n_of(l, "thickness"))), 1.8, "left");
+                    txt(
+                        &mut sh,
+                        x1 + 3.0,
+                        y - h / 2.0 - 0.8,
+                        &format!("{} {}", string_of(l.get("name")), (o.fmt.thick)(n_of(l, "thickness"))),
+                        1.8,
+                        "left",
+                    );
                     y -= h;
                 }
-                txt(&mut sh, cx0 + 6.0, cy1 - 4.0, &t("ls.sh.d.paving", &[("name", F::from(string_of(d.get("name")).as_str()))]), 2.6, "left");
+                txt(
+                    &mut sh,
+                    cx0 + 6.0,
+                    cy1 - 4.0,
+                    &t("ls.sh.d.paving", &[("name", F::from(string_of(d.get("name")).as_str()))]),
+                    2.6,
+                    "left",
+                );
                 txt(&mut sh, cx0 + 6.0, cy1 - 8.0, &t("ls.sh.d.scale", &[("scale", F::from(label.as_str()))]), 1.8, "left");
             }
             _ => {
@@ -477,11 +611,20 @@ pub fn details_sheet(o: &LsOpts, t: Words) -> Sheet {
                 line(&mut sh, pts, 0.5, INK, false);
                 let name = d.get("steps").map_or_else(|| "undefined".to_string(), |x| string_of(x.get("name")));
                 txt(&mut sh, cx0 + 6.0, cy1 - 4.0, &t("ls.sh.d.steps", &[("name", F::from(name.as_str()))]), 2.6, "left");
-                let lab = t("ls.h.steps.label", &[("n", F::from(n)), ("r", F::from((o.fmt.lvl)(riser).as_str())), ("g", F::from((o.fmt.lvl)(going).as_str()))]);
+                let lab = t(
+                    "ls.h.steps.label",
+                    &[("n", F::from(n)), ("r", F::from((o.fmt.lvl)(riser).as_str())), ("g", F::from((o.fmt.lvl)(going).as_str()))],
+                );
                 txt(&mut sh, cx0 + 6.0, cy1 - 8.0, &format!("{lab}   {label}"), 1.8, "left");
             }
         }
-        line(&mut sh, vec![(cx0, cy1), (cx0 + cell_w - 4.0, cy1), (cx0 + cell_w - 4.0, cy1 - cell_h + 4.0), (cx0, cy1 - cell_h + 4.0)], 0.13, &rgb(8), true);
+        line(
+            &mut sh,
+            vec![(cx0, cy1), (cx0 + cell_w - 4.0, cy1), (cx0 + cell_w - 4.0, cy1 - cell_h + 4.0), (cx0, cy1 - cell_h + 4.0)],
+            0.13,
+            &rgb(8),
+            true,
+        );
     }
     if items.is_empty() {
         txt(&mut sh, MARGIN + 10.0, ph / 2.0, &t("ls.sh.d.none", &[]), 3.0, "left");
@@ -545,10 +688,10 @@ pub fn worksheet_sheets(o: &LsOpts, t: Words) -> Vec<Sheet> {
             }
         }
     }
-    if o.worksheets.is_empty() {
-        if let Some(sh) = out.last_mut() {
-            txt(sh, MARGIN + 10.0, ph / 2.0, &t("ls.sh.w.none", &[]), 3.0, "left");
-        }
+    if o.worksheets.is_empty()
+        && let Some(sh) = out.last_mut()
+    {
+        txt(sh, MARGIN + 10.0, ph / 2.0, &t("ls.sh.w.none", &[]), 3.0, "left");
     }
     out
 }

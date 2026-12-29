@@ -78,7 +78,7 @@ impl RegionTester {
             }
             let Some(row) = p.rows.get(k as usize) else { continue };
             let mut o = false;
-            for e in row.chunks_exact(4) {
+            for e in row.as_chunks::<4>().0 {
                 let (ax, ay, bx, by) = (e[0], e[1], e[2], e[3]);
                 if (ay > y) != (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax {
                     o = !o;

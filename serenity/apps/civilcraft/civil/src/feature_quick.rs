@@ -176,9 +176,14 @@ struct Ctl {
 /// source, reaches it). Where two elements on one side overlap, the nearer one governs.
 pub fn quick_template(p: &mut dyn QuickEnv, source_id: &str, control_ids: &[String], tpl_id: &str) -> Value {
     let tpl = js::arr(p.state().get("templates")).iter().find(|x| x.get("id").and_then(Value::as_str) == Some(tpl_id)).cloned();
-    let Some(tpl) = tpl.filter(|t| matches!(t.get("kind").and_then(Value::as_str), Some("pavement" | "site"))) else { return json!({ "problem": "tpl" }) };
+    let Some(tpl) = tpl.filter(|t| matches!(t.get("kind").and_then(Value::as_str), Some("pavement" | "site"))) else {
+        return json!({ "problem": "tpl" });
+    };
     let Some(code) = outermost_top(Some(&tpl)) else { return json!({ "problem": "tpl" }) };
-    let Some(probe) = clean_feature_template_17(Some(&json!({ "id": "ft999999999", "name": "probe", "line": source_id, "tpl": tpl_id, "side": "both" })), false) else {
+    let Some(probe) = clean_feature_template_17(
+        Some(&json!({ "id": "ft999999999", "name": "probe", "line": source_id, "tpl": tpl_id, "side": "both" })),
+        false,
+    ) else {
         return json!({ "problem": "source" });
     };
     let rig = p.feature_template_rig(&probe);
@@ -209,7 +214,13 @@ pub fn quick_template(p: &mut dyn QuickEnv, source_id: &str, control_ids: &[Stri
     for c in &mut ctl {
         let cov = |side: &str| stations.iter().filter(|s| hit(c, side, **s).is_some()).count();
         let (l, r) = (cov("L"), cov("R"));
-        c.side = if l == 0 && r == 0 { None } else if l >= r { Some("L") } else { Some("R") };
+        c.side = if l == 0 && r == 0 {
+            None
+        } else if l >= r {
+            Some("L")
+        } else {
+            Some("R")
+        };
     }
     let no_hit: Vec<String> = ctl.iter().filter(|c| c.side.is_none()).map(|c| c.name.clone()).collect();
     if no_hit.len() == ctl.len() {
@@ -285,7 +296,11 @@ pub fn quick_template(p: &mut dyn QuickEnv, source_id: &str, control_ids: &[Stri
     // a construction line's heights are only where it was drawn: the point follows it in plan and keeps the template's own slope
     for r in &mut ranges {
         let src = r.get("src").and_then(Value::as_str).unwrap_or("").to_string();
-        if js::arr(p.state().get("features")).iter().find(|x| x.get("id").and_then(Value::as_str) == Some(src.as_str())).is_some_and(|f| f.get("construction") == Some(&json!(true))) {
+        if js::arr(p.state().get("features"))
+            .iter()
+            .find(|x| x.get("id").and_then(Value::as_str) == Some(src.as_str()))
+            .is_some_and(|f| f.get("construction") == Some(&json!(true)))
+        {
             r.remove("z");
         }
     }
@@ -310,7 +325,9 @@ pub fn quick_template(p: &mut dyn QuickEnv, source_id: &str, control_ids: &[Stri
         .collect();
     let side = if sides.len() == 2 { "both" } else { sides[0] };
     let ft = clean_feature_template_17(
-        Some(&json!({ "id": "ft1", "name": "probe", "line": source_id, "tpl": tpl_id, "side": side, "on": true, "noEnd": true, "from": lo, "to": hi, "ctl": ctl_in })),
+        Some(
+            &json!({ "id": "ft1", "name": "probe", "line": source_id, "tpl": tpl_id, "side": side, "on": true, "noEnd": true, "from": lo, "to": hi, "ctl": ctl_in }),
+        ),
         false,
     );
     let Some(mut ft) = ft else { return json!({ "problem": "source" }) };

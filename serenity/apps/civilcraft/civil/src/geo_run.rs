@@ -77,7 +77,9 @@ pub fn run_junction(j: &Value, units: &str, obstacles: &Value) -> Value {
                 let driver = P { x: centre.x + dir_out.x * (setback + back) + towards.x * 0.0, y: centre.y + dir_out.y * (setback + back) };
                 let t = sight_triangle(driver, P { x: -dir_out.x, y: -dir_out.y }, towards, back, d);
                 let hit = triangle_blocked(&t, obstacles);
-                tri.push(json!({ "leg": minor.get("name"), "side": sgn, "pts": t.iter().map(|p| jp(*p)).collect::<Vec<_>>(), "blocked": hit }));
+                tri.push(
+                    json!({ "leg": minor.get("name"), "side": sgn, "pts": t.iter().map(|p| jp(*p)).collect::<Vec<_>>(), "blocked": hit }),
+                );
                 if !hit.is_empty() {
                     problems.push(json!({ "code": "int.sight.blocked", "leg": minor.get("name"), "objects": hit, "need": jnum(d) }));
                 }
@@ -115,7 +117,10 @@ pub fn run_stripe(item: &Value, line: &[P], units: &str) -> Value {
     let mut p = plan.as_object().cloned().unwrap_or_default();
     p.insert("marking".into(), Value::Object(marking));
     let s = stripe(line, &Value::Object(p));
-    let signs = signs_for(line, &json!({ "signs": item.get("signs").filter(|v| truthy(Some(v))).cloned().unwrap_or(json!([])), "repeat": item.get("repeat").filter(|v| truthy(Some(v))).cloned().unwrap_or(json!([])) }));
+    let signs = signs_for(
+        line,
+        &json!({ "signs": item.get("signs").filter(|v| truthy(Some(v))).cloned().unwrap_or(json!([])), "repeat": item.get("repeat").filter(|v| truthy(Some(v))).cloned().unwrap_or(json!([])) }),
+    );
     json!({ "stripe": s, "signs": signs })
 }
 
@@ -186,15 +191,21 @@ pub fn plan_entities(points: &[Value], units: &str) -> Vec<Value> {
         };
         let (x, y) = (numf(p.get("x")), numf(p.get("y")));
         let of = p.get("id").cloned().unwrap_or(Value::Null);
-        let poly = |layer: &str, pts: Vec<(f64, f64)>, closed: bool| {
-            json!({ "type": "poly", "layer": layer, "pts": pts.iter().map(|q| json!({ "x": jnum(q.0), "y": jnum(q.1) })).collect::<Vec<_>>(), "closed": closed, "elev": 0, "of": of })
-        };
+        let poly = |layer: &str, pts: Vec<(f64, f64)>, closed: bool| json!({ "type": "poly", "layer": layer, "pts": pts.iter().map(|q| json!({ "x": jnum(q.0), "y": jnum(q.1) })).collect::<Vec<_>>(), "closed": closed, "elev": 0, "of": of });
         if kind == "pit" {
-            ents.push(poly("C-GEO-PIT", vec![(x - r * 1.3, y - r * 0.8), (x + r * 1.3, y - r * 0.8), (x + r * 1.3, y + r * 0.8), (x - r * 1.3, y + r * 0.8)], true));
+            ents.push(poly(
+                "C-GEO-PIT",
+                vec![(x - r * 1.3, y - r * 0.8), (x + r * 1.3, y - r * 0.8), (x + r * 1.3, y + r * 0.8), (x - r * 1.3, y + r * 0.8)],
+                true,
+            ));
         } else if kind == "probe" {
             ents.push(poly("C-GEO-PROBE", vec![(x, y + r), (x + r, y - r * 0.8), (x - r, y - r * 0.8)], true));
         } else {
-            let ring = (0..16).map(|i| (x + r * (f64::from(i) * std::f64::consts::PI / 8.0).cos(), y + r * (f64::from(i) * std::f64::consts::PI / 8.0).sin())).collect();
+            let ring = (0..16)
+                .map(|i| {
+                    (x + r * (f64::from(i) * std::f64::consts::PI / 8.0).cos(), y + r * (f64::from(i) * std::f64::consts::PI / 8.0).sin())
+                })
+                .collect();
             ents.push(poly("C-GEO-BORING", ring, true));
             ents.push(poly("C-GEO-BORING", vec![(x - r, y), (x + r, y)], false));
             ents.push(poly("C-GEO-BORING", vec![(x, y - r), (x, y + r)], false));
@@ -235,12 +246,16 @@ pub fn run_drawing(geo: &Value, units: &str, line_of: &dyn Fn(&str) -> Option<Ve
             continue;
         }
         let of = j.get("id").cloned().unwrap_or(Value::Null);
-        ents.push(json!({ "type": "poly", "layer": "C-ROAD-EDGE", "pts": r["intersection"]["pavement"], "closed": true, "elev": 0, "of": of }));
+        ents.push(
+            json!({ "type": "poly", "layer": "C-ROAD-EDGE", "pts": r["intersection"]["pavement"], "closed": true, "elev": 0, "of": of }),
+        );
         for c in arr(r.get("crossings")) {
             for b in arr(c.get("bars")) {
                 ents.push(json!({ "type": "poly", "layer": "C-ROAD-XWALK", "pts": b, "closed": true, "elev": 0, "of": of }));
             }
-            ents.push(json!({ "type": "poly", "layer": "C-ROAD-MARK-WHITE", "pts": c.get("stopBar"), "closed": true, "elev": 0, "of": of }));
+            ents.push(
+                json!({ "type": "poly", "layer": "C-ROAD-MARK-WHITE", "pts": c.get("stopBar"), "closed": true, "elev": 0, "of": of }),
+            );
         }
     }
     for s in arr(geo.get("stripes")) {
@@ -280,7 +295,12 @@ pub fn run_drawing(geo: &Value, units: &str, line_of: &dyn Fn(&str) -> Option<Ve
         let k = to_m(units);
         let Some((p, d)) = along(&line, numf(t.get("station"))) else { continue };
         let place = |x: f64, y: f64| P { x: p.x + (d.x * x - d.y * y) / k, y: p.y + (d.y * x + d.x * y) / k };
-        let len = [r.get("length"), tt.get("length")].into_iter().flatten().map(|v| numf(Some(v))).find(|v| *v != 0.0 && !v.is_nan()).unwrap_or(0.0);
+        let len = [r.get("length"), tt.get("length")]
+            .into_iter()
+            .flatten()
+            .map(|v| numf(Some(v)))
+            .find(|v| *v != 0.0 && !v.is_nan())
+            .unwrap_or(0.0);
         let of = t.get("id").cloned().unwrap_or(Value::Null);
         ents.push(json!({ "type": "poly", "layer": "C-RAIL-MAIN", "pts": [jp(place(0.0, 0.0)), jp(place(len, 0.0))], "closed": false, "elev": 0, "of": of }));
         let centre: Vec<Value> = arr(tt.get("centre")).iter().map(|q| jp(place(numf(q.get("x")), numf(q.get("y"))))).collect();
@@ -431,8 +451,14 @@ pub fn slope_geometry(geo: &Value, slope: &Value, units: &str, ground: Option<&d
     let mut layers: Vec<Value> = Vec::new();
     for (u, tl) in &order {
         let key = string_of(Some(u));
-        let m = mats.get(&key).filter(|m| truthy(Some(m))).cloned().or_else(|| by_unit.iter().find(|(n, _)| *n == key).map(|(_, v)| v.clone())).unwrap_or(json!({ "gamma": 18, "c": 0, "phi": 28 }));
-        let top = if tl.len() > 1 { tl.clone() } else { vec![json!({ "x": 0, "z": tl[0]["z"] }), json!({ "x": jnum(l), "z": tl[0]["z"] })] };
+        let m = mats
+            .get(&key)
+            .filter(|m| truthy(Some(m)))
+            .cloned()
+            .or_else(|| by_unit.iter().find(|(n, _)| *n == key).map(|(_, v)| v.clone()))
+            .unwrap_or(json!({ "gamma": 18, "c": 0, "phi": 28 }));
+        let top =
+            if tl.len() > 1 { tl.clone() } else { vec![json!({ "x": 0, "z": tl[0]["z"] }), json!({ "x": jnum(l), "z": tl[0]["z"] })] };
         let mut o = json!({ "name": u, "top": top, "gamma": m.get("gamma"), "c": m.get("c"), "phi": m.get("phi") });
         if let Some(cu) = m.get("cu") {
             o["cu"] = cu.clone();
@@ -448,12 +474,16 @@ pub fn slope_geometry(geo: &Value, slope: &Value, units: &str, ground: Option<&d
     let floor = match slope.get("floor") {
         Some(f) if !f.is_null() => numf(Some(f)) * k,
         _ => {
-            let bz = arr(profile.get("borings")).iter().fold(f64::INFINITY, |a, b| crate::js::min(a, numf(b.get("z")) - numf(b.get("depth"))));
+            let bz =
+                arr(profile.get("borings")).iter().fold(f64::INFINITY, |a, b| crate::js::min(a, numf(b.get("z")) - numf(b.get("depth"))));
             crate::js::min(bz, gmin - 0.5 * (gmax - gmin))
         }
     };
     let ru = slope.get("ru").filter(|v| truthy(Some(v))).cloned().unwrap_or(json!(0));
-    let surcharge: Vec<Value> = arr(slope.get("surcharge").filter(|v| truthy(Some(v)))).iter().map(|s| json!({ "x0": scaled(s.get("x0"), k), "x1": scaled(s.get("x1"), k), "q": s.get("q") })).collect();
+    let surcharge: Vec<Value> = arr(slope.get("surcharge").filter(|v| truthy(Some(v))))
+        .iter()
+        .map(|s| json!({ "x0": scaled(s.get("x0"), k), "x1": scaled(s.get("x1"), k), "q": s.get("q") }))
+        .collect();
     let water = if is_none(slope.get("water")) { Value::Null } else { scaled(slope.get("water"), k) };
     let problems = profile.get("problems").filter(|v| truthy(Some(v))).cloned().unwrap_or(json!([]));
     json!({ "geom": { "ground": gp_json(&gp), "layers": layers, "water": water, "ru": ru, "surcharge": surcharge, "floor": jnum(floor) }, "profile": profile, "k": k, "problems": problems })
@@ -461,7 +491,14 @@ pub fn slope_geometry(geo: &Value, slope: &Value, units: &str, ground: Option<&d
 
 /// `runSlope(geo, slope, units, ground, { circle, slices })` → `{ geom, fs, critical, problems, k, … }`: the factor of safety of one
 /// circle (`circle` = `{ xc, zc, R }` in the project unit) or of the critical circle of a search.
-pub fn run_slope(geo: &Value, slope: &Value, units: &str, ground: Option<&dyn Fn(f64, f64) -> Option<f64>>, circle: Option<&Value>, slices: f64) -> Value {
+pub fn run_slope(
+    geo: &Value,
+    slope: &Value,
+    units: &str,
+    ground: Option<&dyn Fn(f64, f64) -> Option<f64>>,
+    circle: Option<&Value>,
+    slices: f64,
+) -> Value {
     let g = slope_geometry(geo, slope, units, ground);
     let Some(geom) = g.get("geom").cloned() else { return json!({ "problems": g.get("problems") }) };
     let k = numf(g.get("k"));
@@ -474,7 +511,11 @@ pub fn run_slope(geo: &Value, slope: &Value, units: &str, ground: Option<&dyn Fn
     }
     o.insert("slices".into(), jnum(slices));
     if let Some(c) = circle.filter(|c| truthy(Some(c))) {
-        let r = crate::geotech::bishop(&geom, &json!({ "xc": scaled(c.get("xc"), k), "zc": scaled(c.get("zc"), k), "R": scaled(c.get("R"), k) }), Some(&Value::Object(o)));
+        let r = crate::geotech::bishop(
+            &geom,
+            &json!({ "xc": scaled(c.get("xc"), k), "zc": scaled(c.get("zc"), k), "R": scaled(c.get("R"), k) }),
+            Some(&Value::Object(o)),
+        );
         let mut crit = Map::new();
         crit.insert("circle".into(), c.clone());
         for key in ["fs", "xl", "xr"] {
@@ -484,10 +525,8 @@ pub fn run_slope(geo: &Value, slope: &Value, units: &str, ground: Option<&dyn Fn
         }
         let mut out = Map::new();
         out.insert("geom".into(), geom);
-        for key in ["fs"] {
-            if let Some(v) = r.get(key) {
-                out.insert(key.into(), v.clone());
-            }
+        if let Some(v) = r.get("fs") {
+            out.insert("fs".into(), v.clone());
         }
         out.insert("critical".into(), Value::Object(crit));
         if let Some(v) = r.get("problems") {
@@ -515,7 +554,10 @@ pub fn run_slope(geo: &Value, slope: &Value, units: &str, ground: Option<&dyn Fn
 /// `runSettlement(geo, settle, units)` → `{ consolidation, immediate, total, rows, time, problems }`, or `{ problems }` when the boring is
 /// missing (a probe has no layers to settle).
 pub fn run_settlement(geo: &Value, s: &Value, units: &str) -> Value {
-    let Some(b) = arr(geo.get("borings")).iter().find(|x| x.get("id") == s.get("boring") && x.get("id").is_some() && x.get("kind").and_then(Value::as_str) != Some("probe")) else {
+    let Some(b) = arr(geo.get("borings"))
+        .iter()
+        .find(|x| x.get("id") == s.get("boring") && x.get("id").is_some() && x.get("kind").and_then(Value::as_str) != Some("probe"))
+    else {
         return json!({ "problems": [{ "code": "geo.settle.noboring" }] });
     };
     let k = to_m(units);
@@ -556,7 +598,9 @@ pub fn run_settlement(geo: &Value, s: &Value, units: &str) -> Value {
             lo.insert(key.into(), v.clone());
         }
     }
-    let res = crate::geotech::settlement(&json!({ "layers": layers, "load": Value::Object(lo), "water": water, "ground": jnum(top0), "step": 1 }));
+    let res = crate::geotech::settlement(
+        &json!({ "layers": layers, "load": Value::Object(lo), "water": water, "ground": jnum(top0), "step": 1 }),
+    );
     let clay: Vec<&Value> = arr(b.get("layers")).iter().filter(|l| truthy(l.get("cv")) && truthy(l.get("cc"))).collect();
     let consolidation = numf(res.get("consolidation"));
     let time = if let (Some(l), true) = (clay.first(), consolidation > 0.0) {

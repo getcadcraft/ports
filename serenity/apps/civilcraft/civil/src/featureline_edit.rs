@@ -149,8 +149,16 @@ pub fn nearest_on_feature(f: &Value, x: f64, y: f64) -> Option<Near> {
         }
         let (a, b) = (&pts[s.i], &pts[s.j]);
         let u = match &s.arc {
-            Some(ar) => arc_frac_a(ar, (y - ar.cy).atan2(x - ar.cx)).unwrap_or_else(|| if (x - nf(a, "x")).hypot(y - nf(a, "y")) <= (x - nf(b, "x")).hypot(y - nf(b, "y")) { 0.0 } else { 1.0 }),
-            None => max(0.0, min(1.0, ((x - nf(a, "x")) * (nf(b, "x") - nf(a, "x")) + (y - nf(a, "y")) * (nf(b, "y") - nf(a, "y"))) / (s.chord * s.chord))),
+            Some(ar) => arc_frac_a(ar, (y - ar.cy).atan2(x - ar.cx)).unwrap_or_else(|| {
+                if (x - nf(a, "x")).hypot(y - nf(a, "y")) <= (x - nf(b, "x")).hypot(y - nf(b, "y")) { 0.0 } else { 1.0 }
+            }),
+            None => max(
+                0.0,
+                min(
+                    1.0,
+                    ((x - nf(a, "x")) * (nf(b, "x") - nf(a, "x")) + (y - nf(a, "y")) * (nf(b, "y") - nf(a, "y"))) / (s.chord * s.chord),
+                ),
+            ),
         };
         let p = point_on_seg(p3(a), p3(b), bulge(a), u);
         let d = (p.x - x).hypot(p.y - y);
@@ -224,7 +232,11 @@ struct Seg {
 }
 fn segs_of(f: &Value) -> Vec<Seg> {
     let pts = pts_of(f);
-    segments(f).into_iter().filter(|s| s.len > LEN).map(|s| Seg { a: p3(&pts[s.i]), b: p3(&pts[s.j]), arc: s.arc, len: s.len, dz: s.dz, i: s.i, grade: s.grade }).collect()
+    segments(f)
+        .into_iter()
+        .filter(|s| s.len > LEN)
+        .map(|s| Seg { a: p3(&pts[s.i]), b: p3(&pts[s.j]), arc: s.arc, len: s.len, dz: s.dz, i: s.i, grade: s.grade })
+        .collect()
 }
 /// Where two segments meet: `(u, v, x, y)` with the fractions along each by length.
 fn meet(s: &Seg, t: &Seg) -> Vec<(f64, f64, f64, f64)> {
@@ -313,13 +325,20 @@ pub fn reverse_feature(f: &Value) -> Value {
     if n < 2 {
         return f.clone();
     }
-    let idx: Vec<usize> = if closed(f) { std::iter::once(0).chain((0..n - 1).map(|k| n - 1 - k)).collect() } else { (0..n).map(|k| n - 1 - k).collect() };
+    let idx: Vec<usize> =
+        if closed(f) { std::iter::once(0).chain((0..n - 1).map(|k| n - 1 - k)).collect() } else { (0..n).map(|k| n - 1 - k).collect() };
     let pts: Vec<Value> = idx
         .iter()
         .enumerate()
         .map(|(k, &v)| {
             let mut q = bare(&p[v]);
-            let from = if closed(f) { Some(idx[(k + 1) % n]) } else if k < n - 1 { Some(idx[k + 1]) } else { None };
+            let from = if closed(f) {
+                Some(idx[(k + 1) % n])
+            } else if k < n - 1 {
+                Some(idx[k + 1])
+            } else {
+                None
+            };
             let b = from.map_or(0.0, |fr| bulge(&p[fr]));
             if b != 0.0 {
                 q["b"] = json!(-b);
@@ -445,7 +464,8 @@ pub fn trim_feature(f: Option<&Value>, cutter: Option<&Value>, pick: (f64, f64))
     if parts.is_empty() {
         return json!({ "parts": [], "problem": "short" });
     }
-    let out: Vec<Value> = parts.into_iter().enumerate().map(|(k, pts)| if k > 0 { own(f, pts, &[("id", Value::Null)]) } else { with_pts(f, pts) }).collect();
+    let out: Vec<Value> =
+        parts.into_iter().enumerate().map(|(k, pts)| if k > 0 { own(f, pts, &[("id", Value::Null)]) } else { with_pts(f, pts) }).collect();
     json!({ "parts": out, "problem": null })
 }
 
@@ -529,7 +549,9 @@ pub fn extend_feature(f: Option<&Value>, boundary: Option<&Value>, pick: (f64, f
     let end_ang = a.a0 + a.sweep;
     for t in &b {
         let cand: Vec<(f64, f64)> = match &t.arc {
-            Some(ta) => circle_circle((a.cx, a.cy), a.r, (ta.cx, ta.cy), ta.r).into_iter().filter(|p| arc_frac(ta, p.0, p.1).is_some()).collect(),
+            Some(ta) => {
+                circle_circle((a.cx, a.cy), a.r, (ta.cx, ta.cy), ta.r).into_iter().filter(|p| arc_frac(ta, p.0, p.1).is_some()).collect()
+            }
             None => line_circle((t.a.x, t.a.y), (t.b.x - t.a.x, t.b.y - t.a.y), (a.cx, a.cy), a.r)
                 .into_iter()
                 .filter(|w| (-EPS..=1.0 + EPS).contains(w))

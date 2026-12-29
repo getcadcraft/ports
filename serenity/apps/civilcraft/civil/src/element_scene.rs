@@ -49,7 +49,8 @@ fn aci_palette() -> &'static [u32; 256] {
             let sector = (h.floor() as i64 % 6) as usize;
             let (p, q, u) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
             let rgb = [[v, u, p], [q, v, p], [p, v, u], [p, q, v], [u, p, v], [v, p, q]][sector];
-            *slot = (((rgb[0] * 255.0).floor() as u32) << 16) | (((rgb[1] * 255.0).floor() as u32) << 8) | ((rgb[2] * 255.0).floor() as u32);
+            *slot =
+                (((rgb[0] * 255.0).floor() as u32) << 16) | (((rgb[1] * 255.0).floor() as u32) << 8) | ((rgb[2] * 255.0).floor() as u32);
         }
         let greys = [0x33u32, 0x50, 0x69, 0x82, 0xBE, 0xFF];
         for (i, g) in greys.iter().enumerate() {
@@ -211,7 +212,17 @@ pub fn apply_element_styles(scene: &mut Value, styles: &[Style], mm_per_unit: f6
             let gi = match groups.iter().position(|(k, _)| *k == key) {
                 Some(i) => i,
                 None => {
-                    groups.push((key, Group { layer: holder, marker: json!({ "kind": mk, "size": jnum(size), "color": mc }), unit, x: vec![], y: vec![], z: vec![] }));
+                    groups.push((
+                        key,
+                        Group {
+                            layer: holder,
+                            marker: json!({ "kind": mk, "size": jnum(size), "color": mc }),
+                            unit,
+                            x: vec![],
+                            y: vec![],
+                            z: vec![],
+                        },
+                    ));
                     groups.len() - 1
                 }
             };
@@ -246,7 +257,11 @@ pub fn apply_element_styles(scene: &mut Value, styles: &[Style], mm_per_unit: f6
         if kind == "markers" {
             let m = o.get("marker").cloned().unwrap_or(Value::Null);
             let color = vcolor.clone().map_or_else(|| o.get("color").cloned().unwrap_or(Value::Null), Value::String);
-            let mk = view.point_symbol.clone().filter(|s| !s.is_empty()).map_or_else(|| m.get("kind").cloned().unwrap_or(Value::Null), Value::String);
+            let mk = view
+                .point_symbol
+                .clone()
+                .filter(|s| !s.is_empty())
+                .map_or_else(|| m.get("kind").cloned().unwrap_or(Value::Null), Value::String);
             let size = match view.point_scale.filter(|s| *s != 0.0) {
                 Some(s) => jnum(s * 2.0),
                 None => m.get("size").cloned().unwrap_or(Value::Null),
@@ -334,7 +349,10 @@ pub fn code_styles(templates: Option<&Value>) -> Option<Map<String, Value>> {
         for p in arr(tpl.get("points")) {
             if truthy(p.get("es")) || truthy(p.get("existing")) {
                 let es = p.get("es").filter(|e| truthy(Some(e))).map_or(String::new(), to_js_string);
-                out.insert(string_of(p.get("code")), json!({ "type": "Template feature", "name": es, "existing": truthy(p.get("existing")) }));
+                out.insert(
+                    string_of(p.get("code")),
+                    json!({ "type": "Template feature", "name": es, "existing": truthy(p.get("existing")) }),
+                );
                 any = true;
             }
         }
@@ -378,7 +396,12 @@ pub fn look_of(styles: &[Style], ty: &str, name: Option<&str>, existing: bool, v
         out.insert("dash".into(), json!(linetype(l).unwrap_or(&[])));
     }
     if v.fill {
-        let c = v.fill_color.clone().filter(|c| !c.is_empty()).or(v.color.clone().filter(|c| !c.is_empty())).unwrap_or_else(|| DEF_MARK.to_string());
+        let c = v
+            .fill_color
+            .clone()
+            .filter(|c| !c.is_empty())
+            .or(v.color.clone().filter(|c| !c.is_empty()))
+            .unwrap_or_else(|| DEF_MARK.to_string());
         out.insert("fill".into(), json!(c));
         out.insert("alpha".into(), jnum(1.0 - v.transparency.unwrap_or(60.0) / 100.0));
     }
@@ -525,18 +548,27 @@ fn pos_at(p: &[f32], i: usize) -> f64 {
 /// whose segments belong to elements are split by color; the shown surfaces' lines take the surface styles.
 pub fn style_lines_3d(lines: &[Line3D], state: &Value, styles: &[Style]) -> Vec<Line3D> {
     let color = |ty: &str, name: Option<&Value>, existing: bool| -> Option<String> {
-        look_of(styles, ty, name_of(name).as_deref(), existing, "view3d").and_then(|l| l.get("color").filter(|c| truthy(Some(c))).map(to_js_string))
+        look_of(styles, ty, name_of(name).as_deref(), existing, "view3d")
+            .and_then(|l| l.get("color").filter(|c| truthy(Some(c))).map(to_js_string))
     };
     let features = by_id(state.get("features"));
     let alignments = by_id(state.get("alignments"));
     let pads = by_id(state.get("pads"));
     let of_owner = |ow: &Value, key: &str| -> Option<String> {
         match ow.get("kind").and_then(Value::as_str) {
-            Some("feature") => features.get(&id_key(ow.get("id"))).and_then(|f| color("Linear feature", f.get("es"), truthy(f.get("existing")))),
-            Some("alignment") => alignments.get(&id_key(ow.get("id"))).and_then(|a| color("Alignment line", a.get("es"), truthy(a.get("existing")))),
+            Some("feature") => {
+                features.get(&id_key(ow.get("id"))).and_then(|f| color("Linear feature", f.get("es"), truthy(f.get("existing"))))
+            }
+            Some("alignment") => {
+                alignments.get(&id_key(ow.get("id"))).and_then(|a| color("Alignment line", a.get("es"), truthy(a.get("existing"))))
+            }
             Some("pad") => pads.get(&id_key(ow.get("id"))).and_then(|p| {
                 let day = key == "daylight";
-                color(if day { "Pad daylight" } else { "Pad top" }, if day { p.get("esDay") } else { p.get("es") }, truthy(p.get("existing")))
+                color(
+                    if day { "Pad daylight" } else { "Pad top" },
+                    if day { p.get("esDay") } else { p.get("es") },
+                    truthy(p.get("existing")),
+                )
             }),
             _ => None,
         }
@@ -664,7 +696,9 @@ impl BodyLooks<'_> {
     /// `component(cp)`: `cp = { tpl, name }`.
     pub fn component(&self, cp: &Value) -> Option<String> {
         let tpl = self.templates.get(&id_key(cp.get("tpl")))?;
-        let c = arr(tpl.get("components")).iter().find(|x| x.get("name") == cp.get("name") && x.get("name").is_some() == cp.get("name").is_some())?;
+        let c = arr(tpl.get("components"))
+            .iter()
+            .find(|x| x.get("name") == cp.get("name") && x.get("name").is_some() == cp.get("name").is_some())?;
         if !truthy(c.get("es")) && !truthy(c.get("existing")) {
             return None;
         }

@@ -139,7 +139,8 @@ impl SiteIfcCtx for Rec {
         format!("E:{}", s.tag)
     }
     fn shape(&mut self, reps: &[ShapeRep]) -> Id {
-        let l: Vec<Value> = reps.iter().map(|r| json!({ "context": r.context, "ident": r.ident, "type": r.ty, "items": r.items })).collect();
+        let l: Vec<Value> =
+            reps.iter().map(|r| json!({ "context": r.context, "ident": r.ident, "type": r.ty, "items": r.items })).collect();
         self.ev.push(json!(["shape", l]));
         self.seq += 1;
         format!("S{}", self.seq)
@@ -164,8 +165,13 @@ fn the_site_writer_makes_the_calls_the_javascript_makes() {
     let runs = o["runs"].as_array().cloned().unwrap_or_default();
     assert_eq!(runs.len(), 4);
     for (i, run) in runs.iter().enumerate() {
-        let m = if i == 3 { json!({ "fences": [], "parcels": [], "landscape": [], "masses": [{ "name": "only", "pts": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }, { "x": 1, "y": 1 }], "floors": 1, "floorHeight": 3, "z0": 0 }] }) } else { model.clone() };
-        let has: Vec<String> = run["has"].as_array().cloned().unwrap_or_default().iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+        let m = if i == 3 {
+            json!({ "fences": [], "parcels": [], "landscape": [], "masses": [{ "name": "only", "pts": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }, { "x": 1, "y": 1 }], "floors": 1, "floorHeight": 3, "z0": 0 }] })
+        } else {
+            model.clone()
+        };
+        let has: Vec<String> =
+            run["has"].as_array().cloned().unwrap_or_default().iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
         let mut rec = Rec { has, ev: Vec::new(), seq: 0, counts: [0.0; 5] };
         write_ifc_site(&mut rec, &m);
         let want = run["events"].as_array().cloned().unwrap_or_default();

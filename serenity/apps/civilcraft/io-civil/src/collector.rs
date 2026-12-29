@@ -215,20 +215,21 @@ pub fn parse_rw5(text: &str, angle: Option<&str>) -> Job {
             "SP" => {
                 let mut c = coord(&parts);
                 c.code = Some(code_of(&parts));
-                if let Some(id) = field(&parts, "PN") {
-                    if c.n.is_finite() && c.e.is_finite() {
-                        job.points.set(&id, c);
-                    }
+                if let Some(id) = field(&parts, "PN")
+                    && c.n.is_finite()
+                    && c.e.is_finite()
+                {
+                    job.points.set(&id, c);
                 }
             }
             "OC" => {
                 let id = field(&parts, "OP");
                 let c = coord(&parts);
                 let coords = if c.n.is_finite() { Some(c) } else { job.points.get(key_of(&id)).cloned() };
-                if let (Some(cc), Some(idv)) = (&coords, id.as_deref().filter(|s| !s.is_empty())) {
-                    if !job.points.has(idv) {
-                        job.points.set(idv, cc.clone());
-                    }
+                if let (Some(cc), Some(idv)) = (&coords, id.as_deref().filter(|s| !s.is_empty()))
+                    && !job.points.has(idv)
+                {
+                    job.points.set(idv, cc.clone());
                 }
                 job.setups.push(Setup { station: id, hi, coords, backsight: None, shots: Vec::new() });
                 cur = Some(job.setups.len() - 1);
@@ -263,7 +264,15 @@ pub fn parse_rw5(text: &str, angle: Option<&str>) -> Job {
                     job.problems.push(json!({ "code": "col.shot", "line": i + 1 }));
                     continue;
                 }
-                job.setups[k].shots.push(CShot { id: field(&parts, "FP"), hz: to_rad(hz, &units), vz: to_rad(vz, &units), sd, hr, code: code_of(&parts), horizontal: None });
+                job.setups[k].shots.push(CShot {
+                    id: field(&parts, "FP"),
+                    hz: to_rad(hz, &units),
+                    vz: to_rad(vz, &units),
+                    sd,
+                    hr,
+                    code: code_of(&parts),
+                    horizontal: None,
+                });
             }
             "JB" | "GPS" | "TR" | "TP" => {}
             _ => job.problems.push(json!({ "code": "col.unknown", "line": i + 1, "tag": tag })),
@@ -273,7 +282,14 @@ pub fn parse_rw5(text: &str, angle: Option<&str>) -> Job {
 }
 
 fn blank(format: &str) -> Job {
-    Job { format: format.to_string(), setups: Vec::new(), points: PointMap::default(), problems: Vec::new(), no_target_height: None, shown_units: None }
+    Job {
+        format: format.to_string(),
+        setups: Vec::new(),
+        points: PointMap::default(),
+        problems: Vec::new(),
+        no_target_height: None,
+        shown_units: None,
+    }
 }
 
 /// `unit(info, raw)` of the GSI reader: the value and its kind (`len`, `ang`, `?`).
@@ -401,12 +417,12 @@ pub fn parse_job_xml(text: &str) -> Job {
     let bad = |el: Option<&El>| !text_of(el).is_empty() && !value(el).is_finite();
     let mut targets: Vec<(String, Option<&El>)> = Vec::new();
     for r in &fb.children {
-        if r.name == "TargetRecord" {
-            if let Some(id) = r.attr("ID") {
-                match targets.iter_mut().find(|(k, _)| k == id) {
-                    Some(slot) => slot.1 = kid(Some(r), "TargetHeight"),
-                    None => targets.push((id.to_string(), kid(Some(r), "TargetHeight"))),
-                }
+        if r.name == "TargetRecord"
+            && let Some(id) = r.attr("ID")
+        {
+            match targets.iter_mut().find(|(k, _)| k == id) {
+                Some(slot) => slot.1 = kid(Some(r), "TargetHeight"),
+                None => targets.push((id.to_string(), kid(Some(r), "TargetHeight"))),
             }
         }
     }
@@ -423,7 +439,13 @@ pub fn parse_job_xml(text: &str) -> Job {
                 job.problems.push(json!({ "code": "col.hi", "id": id }));
             }
             let v = value(hi);
-            let hiv = if bad(hi) { f64::NAN } else if v == 0.0 || v.is_nan() { 0.0 } else { v };
+            let hiv = if bad(hi) {
+                f64::NAN
+            } else if v == 0.0 || v.is_nan() {
+                0.0
+            } else {
+                v
+            };
             let coords = job.points.get(&id).cloned();
             job.setups.push(Setup { station: Some(id), hi: hiv, coords, backsight: None, shots: Vec::new() });
             cur = Some(job.setups.len() - 1);
@@ -452,7 +474,8 @@ pub fn parse_job_xml(text: &str) -> Job {
                     job.problems.push(json!({ "code": "col.order", "id": id }));
                     continue;
                 };
-                let (hz, vz, sd) = (value(kid(Some(c), "HorizontalCircle")), value(kid(Some(c), "VerticalCircle")), value(kid(Some(c), "EDMDistance")));
+                let (hz, vz, sd) =
+                    (value(kid(Some(c), "HorizontalCircle")), value(kid(Some(c), "VerticalCircle")), value(kid(Some(c), "EDMDistance")));
                 if ![hz, vz, sd].iter().all(|v| v.is_finite()) || sd <= 0.0 {
                     job.problems.push(json!({ "code": "col.shot", "id": id }));
                     continue;
@@ -467,7 +490,15 @@ pub fn parse_job_xml(text: &str) -> Job {
                     no_target += 1;
                 }
                 let h = value(th);
-                job.setups[k].shots.push(CShot { id: Some(id), hz: hz * D2R, vz: vz * D2R, sd, hr: if h == 0.0 || h.is_nan() { 0.0 } else { h }, code, horizontal: None });
+                job.setups[k].shots.push(CShot {
+                    id: Some(id),
+                    hz: hz * D2R,
+                    vz: vz * D2R,
+                    sd,
+                    hr: if h == 0.0 || h.is_nan() { 0.0 } else { h },
+                    code,
+                    horizontal: None,
+                });
             } else {
                 job.problems.push(json!({ "code": "col.nocoords", "id": id }));
             }
@@ -475,15 +506,16 @@ pub fn parse_job_xml(text: &str) -> Job {
     }
     let points = job.points.clone();
     for s in &mut job.setups {
-        if s.coords.is_none() {
-            if let Some(p) = points.get(key_of(&s.station)) {
-                s.coords = Some(p.clone());
-            }
+        if s.coords.is_none()
+            && let Some(p) = points.get(key_of(&s.station))
+        {
+            s.coords = Some(p.clone());
         }
-        if let Some(b) = &mut s.backsight {
-            if b.id.is_some() && b.hz.is_none() {
-                b.hz = s.shots.iter().find(|k| k.id == b.id).map(|k| k.hz);
-            }
+        if let Some(b) = &mut s.backsight
+            && b.id.is_some()
+            && b.hz.is_none()
+        {
+            b.hz = s.shots.iter().find(|k| k.id == b.id).map(|k| k.hz);
         }
     }
     let shown = text_of(kid(kid(kid(Some(&root), "Environment"), "DisplaySettings"), "DistanceUnits"));
@@ -662,12 +694,17 @@ pub fn reduce(setups: &[Setup], points: &PointMap, scale: f64) -> Reduction {
             let hd = (if flat { k.sd } else { k.sd * k.vz.sin() }) * scale;
             let az = orient + k.hz;
             let dz = if flat { 0.0 } else { k.sd * k.vz.cos() + s.hi - k.hr };
-            let p = CPt { n: st.n + hd * az.cos(), e: st.e + hd * az.sin(), z: if st.z.is_finite() { st.z + dz } else { f64::NAN }, code: Some(k.code.clone()) };
+            let p = CPt {
+                n: st.n + hd * az.cos(),
+                e: st.e + hd * az.sin(),
+                z: if st.z.is_finite() { st.z + dz } else { f64::NAN },
+                code: Some(k.code.clone()),
+            };
             out.shots.push(Reduced { station: s.station.clone(), id: k.id.clone(), az, hd, p: p.clone() });
-            if let Some(id) = k.id.as_deref().filter(|s| !s.is_empty()) {
-                if out.points.get(id).is_none() {
-                    out.points.set(id, p);
-                }
+            if let Some(id) = k.id.as_deref().filter(|s| !s.is_empty())
+                && out.points.get(id).is_none()
+            {
+                out.points.set(id, p);
             }
         }
     }
@@ -725,11 +762,13 @@ impl JobPoints {
 /// `jobPoints(job)`: the stored coordinates, then the points reduced from shots, in the file's own length unit. A setup whose
 /// station has no coordinates, or whose backsight gives no direction, is left out and reported.
 pub fn job_points(job: &Job) -> JobPoints {
-    let mut out = JobPoints { problems: job.problems.iter().filter(|p| p["code"] != json!("col.empty")).cloned().collect(), ..JobPoints::default() };
+    let mut out =
+        JobPoints { problems: job.problems.iter().filter(|p| p["code"] != json!("col.empty")).cloned().collect(), ..JobPoints::default() };
     let mut known = PointMap::default();
     let add = |out: &mut JobPoints, known: &mut PointMap, id: &str, p: &CPt| {
         known.set(id, p.clone());
-        let d: String = p.code.as_deref().unwrap_or("").chars().map(|c| if (c as u32) < 0x20 || c as u32 == 0x7f { ' ' } else { c }).collect();
+        let d: String =
+            p.code.as_deref().unwrap_or("").chars().map(|c| if (c as u32) < 0x20 || c as u32 == 0x7f { ' ' } else { c }).collect();
         out.points.push(SurveyPoint {
             n: js::slice16(id, 60),
             x: p.e,
@@ -817,12 +856,11 @@ pub fn to_observations(job: &Job, o: &ObsOpts) -> Value {
         if !has(&pts, key_of(&s.station)) {
             continue;
         }
-        if let Some(b) = &s.backsight {
-            if let (Some(id), Some(hz)) = (b.id.as_deref().filter(|i| !i.is_empty()), b.hz) {
-                if has(&pts, id) {
-                    obs.push(json!({ "type": "dir", "at": s.station, "to": id, "value": hz, "sd": o.sd_dir, "set": k }));
-                }
-            }
+        if let Some(b) = &s.backsight
+            && let (Some(id), Some(hz)) = (b.id.as_deref().filter(|i| !i.is_empty()), b.hz)
+            && has(&pts, id)
+        {
+            obs.push(json!({ "type": "dir", "at": s.station, "to": id, "value": hz, "sd": o.sd_dir, "set": k }));
         }
         for sh in &s.shots {
             let Some(shid) = sh.id.as_deref().filter(|i| !i.is_empty()) else { continue };

@@ -25,7 +25,8 @@ fn adjusted_networks_match_the_javascript() {
     let cases = list(&o["cases"]);
     assert!(cases.len() >= 21);
     for c in &cases {
-        let pts: Vec<(String, Value)> = list(&c["points"]).iter().map(|e| (e[0].as_str().unwrap_or("").to_string(), e[1].clone())).collect();
+        let pts: Vec<(String, Value)> =
+            list(&c["points"]).iter().map(|e| (e[0].as_str().unwrap_or("").to_string(), e[1].clone())).collect();
         let d = AdjustOpts::default();
         let opts = &c["opts"];
         let ao = AdjustOpts {

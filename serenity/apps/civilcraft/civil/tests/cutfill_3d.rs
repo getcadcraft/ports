@@ -17,14 +17,40 @@ fn f64s(v: &Value) -> Vec<f64> {
 fn the_region_tester_and_polygon_clipping_match_the_javascript() {
     let o = oracle();
     assert_same(&o["consts"], &json!([EXACT_MAX_TRIANGLES, EXACT_MAX_PIECES, OUTSIDE]), "constants");
-    let regions: Vec<Vec<(f64, f64)>> = o["regions"].as_array().cloned().unwrap_or_default().iter().map(|r| r.as_array().cloned().unwrap_or_default().iter().map(|p| (p["x"].as_f64().unwrap_or(0.0), p["y"].as_f64().unwrap_or(0.0))).collect()).collect();
+    let regions: Vec<Vec<(f64, f64)>> = o["regions"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|r| {
+            r.as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .map(|p| (p["x"].as_f64().unwrap_or(0.0), p["y"].as_f64().unwrap_or(0.0)))
+                .collect()
+        })
+        .collect();
     let rt = region_tester(&regions);
-    let got: String = o["pts"].as_array().cloned().unwrap_or_default().iter().map(|p| if rt.contains(p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0)) { '1' } else { '0' }).collect();
+    let got: String = o["pts"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|p| if rt.contains(p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0)) { '1' } else { '0' })
+        .collect();
     assert_eq!(o["inside"].as_str().unwrap_or(""), got);
     assert!(!region_tester(&[]).contains(1.0, 1.0));
     for row in o["hp"].as_array().cloned().unwrap_or_default() {
         let p = f64s(&row[0]);
-        let got = half_plane(&p, row[1].as_f64().unwrap_or(0.0), row[2].as_f64().unwrap_or(0.0), row[3].as_f64().unwrap_or(0.0), row[4].as_f64().unwrap_or(0.0), row[5].as_bool().unwrap_or(false));
+        let got = half_plane(
+            &p,
+            row[1].as_f64().unwrap_or(0.0),
+            row[2].as_f64().unwrap_or(0.0),
+            row[3].as_f64().unwrap_or(0.0),
+            row[4].as_f64().unwrap_or(0.0),
+            row[5].as_bool().unwrap_or(false),
+        );
         assert_same(&row[6], &got.map_or(Value::Null, |v| json!(v)), &format!("halfPlane {}", row[0]));
     }
     for row in o["oo"].as_array().cloned().unwrap_or_default() {

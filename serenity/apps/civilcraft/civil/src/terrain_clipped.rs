@@ -54,7 +54,8 @@ pub fn clipped_part(obj: &Value, pt: &Patch, t: &dyn Fn(&str, &[(&str, F)]) -> S
                 })
                 .map(|f| vec![f64::from(f[0]), f64::from(f[1]), f64::from(f[2])])
                 .collect();
-            let s2 = if faces.is_empty() { None } else { surface_from_faces(&fp.iter().map(|p| Some(*p)).collect::<Vec<_>>(), &faces).surface };
+            let s2 =
+                if faces.is_empty() { None } else { surface_from_faces(&fp.iter().map(|p| Some(*p)).collect::<Vec<_>>(), &faces).surface };
             let Some(s2) = s2 else {
                 notes.push(t("tn.err.holes", &[]));
                 continue;

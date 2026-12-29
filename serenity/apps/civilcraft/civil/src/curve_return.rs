@@ -119,7 +119,13 @@ pub fn clean_curve_return(o: &Value) -> Option<Value> {
     let (a, b) = (line_id(o.get("a")), line_id(o.get("b")));
     let (a, b) = (a?, b?);
     let reserved = |s: &str| {
-        let d = if s.starts_with("rt") { 2 } else if s.starts_with('f') { 1 } else { return false };
+        let d = if s.starts_with("rt") {
+            2
+        } else if s.starts_with('f') {
+            1
+        } else {
+            return false;
+        };
         s.as_bytes().get(d).is_some_and(u8::is_ascii_digit)
     };
     if a == b || reserved(&a) || reserved(&b) {
@@ -290,7 +296,8 @@ struct RunPt {
     s: f64,
 }
 fn run_of(l: &Leg, ext: f64) -> Vec<RunPt> {
-    let mut pts: Vec<RunPt> = l.al.polyline(f64::INFINITY, std::f64::consts::PI / 90.0).into_iter().map(|(x, y, s)| RunPt { x, y, s }).collect();
+    let mut pts: Vec<RunPt> =
+        l.al.polyline(f64::INFINITY, std::f64::consts::PI / 90.0).into_iter().map(|(x, y, s)| RunPt { x, y, s }).collect();
     if ext > 0.0 {
         let (a, b) = (l.at(l.start - ext), l.at(l.end + ext));
         pts.insert(0, RunPt { x: a.x, y: a.y, s: l.start - ext });
@@ -453,7 +460,12 @@ fn build_path(rec: &Value) -> CurveReturn {
     let fail = |m: String| CurveReturn::failed(m, Vec::new());
     let pis: Vec<Pi> = js::arr(rec.get("pis"))
         .iter()
-        .map(|q| Pi { x: q["x"].as_f64().unwrap_or(f64::NAN), y: q["y"].as_f64().unwrap_or(f64::NAN), r: fin(q.get("r")).unwrap_or(0.0), ..Pi::default() })
+        .map(|q| Pi {
+            x: q["x"].as_f64().unwrap_or(f64::NAN),
+            y: q["y"].as_f64().unwrap_or(f64::NAN),
+            r: fin(q.get("r")).unwrap_or(0.0),
+            ..Pi::default()
+        })
         .collect();
     let al = build_alignment(&pis, 0.0);
     if !al.errors.is_empty() || al.elements.is_empty() {
@@ -469,7 +481,9 @@ fn build_path(rec: &Value) -> CurveReturn {
         }
     }
     let (lo, hi) = match &vt {
-        Some(v) => (v.first().and_then(|q| q["sta"].as_f64()).unwrap_or(f64::NAN), v.last().and_then(|q| q["sta"].as_f64()).unwrap_or(f64::NAN)),
+        Some(v) => {
+            (v.first().and_then(|q| q["sta"].as_f64()).unwrap_or(f64::NAN), v.last().and_then(|q| q["sta"].as_f64()).unwrap_or(f64::NAN))
+        }
         None => (f64::NAN, f64::NAN),
     };
     let zf = |s: f64| profile.as_ref().and_then(|p| p.elevation_at(min(hi, max(lo, s))));
@@ -483,7 +497,7 @@ fn build_path(rec: &Value) -> CurveReturn {
     let turn = arcs.iter().fold(0.0, |s, a| s + a.delta);
     let ends = (End { x: p.x, y: p.y, sta: start, z: zf(start) }, End { x: q.x, y: q.y, sta: end, z: zf(end) });
     let length = al.length;
-    let out = CurveReturn {
+    CurveReturn {
         ok: true,
         errors: Vec::new(),
         notes,
@@ -500,8 +514,7 @@ fn build_path(rec: &Value) -> CurveReturn {
         corner: None,
         facts: Some((length, turn)),
         z_range: (lo, hi),
-    };
-    out
+    }
 }
 
 struct Flat {
@@ -528,7 +541,9 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
     let at = |v: &Vec<f64>, i: usize| v.get(i).copied().unwrap_or(f64::NAN);
     let near = fin(rec.get("near").and_then(|n| n.get("x"))).zip(fin(rec.get("near").and_then(|n| n.get("y"))));
     let x = match near {
-        Some((nx, ny)) => all.iter().copied().reduce(|m, q| if (q.x - nx).hypot(q.y - ny) < (m.x - nx).hypot(m.y - ny) { q } else { m }).unwrap_or(all[0]),
+        Some((nx, ny)) => {
+            all.iter().copied().reduce(|m, q| if (q.x - nx).hypot(q.y - ny) < (m.x - nx).hypot(m.y - ny) { q } else { m }).unwrap_or(all[0])
+        }
         None => all[0],
     };
     let ga = if rec["sa"] == json!("L") { -1.0 } else { 1.0 };
@@ -551,7 +566,10 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
     let c = P2 { x: m.x, y: m.y };
     let flat = |l: &Leg, g: f64, f: f64, o: f64, s0: f64, sx: f64| -> Option<Flat> {
         let d = f - rad;
-        let away = { let s = sign(s0 - sx); if s == 0.0 || s.is_nan() { 1.0 } else { s } };
+        let away = {
+            let s = sign(s0 - sx);
+            if s == 0.0 || s.is_nan() { 1.0 } else { s }
+        };
         let fx = |s: f64| {
             let q = par(l, s, g * f);
             (q.0 - c.x).hypot(q.1 - c.y) - d
@@ -600,7 +618,10 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
     let m0 = fa.as_ref().map_or(pa, |f| f.pcc);
     let m1 = fb.as_ref().map_or(pb, |f| f.pcc);
     let ccw = (m0.x - c.x) * (m1.y - c.y) - (m0.y - c.y) * (m1.x - c.x) > 0.0;
-    let toward = { let s = sign(x.s - m.s); if s == 0.0 || s.is_nan() { 1.0 } else { s } };
+    let toward = {
+        let s = sign(x.s - m.s);
+        if s == 0.0 || s.is_nan() { 1.0 } else { s }
+    };
     let da = la.at(s_a).dir;
     let cc = fa.as_ref().map_or(c, |f| f.c);
     let tan = (pa.y - cc.y).atan2(pa.x - cc.x) + if ccw { std::f64::consts::FRAC_PI_2 } else { -std::f64::consts::FRAC_PI_2 };
@@ -658,7 +679,11 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
                 if (g0 - g1).abs() <= 1e-12 && (za + g0 * len - zb).abs() < 1e-9 {
                     vec![pvi(start, za, None), pvi(end, zb, None)]
                 } else if xx > 0.1 * len && xx < 0.9 * len {
-                    vec![pvi(start, za, None), pvi(start + xx, za + g0 * xx, Some(2.0 * min(xx, len - xx) * (1.0 - 1e-9))), pvi(end, zb, None)]
+                    vec![
+                        pvi(start, za, None),
+                        pvi(start + xx, za + g0 * xx, Some(2.0 * min(xx, len - xx) * (1.0 - 1e-9))),
+                        pvi(end, zb, None),
+                    ]
                 } else {
                     vec![
                         pvi(start, za, None),

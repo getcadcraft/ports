@@ -33,13 +33,23 @@ fn crossings_reverse_break_and_elevations_match_the_javascript() {
     }
     for row in o["flat"].as_array().cloned().unwrap_or_default() {
         let k = row[0].as_str().unwrap_or("");
-        let to = if row[1] == json!("NaN") { json!(f64::NAN) } else if row[1].is_null() { Value::Null } else { row[1].clone() };
+        let to = if row[1] == json!("NaN") {
+            json!(f64::NAN)
+        } else if row[1].is_null() {
+            Value::Null
+        } else {
+            row[1].clone()
+        };
         let got = flatten_elevations(&o["F"][k], &to, row[2].as_f64(), row[3].as_f64());
         assert_same(&row[4], &got, &format!("flatten {k} {}", row[1]));
     }
     for row in o["elev"].as_array().cloned().unwrap_or_default() {
         let k = row[0].as_str().unwrap_or("");
-        assert_same(&row[2], &add_elevation_point(&o["F"][k], row[1].as_f64().unwrap_or(f64::NAN)), &format!("elevation point {k} {}", row[1]));
+        assert_same(
+            &row[2],
+            &add_elevation_point(&o["F"][k], row[1].as_f64().unwrap_or(f64::NAN)),
+            &format!("elevation point {k} {}", row[1]),
+        );
     }
 }
 
@@ -56,7 +66,8 @@ fn trim_extend_and_join_match_the_javascript() {
     for row in o["ext"].as_array().cloned().unwrap_or_default() {
         let (a, b) = (row[0].as_str().unwrap_or(""), row[1].as_str().unwrap_or(""));
         let pick = (row[2].as_f64().unwrap_or(0.0), row[3].as_f64().unwrap_or(0.0));
-        let got = if a == "null" { extend_feature(None, Some(f(&o, b)), pick) } else { extend_feature(Some(f(&o, a)), Some(f(&o, b)), pick) };
+        let got =
+            if a == "null" { extend_feature(None, Some(f(&o, b)), pick) } else { extend_feature(Some(f(&o, a)), Some(f(&o, b)), pick) };
         assert_same(&row[4], &got, &format!("extend {a} {b} {pick:?}"));
     }
     assert_same(&o["extSame"], &extend_feature(Some(f(&o, "h")), Some(f(&o, "h")), (1.0, 1.0)), "extend same");

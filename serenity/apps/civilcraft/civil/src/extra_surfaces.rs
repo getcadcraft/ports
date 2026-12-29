@@ -238,8 +238,7 @@ impl crate::project::Project {
             if existing >= MAX_EXTRA {
                 break;
             }
-            let tin =
-                json!({ "pts": it.get("pts").cloned().unwrap_or(Value::Null), "faces": it.get("faces").cloned().unwrap_or(Value::Null), "edges": it.get("edges").cloned().unwrap_or(Value::Null) });
+            let tin = json!({ "pts": it.get("pts").cloned().unwrap_or(Value::Null), "faces": it.get("faces").cloned().unwrap_or(Value::Null), "edges": it.get("edges").cloned().unwrap_or(Value::Null) });
             let Some(tin) = clean_tin(Some(&tin), MAX_EXTRA_POINTS) else { continue };
             let np = arr(tin.get("pts")).len();
             if pts + np > MAX_TOTAL_POINTS {

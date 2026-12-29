@@ -25,7 +25,12 @@ fn lines(o: &Value) -> BTreeMap<String, Line> {
             .cloned()
             .unwrap_or_default()
             .iter()
-            .map(|p| Pi { x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0), r: p["r"].as_f64().unwrap_or(0.0), ..Pi::default() })
+            .map(|p| Pi {
+                x: p["x"].as_f64().unwrap_or(0.0),
+                y: p["y"].as_f64().unwrap_or(0.0),
+                r: p["r"].as_f64().unwrap_or(0.0),
+                ..Pi::default()
+            })
             .collect();
         let start = d["start"].as_f64().unwrap_or(0.0);
         let (z0, g) = (d["z0"].as_f64(), d["g"].as_f64().unwrap_or(0.0));
@@ -57,12 +62,26 @@ fn legs_meets_and_crossings_match_the_javascript() {
     }
     for (i, p) in o["pmIn"].as_array().cloned().unwrap_or_default().iter().enumerate() {
         let (a, b) = (p[0].as_str().unwrap_or(""), p[2].as_str().unwrap_or(""));
-        let got = parallel_meet(&leg(&ls[a], a), p[1].as_f64().unwrap_or(0.0), &leg(&ls[b], b), p[3].as_f64().unwrap_or(0.0), p[4].as_f64().unwrap_or(0.0), p[5].as_f64().unwrap_or(0.0));
-        assert_same(&o["pm"][i], &got.map_or(Value::Null, |m| json!({ "s": m.s, "t": m.t, "x": m.x, "y": m.y })), &format!("parallelMeet {i}"));
+        let got = parallel_meet(
+            &leg(&ls[a], a),
+            p[1].as_f64().unwrap_or(0.0),
+            &leg(&ls[b], b),
+            p[3].as_f64().unwrap_or(0.0),
+            p[4].as_f64().unwrap_or(0.0),
+            p[5].as_f64().unwrap_or(0.0),
+        );
+        assert_same(
+            &o["pm"][i],
+            &got.map_or(Value::Null, |m| json!({ "s": m.s, "t": m.t, "x": m.x, "y": m.y })),
+            &format!("parallelMeet {i}"),
+        );
     }
     for (i, c) in o["cxIn"].as_array().cloned().unwrap_or_default().iter().enumerate() {
         let (a, b) = (c[0].as_str().unwrap_or(""), c[1].as_str().unwrap_or(""));
-        let got: Vec<Value> = crossings(&leg(&ls[a], a), &leg(&ls[b], b), c[2].as_f64().unwrap_or(0.0)).iter().map(|m| json!({ "s": m.s, "t": m.t, "x": m.x, "y": m.y })).collect();
+        let got: Vec<Value> = crossings(&leg(&ls[a], a), &leg(&ls[b], b), c[2].as_f64().unwrap_or(0.0))
+            .iter()
+            .map(|m| json!({ "s": m.s, "t": m.t, "x": m.x, "y": m.y }))
+            .collect();
         assert_same(&o["cx"][i], &Value::Array(got), &format!("crossings {i}"));
     }
 }
@@ -72,7 +91,8 @@ fn curve_returns_build_and_clean_like_the_javascript() {
     let o = oracle();
     let ls = lines(&o);
     for (i, b) in o["built"].as_array().cloned().unwrap_or_default().iter().enumerate() {
-        let names: Vec<Option<String>> = b["names"].as_array().cloned().unwrap_or_default().iter().map(|n| n.as_str().map(str::to_string)).collect();
+        let names: Vec<Option<String>> =
+            b["names"].as_array().cloned().unwrap_or_default().iter().map(|n| n.as_str().map(str::to_string)).collect();
         let leg_of_name = |k: usize| names.get(k).and_then(|n| n.as_deref()).map(|n| leg(&ls[n], n));
         let (la, lb) = (leg_of_name(0), leg_of_name(1));
         let r = build_curve_return(&b["rec"], la.as_ref(), lb.as_ref());

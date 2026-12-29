@@ -28,7 +28,10 @@ fn patch(v: &Value) -> Patch {
         problems: list(&v["problems"]).iter().map(|s| s.as_str().unwrap_or("").to_string()).collect(),
         region: v.get("region").filter(|r| r.is_array()).map(ring),
         points: ring(&v["points"]),
-        breaklines: list(&v["breaklines"]).iter().map(|b| Breakline { name: b["name"].as_str().unwrap_or("").to_string(), pts: ring(&b["pts"]), from_group: false }).collect(),
+        breaklines: list(&v["breaklines"])
+            .iter()
+            .map(|b| Breakline { name: b["name"].as_str().unwrap_or("").to_string(), pts: ring(&b["pts"]), from_group: false })
+            .collect(),
         more: list(&v["more"]).iter().map(patch).collect(),
         clip_rings: v.get("rings").filter(|r| r.is_array()).map(|r| list(r).iter().map(ring).collect()),
         ..Patch::default()
@@ -38,7 +41,12 @@ fn words(k: &str, _: &[(&str, F)]) -> String {
     k.to_string()
 }
 fn msg(v: &Value) -> Value {
-    json!(list(v).iter().map(|s| if s.as_str().is_some_and(|x| x.starts_with("tn.")) { s.clone() } else { json!("<message>") }).collect::<Vec<_>>())
+    json!(
+        list(v)
+            .iter()
+            .map(|s| if s.as_str().is_some_and(|x| x.starts_with("tn.")) { s.clone() } else { json!("<message>") })
+            .collect::<Vec<_>>()
+    )
 }
 fn summary(b: &TerrainShape) -> Value {
     let s = b.surface.as_ref().map(|s| {

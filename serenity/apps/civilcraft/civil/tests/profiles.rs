@@ -14,7 +14,12 @@ fn pv(z: f64) -> Value {
     json!([{ "sta": 0, "z": z }, { "sta": 100, "z": z + 1.0 }])
 }
 fn list_json(a: &Value) -> Value {
-    Value::Array(profiles_of(a, D).iter().map(|p| json!({ "id": p.id, "name": p.name, "color": p.color, "active": p.active, "pvis": p.pvis })).collect())
+    Value::Array(
+        profiles_of(a, D)
+            .iter()
+            .map(|p| json!({ "id": p.id, "name": p.name, "color": p.color, "active": p.active, "pvis": p.pvis }))
+            .collect(),
+    )
 }
 
 #[test]
@@ -24,7 +29,11 @@ fn a_session_of_profile_edits_matches_the_javascript() {
     let mut a = json!({ "pvis": pv(10.0) });
     let mut got: Vec<(String, Value, Value)> = Vec::new();
     let mut step = |label: &str, a: &Value, extra: Value| got.push((label.to_string(), a.clone(), extra));
-    step("start", &a, json!({ "count": count_of(&a), "act": [active_id(&a), active_color(&a), active_name(&a, D)], "list": list_json(&a) }));
+    step(
+        "start",
+        &a,
+        json!({ "count": count_of(&a), "act": [active_id(&a), active_color(&a), active_name(&a, D)], "list": list_json(&a) }),
+    );
     let r = add_profile(&mut a, "Ditch", D, None);
     step("add", &a, json!(r));
     let r = add_profile(&mut a, "  ditch  ", D, None);
@@ -43,7 +52,13 @@ fn a_session_of_profile_edits_matches_the_javascript() {
     step("rename active", &a, r);
     let r = rename_profile(&mut a, "p3", "Wall", D);
     step("rename other", &a, r);
-    for (label, id, c) in [("color bad", "p2", "pink"), ("color other", "p2", "green"), ("color active", "p1", "cyan"), ("color active red", "p1", "red"), ("color missing", "p7", "red")] {
+    for (label, id, c) in [
+        ("color bad", "p2", "pink"),
+        ("color other", "p2", "green"),
+        ("color active", "p1", "cyan"),
+        ("color active red", "p1", "red"),
+        ("color missing", "p7", "red"),
+    ] {
         let r = set_color(&mut a, id, c, D);
         step(label, &a, json!(r));
     }
@@ -94,13 +109,28 @@ fn the_profile_limit_and_the_file_readers_match_the_javascript() {
         import_profiles(&[], D),
         import_profiles(&[], D),
         import_profiles(&[json!({ "name": "", "pvis": [1] })], D),
-        import_profiles(&[json!({ "name": "EG", "pvis": [1] }), json!({ "name": "eg", "pvis": [2] }), json!({ "pvis": [3] }), json!({ "name": "EG 2", "pvis": [4] })], D),
+        import_profiles(
+            &[
+                json!({ "name": "EG", "pvis": [1] }),
+                json!({ "name": "eg", "pvis": [2] }),
+                json!({ "pvis": [3] }),
+                json!({ "name": "EG 2", "pvis": [4] }),
+            ],
+            D,
+        ),
         json!(import_profiles(&vec![json!({ "name": "a", "pvis": [] }); 15], D)["profiles"].as_array().map_or(0, Vec::len)),
     ];
     assert_same(&o["imp"], &Value::Array(imp.to_vec()), "import");
     assert_same(
         &o["consts"],
-        &json!([PROFILE_COLORS, MAX_PROFILES, NAME_MAX, color_key(Some(&json!("blue"))), color_key(Some(&json!("nope"))), color_key(Some(&json!(3)))]),
+        &json!([
+            PROFILE_COLORS,
+            MAX_PROFILES,
+            NAME_MAX,
+            color_key(Some(&json!("blue"))),
+            color_key(Some(&json!("nope"))),
+            color_key(Some(&json!(3)))
+        ]),
         "consts",
     );
 }
