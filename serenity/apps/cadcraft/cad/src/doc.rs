@@ -523,6 +523,8 @@ pub enum DocEvent {
     Layers,
     Load,
     Space,
+    /// objhide.js `doc.emit('ors-hidden')`: the hidden set of HIDEOBJECTS / ISOLATEOBJECTS moved
+    OrsHidden,
 }
 impl DocEvent {
     pub fn name(self) -> &'static str {
@@ -531,6 +533,7 @@ impl DocEvent {
             DocEvent::Layers => "layers",
             DocEvent::Load => "load",
             DocEvent::Space => "space",
+            DocEvent::OrsHidden => "ors-hidden",
         }
     }
 }
@@ -725,6 +728,10 @@ pub struct Doc {
     /// other programs' 3D solids (ACIS): `[{ type, layer, color, acis | mesh }]`, shown read-only, written back on save
     /// (`doc.solids`; acis-cad.js; a file's list is checked by io-cad `clean_solids` before it is put here)
     pub solids: Vec<Value>,
+    /// ORS.5 (objhide.js): ids hidden for this session (HIDEOBJECTS / ISOLATEOBJECTS); never saved, no undo (`doc.orsHidden`)
+    pub ors_hidden: Option<std::collections::HashSet<u64>>,
+    /// bumps when the hidden set moves (`doc.orsHiddenVersion`; a picture cache keys on it)
+    pub ors_hidden_version: u64,
     /// a block or a linked drawing being edited in place (`doc.refEdit`)
     pub ref_edit: Option<RefEdit>,
     /// what a view label shows for a viewport with no view name (commands.js `field.vpview.none`; the engine sets
@@ -815,6 +822,8 @@ impl Doc {
             m3d_records: 0,
             dyn_src: None,
             solids: Vec::new(),
+            ors_hidden: None,
+            ors_hidden_version: 0,
             ref_edit: None,
             unnamed_view: "Unnamed view".into(),
             pictures: crate::pictures::Pictures::new(),
@@ -825,7 +834,7 @@ impl Doc {
     }
 
     // ---- events
-    fn emit(&mut self, e: DocEvent) {
+    pub(crate) fn emit(&mut self, e: DocEvent) {
         self.events.push(e);
     }
     /// The events since the last call, in order.
@@ -1059,6 +1068,7 @@ impl Doc {
         }) && !self.ref_hidden(e)
             && crate::classes::shown_by_class(self, e)
             && crate::floors::shown_by_floor(self, e)
+            && !self.ors_hidden.as_ref().is_some_and(|h| e.id.is_some_and(|id| h.contains(&id)))
             && !(js::truthy(e.extra.get("ann")) && VISIBLE_HOOK.get().is_some_and(|h| h(self, e)))
     }
     pub fn editable(&self, e: &Entity) -> bool {
@@ -1884,6 +1894,7 @@ impl Doc {
         self.space = MODEL;
         self.next_space = 1;
         self.next_id = 1;
+        self.ors_hidden = None; // ORS.5: ids start again at 1
         self.add_layer(&serde_json::json!({ "name": "0", "color": 7 }));
         for l in list("layers") {
             self.add_layer(&l);

@@ -56,6 +56,7 @@ pub mod laytrans;
 pub mod laywalk;
 pub mod lencalc;
 pub mod new_drawing_policy;
+pub mod objhide;
 pub mod omap;
 pub mod picture_adjust;
 pub mod pictures;
