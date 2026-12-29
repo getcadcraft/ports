@@ -44,6 +44,7 @@ fn obj_opt(v: Option<f64>) -> Value {
 #[test]
 fn pits() {
     let o = oracle();
+    #[allow(clippy::type_complexity)]
     let params: [(&str, [f64; 3], [f64; 3], usize, usize, usize); 8] = [
         ("pit", [10.0, 10.0, 12.0], [1000.0, 2000.0, 300.0], 24, 20, 5),
         ("pitHole", [5.0, 5.0, 5.0], [0.0, 0.0, 0.0], 14, 14, 3),

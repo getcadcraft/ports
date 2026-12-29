@@ -20,6 +20,7 @@ fn keys(v: &Value) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+#[allow(clippy::type_complexity)]
 fn edit_fn(name: &str) -> Box<dyn FnMut(&mut Value, &Value)> {
     match name {
         "raise" => Box::new(|w, _| {

@@ -90,12 +90,12 @@ pub fn sheet_name(name: &str, used: &mut Vec<String>) -> String {
     let swapped: String = name.chars().map(|c| if matches!(c, '[' | ']' | ':' | '*' | '?' | '/' | '\\') { ' ' } else { c }).collect();
     let stripped = swapped.trim_start_matches('\'').trim_end_matches('\'');
     let t = trim(stripped);
-    let sliced = slice16_range(&t, 0, Some(31));
+    let sliced = slice16_range(t, 0, Some(31));
     let base = if sliced.is_empty() { "Sheet".to_string() } else { sliced };
     let mut n = base.clone();
     let mut k = 2usize;
     while used.contains(&n.to_lowercase()) {
-        n = format!("{} {}", slice16_range(&base, 0, Some(31 - k.to_string().len() as i64 - 1)), k);
+        n = format!("{} {}", slice16_range(&base, 0, Some(30 - i64::try_from(k.to_string().len()).unwrap_or(0))), k);
         k += 1;
     }
     used.push(n.to_lowercase());

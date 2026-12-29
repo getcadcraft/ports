@@ -32,7 +32,7 @@ fn str_of(v: Option<&Value>, n: usize) -> String {
             if (u <= 8) || u == 0x0b || u == 0x0c || (0x0e..=0x1f).contains(&u) || u == 0x7f { ' ' } else { c }
         })
         .collect();
-    slice16(&trim(&cleaned), n)
+    slice16(trim(&cleaned), n)
 }
 fn str_s(s: &str, n: usize) -> String {
     str_of(Some(&Value::String(s.to_string())), n)
@@ -119,7 +119,7 @@ pub fn date_ms(v: Option<&Value>) -> Option<f64> {
         Some(Value::Null) => Some(0.0),
         Some(Value::Number(n)) => n.as_f64().filter(|x| x.is_finite() && x.abs() <= MAX_TIME).map(f64::trunc),
         Some(Value::Bool(b)) => Some(if *b { 1.0 } else { 0.0 }),
-        Some(Value::String(s)) => parse_iso(&trim(s)),
+        Some(Value::String(s)) => parse_iso(trim(s)),
         _ => None,
     }
 }
@@ -330,11 +330,11 @@ pub fn bcf_status(s: &str) -> &'static str {
 pub fn state_from_bcf(s: Option<&Value>) -> &'static str {
     let t = if truthy(s) { s.map(to_js_string).unwrap_or_default() } else { String::new() };
     let t = trim(&t);
-    if crate::js::test(crate::re!("^(closed|rejected|duplicate|wontfix)$", i), &t) {
+    if crate::js::test(crate::re!("^(closed|rejected|duplicate|wontfix)$", i), t) {
         "closed"
-    } else if crate::js::test(crate::re!("^(approved|resolved|done|fixed)$", i), &t) {
+    } else if crate::js::test(crate::re!("^(approved|resolved|done|fixed)$", i), t) {
         "resolved"
-    } else if crate::js::test(crate::re!("^(active|assigned|reviewed|in progress|in_progress)$", i), &t) {
+    } else if crate::js::test(crate::re!("^(active|assigned|reviewed|in progress|in_progress)$", i), t) {
         "active"
     } else {
         "open"

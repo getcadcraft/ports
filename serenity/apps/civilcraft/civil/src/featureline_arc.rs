@@ -220,7 +220,7 @@ pub fn arc_text(f: &Feature, i: usize, digits: usize) -> String {
 /// `parseArc(text, left)`: '50 L', '50R', '-50' (right), '50' (left unless `left` says otherwise), '' (straight) to
 /// `(r, left)`; None when it is not a radius.
 pub fn parse_arc(text: Option<&str>, left: bool) -> Option<(f64, bool)> {
-    let s = crate::js::upper(&crate::js::trim(text.unwrap_or("")));
+    let s = crate::js::upper(crate::js::trim(text.unwrap_or("")));
     if s.is_empty() || s == "0" {
         return Some((0.0, left));
     }
@@ -442,7 +442,7 @@ pub fn feature_from_cad(vertices: &Value, closed: bool, xdata: &Value, units: &s
         }
         if let Some(&(m, b)) = arcs.get(&k) {
             let mu = crate::js::usize_of(m).unwrap_or(0);
-            if k + mu + 1 <= verts.len() {
+            if k + mu < verts.len() {
                 p.insert("b".into(), crate::js::jnum(b));
                 pts.push(Value::Object(p));
                 k += mu + 1;

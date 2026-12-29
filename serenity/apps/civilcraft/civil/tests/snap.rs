@@ -50,6 +50,7 @@ fn pis_of(v: &Value) -> Vec<Pi> {
         .unwrap_or_default()
 }
 
+#[allow(clippy::type_complexity)]
 fn built(o: &Value) -> Vec<(Value, String, Vec<(f64, f64)>, cc_civil::alignment::Alignment)> {
     o["items"]
         .as_array()

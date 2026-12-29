@@ -359,11 +359,9 @@ pub fn adjust_network(points0: &[(String, Pt)], obs0: &[Obs], opts: AdjustOpts) 
         });
     }
     for o in &obs {
-        for k in [&o.from, &o.to, &o.at, &o.back, &o.fore] {
-            if let Some(name) = k {
-                if !idx.contains_key(name) {
-                    problems.push(json!({"code": "adj.nopoint", "point": name}));
-                }
+        for name in [&o.from, &o.to, &o.at, &o.back, &o.fore].into_iter().flatten() {
+            if !idx.contains_key(name) {
+                problems.push(json!({"code": "adj.nopoint", "point": name}));
             }
         }
     }

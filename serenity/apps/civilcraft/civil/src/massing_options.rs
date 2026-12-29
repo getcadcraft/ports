@@ -26,7 +26,7 @@ fn fin(v: Option<&Value>) -> Option<f64> {
 /// `clean(s, n)`: control characters to spaces, trimmed, cut to `n` characters (UTF-16 units).
 fn clean(v: Option<&Value>, n: i64) -> String {
     let s: String = js::string_or_empty(v).chars().map(|c| if matches!(c, '\u{0}'..='\u{1f}' | '\u{7f}') { ' ' } else { c }).collect();
-    js::slice16_range(&js::trim(&s), 0, Some(n))
+    js::slice16_range(js::trim(&s), 0, Some(n))
 }
 
 /// `longestEdge(pts)`: `(length, angle)` of the longest edge (the first of equals; `(-1, 0)` for no points).
