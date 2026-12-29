@@ -2,8 +2,8 @@
 //! (`TRAY`, `clean_settings`, `clean_item`, `clean_tray`: read from model files, so untrusted), where a tool lies on the tray (`transform`), the grip
 //! recesses (`point_at`, `nearest_share`, `smallest_box`, `auto_recess`, `recess_points`) and the body (`body_of`, `depth_of`, `holes_of`).
 //!
-//! Not here: what needs manifold-3d's outline maths and cutters (`pocketShape`, `rectCross`, `checkTray`, `extrudeTris`, `traySolid`, `boundsOfShape`,
-//! `arrange`, `fitToTools`): the Rust tree has no manifold kernel (see the ledger).
+//! The manifold half (`pocketShape`, `rectCross`, `checkTray`, `extrudeTris`, `traySolid`, `boundsOfShape`, `arrange`, `fitToTools`) is
+//! `cc_io_m3d::tool_tray_solid`, which has the manifold kernel.
 
 use crate::gridbin::{Fit, GRID, clean_fit, foot_height};
 use crate::js::{max, min, num_str, round, slice16, str_num};
