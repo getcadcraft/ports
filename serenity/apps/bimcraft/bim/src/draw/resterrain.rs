@@ -371,14 +371,14 @@ pub(crate) fn cut_fill(existing: &Surface, finished: &Surface) -> (f64, f64) {
 }
 
 /// World mm → the site's own axes.
-fn site_map(w: &mut W<'_>) -> R<Option<M4>> {
+pub(crate) fn site_map(w: &mut W<'_>) -> R<Option<M4>> {
     let Some(site) = site_of(w) else { return Ok(None) };
     let sl = w.must(site)?;
     let Some(lp) = sl.a("ObjectPlacement").href() else { return Ok(None) };
     let mw = scale_t(&w.api.world(lp)?, w.unit_mm);
     Ok(Some(inv4j(&mw)?))
 }
-fn smap(s: Option<&M4>, x: f64, y: f64, z: f64) -> [f64; 3] {
+pub(crate) fn smap(s: Option<&M4>, x: f64, y: f64, z: f64) -> [f64; 3] {
     match s {
         Some(mi) => apply4(mi, x, y, z),
         None => [x, y, z],

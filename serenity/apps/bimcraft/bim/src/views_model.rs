@@ -89,7 +89,7 @@ fn scale_of(x: Option<&J>) -> f64 {
     js::max(0.0, js::min(10000.0, js::round(n)))
 }
 /// `cleanName(s)`: control characters and runs of blanks become one space, trimmed, 60 characters.
-fn clean_name(s: &str) -> String {
+pub(crate) fn clean_name(s: &str) -> String {
     let t: String = s.chars().map(|c| if c < ' ' || c == '\u{7f}' { ' ' } else { c }).collect();
     let mut out = String::new();
     let mut gap = false;
