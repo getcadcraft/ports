@@ -1,4 +1,9 @@
 {
+  "dimension.ref.column": "Columna",
+  "dimension.ref.door": "Puerta",
+  "dimension.ref.end": "Extremo del muro",
+  "dimension.ref.grid": "Línea de rejilla {tag}",
+  "dimension.ref.window": "Ventana",
   "mep.spec.err.fit": "Fila {row} ({size}): una longitud de pieza es un número mayor que 0 (la de un codo es más de la mitad del diámetro exterior).",
   "mep.spec.err.pair": "Par de tamaños {row}: una longitud de pieza es un número mayor que 0.",
   "mep.spec.err.pairdup": "Par de tamaños {row}: {from} a {to} aparece dos veces.",
@@ -6,6 +11,7 @@
   "mep.spec.err.pairsize": "Par de tamaños {row} ({from} a {to}): nombre dos tamaños distintos de esta especificación.",
   "model.cutter": "Cutting solid",
   "model.err.heights.below": "{what} es menor que el espesor mínimo.",
+  "stack.err.split": "Un muro apilado no se puede dividir ni volver a unir. Desapílelo primero.",
   "struct.err.beam.blockout.curved": "Un hueco solo puede cortarse en una viga recta, no en una curva. Quite primero los huecos.",
   "struct.err.beam.blockout.ends": "Ese hueco queda fuera de los extremos de la viga.",
   "struct.err.beam.blockout.many": "Una viga puede tener como máximo 24 huecos.",
@@ -22,5 +28,14 @@
   "typepack.v.values": "no es una lista de valores de tipo que la aplicación pueda leer",
   "wall.taper.err.arc": "Un muro curvo tiene un solo espesor. Hágalo recto, o divídalo en muros rectos, para darle dos.",
   "wall.taper.err.layers": "Los acabados de este tipo de muro, por sí solos, son más gruesos que eso. Escriba un espesor mayor para el extremo delgado, o elija un tipo con acabados más delgados.",
-  "wall.taper.err.locked": "Los muros de este tipo no pueden variar de espesor. Active primero «Los muros de este tipo pueden variar de espesor» en el tipo de muro."
+  "wall.taper.err.locked": "Los muros de este tipo no pueden variar de espesor. Active primero «Los muros de este tipo pueden variar de espesor» en el tipo de muro.",
+  "walls.eq.chain": "{a} a {b}",
+  "walls.err.dimoffwall": "La cota bloqueada sacaría la puerta o la ventana de su muro.",
+  "walls.err.dimpinned": "El elemento que tendría que moverse está fijado. Desfíjelo primero.",
+  "walls.err.eqinner": "{el} está sujeto por el espaciado igual de {chain}. Use Quitar igualdad para moverlo.",
+  "walls.err.eqlocked": "El espaciado igual de {chain} no se puede mantener: {el} sigue un bloqueo propio. Quite ese bloqueo o el espaciado igual.",
+  "walls.err.eqoffwall": "El espaciado igual de {chain} no se puede mantener: {el} saldría de su muro.",
+  "walls.err.eqpinned": "El espaciado igual de {chain} no se puede mantener: {el} está fijado. Desfíjelo o quite el espaciado igual.",
+  "walls.err.eqvalue": "El espaciado igual de {chain} no se puede mantener: la cota {dim} está bloqueada en {value}. Desbloquéela o quite el espaciado igual.",
+  "walls.err.twolocks": "Ese elemento ya sigue otro bloqueo en esta dirección. Quite ese bloqueo primero."
 }
