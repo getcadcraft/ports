@@ -60,6 +60,7 @@ pub mod sheetjob;
 pub mod skeleton;
 pub mod slabs;
 pub mod space_boundaries;
+pub mod struct_types;
 pub mod sunshade;
 pub mod sweeps_model;
 pub mod tools;
