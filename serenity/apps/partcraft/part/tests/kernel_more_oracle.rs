@@ -197,6 +197,7 @@ fn kernel_more_matches_the_js() {
         };
         compare(i, op, &c["out"], got, &mut bad, &mut missing);
     }
+    eprintln!("error texts that differ only in wording (catalog keys missing from the Rust catalogs): {missing}");
     assert!(bad.is_empty(), "{} differences, first: {:#?}", bad.len(), &bad[..bad.len().min(15)]);
     assert!(cases.len() >= 200, "{} cases", cases.len());
 }
