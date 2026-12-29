@@ -26,7 +26,7 @@ fn finite3(p: &P3) -> bool {
 }
 
 /// `cleanSurface(x)` of a cubic grid: the `nurbs.err.*` code with its variables.
-fn clean(sf: Surface) -> Result<Surface, Fail> {
+pub(crate) fn clean(sf: Surface) -> Result<Surface, Fail> {
     s::clean_surface(sf.deg_u as i64, sf.deg_v as i64, &sf.knots_u, &sf.knots_v, &sf.cvs, sf.w.as_deref(), MAX_CVS, MAX_DEG).map_err(
         |code| {
             if code == "nurbs.err.too_many" { Fail::with(code, vec![("max", FailVar::Num(MAX_CVS as f64))]) } else { Fail::new(code) }
