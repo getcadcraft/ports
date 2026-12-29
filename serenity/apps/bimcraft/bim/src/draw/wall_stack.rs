@@ -58,6 +58,10 @@ fn word(key: &str, fill: &[(&str, &str)]) -> String {
 fn fail<T>(key: &str, fill: &[(&str, &str)]) -> R<T> {
     Err(JsErr(word(key, fill)))
 }
+/// `fail(key, fill)` for the callers that keep stacks through a change.
+pub(crate) fn fail_with<T>(key: &str, fill: &[(&str, &str)]) -> R<T> {
+    fail(key, fill)
+}
 
 /// JS `\s`
 fn is_space(c: char) -> bool {

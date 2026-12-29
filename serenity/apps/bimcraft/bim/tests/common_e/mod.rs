@@ -46,6 +46,10 @@ pub fn close(a: &J, b: &J, path: &str) {
                 close(&x[k], &y[k], &format!("{path}.{k}"));
             }
         }
+        // a GlobalId a pset keeps of another fresh line (a lintel's beam) is a fresh one on each side
+        (J::String(x), J::String(y))
+            if path.ends_with(".NominalValue.v")
+                && [x, y].iter().all(|g| g.len() == 22 && g.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')) => {}
         _ => assert_eq!(a, b, "{path}"),
     }
 }

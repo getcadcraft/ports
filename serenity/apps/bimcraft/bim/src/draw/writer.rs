@@ -516,6 +516,22 @@ impl<'a> W<'a> {
         }
         Ok(self.guids.as_ref().and_then(|m| m.get(guid).copied()))
     }
+    /// `productByGuid(guid)`: any product by its GlobalId (`byGuid` knows only the classes the tools make; the last product of a GlobalId wins).
+    pub fn product_by_guid(&mut self, guid: &str) -> R<Option<Id>> {
+        if guid.is_empty() {
+            return Ok(None);
+        }
+        if let Some(id) = self.by_guid(guid)? {
+            return Ok(Some(id));
+        }
+        let mut found = None;
+        for id in self.api.ids("IFCPRODUCT", true) {
+            if self.guid_of(id)?.as_deref() == Some(guid) {
+                found = Some(id);
+            }
+        }
+        Ok(found)
+    }
     pub fn guid_of(&self, id: Id) -> R<Option<String>> {
         Ok(self.line(id)?.and_then(|l| l.a("GlobalId").val_str()))
     }
@@ -988,7 +1004,7 @@ impl<'a> W<'a> {
                 .read_pset(id, "CadCraft_OpeningShape")?
                 .and_then(|m| m.get("Lintel").and_then(|v| v.as_str().map(|c| c.into_owned())))
                 .filter(|g| !g.is_empty());
-            if let Some(beam) = lg.map(|g| self.by_guid(&g)).transpose()?.flatten()
+            if let Some(beam) = lg.map(|g| self.product_by_guid(&g)).transpose()?.flatten()
                 && gone.insert(id_key(beam))
             {
                 gone_order.push(beam);

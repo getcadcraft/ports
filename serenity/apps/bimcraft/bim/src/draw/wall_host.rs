@@ -78,22 +78,22 @@ pub fn word(key: &str, fill: &[(&str, &str)]) -> String {
         None => got,
     }
 }
-fn fail<T>(key: &str) -> R<T> {
+pub(crate) fn fail<T>(key: &str) -> R<T> {
     Err(JsErr(word(key, &[])))
 }
 
-fn len(a: V2) -> f64 {
+pub(crate) fn len(a: V2) -> f64 {
     m::hypot(a[0], a[1])
 }
-fn unit(a: V2) -> V2 {
+pub(crate) fn unit(a: V2) -> V2 {
     let l = len(a);
     let l = if l != 0.0 && !l.is_nan() { l } else { 1.0 };
     [a[0] / l, a[1] / l]
 }
-fn mid(x: &ModelWall) -> V2 {
+pub(crate) fn mid(x: &ModelWall) -> V2 {
     [(x.base.a[0] + x.base.b[0]) / 2.0, (x.base.a[1] + x.base.b[1]) / 2.0]
 }
-fn parallel(x: &ModelWall, y: &ModelWall) -> bool {
+pub(crate) fn parallel(x: &ModelWall, y: &ModelWall) -> bool {
     cross(unit(sub(x.base.b, x.base.a)), unit(sub(y.base.b, y.base.a))).abs() <= parallel_limit()
 }
 fn truthy(v: f64) -> bool {

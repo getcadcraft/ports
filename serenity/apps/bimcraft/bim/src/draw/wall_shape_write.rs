@@ -2,9 +2,9 @@
 //! `write`), `followThickness`, and the hook object that hands them to the wall writers ([`ShapeWriter`], what wall-shape.js's
 //! `setWallShapeHooks` call installs in the JavaScript).
 //!
-//! Not ported here: a top or base attached to a roof, floor or ceiling (`surfaceOf` reads the 0.17 `readDerived` / `storeyLoops`, which the
-//! Rust `slabs.rs` has only at the 0.5 level) and the wall openings' bodies (`readWallOpenings`, `writeOpeningBody`, `putOpening`: their heads,
-//! reveals and lintels). A wall that needs either one is refused with a message, never written half way.
+//! The wall openings' bodies (heads, reveals, lintels) are written through `wall_openings.rs`. Not ported here: a top or base attached to a
+//! roof, floor or ceiling (`surfaceOf` reads the 0.17 `readDerived` / `storeyLoops`, which the Rust `slabs.rs` has only at the 0.5 level). A
+//! wall that needs it is refused with a message, never written half way.
 
 use cc_io_ifc::model::{Id, id_key};
 
@@ -210,21 +210,13 @@ pub fn write_shaped(w: &mut W<'_>, wall: &ModelWall, poly: &Outline, host: &Host
             row("ShapeKey", "IFCIDENTIFIER", P::s(&key)),
         ],
     )?;
-    if sh.slant.is_some() && !wall_openings_of(w, host, wall)?.is_empty() {
-        return Err(not_ported("the bodies of wall openings in a slanted wall (wall-shape.js writeOpeningBody)"));
-    }
-    Ok(true)
-}
-
-/// The wall openings (no door or window) of a wall.
-fn wall_openings_of(w: &mut W<'_>, host: &HostIndex, wall: &ModelWall) -> R<Vec<Id>> {
-    let mut out = Vec::new();
-    for id in host.voids.get(&id_key(wall.base.id)).cloned().unwrap_or_default() {
-        if w.read_pset(id, OPENING_PSET)?.and_then(|p| p.get("Kind").map(|k| k.string())).as_deref() == Some(WALL_OPENING) {
-            out.push(id);
+    if sh.slant.is_some() {
+        // their boxes reach through the leaning faces
+        for o in crate::draw::wall_openings::read_wall_openings(w, std::slice::from_ref(wall))? {
+            crate::draw::wall_openings::write_opening_body(w, o.id, wall, &o.s)?;
         }
     }
-    Ok(out)
+    Ok(true)
 }
 
 /// The Shape hooks wall-shape.js installs (`setWallShapeHooks({ write, follow, afterMove, copy, openings, curtains })`): `write` and `follow`;
@@ -234,16 +226,7 @@ pub struct ShapeWriter;
 impl ShapeHooks for ShapeWriter {
     fn follow(&mut self, w: &mut W<'_>, wall: &ModelWall, host: &HostIndex) -> R<()> {
         // after a wall's thickness changed: the shaped cuts and lintels of its openings are made again for it
-        for id in host.voids.get(&id_key(wall.base.id)).cloned().unwrap_or_default() {
-            let through = w.read_pset(id, crate::draw::opening_heads::SHAPE_PSET)?.and_then(|p| p.get("Through").map(P::number));
-            if let Some(t) = through
-                && (t * w.unit_mm - wall.base.t).abs() > 0.5
-                && wall_openings_of(w, host, wall)?.contains(&id)
-            {
-                return Err(not_ported("the shaped cuts of wall openings made again for a new thickness (wall-shape.js writeOpeningBody)"));
-            }
-        }
-        Ok(())
+        crate::draw::wall_openings::follow_thickness(w, wall, host)
     }
     fn write(&mut self, w: &mut W<'_>, wall: &ModelWall, poly: &Outline, host: &HostIndex, forced: bool) -> R<bool> {
         write_shaped(w, wall, poly, host, forced)

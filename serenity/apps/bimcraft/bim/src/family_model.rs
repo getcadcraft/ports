@@ -2491,10 +2491,18 @@ pub fn remember_build(stamp: &str, built: ScriptBuild) {
         }
     }
 }
-/// Forget the session's remembered builds (tests / a fresh session).
+/// Forget the session's remembered builds (a fresh session).
 pub fn forget_builds() {
     if let Ok(mut mem) = MEMORY.lock() {
         mem.clear();
+    }
+}
+/// Forget one remembered build. The memory is one for the whole process, so a test that must not see its own build again forgets that stamp
+/// only: `forget_builds` from one test could empty another test's build between its `remember_build` and its draw (the flake of
+/// `geometry_items_instances_materials_and_scripts_on_the_house`, which then answered `fam.err.script.notbuilt`).
+pub fn forget_build(stamp: &str) {
+    if let Ok(mut mem) = MEMORY.lock() {
+        mem.retain(|(k, _)| k != stamp);
     }
 }
 
@@ -4752,7 +4760,11 @@ mod tests {
         // script family without a build: notbuilt; with a build kept in memory: it draws
         let sc = o["read"].as_array().unwrap().iter().find(|c| c["name"] == "scriptFam").unwrap();
         let sf = read_family(&sc["input"]).family.unwrap();
-        forget_builds();
+        let sv0 = size_values(&sf, None);
+        forget_build(&fscript::stamp_of(
+            &sf.script.as_ref().unwrap().text,
+            &sv0.iter().map(|(k, v)| (k.clone(), script_val(v))).collect::<Vec<_>>(),
+        ));
         assert_eq!(eval_result_json(&evaluate_family(&sf, None, &EvalCtx::default()))["error"]["key"], "fam.err.script.notbuilt");
         let built = ScriptBuild {
             solids: vec![Solid {
@@ -4772,7 +4784,7 @@ mod tests {
         let ev = evaluate_family(&sf, None, &EvalCtx::default()).unwrap();
         assert_eq!(ev.solids.len(), 1);
         assert_eq!(ev.solids[0].1.box_, Some([0.0, 0.0, 0.0, 900.0, 300.0, 1800.0]));
-        forget_builds();
+        forget_build(&stamp);
     }
 }
 
