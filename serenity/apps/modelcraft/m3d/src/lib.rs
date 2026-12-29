@@ -130,6 +130,7 @@ pub mod mesh_paint_select;
 pub mod mesh_pattern;
 pub mod mesh_pick;
 pub mod mesh_pieces;
+pub mod mesh_plane_cut;
 pub mod mesh_primitives;
 pub mod mesh_quad;
 pub mod mesh_quad_field;
