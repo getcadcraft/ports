@@ -27,7 +27,7 @@ fn cut_solid_matches() {
         m.restore(&SnapRef::Str(Rc::from(c["snap"].as_str().unwrap()))).unwrap();
         let ring: Vec<[f64; 3]> = c["ring"].as_array().unwrap().iter().map(p3).collect();
         let mut vol = 0.0;
-        let r = cut_solid(&mut m, &ring, p3(&c["d"]), c["keep"].as_str().unwrap(), c["iid"].as_f64().unwrap(), &mut vol, &tv);
+        let r = cut_solid(&mut m, &ring, p3(&c["d"]), c["keep"].as_str().unwrap(), c["iid"].as_f64().unwrap(), &mut vol, &mut None, &tv);
         let want = c["r"].as_str().unwrap();
         let got = match r {
             Cutted::Cut => "cut",
