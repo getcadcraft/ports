@@ -260,3 +260,18 @@ pub mod model_beams;
 pub mod plan_dxf;
 pub mod scale_extra;
 pub mod sim_agents;
+
+// FP21 slice b4
+pub mod draw_advice;
+pub mod family_loft;
+pub mod family_points;
+pub mod family_tables;
+pub mod family_thin;
+pub mod fence_bim_ops;
+pub mod fence_gen;
+pub mod ground_followers;
+pub mod res_seat;
+pub mod res_terrain_brush;
+pub mod res_terrain_cut;
+pub mod res_terrain_shape;
+pub mod res_terrain_site;
