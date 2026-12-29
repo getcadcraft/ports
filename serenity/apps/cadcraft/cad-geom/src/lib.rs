@@ -80,6 +80,7 @@ pub mod hatch;
 pub mod hatch_gradient;
 pub mod hatch_real;
 pub mod hatch_tiles;
+pub mod hatch_trim;
 pub mod holenote;
 pub mod ix;
 pub mod jsmath;
