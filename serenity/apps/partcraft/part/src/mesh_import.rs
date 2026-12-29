@@ -59,6 +59,10 @@ pub struct MeshData {
     pub colours: Option<crate::mesh_colour::Colours>,
     /// 3MF: one entry per placed object when some is see-through (`see`)
     pub see: Option<Vec<crate::mesh_colour::SeeObj>>,
+    /// 3MF (0.17, MW.1359): the text parts a slicer left under `Metadata/` (`kept`: name, text)
+    pub kept: Vec<(String, String)>,
+    /// 3MF: the `Metadata/` parts that could not be kept (their names without the `Metadata/`); the `mesh.note.3mf_left` note lists them
+    pub left: Vec<String>,
 }
 
 /// The file's format by name, then by its first bytes; None when it is none of `stl` / `obj` / `ply` / `3mf`.
@@ -1010,7 +1014,45 @@ pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
         });
     }
     let see = (see_n > 0).then_some(st.see);
-    Ok(MeshData { positions: st.pos, indices: st.idx, unit: Some(top.unit), objects: st.objects, notes, colours, see })
+    // MW.1359: what a slicer left under Metadata/ is kept: the text parts that are not ours, at most 2 MB each and 8 MB together
+    let (mut kept, mut left): (Vec<(String, String)>, Vec<String>) = (Vec::new(), Vec::new());
+    let mut total = 0usize;
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for e in &zip.entries {
+        let name = e.name.as_str();
+        if !seen.insert(name) {
+            continue;
+        }
+        if !name.starts_with("Metadata/") || name.ends_with('/') || name == "Metadata/cc-print.ini" || name == "Metadata/cc-process.json" {
+            continue;
+        }
+        if !crate::slicer_keep::is_kept_name(name) {
+            left.push(name[9..].to_string());
+            continue;
+        }
+        let body = match zip.bytes(name) {
+            Ok(Some(data)) if data.len() <= crate::slicer_keep::FILE_MAX && total + data.len() <= crate::slicer_keep::ALL_MAX => {
+                let text = data.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&data);
+                let r = String::from_utf8(text.to_vec()).ok();
+                if r.is_some() {
+                    total += data.len();
+                }
+                r
+            }
+            _ => None,
+        };
+        match body {
+            Some(b) if !b.contains('\u{0}') => kept.push((name.to_string(), b)),
+            _ => left.push(name[9..].to_string()),
+        }
+    }
+    if !kept.is_empty() {
+        notes.push(Note { key: "mesh.note.3mf_kept", vars: vec![("n", kept.len() as f64)] });
+        if !left.is_empty() {
+            notes.push(Note { key: "mesh.note.3mf_left", vars: Vec::new() });
+        }
+    }
+    Ok(MeshData { positions: st.pos, indices: st.idx, unit: Some(top.unit), objects: st.objects, notes, colours, see, kept, left })
 }
 
 // ---- STEP styles and the STEP reader's mesh -------------------------------------------------------------------------
