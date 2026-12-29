@@ -239,6 +239,7 @@ pub mod knurl;
 pub mod laser;
 pub mod lineage;
 pub mod lipgroove;
+pub mod magnetmesh;
 pub mod make_rules;
 pub mod marking_menu;
 pub mod mate_read;
