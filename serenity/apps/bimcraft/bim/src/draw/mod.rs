@@ -15,6 +15,7 @@ pub mod cutters_shape;
 pub mod cutters_solid;
 pub mod editor;
 pub mod elec_circuits;
+pub mod element_sheet;
 pub mod fence_bim;
 pub mod job;
 pub mod joins_geo;
