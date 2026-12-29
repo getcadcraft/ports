@@ -2,7 +2,7 @@
 //! Node (tests/oracle_js_w4_v3/rl_oracle.mjs): two canted tracks on a curve, a spur in feet, a rail and a sleeper material the JS does not know.
 mod oracle_mesh;
 mod oracle_util;
-use cc_civil::site3d_landscape::{Builder, PlantSet, Palette};
+use cc_civil::site3d_landscape::{Builder, Palette, PlantSet};
 use cc_civil::site3d_rail::{ballast_mesh, box_proto, rail_input, rail_mesh, rotate_q, sleeper_instances};
 use oracle_mesh::{mesh_summary, owner_json, sum_of};
 use oracle_util::assert_same;
@@ -21,7 +21,8 @@ fn inst(s: &Option<PlantSet>) -> Value {
 #[test]
 fn rail_matches_the_javascript() {
     let o: Value = serde_json::from_str(include_str!("data/site3d_rail_oracle.json")).expect("oracle json");
-    let org = [o["origin"]["x"].as_f64().unwrap_or(0.0), o["origin"]["y"].as_f64().unwrap_or(0.0), o["origin"]["z"].as_f64().unwrap_or(0.0)];
+    let org =
+        [o["origin"]["x"].as_f64().unwrap_or(0.0), o["origin"]["y"].as_f64().unwrap_or(0.0), o["origin"]["z"].as_f64().unwrap_or(0.0)];
     let exag = o["exag"].as_f64().unwrap_or(1.0);
     let l = move |x: f64, y: f64, z: f64| [x - org[0], y - org[1], (z - org[2]) * exag];
     let items = o["items"].as_array().expect("items");

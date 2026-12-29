@@ -188,7 +188,12 @@ fn cut_outside(eg: &Surface, rings: &[Vec<P2>], whole: Option<&[bool]>) -> (Opti
         .map(|r| {
             let xs = r.iter().map(|p| p[0]);
             let ys = r.iter().map(|p| p[1]);
-            [xs.clone().fold(f64::INFINITY, f64::min), ys.clone().fold(f64::INFINITY, f64::min), xs.fold(f64::NEG_INFINITY, f64::max), ys.fold(f64::NEG_INFINITY, f64::max)]
+            [
+                xs.clone().fold(f64::INFINITY, f64::min),
+                ys.clone().fold(f64::INFINITY, f64::min),
+                xs.fold(f64::NEG_INFINITY, f64::max),
+                ys.fold(f64::NEG_INFINITY, f64::max),
+            ]
         })
         .collect();
     let x0 = bbox.iter().map(|b| b[0]).fold(f64::INFINITY, f64::min);
@@ -206,7 +211,17 @@ fn cut_outside(eg: &Surface, rings: &[Vec<P2>], whole: Option<&[bool]>) -> (Opti
             if !(len > 1e-9) {
                 continue;
             }
-            let e = RingEdge { x0: a[0].min(b[0]), x1: a[0].max(b[0]), y0: a[1].min(b[1]), y1: a[1].max(b[1]), ax: a[0], ay: a[1], bx: b[0], by: b[1], len };
+            let e = RingEdge {
+                x0: a[0].min(b[0]),
+                x1: a[0].max(b[0]),
+                y0: a[1].min(b[1]),
+                y1: a[1].max(b[1]),
+                ax: a[0],
+                ay: a[1],
+                bx: b[0],
+                by: b[1],
+                len,
+            };
             let idx = edges.len();
             for cx in at(e.x0, x0)..=at(e.x1, x0) {
                 for cy in at(e.y0, y0)..=at(e.y1, y0) {

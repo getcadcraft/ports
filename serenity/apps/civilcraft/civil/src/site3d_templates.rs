@@ -159,7 +159,8 @@ pub fn drape_of(surf: &Surface, shape: &[P2], max_pts: usize, holes: &[Vec<P2>],
     let tol = step / 1e3;
     let far = |p: &P3| !edge.iter().any(|q| (q.x - p.x).abs() < tol && (q.y - p.y).abs() < tol);
     let points: Vec<ZPt> = edge.iter().chain(inner.iter().filter(|p| far(p))).map(|p| ZPt { x: p.x, y: p.y, z: Some(p.z) }).collect();
-    let bls: Vec<Breakline> = runs.iter().map(|pts| Breakline { name: "edge".into(), pts: pts.clone(), from_group: false, terrain_support: false }).collect();
+    let bls: Vec<Breakline> =
+        runs.iter().map(|pts| Breakline { name: "edge".into(), pts: pts.clone(), from_group: false, terrain_support: false }).collect();
     let built = build_surface(&points, &bls, None, 0.0).surface?;
     let pts: Vec<P3> = (0..built.x.len()).map(|i| P3 { x: built.x.g(i) + built.ox, y: built.y.g(i) + built.oy, z: built.z.g(i) }).collect();
     let mut tris: Vec<usize> = Vec::new();
@@ -181,7 +182,7 @@ pub struct TplIn<'a> {
     pub name: Option<Value>,
     pub shape: Vec<P2>,
     pub holes: Vec<Vec<P2>>,
-    pub skip: Option<Box<dyn Fn(f64, f64) -> bool + 'a>>,
+    pub skip: Option<&'a dyn Fn(f64, f64) -> bool>,
     pub surf: &'a Surface,
     pub layers: Vec<Layer>,
     pub owner: Owner,
@@ -194,7 +195,7 @@ pub type LabelFn<'a> = &'a mut dyn FnMut(&str, &str, f64, f64, f64, &str);
 pub fn template_mesh(b: &mut dyn Sink, list: &[TplIn], l: &dyn Fn(f64, f64, f64) -> [f64; 3], mut label: Option<LabelFn>) -> usize {
     let mut n = 0;
     for t in list {
-        let Some(d) = drape_of(t.surf, &t.shape, 20000, &t.holes, t.skip.as_deref()) else { continue };
+        let Some(d) = drape_of(t.surf, &t.shape, 20000, &t.holes, t.skip) else { continue };
         let top_max = t.layers.iter().fold(0.0, |m: f64, x| crate::js::max(m, x.top));
         b.owner(t.owner.clone());
         let top_color = layer_color(t.layers.first(), 0);

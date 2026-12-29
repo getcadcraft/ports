@@ -743,9 +743,22 @@ pub fn hard_mesh(
 /// outer face, from the lower to the higher of the pad and the ground at each station; every run one solid, owned by
 /// its pad or platform. `list` = `[{ walls: [{ pts: [{ x, y, ox, oy, top, bottom }], closed }], owner }]`.
 pub fn wall_mesh(b: &mut Builder, list: &[Value], l: &dyn Fn(f64, f64, f64) -> [f64; 3], c: &Palette) -> usize {
+    wall_mesh_with(b, list, l, c, None)
+}
+
+/// `wallMesh(B, list, L, C, colorOf)` (0.17.0): `color_of(owner)` gives an element style's colour for the owner's walls, or `None` to keep the plain one.
+pub fn wall_mesh_with(
+    b: &mut Builder,
+    list: &[Value],
+    l: &dyn Fn(f64, f64, f64) -> [f64; 3],
+    c: &Palette,
+    color_of: Option<&dyn Fn(&Value) -> Option<String>>,
+) -> usize {
     let mut n = 0usize;
-    let col = rgb_of(c.get("wall"));
+    let plain = rgb_of(c.get("wall"));
     for it in list {
+        let own = color_of.and_then(|f| f(it.get("owner").unwrap_or(&Value::Null))).filter(|s| !s.is_empty());
+        let col = own.map_or(plain, |h| rgb_of(&h));
         for w in crate::js::arr(it.get("walls")) {
             let pts = crate::js::arr(w.get("pts"));
             let m = pts.len();

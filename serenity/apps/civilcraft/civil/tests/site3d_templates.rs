@@ -15,7 +15,9 @@ fn nums(v: &Value) -> Vec<f64> {
     v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default()
 }
 fn poly(v: &Value) -> Vec<P2> {
-    v.as_array().map(|a| a.iter().map(|p| P2 { x: p["x"].as_f64().unwrap_or(f64::NAN), y: p["y"].as_f64().unwrap_or(f64::NAN) }).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| a.iter().map(|p| P2 { x: p["x"].as_f64().unwrap_or(f64::NAN), y: p["y"].as_f64().unwrap_or(f64::NAN) }).collect())
+        .unwrap_or_default()
 }
 fn flat(p: &[P3]) -> Vec<f64> {
     p.iter().flat_map(|q| [q.x, q.y, q.z]).collect()
@@ -25,8 +27,16 @@ fn flat(p: &[P3]) -> Vec<f64> {
 fn templates_match_the_javascript() {
     let o: Value = serde_json::from_str(include_str!("data/site3d_templates_oracle.json")).expect("oracle json");
     let s = &o["surf"];
-    let surf = Surface::new(nums(&s["X"]), nums(&s["Y"]), nums(&s["Z"]), nums(&s["tris"]).iter().map(|x| *x as u32).collect(), s["ox"].as_f64().unwrap_or(0.0), s["oy"].as_f64().unwrap_or(0.0));
-    let org = [o["origin"]["x"].as_f64().unwrap_or(0.0), o["origin"]["y"].as_f64().unwrap_or(0.0), o["origin"]["z"].as_f64().unwrap_or(0.0)];
+    let surf = Surface::new(
+        nums(&s["X"]),
+        nums(&s["Y"]),
+        nums(&s["Z"]),
+        nums(&s["tris"]).iter().map(|x| *x as u32).collect(),
+        s["ox"].as_f64().unwrap_or(0.0),
+        s["oy"].as_f64().unwrap_or(0.0),
+    );
+    let org =
+        [o["origin"]["x"].as_f64().unwrap_or(0.0), o["origin"]["y"].as_f64().unwrap_or(0.0), o["origin"]["z"].as_f64().unwrap_or(0.0)];
     let exag = o["exag"].as_f64().unwrap_or(1.0);
     let l = move |x: f64, y: f64, z: f64| [x - org[0], y - org[1], (z - org[2]) * exag];
     let sb = nums(&o["skipBox"]);
@@ -54,10 +64,14 @@ fn templates_match_the_javascript() {
             name: t.get("name").cloned(),
             shape: poly(&t["shape"]),
             holes: t["holes"].as_array().map(|h| h.iter().map(poly).collect()).unwrap_or_default(),
-            skip: if t.get("skipBox").is_some() { Some(Box::new(skip_box.clone())) } else { None },
+            skip: if t.get("skipBox").is_some() { Some(&skip_box) } else { None },
             surf: &surf,
             layers: t["layers"].as_array().map(|a| a.iter().map(Layer::read).collect()).unwrap_or_default(),
-            owner: Owner { kind: t["owner"]["kind"].as_str().unwrap_or("").into(), id: t["owner"].get("id").cloned(), name: t["owner"].get("name").cloned() },
+            owner: Owner {
+                kind: t["owner"]["kind"].as_str().unwrap_or("").into(),
+                id: t["owner"].get("id").cloned(),
+                name: t["owner"].get("name").cloned(),
+            },
         })
         .collect();
     let mut b = Builder::new();

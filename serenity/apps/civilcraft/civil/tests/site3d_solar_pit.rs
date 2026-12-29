@@ -12,11 +12,17 @@ use serde_json::{Value, json};
 #[test]
 fn solar_and_pit_match_the_javascript() {
     let o: Value = serde_json::from_str(include_str!("data/site3d_solar_pit_oracle.json")).expect("oracle json");
-    let org = [o["origin"]["x"].as_f64().unwrap_or(0.0), o["origin"]["y"].as_f64().unwrap_or(0.0), o["origin"]["z"].as_f64().unwrap_or(0.0)];
+    let org =
+        [o["origin"]["x"].as_f64().unwrap_or(0.0), o["origin"]["y"].as_f64().unwrap_or(0.0), o["origin"]["z"].as_f64().unwrap_or(0.0)];
     let exag = o["exag"].as_f64().unwrap_or(1.0);
     let l = move |x: f64, y: f64, z: f64| [x - org[0], y - org[1], (z - org[2]) * exag];
     let g = &o["ground"];
-    let (z0, sx, sy, xmax) = (g["z0"].as_f64().unwrap_or(0.0), g["sx"].as_f64().unwrap_or(0.0), g["sy"].as_f64().unwrap_or(0.0), g["xmax"].as_f64().unwrap_or(0.0));
+    let (z0, sx, sy, xmax) = (
+        g["z0"].as_f64().unwrap_or(0.0),
+        g["sx"].as_f64().unwrap_or(0.0),
+        g["sy"].as_f64().unwrap_or(0.0),
+        g["xmax"].as_f64().unwrap_or(0.0),
+    );
     let ground = move |x: f64, y: f64| if x > xmax { None } else { Some(z0 + sx * x + sy * y) };
     let list = o["solarList"].as_array().expect("solarList");
     for c in o["solar"].as_array().expect("solar") {

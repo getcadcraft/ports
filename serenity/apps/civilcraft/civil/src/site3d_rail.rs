@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::js::{JsMath, arr, truthy};
 use crate::site3d_clip::Sink;
-use crate::site3d_landscape::{Owner, PlantSet, Palette, Proto, rgb_of};
+use crate::site3d_landscape::{Owner, Palette, PlantSet, Proto, rgb_of};
 
 /// `RAIL_COLORS`.
 pub const RAIL_COLORS: [(&str, &str); 6] = [
@@ -243,7 +243,8 @@ struct Stn {
 
 /// `sleeperInstances(tracks, L, C, { name, max })` → one instance set, or `None` when no sleeper was made.
 pub fn sleeper_instances(tracks: &[Track], l: &dyn Fn(f64, f64, f64) -> [f64; 3], c: &Palette, name: &str, max: usize) -> Option<PlantSet> {
-    let (mut at, mut size, mut rot, mut colors): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut at, mut size, mut rot, mut colors): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut owners: Vec<Owner> = Vec::new();
     let mut inst_owner: Vec<u32> = Vec::new();
     for tr in tracks {

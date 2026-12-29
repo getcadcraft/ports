@@ -353,7 +353,8 @@ impl<'a, S: Sink> ClipBuilder<'a, S> {
                 let (nx, ny) = (-e.uy, e.ux);
                 let out = if self.inside(e.ax + e.ux * mu + nx * 1e-3, e.ay + e.uy * mu + ny * 1e-3) { -1.0 } else { 1.0 };
                 let c0 = line.first().map_or([0.0; 3], |h| h.c);
-                let at: Vec<u32> = line.iter().map(|p| self.b.vert([e.ax + e.ux * p.u, e.ay + e.uy * p.u, p.z], [nx * out, ny * out, 0.0], c0)).collect();
+                let at: Vec<u32> =
+                    line.iter().map(|p| self.b.vert([e.ax + e.ux * p.u, e.ay + e.uy * p.u, p.z], [nx * out, ny * out, 0.0], c0)).collect();
                 let mut i = 0;
                 while i + 2 < idx.len() {
                     let g = |k: usize| idx.get(i + k).and_then(|&q| at.get(q)).copied().unwrap_or(0);
@@ -391,7 +392,8 @@ impl<S: Sink> Sink for ClipBuilder<'_, S> {
         }
     }
     fn tri(&mut self, i: u32, j: u32, k: u32) {
-        let (Some(a), Some(b), Some(c)) = (self.verts.get(i as usize).copied(), self.verts.get(j as usize).copied(), self.verts.get(k as usize).copied())
+        let (Some(a), Some(b), Some(c)) =
+            (self.verts.get(i as usize).copied(), self.verts.get(j as usize).copied(), self.verts.get(k as usize).copied())
         else {
             return;
         };

@@ -13,7 +13,16 @@ fn owners(b: &Builder) -> Value {
     let m = b.done("k", "n");
     json!({
         "positions": m.positions, "normals": m.normals, "colors": m.colors, "indices": m.indices,
-        "owners": m.owners.iter().map(|o| { let mut x = json!({ "kind": o.kind }); if let Some(i) = &o.id { x["id"] = i.clone(); } if let Some(n) = &o.name { x["name"] = n.clone(); } x }).collect::<Vec<_>>(),
+        "owners": m.owners.iter().map(|o| {
+            let mut x = json!({ "kind": o.kind });
+            if let Some(i) = &o.id {
+                x["id"] = i.clone();
+            }
+            if let Some(n) = &o.name {
+                x["name"] = n.clone();
+            }
+            x
+        }).collect::<Vec<_>>(),
         "triOwner": m.tri_owner,
     })
 }
@@ -33,11 +42,17 @@ fn clip_builder_matches_the_javascript() {
             let mut cb = ClipBuilder::new(&mut base, &rings);
             for op in c["ops"].as_array().expect("ops") {
                 match op[0].as_str().unwrap_or("") {
-                    "o" => cb.owner(Owner { kind: op[1]["kind"].as_str().unwrap_or("").into(), id: op[1].get("id").cloned(), name: op[1].get("name").cloned() }),
+                    "o" => cb.owner(Owner {
+                        kind: op[1]["kind"].as_str().unwrap_or("").into(),
+                        id: op[1].get("id").cloned(),
+                        name: op[1].get("name").cloned(),
+                    }),
                     "v" => {
                         cb.vert(a3(&op[1]), a3(&op[2]), a3(&op[3]));
                     }
-                    "t" => cb.tri(op[1].as_u64().unwrap_or(0) as u32, op[2].as_u64().unwrap_or(0) as u32, op[3].as_u64().unwrap_or(0) as u32),
+                    "t" => {
+                        cb.tri(op[1].as_u64().unwrap_or(0) as u32, op[2].as_u64().unwrap_or(0) as u32, op[3].as_u64().unwrap_or(0) as u32)
+                    }
                     "b" => cb.body(),
                     "d" => cb.end_body(),
                     _ => {}

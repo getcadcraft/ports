@@ -99,6 +99,7 @@
   "ptb.undo.height": "Table text height",
   "ptb.undo.move": "Move a table",
   "ptb.undo.rows": "Table rows per block",
+  "s3.cbodies.cut": "The corridor shapes are too many to draw: part of the corridors is left out of the 3D view.",
   "sp.padz": "FG {z}",
   "sp.setback": "Setback line",
   "sp.stalls": "{n} stalls ({a} accessible)",

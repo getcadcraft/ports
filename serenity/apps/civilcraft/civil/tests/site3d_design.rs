@@ -11,7 +11,14 @@ fn nums(v: &Value) -> Vec<f64> {
     v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default()
 }
 fn surf(v: &Value) -> Surface {
-    Surface::new(nums(&v["X"]), nums(&v["Y"]), nums(&v["Z"]), nums(&v["tris"]).iter().map(|x| *x as u32).collect(), v["ox"].as_f64().unwrap_or(0.0), v["oy"].as_f64().unwrap_or(0.0))
+    Surface::new(
+        nums(&v["X"]),
+        nums(&v["Y"]),
+        nums(&v["Z"]),
+        nums(&v["tris"]).iter().map(|x| *x as u32).collect(),
+        v["ox"].as_f64().unwrap_or(0.0),
+        v["oy"].as_f64().unwrap_or(0.0),
+    )
 }
 fn raw(s: &Option<Surface>) -> Value {
     match s {
@@ -33,7 +40,13 @@ fn design_split_matches_the_javascript() {
         };
         let tol = c["args"]["tol"].as_f64().unwrap_or(DESIGN_TOL);
         let rings: Option<Vec<Vec<P2>>> = c["args"].get("rings").and_then(Value::as_array).map(|rs| {
-            rs.iter().map(|r| r.as_array().map(|r| r.iter().map(|p| P2 { x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0) }).collect()).unwrap_or_default()).collect()
+            rs.iter()
+                .map(|r| {
+                    r.as_array()
+                        .map(|r| r.iter().map(|p| P2 { x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0) }).collect())
+                        .unwrap_or_default()
+                })
+                .collect()
         });
         let r = design_split(e, f, tol, rings.as_deref());
         // not ok: the JS result has no `proposed` / `clipped` at all (undefined, dropped by JSON)

@@ -88,6 +88,8 @@ pub struct Comp {
     pub name: Option<Value>,
     /// `{o, z}` per corner
     pub poly: Vec<(f64, f64)>,
+    /// the component as the section holds it (`tpl`, `name` … for the element styles' colour)
+    pub raw: Value,
 }
 impl Comp {
     fn read(v: &Value) -> Comp {
@@ -97,6 +99,7 @@ impl Comp {
             material: v.get("material").cloned(),
             name: v.get("name").cloned(),
             poly: arr(v.get("poly")).iter().map(|p| (nf(p.get("o")), nf(p.get("z")))).collect(),
+            raw: v.clone(),
         }
     }
 }
@@ -425,7 +428,8 @@ pub fn corridor_body_mesh(b: &mut dyn Sink, corridors: &[CorridorIn], l: LFn, c:
                 let col = rgb_of(c.get("asphalt"));
                 let pp = |q: [f64; 3], dz: f64| l(q[0], q[1], q[2] - dz);
                 b.body();
-                n += tri(b, pp(pa, 0.0), pp(pb, 0.0), pp(pd, 0.0), col, Some(true)) + tri(b, pp(pa, th), pp(pd, th), pp(pb, th), col, Some(false));
+                n += tri(b, pp(pa, 0.0), pp(pb, 0.0), pp(pd, 0.0), col, Some(true))
+                    + tri(b, pp(pa, th), pp(pd, th), pp(pb, th), col, Some(false));
                 for (p, q) in [(pa, pb), (pb, pd), (pd, pa)] {
                     n += quad(b, pp(p, 0.0), pp(p, th), pp(q, th), pp(q, 0.0), col, None);
                 }
@@ -445,9 +449,17 @@ pub fn corridor_body_mesh(b: &mut dyn Sink, corridors: &[CorridorIn], l: LFn, c:
 }
 
 /// s-3212: the closed shapes a corridor template names (`sec.comps`) as closed solids from section to section.
-fn component_mesh(b: &mut dyn Sink, secs: &[Sec], l: LFn, c: &Palette, room: usize, comp_color: Option<&dyn Fn(&Comp) -> Option<String>>) -> usize {
+fn component_mesh(
+    b: &mut dyn Sink,
+    secs: &[Sec],
+    l: LFn,
+    c: &Palette,
+    room: usize,
+    comp_color: Option<&dyn Fn(&Comp) -> Option<String>>,
+) -> usize {
     let mut n = 0usize;
-    let ring = |f: &Frame, poly: &[(f64, f64)]| -> Vec<[f64; 3]> { poly.iter().map(|p| l(f.x + f.ux * p.0, f.y + f.uy * p.0, p.1)).collect() };
+    let ring =
+        |f: &Frame, poly: &[(f64, f64)]| -> Vec<[f64; 3]> { poly.iter().map(|p| l(f.x + f.ux * p.0, f.y + f.uy * p.0, p.1)).collect() };
     let centre = |pts: &[[f64; 3]]| -> [f64; 3] {
         let m = pts.len() as f64;
         pts.iter().fold([0.0; 3], |a, p| [a[0] + p[0] / m, a[1] + p[1] / m, a[2] + p[2] / m])
@@ -485,7 +497,11 @@ fn component_mesh(b: &mut dyn Sink, secs: &[Sec], l: LFn, c: &Palette, room: usi
                     .filter(|h| !h.is_empty())
                     .or_else(|| {
                         if is_gravel(p.material.as_ref(), p.name.as_ref()) {
-                            Some(if c.get("cb:gravel").is_empty() { course_color("gravel").unwrap_or("").to_string() } else { c.get("cb:gravel").to_string() })
+                            Some(if c.get("cb:gravel").is_empty() {
+                                course_color("gravel").unwrap_or("").to_string()
+                            } else {
+                                c.get("cb:gravel").to_string()
+                            })
                         } else {
                             None
                         }
