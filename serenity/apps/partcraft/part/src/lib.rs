@@ -301,6 +301,7 @@ pub mod text_font;
 pub mod thin_region;
 pub mod thermal;
 pub mod threads;
+pub mod weldment;
 pub mod threads_inch;
 pub mod tool_sweep;
 pub mod topo_refs;
