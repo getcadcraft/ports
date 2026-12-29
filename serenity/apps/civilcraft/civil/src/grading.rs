@@ -608,8 +608,22 @@ pub fn grid_volume_not(
     bounds: Option<crate::tin::Bounds>,
     max_cells: f64,
 ) -> Volume {
+    grid_volume_over(base, top.bounds(), &|x, y| top.z_at(x, y), cell, regions, not, bounds, max_cells)
+}
+
+/// `gridVolume` where the top is anything with bounds and an `elevationAt` (the JS takes any such object, e.g. a flat level).
+pub fn grid_volume_over(
+    base: &Surface,
+    top_bounds: crate::tin::Bounds,
+    top_z: &dyn Fn(f64, f64) -> Option<f64>,
+    cell: f64,
+    regions: Option<&[Vec<P3>]>,
+    not: Option<&[Vec<P3>]>,
+    bounds: Option<crate::tin::Bounds>,
+    max_cells: f64,
+) -> Volume {
     let ba = base.bounds();
-    let bb = top.bounds();
+    let bb = top_bounds;
     let mut b = bounds.unwrap_or(crate::tin::Bounds {
         min_x: max(ba.min_x, bb.min_x),
         min_y: max(ba.min_y, bb.min_y),
@@ -661,7 +675,7 @@ pub fn grid_volume_not(
             {
                 continue;
             }
-            let (Some(z0), Some(z1)) = (base.z_at(x, y), top.z_at(x, y)) else { continue };
+            let (Some(z0), Some(z1)) = (base.z_at(x, y), top_z(x, y)) else { continue };
             cells += 1.0;
             let dz = z1 - z0;
             if dz > 0.0 {

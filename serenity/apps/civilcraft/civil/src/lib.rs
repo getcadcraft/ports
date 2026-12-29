@@ -25,6 +25,7 @@
 pub mod alignment;
 pub mod apply_draft;
 pub mod civil_agent;
+pub mod civil_agent_more;
 pub mod clip;
 pub mod cloud_types;
 pub mod contour_smooth;
