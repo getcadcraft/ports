@@ -23,6 +23,7 @@ pub mod crs_pick;
 pub mod dbf;
 pub mod dwg_write;
 pub mod dxf;
+pub mod escl;
 pub mod font;
 pub mod geojson;
 pub mod geotiff_write;
