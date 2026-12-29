@@ -84,6 +84,7 @@ pub mod ix;
 pub mod jsmath;
 pub mod layermove;
 pub mod leader;
+pub mod legacy_text;
 pub mod linetypes;
 pub mod linfile;
 pub mod lisp_curve;
