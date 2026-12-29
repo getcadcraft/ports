@@ -320,6 +320,7 @@ pub mod slotback;
 pub mod slotpeg;
 pub mod solver;
 pub mod spline;
+pub mod spring;
 pub mod stackup;
 pub mod start_offset;
 pub mod stdparts;
