@@ -240,7 +240,7 @@ pub fn clean_user_text(list: &Value) -> Option<Vec<UserText>> {
     if out.is_empty() { None } else { Some(out) }
 }
 
-fn user_text_json(l: &[UserText]) -> Value {
+pub(crate) fn user_text_json(l: &[UserText]) -> Value {
     Value::Array(
         l.iter()
             .map(|t| {

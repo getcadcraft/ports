@@ -3,8 +3,8 @@
 //! two faces sharp (`markSharp` by the face each triangle came from); the file's wire edges as curves.
 //!
 //! This is the importer on its own: it takes what cc-step's reader returns (`readStep`: schema, solids, wires, notes, tol)
-//! as a [`StepRead`]. The reader (`io/step/*.js`: part21, geom, csg, tess, read; about 2,400 lines) is not in the Rust tree
-//! yet, so [`read_step_file`] says so.
+//! as a [`StepRead`]. The reader (`io/step/*.js`) is `step_part21`, `step_geom`, `step_csg`, `step_tess`, `step_read`;
+//! [`read_step_file`] runs it.
 
 use std::collections::HashMap;
 
@@ -56,9 +56,37 @@ pub struct StepRead {
     pub tol: f64,
 }
 
-/// `readStepFile(bytes, opts)`: needs cc-step's reader (`io/step/*.js`), which is not in the Rust tree.
-pub fn read_step_file(_bytes: &[u8]) -> Result<StepRead, String> {
-    Err("the STEP reader (cc-step: io/step/*.js) is not ported yet".to_string())
+/// `readStepFile(bytes, opts)` (`readStep`, io/step/read.js: [`crate::step_read`]) as the importer takes it. A refusal comes back as
+/// its catalog text (`step.err.*`).
+pub fn read_step_file(bytes: &[u8]) -> Result<StepRead, String> {
+    read_step_file_opts(bytes, false)
+}
+
+/// `readStepFile(bytes, { wires })`: with `wires`, the edges of edge-based wireframe models come back as `wires` (a curve-only part).
+pub fn read_step_file_opts(bytes: &[u8], wires: bool) -> Result<StepRead, String> {
+    use crate::step_read::{ReadOpts, read_step};
+    match read_step(bytes, ReadOpts { wires, ..ReadOpts::default() }) {
+        Ok(r) => Ok(StepRead {
+            schema: r.schema,
+            solids: r
+                .solids
+                .into_iter()
+                .map(|s| StepSolid {
+                    name: s.name,
+                    positions: s.positions,
+                    indices: s.indices.iter().map(|&i| f64::from(i)).collect(),
+                    tri_face: Some(s.tri_face.iter().map(|&i| f64::from(i)).collect()),
+                })
+                .collect(),
+            wires: r.wires.into_iter().map(|w| StepWire { points: w.points }).collect(),
+            notes: r.notes.into_iter().map(|(key, vars)| StepNote { key, vars }).collect(),
+            tol: r.tol,
+        }),
+        Err(e) => {
+            let pairs: Vec<(&str, &str)> = e.vars.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            Err(t(&e.code, &pairs))
+        }
+    }
 }
 
 fn clean_name(s: &str, d: &str) -> String {
