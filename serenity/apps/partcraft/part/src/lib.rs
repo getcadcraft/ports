@@ -347,6 +347,7 @@ pub mod threads_inch;
 pub mod tool_sweep;
 pub mod topo_refs;
 pub mod tray;
+pub mod tray_mesh;
 pub mod tube_profile;
 pub mod twist_mesh;
 pub mod typed_size;
