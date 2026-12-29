@@ -509,7 +509,11 @@ pub fn weld_cuts(p: &Part, v: &str) -> Vec<Value> {
 /// `weldForm(w)`: what a weld says on the drawings, for the welds that carry a groove or say on which sides they are; empty for every
 /// other.
 pub fn weld_form(w: &crate::connections::Weld) -> String {
-    if w.open || w.both { stringify(&serde_json::json!([w.kind, w.size, w.groove, if w.pending { 1 } else { 0 }])) } else { String::new() }
+    if w.open || w.both {
+        stringify(&serde_json::json!([w.kind, w.size, w.groove.clone().unwrap_or(Value::Null), if w.pending { 1 } else { 0 }]))
+    } else {
+        String::new()
+    }
 }
 
 /// `poseOf(p)`: the frame a part's place and turn are read in: its own; a bent plate's (bend.js) as it lies at the middle of its flat

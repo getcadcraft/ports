@@ -271,23 +271,33 @@ pub fn gusset_hides(p: &Value, k: &str, kind: &str, on_plate: bool) -> bool {
 /// gives the same file.
 pub fn slim_params(kind: &str, params: &mut Map<String, Value>) {
     let (unwritten, defaults): (&[&str], Value) = match kind {
-        "endplate" => (
-            &["mid", "boltL", "haunchD", "haunchL", "haunchTw", "haunchTf", "haunchBf"],
-            json!({ "mid": 0, "boltL": 0, "haunchD": 0, "haunchL": 600, "haunchTw": 10, "haunchTf": 12, "haunchBf": 0 }),
-        ),
-        "sheartab" => (
-            &["girder", "full", "lift", "flip", "boltL", "slot", "slotUp"],
-            json!({ "girder": 0, "full": 0, "lift": 0, "flip": 0, "boltL": 0, "slot": 0, "slotUp": 0 }),
-        ),
+        "endplate" => {
+            (unwritten(kind), json!({ "mid": 0, "boltL": 0, "haunchD": 0, "haunchL": 600, "haunchTw": 10, "haunchTf": 12, "haunchBf": 0 }))
+        }
+        "sheartab" => (unwritten(kind), json!({ "girder": 0, "full": 0, "lift": 0, "flip": 0, "boltL": 0, "slot": 0, "slotUp": 0 })),
         _ => return,
     };
-    for k in unwritten {
-        if k.starts_with("haunch") && *k != "haunchD" && params.get("haunchD").and_then(Value::as_f64).is_some_and(|d| d > 0.0) {
-            continue;
-        }
-        if params.get(*k).is_some_and(|v| defaults.get(*k) == Some(v) && v.is_number()) {
-            params.remove(*k);
-        }
+    let keep_haunch = params.get("haunchD").and_then(Value::as_f64).is_some_and(|d| d > 0.0);
+    // order kept: `delete` in JS leaves the other keys where they are (a Map's `remove` here moves the last one into the gap)
+    params.retain(|k, v| {
+        let drop = unwritten.contains(&k.as_str())
+            && !(k.starts_with("haunch") && k != "haunchD" && keep_haunch)
+            && v.as_f64().is_some()
+            && defaults.get(k).and_then(Value::as_f64) == v.as_f64();
+        !drop
+    });
+}
+
+/// The least a number setting of a connection may be: 0, except the signed ones (`SIGNED_KEYS`: `ev`, `lift`) of a shear tab or a moment connection.
+pub fn param_min(kind: &str, k: &str) -> f64 {
+    if (kind == "moment" || kind == "sheartab") && (k == "ev" || k == "lift") { -10000.0 } else { 0.0 }
+}
+/// `UNWRITTEN[type]`: the settings added after 0.16, kept out of a connection while they are at their default.
+pub fn unwritten(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "endplate" => &["mid", "boltL", "haunchD", "haunchL", "haunchTw", "haunchTf", "haunchBf"],
+        "sheartab" => &["girder", "full", "lift", "flip", "boltL", "slot", "slotUp"],
+        _ => &[],
     }
 }
 
