@@ -81,6 +81,7 @@ pub mod mining;
 pub mod model_cut;
 pub mod offset_alignment;
 pub mod pad_edit;
+pub mod parcel_styles;
 pub mod parcels;
 pub mod parking;
 pub mod parking_apply;
