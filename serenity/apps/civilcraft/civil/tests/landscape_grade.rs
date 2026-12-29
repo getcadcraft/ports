@@ -32,15 +32,8 @@ fn shrink(v: &Value) -> Value {
         other => other.clone(),
     }
 }
-/// The JavaScript's daylight outline corners carry `_k` (the pad side a corner belongs to, used inside sides.js); the Rust `PZ` has no
-/// such field, so the key is taken off the expected values (a known difference, the sides' walls and warnings are compared).
-fn no_k(v: &Value) -> Value {
-    match v {
-        Value::Array(a) => Value::Array(a.iter().map(no_k).collect()),
-        Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| k.as_str() != "_k").map(|(k, x)| (k.clone(), no_k(x))).collect()),
-        other => other.clone(),
-    }
-}
+// FP21.2704: the daylight outline corners now carry `_k` (the pad side a corner belongs to) as the JavaScript's do, so the expected values
+// are compared as they are (they were compared without the key before).
 fn surface(o: &Value, k: &str) -> Surface {
     let s = &o["S"][k];
     let f = |n: &str| list(&s[n]).iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect::<Vec<f64>>();
@@ -66,7 +59,7 @@ fn grading_objects_are_cleaned_and_laid_in_as_the_javascript_does() {
         let (sk, lk) = (w["sk"].as_str().unwrap_or(""), w["lk"].as_str().unwrap_or(""));
         let ls = json!({ "grading": o["clean"][lk] });
         let got = items_json(&ls, lk, &surface(&o, sk), None);
-        assert_same(&no_k(&w["items"]), &json!(got), &format!("gradeItems {sk} {lk}"));
+        assert_same(&w["items"], &json!(got), &format!("gradeItems {sk} {lk}"));
     }
     for w in list(&o["area"]) {
         let sk = w["sk"].as_str().unwrap_or("");

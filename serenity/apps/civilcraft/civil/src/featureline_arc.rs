@@ -351,6 +351,26 @@ pub fn breakline_item(f: &Feature, elevation_at: impl Fn(f64, f64) -> Option<f64
     let problems = if runs.is_empty() { vec![tr!("fl.bl.off")] } else { Vec::new() };
     Some(BreaklinePatch { problems, runs, off })
 }
+impl BreaklinePatch {
+    /// The graded item's patch (`overlay: true`: the lines are laid into the surface as it stands; `info` = `{ line, off, inside }`).
+    pub fn to_patch(&self, name: &str) -> crate::grading::Patch {
+        let line: Vec<Value> =
+            self.runs.iter().map(|r| Value::Array(r.iter().map(|p| json!({ "x": p.x, "y": p.y, "z": p.z })).collect())).collect();
+        crate::grading::Patch {
+            problems: self.problems.clone(),
+            region: None,
+            points: Vec::new(),
+            breaklines: self
+                .runs
+                .iter()
+                .map(|pts| crate::tin::Breakline { name: name.to_string(), pts: pts.clone(), ..crate::tin::Breakline::default() })
+                .collect(),
+            info: json!({ "line": line, "off": self.off, "inside": false }),
+            overlay: true,
+            ..crate::grading::Patch::default()
+        }
+    }
+}
 /// `breaklineItem(f).patch(surf)` on a TIN.
 pub fn breakline_item_on(f: &Feature, surf: &Surface) -> Option<BreaklinePatch> {
     breakline_item(f, |x, y| surf.elevation_at(x, y, 1e-6))

@@ -142,6 +142,8 @@ pub struct Daylight {
     pub daylight: Vec<P3>,
     pub problems: Vec<String>,
     pub poly: Vec<PZ>,
+    /// the `_k` of each corner of `poly` (0.7.1 71.22): its index in the pad's own points
+    pub poly_k: Vec<usize>,
     /// sides.js: the retaining wall runs and their warnings (only when the pad has side settings)
     pub walls: Vec<Value>,
     pub warnings: Vec<Value>,
@@ -150,6 +152,13 @@ pub struct Daylight {
 impl J for Daylight {
     fn j(&self) -> Value {
         let mut v = crate::jo! { "rays" => self.rays, "daylight" => self.daylight, "problems" => self.problems, "poly" => self.poly };
+        if let Some(Value::Array(corners)) = v.get_mut("poly") {
+            for (c, k) in corners.iter_mut().zip(&self.poly_k) {
+                if let Some(o) = c.as_object_mut() {
+                    o.insert("_k".into(), Value::from(*k));
+                }
+            }
+        }
         if self.has_sides
             && let Some(m) = v.as_object_mut()
         {
@@ -191,15 +200,15 @@ pub fn daylight_pad(surface: &Surface, pad: &Pad) -> Daylight {
         }
     }
     if poly.len() >= 4 && self_crosses(&poly) {
-        return Daylight { problems: vec![t("grade.err.cross", &[])], poly, ..Daylight::default() };
+        return Daylight { problems: vec![t("grade.err.cross", &[])], poly, poly_k: ks, ..Daylight::default() };
     }
     if poly.len() < 3 || poly_area(&poly).abs() < 1e-9 {
-        return Daylight { problems: vec![t("grade.err.three", &[])], poly, ..Daylight::default() };
+        return Daylight { problems: vec![t("grade.err.three", &[])], poly, poly_k: ks, ..Daylight::default() };
     }
     let (cut, fill, z) = (pad.cut, pad.fill, pad.z);
     let zv = |p: &PZ| p.zor(z);
     if !(cut > 0.0) || !(fill > 0.0) {
-        return Daylight { problems: vec![t("grade.err.slopes", &[])], poly, ..Daylight::default() };
+        return Daylight { problems: vec![t("grade.err.slopes", &[])], poly, poly_k: ks, ..Daylight::default() };
     }
     let mut size = 0.0f64;
     for p in &poly {
@@ -368,7 +377,7 @@ pub fn daylight_pad(surface: &Surface, pad: &Pad) -> Daylight {
             serde_json::json!({ "id": pad.id, "name": pad.name, "cut": pad.cut, "fill": pad.fill, "sides": pad.sides, "about": pad.about });
         warnings = crate::sides::side_warnings(&dl, &pad_v);
     }
-    Daylight { rays, daylight, problems, poly, walls, warnings, has_sides }
+    Daylight { rays, daylight, problems, poly, poly_k: ks, walls, warnings, has_sides }
 }
 
 /// `inside(p)` of a patch piece (a hook the piece carries: which ground points its region replaces).

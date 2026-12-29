@@ -1164,6 +1164,8 @@ impl Project {
             Pad(Pad),
             Outline(Vec<P3>),
             Terrain(Value, Box<crate::terrains::TerrainBuild>),
+            /// 0.10.1 #1970: an open design feature line, a breakline of the proposed surface
+            Breakline(Box<featureline::Feature>),
         }
         let mut specs: Vec<Spec> = Vec::new();
         let als: Vec<Value> = arr(self.state.get("alignments")).to_vec();
@@ -1342,6 +1344,20 @@ impl Project {
                 item: SpecItem::Terrain(tn.clone(), Box::new(built)),
             });
         }
+        // 0.10.1 #1970: open design feature lines are breaklines of the proposed surface, laid in after everything else (inside a pad
+        // or platform they shape its interior)
+        if !terrains_only {
+            for (fv, f) in arr(self.state.get("features")).iter().zip(self.features()) {
+                if f.use_ == "design" && !f.closed && f.pts.len() >= 2 {
+                    specs.push(Spec {
+                        id: fv.get("id").cloned().unwrap_or(Value::Null),
+                        kind: "breakline",
+                        name: f.name.clone(),
+                        item: SpecItem::Breakline(Box::new(f)),
+                    });
+                }
+            }
+        }
         let Some(eg_s) = eg.surface.as_ref() else { return GradedResult::default() };
         if specs.is_empty() {
             return GradedResult::default();
@@ -1397,6 +1413,13 @@ impl Project {
                         Item::Patch(Box::new(move |_s: &Surface| featureline::outline_patch(&name, &pts)))
                     }
                     SpecItem::Terrain(t, b) => crate::terrains::terrain_item(t, (**b).clone()),
+                    SpecItem::Breakline(f) => {
+                        let f = f.clone();
+                        Item::Patch(Box::new(move |surf: &Surface| {
+                            crate::featureline_arc::breakline_item_on(&f, surf)
+                                .map_or_else(crate::grading::Patch::default, |b| b.to_patch(&f.name))
+                        }))
+                    }
                     SpecItem::Corridor(al, prof, asm) => {
                         let lo = &lines_out;
                         Item::Patch(Box::new(move |surf: &Surface| {
