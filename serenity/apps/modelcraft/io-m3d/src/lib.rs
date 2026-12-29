@@ -78,6 +78,7 @@ pub mod print_supports;
 pub mod printmc;
 pub mod printprep;
 pub mod sc_import;
+pub mod section_layers;
 pub mod sheet_export;
 pub mod sheet_pdf;
 pub mod site;
