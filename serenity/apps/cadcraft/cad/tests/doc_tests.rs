@@ -41,7 +41,7 @@ fn add_defaults_and_one_step_per_change() {
 }
 
 #[test]
-fn undone_erase_comes_back_last_as_js_map_order() {
+fn undone_erase_comes_back_in_its_place() {
     let mut d = Doc::new();
     d.change("A", |d| {
         for _ in 0..3 {
@@ -53,7 +53,8 @@ fn undone_erase_comes_back_last_as_js_map_order() {
     d.change("E", |d| d.remove(1)).unwrap();
     d.undo();
     let ids: Vec<u64> = d.entities().filter_map(|x| x.id).collect();
-    assert_eq!(ids, vec![2, 3, 1], "a Map re-set after delete goes to the end");
+    // 0.17.0 (doc.js undo): the draw order of the objects as they were is put back with them (0.16 left it last)
+    assert_eq!(ids, vec![1, 2, 3], "the erased object is back in its place");
 }
 
 #[test]
