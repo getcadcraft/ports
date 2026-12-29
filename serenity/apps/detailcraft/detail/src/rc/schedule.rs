@@ -1,6 +1,6 @@
 //! rc/schedule.js — bar marks and the bending schedule over a whole structure (cc-rc, 0.9 RC.1). No DOM.
 //!
-//! `rcSchedule(items, { bars, roleLabel })` → `{ rows, byElement }`: identical bars (size, shape, schedule dimensions and
+//! `rcSchedule(items, { bars, roleLabel })` → `{ rows, byElement, fittings }`: identical bars (size, shape, schedule dimensions and
 //! cut length to the millimetre) of the same kind of element share one mark, numbered per size in the order the model
 //! lists them: `<size><K><n>` with K = B beam, C column, S slab, W wall (loose bars keep their file mark or X).
 
@@ -14,24 +14,35 @@ pub struct ScheduleBar {
     pub mass: f64,
 }
 
-/// `KIND_LETTER`.
+/// `KIND_LETTER` (0.17: `placed` is P, the bars set by hand).
 pub fn kind_letter(kind: &str) -> &'static str {
     match kind {
         "beam" => "B",
         "column" => "C",
         "slab" => "S",
         "wall" => "W",
+        "placed" => "P",
         _ => "X",
     }
 }
 
-/// `rcSchedule(items, { barOf, roleLabel })`.
+/// An array element as `Array.prototype.join` writes it: null and absent are empty.
+fn joined(v: Option<&Value>) -> String {
+    match v {
+        None | Some(Value::Null) => String::new(),
+        Some(x) => to_js_string(x),
+    }
+}
+
+/// `rcSchedule(items, { barOf, roleLabel })`: the marks and rows of the bending schedule, and (MW.1656) one fittings row per kind,
+/// bar size and typed sizes.
 pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, role_label: &dyn Fn(&Value, &Value) -> String) -> Value {
     struct Row {
         mark: String,
         bar: String,
         shape: String,
         dims: Value,
+        extra: Map<String, Value>,
         count: f64,
         length: f64,
         mass: f64,
@@ -43,6 +54,9 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
     let mut by_element: Vec<(String, Value)> = Vec::new();
     let mut counters: Vec<(String, f64)> = Vec::new();
     let mut taken: Vec<String> = Vec::new();
+    let mut part_marks: Vec<(String, String)> = Vec::new();
+    // MW.1656: end fittings, one row per kind, bar size and typed sizes
+    let mut fit_keys: Vec<(String, Map<String, Value>)> = Vec::new();
     for item in items.as_array().into_iter().flatten() {
         let el = item.get("el").cloned().unwrap_or(json!({}));
         let el_id = el.get("id").cloned().unwrap_or(Value::Null);
@@ -66,20 +80,46 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
                 .join(",");
             let shape = g.get("shape").and_then(Value::as_str).unwrap_or("").to_string();
             let len = g.get("length").map(|v| crate::js::num(Some(v))).unwrap_or(f64::NAN);
-            let file_mark =
-                if kind == "loose" && truthy(g.get("mark")) { to_js_string(g.get("mark").unwrap_or(&Value::Null)) } else { String::new() };
-            let key = format!(
-                "{}|{}|{}|{}|{}",
-                if file_mark.is_empty() { kletter } else { &file_mark },
-                bar_name,
-                shape,
+            let file_mark = if (kind == "loose" || kind == "placed") && truthy(g.get("mark")) {
+                to_js_string(g.get("mark").unwrap_or(&Value::Null))
+            } else {
+                String::new()
+            };
+            let has_form = truthy(g.get("form"));
+            let has_part = truthy(g.get("part"));
+            // MW.1645: a radius or a turn out of plane tells pieces apart; MW.1514: the pieces of a lapped bar
+            let mut key_parts: Vec<String> = vec![
+                if file_mark.is_empty() { kletter.to_string() } else { file_mark.clone() },
+                bar_name.clone(),
+                shape.clone(),
                 dim_key,
-                num_to_string(round(len))
-            );
+                num_to_string(round(len)),
+                if truthy(g.get("bends")) { to_js_string(g.get("bends").unwrap_or(&Value::Null)) } else { String::new() },
+            ];
+            if has_form {
+                key_parts.push(joined(g.get("form")));
+            }
+            if has_part {
+                key_parts.push(joined(g.get("partSig")));
+                key_parts.push(joined(g.get("part")));
+            }
+            let key = key_parts.join("|");
             let row_idx = if let Some(&(_, i)) = by_key.iter().find(|(k, _)| *k == key) {
                 i
             } else {
-                let mut mark = if !file_mark.is_empty() && !taken.contains(&file_mark) { file_mark.clone() } else { String::new() };
+                let part_key = if has_part {
+                    format!("{}|{}", if file_mark.is_empty() { kletter } else { &file_mark }, joined(g.get("partSig")))
+                } else {
+                    String::new()
+                };
+                let mut mark = if part_key.is_empty() {
+                    String::new()
+                } else {
+                    part_marks.iter().find(|(k, _)| *k == part_key).map(|(_, m)| m.clone()).unwrap_or_default()
+                };
+                if mark.is_empty() && !file_mark.is_empty() && !taken.contains(&file_mark) {
+                    mark = file_mark.clone();
+                }
                 if mark.is_empty() {
                     let pre = format!("{}{}", b.mark_pre, kletter);
                     let n0 = counters.iter().find(|(k, _)| *k == pre).map_or(0.0, |(_, v)| *v) + 1.0;
@@ -95,12 +135,53 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
                     mark = format!("{}{}", pre, num_to_string(n));
                 }
                 taken.push(mark.clone());
+                if !part_key.is_empty() {
+                    if let Some(pm) = part_marks.iter_mut().find(|(k, _)| *k == part_key) {
+                        pm.1 = mark.clone();
+                    } else {
+                        part_marks.push((part_key, mark.clone()));
+                    }
+                    mark.push_str(&joined(g.get("part")));
+                }
+                let mut extra = Map::new();
+                if has_form {
+                    for k in ["radii", "space"] {
+                        if let Some(v) = g.get(k) {
+                            extra.insert(k.into(), v.clone());
+                        }
+                    }
+                    let curve = match g.get("draw").filter(|v| truthy(Some(v))) {
+                        Some(d) => d.clone(),
+                        None => {
+                            let centre = g.get("centre");
+                            let pts = centre
+                                .and_then(|c| c.get("pts"))
+                                .filter(|v| truthy(Some(v)))
+                                .cloned()
+                                .unwrap_or_else(|| g.get("polys").and_then(|p| p.get(0)).cloned().unwrap_or(Value::Null));
+                            let rc = centre
+                                .and_then(|c| c.get("rc"))
+                                .filter(|v| !v.is_null())
+                                .cloned()
+                                .unwrap_or_else(|| g.get("rc").cloned().unwrap_or(Value::Null));
+                            json!({ "pts": pts, "rc": rc })
+                        }
+                    };
+                    extra.insert("curve".into(), curve);
+                }
+                if truthy(g.get("ends")) {
+                    extra.insert("ends".into(), g.get("ends").cloned().unwrap_or(Value::Null));
+                }
+                if truthy(g.get("cranks")) {
+                    extra.insert("cranks".into(), g.get("cranks").cloned().unwrap_or(Value::Null));
+                }
                 let idx = rows.len();
                 rows.push(Row {
                     mark,
-                    bar: bar_name,
+                    bar: bar_name.clone(),
                     shape,
                     dims,
+                    extra,
                     count: 0.0,
                     length: len,
                     mass: b.mass,
@@ -110,8 +191,9 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
                 by_key.push((key, idx));
                 idx
             };
+            let gcount = g.get("count").map(|v| crate::js::num(Some(v))).unwrap_or(0.0);
             if let Some(r) = rows.get_mut(row_idx) {
-                r.count += g.get("count").map(|v| crate::js::num(Some(v))).unwrap_or(0.0);
+                r.count += gcount;
                 let label = role_label(&el, g);
                 if !r.roles.contains(&label) {
                     r.roles.push(label);
@@ -120,6 +202,47 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
                     r.elements.push(el_id.clone());
                 }
                 list.push(json!({ "group": g, "mark": r.mark }));
+                for f in g.get("fits").and_then(Value::as_array).into_iter().flatten() {
+                    let fk = [
+                        joined(f.get("kind")),
+                        bar_name.clone(),
+                        joined(f.get("length")),
+                        joined(f.get("dia")),
+                        joined(f.get("side")),
+                        joined(f.get("thick")),
+                    ]
+                    .join("|");
+                    let at = match fit_keys.iter().position(|(k, _)| *k == fk) {
+                        Some(i) => i,
+                        None => {
+                            let mut q = Map::new();
+                            q.insert("kind".into(), f.get("kind").cloned().unwrap_or(Value::Null));
+                            q.insert("bar".into(), json!(bar_name));
+                            for k in ["length", "dia", "side", "thick"] {
+                                q.insert(k.into(), f.get(k).cloned().unwrap_or(Value::Null));
+                            }
+                            q.insert("count".into(), json!(0));
+                            q.insert("marks".into(), json!([]));
+                            q.insert("elements".into(), json!([]));
+                            fit_keys.push((fk, q));
+                            fit_keys.len() - 1
+                        }
+                    };
+                    if let Some((_, q)) = fit_keys.get_mut(at) {
+                        let c = q.get("count").and_then(Value::as_f64).unwrap_or(0.0) + gcount;
+                        q.insert("count".into(), json!(c));
+                        if let Some(m) = q.get_mut("marks").and_then(Value::as_array_mut)
+                            && !m.iter().any(|x| x.as_str() == Some(r.mark.as_str()))
+                        {
+                            m.push(json!(r.mark));
+                        }
+                        if let Some(e) = q.get_mut("elements").and_then(Value::as_array_mut)
+                            && !e.contains(&el_id)
+                        {
+                            e.push(el_id.clone());
+                        }
+                    }
+                }
             }
         }
         if let Some(pos) = by_element.iter().position(|(k, _)| *k == el_id_s) {
@@ -135,7 +258,7 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
         let total_length = r.length * r.count;
         let unit_weight = r.mass * r.length / 1000.0;
         let total_weight = unit_weight * r.count;
-        let mut m = Map::new();
+        let mut m = r.extra;
         m.insert("mark".into(), json!(r.mark));
         m.insert("bar".into(), json!(r.bar));
         m.insert("shape".into(), json!(r.shape));
@@ -154,7 +277,7 @@ pub fn rc_schedule(items: &Value, bar_of: &dyn Fn(&str) -> Option<ScheduleBar>, 
     for (k, v) in by_element {
         be.insert(k, v);
     }
-    json!({ "rows": out_rows, "byElement": Value::Object(be) })
+    json!({ "rows": out_rows, "byElement": Value::Object(be), "fittings": fit_keys.into_iter().map(|(_, q)| Value::Object(q)).collect::<Vec<_>>() })
 }
 
 #[cfg(test)]

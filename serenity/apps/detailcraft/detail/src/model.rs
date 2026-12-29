@@ -3538,7 +3538,7 @@ mod rc_model_tests {
     #[test]
     fn rc_model_tx_oracle() {
         // oracle: node on app/model.js (Model over starterState, levels renamed to the catalog's "Level 1/2")
-        let o: Value = serde_json::from_str(include_str!("../tests/data/rc_model_oracle.json")).unwrap_or(Value::Null);
+        let o: Value = serde_json::from_str(include_str!("../tests/data/rc_model_017_oracle.json")).unwrap_or(Value::Null);
         let mut a = Model::new(starter_state("T"));
         let beam = json!({ "kind": "beam", "name": "B1", "a": [0, 0, 3000], "b": [4000, 0, 3000], "w": 300, "h": 600, "stir": { "bar": "#3", "hook": 135, "s": 250, "ends": { "len": 1200, "s": 125 }, "first": 50, "rule": { "k": "fixed", "n": 5 } } });
         let beam2 = json!({ "kind": "beam", "name": "B2", "a": [0, 0, 3000], "b": [4000, 0, 3000], "w": 300, "h": 600 });
