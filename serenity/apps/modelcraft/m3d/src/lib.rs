@@ -181,6 +181,8 @@ pub mod nurbs_onsurface;
 pub mod nurbs_project;
 pub mod nurbs_reverse;
 pub mod nurbs_sbool;
+pub mod nurbs_solid_mesh;
+pub mod nurbs_blend_prep;
 pub mod nurbs_scatter;
 pub mod nurbs_sheet;
 pub mod nurbs_solid;

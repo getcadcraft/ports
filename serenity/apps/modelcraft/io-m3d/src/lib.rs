@@ -63,6 +63,7 @@ pub mod meshfmt_import;
 pub mod meshimp;
 pub mod meshup;
 pub mod mold_solid;
+pub mod nurbs_engine;
 pub mod nametag;
 pub mod nastran;
 pub mod nastran_io;
