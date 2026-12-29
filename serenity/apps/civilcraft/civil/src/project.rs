@@ -272,6 +272,8 @@ pub struct Project {
     pub version: u64,
     pub saved: i64,
     cache: HashMap<String, (String, Arc<dyn std::any::Any + Send + Sync>)>,
+    /// the referenced alignments an edit tried to change and was put back (`refBlocked`), None when the last edit touched none
+    ref_blocked: Option<Vec<String>>,
 }
 
 impl Default for Project {
@@ -308,6 +310,7 @@ impl Project {
             version: 0,
             saved: 0,
             cache: HashMap::new(),
+            ref_blocked: None,
         }
     }
     pub fn dirty(&self) -> bool {
@@ -380,10 +383,21 @@ impl Project {
         }
         self.redo_stack.clear();
     }
-    /// `change(label, fn)`: one undo step when the snapshot changed.
+    /// `change(label, fn)`: one undo step when the snapshot changed. An alignment copied from another file is read-only: an edit that
+    /// changes one is put back (0.13 FX.780; `refBlocked` names them).
     pub fn change(&mut self, label: &str, f: &mut dyn FnMut(&mut Value)) -> bool {
+        self.change_with(label, f, false)
+    }
+    /// `change(label, fn, { refOk })`: with `ref_ok` the edit may change the referenced alignments (a reference being added, read again
+    /// or taken out).
+    pub fn change_with(&mut self, label: &str, f: &mut dyn FnMut(&mut Value), ref_ok: bool) -> bool {
         let before = self.snapshot();
+        let refs = if ref_ok { None } else { Some(crate::corridor_objects::ref_snapshot(&self.state)) };
         f(&mut self.state);
+        if let Some(refs) = refs.filter(|r| !r.is_empty()) {
+            let back = crate::corridor_objects::ref_restore(&mut self.state, &refs);
+            self.ref_blocked = if back.is_empty() { None } else { Some(back) };
+        }
         if self.snapshot() == before {
             return false;
         }
@@ -398,6 +412,10 @@ impl Project {
         });
         self.touch();
         true
+    }
+    /// `refBlocked`: the names of the referenced alignments the last edit tried to change.
+    pub fn ref_blocked(&self) -> Option<&[String]> {
+        self.ref_blocked.as_deref()
     }
     /// `editPoints(label, fn)`: one undo step that replaces the points (None from fn = nothing happens).
     pub fn edit_points(&mut self, label: &str, f: &mut dyn FnMut(Vec<Pt>, &mut Value) -> Option<Vec<Pt>>) -> bool {

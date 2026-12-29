@@ -98,36 +98,15 @@ pub fn reference_with_bundle(p: &mut Project, source: &mut Project, src_id: &str
     }
 }
 
-/// `groundSig(p)`: a fingerprint of the referenced surfaces' triangles (names, sizes and corner values).
+/// `groundSig(p)`: a fingerprint of the referenced surfaces' triangles (sizes and corner values), the same number the JavaScript writes.
 pub fn ground_sig(p: &Project) -> String {
     let mut h: u32 = 2_166_136_261;
-    let mix = |v: f64, h: &mut u32| {
-        let x = (v * 1e6).round() as i64;
-        *h = h.wrapping_mul(16_777_619) ^ (x as u32);
-        *h = h.wrapping_mul(16_777_619) ^ ((x >> 32) as u32);
-    };
-    for m in arr(p.state.get("surfaces")) {
-        if m.get("ref").is_none_or(Value::is_null) {
+    for m in p.extra_list() {
+        if m.get("ref").is_none_or(|r| !crate::js::truthy(Some(r))) {
             continue;
         }
-        let Some(id) = m.get("id").and_then(Value::as_str) else { continue };
-        let Some(tin) = p.xtins.get(id) else { continue };
-        let pts = arr(tin.get("pts"));
-        let faces = arr(tin.get("faces"));
-        let (mut hp, mut hf) = (h, h);
-        mix(pts.len() as f64, &mut hp);
-        mix(faces.len() as f64, &mut hp);
-        for q in pts {
-            for k in ["x", "y", "z"] {
-                mix(q.get(k).and_then(Value::as_f64).unwrap_or(0.0), &mut hp);
-            }
-        }
-        for f in faces {
-            for k in 0..3 {
-                mix(arr(Some(f)).get(k).and_then(Value::as_f64).unwrap_or(0.0), &mut hf);
-            }
-        }
-        h = hp ^ hf;
+        let Some(tin) = m.get("id").and_then(Value::as_str).and_then(|id| p.xtins.get(id)) else { continue };
+        crate::xref::mix_tin(&mut h, arr(tin.get("pts")), arr(tin.get("faces")));
     }
     format!("{h:x}")
 }

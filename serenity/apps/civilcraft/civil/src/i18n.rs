@@ -24,12 +24,18 @@ pub static CATALOG_0160: cc_lang::Catalog = cc_lang::Catalog::new(
 );
 
 /// The words CivilCraft 0.17.0 adds that the ported code reads (`assets/lang/civilcraft/0.17.0/`, keys and texts unchanged from the
-/// 0.17.0 `app/lang/en.json`), laid over the earlier catalogs when a key is looked up (English only: no es-MX draft yet).
+/// 0.17.0 `app/lang/en.json`). Only [`t17`] consults it (English only: no es-MX draft yet); [`t`] does not, so the earlier modules
+/// keep giving the key where their recorded results (made without a catalog) expect it.
 pub static CATALOG_0170: cc_lang::Catalog = cc_lang::Catalog::new(include_str!("../../../../assets/lang/civilcraft/0.17.0/en.json"), "{}");
 
 /// The value behind a key: the 0.16.0 additions first, then the 0.14.0 additions, then the 0.5 catalog.
 fn entry(key: &str) -> Option<&'static Value> {
-    CATALOG_0170.get(key).or_else(|| CATALOG_0160.get(key)).or_else(|| CATALOG_0140.get(key)).or_else(|| CATALOG.get(key))
+    CATALOG_0160.get(key).or_else(|| CATALOG_0140.get(key)).or_else(|| CATALOG.get(key))
+}
+
+/// [`entry`] with the 0.17.0 words laid over it (for the modules ported from 0.17.0 whose words only the overlay has).
+fn entry17(key: &str) -> Option<&'static Value> {
+    CATALOG_0170.get(key).or_else(|| entry(key))
 }
 
 /// A fill value: a JS number or a string (`String(v)` is what lands in the text).
@@ -148,9 +154,8 @@ pub fn fill(text: &str, vars: &[(&str, F)]) -> String {
     out
 }
 
-/// `t(key, vars)`.
-pub fn t(key: &str, vars: &[(&str, F)]) -> String {
-    match entry(key) {
+fn render(e: Option<&'static Value>, key: &str, vars: &[(&str, F)]) -> String {
+    match e {
         None => key.to_string(),
         Some(Value::String(s)) => fill(s, vars),
         Some(Value::Object(forms)) => {
@@ -162,6 +167,16 @@ pub fn t(key: &str, vars: &[(&str, F)]) -> String {
         }
         Some(_) => key.to_string(),
     }
+}
+
+/// `t(key, vars)`.
+pub fn t(key: &str, vars: &[(&str, F)]) -> String {
+    render(entry(key), key, vars)
+}
+
+/// `t(key, vars)` with the 0.17.0 catalog laid over the earlier ones.
+pub fn t17(key: &str, vars: &[(&str, F)]) -> String {
+    render(entry17(key), key, vars)
 }
 
 /// `t(key)` without fills.

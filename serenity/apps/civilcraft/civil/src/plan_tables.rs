@@ -5,7 +5,7 @@
 //! cols [column ids shown], rows (points: rows per block of columns), source }]`. Records and the project state are JSON, as the
 //! JavaScript reads them.
 
-use crate::i18n::{F, t};
+use crate::i18n::{F, t17 as t};
 use crate::js::{J, arr, jnum, string_of, to_js_string};
 use crate::parcels::{Course, courses, label_length, parcel_area, perimeter, read_corners};
 use crate::point_groups::matcher;
