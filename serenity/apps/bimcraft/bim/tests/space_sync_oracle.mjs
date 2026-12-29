@@ -54,11 +54,18 @@ bases.curved = await bld('Curved', (mc, g) => {
   mc(OPS.drawWalls({ storey: g[1], segs: [{ a: [0, 0], b: [4000, 0], bulge: 0.5 }, { a: [4000, 0], b: [0, 0], bulge: 0.5 }], typeKey: 'ext-2x6' }));
   mc(OPS.drawWalls({ storey: g[2], segs: [{ a: [0, 0], b: [4000, 0], bulge: 0.5 }, { a: [4000, 0], b: [0, 0], bulge: 0.5 }, SEG([2000, 0], [2000, 1000], 'int-2x4')], typeKey: 'ext-2x6' }));
 });
+// a house: four walls, a floor, a ceiling and a pitched roof over them
+bases.roofed = await bld('Roofed', (mc, g) => {
+  mc(OPS.drawWalls({ storey: g[0], segs: [SEG([0, 0], [6000, 0]), SEG([6000, 0], [6000, 4000]), SEG([6000, 4000], [0, 4000]), SEG([0, 4000], [0, 0])], typeKey: 'ext-2x6' }));
+  mc(OPS.placeFloor({ storey: g[0], seed: [3000, 2000], mode: 'room', kind: 'wood' }));
+  mc(OPS.placeCeiling({ storey: g[0], seed: [3000, 2000], mode: 'room', height: 2700 }));
+  mc(OPS.placeRoof({ storey: g[0], seed: [3000, 2000], pitch: 30, overhang: 300, gables: [] }));
+});
 const info = {};
 for (const [k, t] of Object.entries(bases)) {
   const ed = await load(t), w = new ModelWriter(B.WebIFC, ed.api, ed.mid);
   const D = MS.readDerived(w);
-  info[k] = { text: t, walls: MW.readWalls(w).map((x) => x.guid), levels: LV.readLevels(w).map((l) => ({ id: l.id, guid: l.guid })),
+  info[k] = { roofs: D.roofs.map((x) => x.guid), text: t, walls: MW.readWalls(w).map((x) => x.guid), levels: LV.readLevels(w).map((l) => ({ id: l.id, guid: l.guid })),
     floors: D.floors.map((x) => x.guid), ceilings: D.ceilings.map((x) => x.guid), spaces: D.spaces.map((x) => x.guid) };
 }
 const keyErr = (key) => Object.assign(new Error(key), { key });
@@ -189,7 +196,14 @@ await sc('curved-partition-radial', 'curved', [{ fn: 'drawWalls', storey: 2, seg
   for (let k = 1; k <= 6; k += 2) { const t = (k / 7) * g1.L, q1 = g1.at(t, 0); await sc('curved-weld-radial-' + k, 'curved', [{ fn: 'drawWalls', storey: 1, segs: [{ a: q1, b: [q1[0], -q1[1]], typeKey: 'int-2x4', guid: '0SpaceOra00000000000' + (20 + k) }] }, R, LP(1)]); }
 }
 fs.writeFileSync(path.join(out, 'space_sync_bases_oracle.json'), JSON.stringify({ info }));
-const groups = { space_sync_walls_oracle: /^rooms-(read|settle|regen|move|shrink|open|remove-(partition|outer)|replace|draw)/, space_sync_derived_oracle: /^rooms-(ceiling|floor|space|remove-(ceiling|floor|all)|add|hold|pinned|remove-then)/, space_sync_sep_oracle: /^(sep|curved)-/ };
+await sc('roofed-read', 'roofed', [R, { fn: 'settle', storeys: [0] }, { fn: 'regenAll' }]);
+await sc('roofed-move-wall', 'roofed', [upd(1, { a: [7000, 0], b: [7000, 4000] }), R]);
+await sc('roofed-raise-wall', 'roofed', [upd(0, { height: 3400 }), R]);
+await sc('roofed-roof-pitch', 'roofed', [{ fn: 'changeDerived', list: 'roofs', idx: 0, changes: { pitch: 40 } }, R]);
+await sc('roofed-roof-overhang', 'roofed', [{ fn: 'changeDerived', list: 'roofs', idx: 0, changes: { overhang: 500, thickness: 150 } }, R]);
+await sc('roofed-roof-gables', 'roofed', [{ fn: 'changeDerived', list: 'roofs', idx: 0, changes: { gables: [0, 2] } }, R]);
+await sc('roofed-remove-roof', 'roofed', [{ fn: 'removeDerived', refs: [['roofs', 0]] }, R]);
+const groups = { space_sync_walls_oracle: /^rooms-(read|settle|regen|move|shrink|open|remove-(partition|outer)|replace|draw)/, space_sync_derived_oracle: /^rooms-(ceiling|floor|space|remove-(ceiling|floor|all)|add|hold|pinned|remove-then)/, space_sync_sep_oracle: /^(sep|curved)-/, space_sync_roof_oracle: /^roofed-/ };
 for (const [f, re] of Object.entries(groups)) { fs.writeFileSync(path.join(out, f + '.json'), JSON.stringify({ scenarios: scenarios.filter((n) => re.test(n.name)) })); console.log(f, fs.statSync(path.join(out, f + '.json')).size, scenarios.filter((n) => re.test(n.name)).length); }
 console.log('scenarios', scenarios.length, 'bases', fs.statSync(path.join(out, 'space_sync_bases_oracle.json')).size);
 console.log('threw', scenarios.filter((n) => n.op.threw).map((n) => n.name + ':' + n.op.threw).join(' | '));

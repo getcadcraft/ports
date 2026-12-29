@@ -27,6 +27,9 @@ fn changes(c: &J) -> ww::WallChanges {
     if c.get("b").is_some() {
         o.b = Some(c["b"].as_array().unwrap().iter().map(num).collect());
     }
+    o.height = c["height"].as_f64();
+    o.base_offset = c["baseOffset"].as_f64();
+    o.top_offset = c["topOffset"].as_f64();
     o
 }
 fn r4(p: &[[f64; 2]]) -> J {
@@ -38,6 +41,7 @@ struct Info {
     levels: Vec<(f64, Option<String>)>,
     floors: Vec<String>,
     ceilings: Vec<String>,
+    roofs: Vec<String>,
     spaces: Vec<String>,
 }
 
@@ -130,6 +134,7 @@ fn step(w: &mut W<'_>, s: &J, i: &Info) -> Result<J, JsErr> {
             let list = match s["list"].as_str().unwrap_or("") {
                 "floors" => &i.floors,
                 "ceilings" => &i.ceilings,
+                "roofs" => &i.roofs,
                 _ => &i.spaces,
             };
             let guid = list.get(s["idx"].as_u64().unwrap_or(0) as usize).cloned().unwrap_or_default();
@@ -138,6 +143,9 @@ fn step(w: &mut W<'_>, s: &J, i: &Info) -> Result<J, JsErr> {
                 thickness: c["thickness"].as_f64(),
                 offset: c["offset"].as_f64(),
                 height: c["height"].as_f64(),
+                pitch: c["pitch"].as_f64(),
+                overhang: c["overhang"].as_f64(),
+                gables: c["gables"].as_array().map(|a| a.iter().filter_map(J::as_f64).collect()),
                 name: c["name"].as_str().map(str::to_string),
                 number: c["number"].as_str().map(str::to_string),
                 ..Default::default()
@@ -154,6 +162,7 @@ fn step(w: &mut W<'_>, s: &J, i: &Info) -> Result<J, JsErr> {
                 let list = match r[0].as_str().unwrap_or("") {
                     "floors" => &i.floors,
                     "ceilings" => &i.ceilings,
+                    "roofs" => &i.roofs,
                     _ => &i.spaces,
                 };
                 guids.push(list.get(r[1].as_u64().unwrap_or(0) as usize).cloned().unwrap_or_default());
@@ -217,6 +226,7 @@ fn run_file(file: &str) -> usize {
             levels: b["levels"].as_array().unwrap().iter().map(|l| (f(&l["id"]), l["guid"].as_str().map(str::to_string))).collect(),
             floors: strs("floors"),
             ceilings: strs("ceilings"),
+            roofs: strs("roofs"),
             spaces: strs("spaces"),
         };
         let steps = sc["steps"].as_array().unwrap().clone();
@@ -242,6 +252,10 @@ fn rooms_on_models_with_rooms_agree_when_walls_change() {
 #[test]
 fn floors_ceilings_and_spaces_agree_with_the_javascript() {
     assert!(run_file("space_sync_derived_oracle.json") >= 10);
+}
+#[test]
+fn roofs_over_rooms_agree_with_the_javascript() {
+    assert!(run_file("space_sync_roof_oracle.json") >= 7);
 }
 #[test]
 fn separators_and_curved_walls_agree_with_the_javascript() {

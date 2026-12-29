@@ -909,6 +909,10 @@ fn write_roof(w: &mut W<'_>, r: &Roof, levels: Option<&[Level]>, l: Option<&Stor
         K::N(if r.plate != 0.0 && !r.plate.is_nan() { r.plate } else { 0.0 }),
         K::N(if r.fascia != 0.0 && !r.fascia.is_nan() { r.fascia } else { 0.0 }),
         K::B(r.soffit),
+        // 0.17: shapeText(shape), gutters, glazingText(glazing): none of the three is kept on a roof here (a plain pitched roof)
+        K::S(String::new()),
+        K::Null,
+        K::S(String::new()),
         K::A(
             l.walls
                 .iter()
