@@ -181,6 +181,7 @@ pub mod snap_feats;
 pub mod steel_stair;
 pub mod sun;
 pub mod tree;
+pub mod tree_mesh;
 pub mod undo_report;
 pub mod unit_prefs;
 pub mod unit_table;

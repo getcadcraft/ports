@@ -49,7 +49,7 @@ fn project_of(w: &W<'_>) -> Option<Id> {
 }
 
 /// `Number(v)` of a JSON value.
-fn js_number(v: &J) -> f64 {
+pub fn js_number(v: &J) -> f64 {
     match v {
         J::Null => 0.0,
         J::Bool(b) => f64::from(u8::from(*b)),
