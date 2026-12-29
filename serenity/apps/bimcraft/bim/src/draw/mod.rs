@@ -17,6 +17,7 @@ pub mod editor;
 pub mod elec_circuits;
 pub mod fence_bim;
 pub mod job;
+pub mod joins_geo;
 pub mod joins_model;
 pub mod joins_read;
 pub mod levels;
