@@ -266,3 +266,12 @@ pub fn inflate_zlib(src: &[u8], size: usize) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+
+/// `inflateRawSized(src, size)` (3dm/zlib.js): a raw RFC 1951 stream into exactly `size` bytes, or the JavaScript's error text.
+pub fn inflate_raw_sized(src: &[u8], size: usize) -> Result<Vec<u8>, String> {
+    let (out, _) = inflate_raw(src, 0, size)?;
+    if out.len() != size {
+        return Err(format!("unpacks to {} bytes, not {}", out.len(), size));
+    }
+    Ok(out)
+}

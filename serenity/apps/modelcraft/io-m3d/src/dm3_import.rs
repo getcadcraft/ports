@@ -3,7 +3,8 @@
 //!
 //! This is the importer on its own: it takes the scene cc-3dm's reader returns (`open3dm`: units, layers, items, blocks,
 //! report, notes) as a [`Scene3dm`]. The reader itself (`io/3dm/*.js`: archive, objects, tess, cdt, earcut, geom, scene,
-//! read, write, zlib; about 2,700 lines) is not in the Rust tree yet, so [`read_3dm_file`] says so. The words of the
+//! read, write, zlib; about 2,700 lines) is `dm3_archive`, `dm3_objects`, `dm3_geom`, `dm3_cdt`, `dm3_tess`, `dm3_read` and
+//! `dm3_write`; [`read_3dm_file`] runs it. The words of the
 //! reader's notes (`msg`, `3dm/messages.js`) are here.
 //!
 //! One gap in the kernel: `Inst` has no `userText` field yet (the JavaScript keeps a placement's user text in the file), so
@@ -221,9 +222,10 @@ pub struct Scene3dm {
     pub notes: Vec<(String, Vec<(String, String)>)>,
 }
 
-/// `read3dmFile(bytes)`: needs cc-3dm's reader (`io/3dm/*.js`), which is not in the Rust tree.
-pub fn read_3dm_file(_bytes: &[u8]) -> Result<Scene3dm, String> {
-    Err("the .3dm reader (cc-3dm: io/3dm/*.js) is not ported yet".to_string())
+/// `read3dmFile(bytes)`: cc-3dm's `open3dm` (`io/3dm/*.js`, in `dm3_read`) as the scene the importer takes; the error is the
+/// reader's message.
+pub fn read_3dm_file(bytes: &[u8]) -> Result<Scene3dm, String> {
+    crate::dm3_read::open_3dm(bytes, None, crate::dm3_read::SceneOpts::default()).map(|s| s.to_scene3dm()).map_err(|e| e.message)
 }
 
 /// `cleanName(s, d)`: control characters to spaces, trimmed, 120 characters; `d` when nothing is left.
