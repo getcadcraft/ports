@@ -488,7 +488,7 @@ fn edit(i: &Value, c: &Ctx) -> Value {
                 jv::set(&mut s, "explode", Value::Null);
                 IM::update_view(&mut m, "v1", &s).map(Value::Bool)
             }
-            _ => return Err(IM::ManualError::other("unknown case")),
+            _ => Err(IM::ManualError::other("unknown case")),
         }
     })();
     caught(r.map(|ret| {
