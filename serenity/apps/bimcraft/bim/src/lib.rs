@@ -216,6 +216,7 @@ pub mod phase_scene;
 pub mod plan_annos;
 pub mod plan_regions;
 pub mod plan_turn;
+pub mod render_bim_lamps;
 pub mod render_bim_pure;
 pub mod res_stair_layout;
 pub mod res_terrain_clip;

@@ -63,7 +63,7 @@ fn js_number(v: &J) -> f64 {
         J::Object(_) => f64::NAN,
     }
 }
-fn js_string(v: &J) -> String {
+pub fn js_string(v: &J) -> String {
     match v {
         J::Null => "null".into(),
         J::Bool(b) => b.to_string(),
