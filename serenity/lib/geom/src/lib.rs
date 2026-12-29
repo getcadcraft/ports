@@ -15,6 +15,8 @@
 pub mod bvh;
 pub mod cpu_raster;
 pub mod raster_ccitt;
+pub mod raster_image;
+pub mod raster_jpeg;
 pub mod raster_tiff;
 pub mod raster_trace;
 pub mod raster_util;
