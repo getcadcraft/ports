@@ -55,6 +55,7 @@ pub mod skeleton;
 pub mod slabs;
 pub mod space_boundaries;
 pub mod sunshade;
+pub mod sweeps_model;
 pub mod tools;
 pub mod tr;
 pub mod units;
