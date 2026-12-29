@@ -216,6 +216,7 @@ pub mod hardware_mesh_rows;
 pub mod helix;
 pub mod i18n;
 pub mod ifc_export;
+pub mod illustrate_manual;
 pub mod js;
 pub mod jv;
 pub mod kerfbend;
