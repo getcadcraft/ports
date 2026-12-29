@@ -1016,6 +1016,8 @@ impl Engine {
         cc_cad_geom::arrays::install();
         // tables-cmd.js `installTablesHook(Doc)`: a table reference given a record is packed and its block redrawn in the same step
         cc_cad_geom::tables_doc::install();
+        // xref-session.js `Doc.editHooks.add(follow)`: in-place editing of an xref's blocks follows each step into the link's names
+        cc_cad::doc::install_op_hook(cc_io_cad::xref_session::follow);
         cc_cad::i18n::set_catalog(lang.cat());
         cc_gcons::finish_load(&mut doc);
         let sh = Rc::new(Shared {
