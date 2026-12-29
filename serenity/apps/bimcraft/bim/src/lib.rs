@@ -239,3 +239,16 @@ pub mod viewport_types;
 pub mod views_model;
 pub mod views_model_pure;
 pub mod work_status_read;
+
+// FP19 wave 3 slice b3
+pub mod design_checks;
+pub mod elev_edit;
+pub mod elev_marks;
+pub mod family_sketch;
+pub mod floor_falls_heights;
+pub mod load_takedown;
+pub mod mass_link;
+pub mod model_beams;
+pub mod plan_dxf;
+pub mod scale_extra;
+pub mod sim_agents;
