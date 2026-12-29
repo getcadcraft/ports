@@ -58,6 +58,9 @@ fn num(v: &Value, k: &str) -> f64 {
 fn pj(p: &P2) -> Value {
     json!({ "x": p.x, "y": p.y })
 }
+fn pv(v: &[P2]) -> Value {
+    Value::Array(v.iter().map(pj).collect())
+}
 fn pj3(p: &P3) -> Value {
     json!({ "x": p.x, "y": p.y, "z": p.z })
 }
@@ -1058,5 +1061,435 @@ pub fn hard_quantities(ls: Option<&Value>, surface: Elev, units: &str) -> Vec<Va
             _ => {}
         }
     }
+    out
+}
+
+// ---- the pattern's joint lines ----
+/// Segment ab clipped to a polygon: the pieces inside (even-odd).
+fn clip_seg(a: P2, b: P2, poly: &[P2]) -> Vec<[P2; 2]> {
+    let mut ts = vec![0.0, 1.0];
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    if !poly.is_empty() {
+        let mut j = poly.len() - 1;
+        for i in 0..poly.len() {
+            let (p, q) = (poly[j], poly[i]);
+            let (ex, ey) = (q.x - p.x, q.y - p.y);
+            let den = dx * ey - dy * ex;
+            j = i;
+            if den.abs() < 1e-15 {
+                continue;
+            }
+            let t1 = ((p.x - a.x) * ey - (p.y - a.y) * ex) / den;
+            let u = ((p.x - a.x) * dy - (p.y - a.y) * dx) / den;
+            if t1 > 0.0 && t1 < 1.0 && (0.0..=1.0).contains(&u) {
+                ts.push(t1);
+            }
+        }
+    }
+    js::sort_by(&mut ts, |x, y| x - y);
+    let mut out = Vec::new();
+    for k in 0..ts.len().saturating_sub(1) {
+        let m = (ts[k] + ts[k + 1]) / 2.0;
+        if ts[k + 1] - ts[k] > 1e-9 && inside(a.x + dx * m, a.y + dy * m, poly) {
+            out.push([P2 { x: a.x + dx * ts[k], y: a.y + dy * ts[k] }, P2 { x: a.x + dx * ts[k + 1], y: a.y + dy * ts[k + 1] }]);
+        }
+    }
+    out
+}
+
+/// `patternLines(p, { max })`: the pattern's joint lines inside the paving, capped at `max` lines.
+pub fn pattern_lines(p: &Value, max: usize) -> Vec<[P2; 2]> {
+    let Some(pat) = p.get("pattern").filter(|v| truthy(Some(v))) else { return Vec::new() };
+    let kind = pat.get("kind").and_then(Value::as_str).unwrap_or("");
+    if kind == "none" {
+        return Vec::new();
+    }
+    let pts = pts_v(p.get("pts"));
+    let Some(o) = pts.first().copied() else { return Vec::new() };
+    let a = (num(pat, "angle") * std::f64::consts::PI) / 180.0;
+    let (ca, sa) = (a.jcos(), a.jsin());
+    let loc: Vec<P2> = pts.iter().map(|q| P2 { x: (q.x - o.x) * ca + (q.y - o.y) * sa, y: -(q.x - o.x) * sa + (q.y - o.y) * ca }).collect();
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for q in &loc {
+        x0 = js::min(x0, q.x);
+        y0 = js::min(y0, q.y);
+        x1 = js::max(x1, q.x);
+        y1 = js::max(y1, q.y);
+    }
+    let (pw, pl, joint) = (num(pat, "w"), num(pat, "l"), num(pat, "joint"));
+    let w = pw + joint;
+    let lg = pl + joint;
+    let max_f = max as f64;
+    let mut out: Vec<[P2; 2]> = Vec::new();
+    let back = |q: P2| P2 { x: o.x + q.x * ca - q.y * sa, y: o.y + q.x * sa + q.y * ca };
+    let mut add = |u: P2, v: P2, out: &mut Vec<[P2; 2]>| -> bool {
+        if out.len() >= max {
+            return false;
+        }
+        for s in clip_seg(u, v, &loc) {
+            out.push([back(s[0]), back(s[1])]);
+        }
+        true
+    };
+    if kind == "grid" || kind == "stretcher" {
+        if (y1 - y0) / w + (x1 - x0) / lg * ((y1 - y0) / w) > max_f * 2.0 {
+            return Vec::new();
+        }
+        let eps = 1e-9 * js::max(js::max(1.0, x1 - x0), y1 - y0);
+        let mut k = 1.0;
+        while y0 + k * w < y1 - eps {
+            if !add(P2 { x: x0, y: y0 + k * w }, P2 { x: x1, y: y0 + k * w }, &mut out) {
+                break;
+            }
+            k += 1.0;
+        }
+        let mut row = 0.0;
+        while y0 + row * w < y1 - eps {
+            let y = y0 + row * w;
+            let shift = if kind == "stretcher" && row % 2.0 != 0.0 { lg / 2.0 } else { 0.0 };
+            let mut k = 0.0;
+            while x0 + shift + k * lg < x1 - eps {
+                let x = x0 + shift + k * lg;
+                if x > x0 + eps && !add(P2 { x, y }, P2 { x, y: y + w }, &mut out) {
+                    return out;
+                }
+                k += 1.0;
+            }
+            row += 1.0;
+        }
+        return out;
+    }
+    if crate::paving_patterns::NEW_KINDS.contains(&kind) {
+        let area = (x1 - x0) * (y1 - y0);
+        let unit = js::max(1e-9, pw * pl);
+        if area / unit > max_f / 2.0 {
+            return Vec::new();
+        }
+        let mut cb = |u: P2, v: P2| add(u, v, &mut out);
+        crate::paving_patterns::paving_segments(kind, x0, y0, x1, y1, pw, pl, joint, &mut cb);
+        return out;
+    }
+    // herringbone (90 degrees): L-shaped pairs of units on a 45 degree lattice, drawn as each unit's outline
+    let units = (x1 - x0) * (y1 - y0) / (pw * pl);
+    if units > max_f / 2.0 {
+        return Vec::new();
+    }
+    let step = lg + w;
+    let mut k = ((x0 - (y1 - y0)) / step).floor() - 1.0;
+    while k * step < x1 + (y1 - y0) {
+        let mut j = (y0 / w).floor() - 1.0;
+        while j * w < y1 + lg {
+            let (bx, by) = (k * step + j * w, j * w);
+            let rects = [[bx, by, lg, w], [bx + lg, by - lg + w, w, lg]];
+            for [rx, ry, rw, rh] in rects {
+                if rx > x1 || rx + rw < x0 || ry > y1 || ry + rh < y0 {
+                    continue;
+                }
+                let c = [P2 { x: rx, y: ry }, P2 { x: rx + rw, y: ry }, P2 { x: rx + rw, y: ry + rh }, P2 { x: rx, y: ry + rh }];
+                for e in 0..4 {
+                    if !add(c[e], c[(e + 1) % 4], &mut out) {
+                        return out;
+                    }
+                }
+            }
+            j += 1.0;
+        }
+        k += 1.0;
+    }
+    out
+}
+
+/// `insetPoly(pts, d)`: a closed outline moved inwards by `d` (mitred).
+pub fn inset_poly(pts: &[P2], d: f64) -> Vec<P2> {
+    let ccw = pts.iter().enumerate().fold(0.0, |a, (i, p)| {
+        let q = pts[(i + 1) % pts.len()];
+        a + p.x * q.y - q.x * p.y
+    }) > 0.0;
+    let mut closed: Vec<P2> = pts.to_vec();
+    closed.push(pts[0]);
+    closed.push(pts[1 % pts.len()]);
+    let off = offset_line(&closed, if ccw { d } else { -d });
+    off.into_iter().skip(1).take(pts.len()).collect()
+}
+
+fn arrow(from: &Value, to: &Value, unit_per_mm: f64, layer: &str) -> Vec<Value> {
+    let (fx, fy, tx, ty) = (js::numf(from.get("x")), js::numf(from.get("y")), js::numf(to.get("x")), js::numf(to.get("y")));
+    let (dx, dy) = (tx - fx, ty - fy);
+    let l = js::hypot(dx, dy);
+    if l < 1e-9 {
+        return Vec::new();
+    }
+    let (ux, uy) = (dx / l, dy / l);
+    let h = js::min(l * 0.3, 1.5 * unit_per_mm);
+    vec![
+        json!({ "layer": layer, "kind": "poly", "pts": [from, to] }),
+        json!({ "layer": layer, "kind": "poly", "pts": [
+            { "x": tx - ux * h - uy * h * 0.5, "y": ty - uy * h + ux * h * 0.5 }, to,
+            { "x": tx - ux * h + uy * h * 0.5, "y": ty - uy * h - ux * h * 0.5 }] }),
+    ]
+}
+fn at_json(q: &WalkAt) -> Value {
+    json!({ "x": q.x, "y": q.y, "ux": q.ux, "uy": q.uy })
+}
+
+/// `hardSceneItems(ls, surface, units, { unitPerMm, fixed })`: plan items on the `L-HARD-*` layers.
+pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per_mm: f64, fixed: &dyn Fn(f64) -> String) -> Vec<Value> {
+    let mut items: Vec<Value> = Vec::new();
+    let lab = 2;
+    let text = |layer: &str, x: f64, y: f64, s: String, align: &str, middle: bool| -> Value {
+        let mut m = Map::new();
+        m.insert("layer".into(), json!(layer));
+        m.insert("kind".into(), json!("text"));
+        m.insert("x".into(), js::jnum(x));
+        m.insert("y".into(), js::jnum(y));
+        m.insert("mm".into(), json!(lab));
+        m.insert("rot".into(), json!(0));
+        m.insert("text".into(), json!(s));
+        m.insert("align".into(), json!(align));
+        if middle {
+            m.insert("middle".into(), json!(true));
+        }
+        Value::Object(m)
+    };
+    let pl = |layer: &str, pts: Vec<P2>, closed: bool| -> Value {
+        if closed { json!({ "layer": layer, "kind": "poly", "pts": pv(&pts), "closed": true }) } else { json!({ "layer": layer, "kind": "poly", "pts": pv(&pts) }) }
+    };
+    for h in arr(ls.and_then(|l| l.get("hardscape"))) {
+        let hp = pts_v(h.get("pts"));
+        match h.get("kind").and_then(Value::as_str).unwrap_or("") {
+            "paving" => {
+                items.push(pl("L-HARD-PAVE", hp.clone(), true));
+                let edge = num(h, "edge");
+                if edge > 0.0 {
+                    items.push(pl("L-HARD-PAVE", inset_poly(&hp, edge), true));
+                }
+                let pat = h.get("pattern").cloned().unwrap_or(Value::Null);
+                if num(&pat, "w") / unit_per_mm >= 1.0 {
+                    for [a, b] in pattern_lines(h, 8000) {
+                        items.push(pl("L-HARD-PAVE", vec![a, b], false));
+                    }
+                }
+                let ps = paving_surface(h, surface);
+                let falls = h.get("falls").cloned().unwrap_or(Value::Null);
+                if let Some(d) = ps.drain {
+                    let r = 1.2 * unit_per_mm;
+                    items.push(pl("L-HARD-PAVE", vec![P2 { x: d.x - r, y: d.y - r }, P2 { x: d.x + r, y: d.y - r }, P2 { x: d.x + r, y: d.y + r }, P2 { x: d.x - r, y: d.y + r }], true));
+                    for c in &ps.corners {
+                        items.extend(arrow(&pj3(c), &pj3(&d), unit_per_mm, "L-HARD-PAVE"));
+                    }
+                } else if falls.get("mode").and_then(Value::as_str) == Some("cross") {
+                    let n = hp.len() as f64;
+                    let cx = hp.iter().fold(0.0, |v, q| v + q.x) / n;
+                    let cy = hp.iter().fold(0.0, |v, q| v + q.y) / n;
+                    let a = (num(&falls, "dir") * std::f64::consts::PI) / 180.0;
+                    let l = 8.0 * unit_per_mm;
+                    items.extend(arrow(&json!({ "x": cx - a.jcos() * l / 2.0, "y": cy - a.jsin() * l / 2.0 }), &json!({ "x": cx + a.jcos() * l / 2.0, "y": cy + a.jsin() * l / 2.0 }), unit_per_mm, "L-HARD-PAVE"));
+                    items.push(text("L-HARD-TEXT", cx, cy - 2.5 * unit_per_mm, t("ls.h.fall.label", &[("pct", F::from(num(&falls, "pct")))]), "center", false));
+                }
+                let o = hp[0];
+                items.push(text("L-HARD-TEXT", o.x + unit_per_mm, o.y + unit_per_mm, t("ls.h.level.label", &[("z", F::from(fixed(ps.z0)))]), "left", false));
+            }
+            "path" => {
+                let hw = num(h, "width") / 2.0;
+                items.push(pl("L-HARD-PAVE", offset_line(&hp, hw), false));
+                items.push(pl("L-HARD-PAVE", offset_line(&hp, -hw), false));
+                let edge = num(h, "edge");
+                if edge > 0.0 {
+                    items.push(pl("L-HARD-PAVE", offset_line(&hp, hw - edge), false));
+                    items.push(pl("L-HARD-PAVE", offset_line(&hp, -hw + edge), false));
+                }
+                let st = path_strip(h, surface, None);
+                for q in &st.steep {
+                    let w = Walk::new(&hp);
+                    let m = w.at((q.0 + q.1) / 2.0);
+                    items.push(text("L-GRAD-SLOP", m.x, m.y, "!".to_string(), "center", true));
+                }
+            }
+            "wall" => {
+                let half = num(h, "thickness") / 2.0;
+                items.push(pl("L-HARD-WALL", offset_line(&hp, half), false));
+                items.push(pl("L-HARD-WALL", offset_line(&hp, -half), false));
+                let (a, b) = (offset_line(&hp, half), offset_line(&hp, -half));
+                items.push(pl("L-HARD-WALL", vec![a[0], b[0]], false));
+                items.push(pl("L-HARD-WALL", vec![a[a.len() - 1], b[b.len() - 1]], false));
+                let extra = (dn(h, &["footing", "width"]) - num(h, "thickness")) / 2.0;
+                for (pts, _) in [(offset_line(&hp, half + extra), 0), (offset_line(&hp, -half - extra), 1)] {
+                    let mut v = pl("L-HARD-WALL", pts, false);
+                    if let Some(o) = v.as_object_mut() {
+                        o.insert("dashed".into(), json!(true));
+                    }
+                    items.push(v);
+                }
+                let lay = wall_layout(h, surface, units);
+                let ends = [(lay.stations.first(), -1.0, "right"), (lay.stations.last(), 1.0, "left")];
+                for (s, dir, align) in ends {
+                    if let Some(s) = s {
+                        items.push(text("L-HARD-TEXT", s.x + dir * s.ux * 1.5 * unit_per_mm, s.y + dir * s.uy * 1.5 * unit_per_mm,
+                            t("ls.h.tw.bw", &[("tw", F::from(fixed(s.top))), ("bw", F::from(fixed(s.ground)))]), align, true));
+                    }
+                }
+            }
+            "kerb" => {
+                let hw = num(h, "width") / 2.0;
+                items.push(pl("L-HARD-PAVE", offset_line(&hp, hw), false));
+                items.push(pl("L-HARD-PAVE", offset_line(&hp, -hw), false));
+            }
+            "ramp" => {
+                let hw = num(h, "width") / 2.0;
+                items.push(pl("L-HARD-STEP", offset_line(&hp, hw), false));
+                items.push(pl("L-HARD-STEP", offset_line(&hp, -hw), false));
+                let r = ramp_layout(h, surface, units);
+                let w = Walk::new(&hp);
+                let m = w.at(w.l / 2.0);
+                let from = w.at(js::max(0.0, w.l / 2.0 - 4.0 * unit_per_mm));
+                let to = w.at(js::min(w.l, w.l / 2.0 + 4.0 * unit_per_mm));
+                items.extend(arrow(&at_json(&from), &at_json(&to), unit_per_mm, "L-HARD-STEP"));
+                let ok = r["ok"] == json!(true);
+                items.push(text("L-HARD-TEXT", m.x + (hw + 2.0 * unit_per_mm) * -m.uy, m.y + (hw + 2.0 * unit_per_mm) * m.ux,
+                    t("ls.h.ramp.label", &[("g", F::from(fixed(num(&r, "grade")))), ("ok", F::from(if ok { "" } else { " !" }))]), "center", false));
+            }
+            "steps" => {
+                let s = steps_layout(h, surface, units);
+                let (a, b) = (hp[0], hp.get(1).copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }));
+                let hw = num(h, "width") / 2.0;
+                let len = num(&s, "length");
+                let ll = if len == 0.0 || len.is_nan() { 1.0 } else { len };
+                let (nx, ny) = (-(b.y - a.y) / ll, (b.x - a.x) / ll);
+                let orz = |v: f64| if v == 0.0 || v.is_nan() { 0.0 } else { v };
+                let run = num(&s, "run");
+                let end = P2 { x: a.x + orz(js::number(s.get("ux"))) * run, y: a.y + orz(js::number(s.get("uy"))) * run };
+                items.push(pl("L-HARD-STEP", vec![P2 { x: a.x + nx * hw, y: a.y + ny * hw }, P2 { x: end.x + nx * hw, y: end.y + ny * hw }, P2 { x: end.x - nx * hw, y: end.y - ny * hw }, P2 { x: a.x - nx * hw, y: a.y - ny * hw }], true));
+                for l in arr(s.get("treadLines")) {
+                    items.push(json!({ "layer": "L-HARD-STEP", "kind": "poly", "pts": l }));
+                }
+                if num(&s, "n") != 0.0 {
+                    items.push(text("L-HARD-TEXT", a.x - nx * (hw + 2.0 * unit_per_mm), a.y - ny * (hw + 2.0 * unit_per_mm),
+                        t("ls.h.steps.label", &[("n", F::from(num(&s, "n"))), ("r", F::from(fixed(num(&s, "riser")))), ("g", F::from(fixed(num(&s, "going"))))]), "center", false));
+                }
+            }
+            _ => {}
+        }
+    }
+    items
+}
+
+/// An item of the graded surface: a hardscape object that shapes the ground, and the patch it makes on a surface.
+pub struct GradeItem<'a> {
+    pub id: Value,
+    pub kind: &'static str,
+    pub name: Value,
+    pub patch: Box<dyn Fn(Elev) -> Value + 'a>,
+}
+
+fn z_pt(p: &P2, z: f64) -> Value {
+    json!({ "x": p.x, "y": p.y, "z": z })
+}
+
+/// `hardGradeItems(ls, units, { roads })`: the graded-surface items for paving, paths, steps, ramps and retaining walls marked
+/// `grade`. `roads` gives the road bodies graded so far (each an outline).
+pub fn hard_grade_items<'a>(ls: Option<&'a Value>, units: &'a str, roads: Option<&'a dyn Fn() -> Vec<Vec<P2>>>) -> Vec<GradeItem<'a>> {
+    let mut out: Vec<GradeItem<'a>> = Vec::new();
+    let mut late: Vec<GradeItem<'a>> = Vec::new();
+    for h in arr(ls.and_then(|l| l.get("hardscape"))) {
+        let (id, name) = (h.get("id").cloned().unwrap_or(Value::Null), h.get("name").cloned().unwrap_or(Value::Null));
+        let nm = js::string_of(h.get("name"));
+        let kind = h.get("kind").and_then(Value::as_str).unwrap_or("");
+        let grade = truthy(h.get("grade"));
+        if kind == "paving" && grade {
+            let nm = nm.clone();
+            out.push(GradeItem { id: id.clone(), kind: "ls-paving", name: name.clone(), patch: Box::new(move |surf| {
+                let ps = paving_surface(h, surf);
+                if ps.corners.iter().any(|c| !c.z.is_finite()) {
+                    return fail("ls.g.err.off");
+                }
+                let mut ring: Vec<Value> = ps.corners.iter().map(pj3).collect();
+                ring.push(pj3(&ps.corners[0]));
+                json!({ "problems": [], "region": pts_v(h.get("pts")).iter().map(pj).collect::<Vec<_>>(), "points": ps.drain.iter().map(pj3).collect::<Vec<_>>(),
+                    "breaklines": [{ "name": nm.clone(), "pts": ring }], "info": { "kind": "paving", "z0": ps.z0 } })
+            }) });
+        }
+        let hp = pts_v(h.get("pts"));
+        if kind == "steps" && grade && (finv(h.get("zBottom")).is_some() || finv(h.get("zTop")).is_some()) {
+            let (nm, hp) = (nm.clone(), hp.clone());
+            late.push(GradeItem { id: id.clone(), kind: "ls-steps", name: name.clone(), patch: Box::new(move |surf| {
+                let (a, b) = (hp[0], hp[1]);
+                let zb = finv(h.get("zBottom")).or_else(|| ground(surf, a.x, a.y));
+                let zt = finv(h.get("zTop")).or_else(|| ground(surf, b.x, b.y));
+                let (Some(zb), Some(zt)) = (zb, zt) else { return fail("ls.g.err.off") };
+                let hw = num(h, "width") / 2.0;
+                let (l, r) = (offset_line(&[a, b], hw), offset_line(&[a, b], -hw));
+                json!({ "problems": [], "region": [pj(&l[0]), pj(&l[1]), pj(&r[1]), pj(&r[0])], "points": [], "breaklines": [
+                    { "name": format!("{nm} bottom"), "pts": [z_pt(&l[0], zb), z_pt(&r[0], zb)] }, { "name": format!("{nm} top"), "pts": [z_pt(&l[1], zt), z_pt(&r[1], zt)] },
+                    { "name": format!("{nm} L"), "pts": [z_pt(&l[0], zb), z_pt(&l[1], zt)] }, { "name": format!("{nm} R"), "pts": [z_pt(&r[0], zb), z_pt(&r[1], zt)] }],
+                    "info": { "kind": "steps", "zB": zb, "zT": zt } })
+            }) });
+        }
+        if kind == "ramp" && grade && (finv(h.get("zStart")).is_some() || finv(h.get("zEnd")).is_some()) {
+            let (nm, hp) = (nm.clone(), hp.clone());
+            late.push(GradeItem { id: id.clone(), kind: "ls-ramp", name: name.clone(), patch: Box::new(move |surf| {
+                let w = Walk::new(&hp);
+                let (a, b) = (hp[0], hp[hp.len() - 1]);
+                let zs = finv(h.get("zStart")).or_else(|| ground(surf, a.x, a.y));
+                let ze = finv(h.get("zEnd")).or_else(|| ground(surf, b.x, b.y));
+                let (Some(zs), Some(ze)) = (zs, ze) else { return fail("ls.g.err.off") };
+                if w.is_empty() {
+                    return fail("ls.g.err.off");
+                }
+                let z_at = |i: usize| {
+                    let mut s0 = 0.0;
+                    for k in 0..i {
+                        s0 += js::hypot(hp[k + 1].x - hp[k].x, hp[k + 1].y - hp[k].y);
+                    }
+                    zs + ((ze - zs) * s0) / w.l
+                };
+                let hw = num(h, "width") / 2.0;
+                let l: Vec<Value> = offset_line(&hp, hw).iter().enumerate().map(|(i, p)| z_pt(p, z_at(i))).collect();
+                let r: Vec<Value> = offset_line(&hp, -hw).iter().enumerate().map(|(i, p)| z_pt(p, z_at(i))).collect();
+                let region: Vec<Value> = l.iter().chain(r.iter().rev()).map(|q| json!({ "x": q["x"], "y": q["y"] })).collect();
+                json!({ "problems": [], "region": region, "points": [], "breaklines": [
+                    { "name": format!("{nm} L"), "pts": l }, { "name": format!("{nm} R"), "pts": r },
+                    { "name": format!("{nm} start"), "pts": [l[0], r[0]] }, { "name": format!("{nm} end"), "pts": [l[l.len() - 1], r[r.len() - 1]] }],
+                    "info": { "kind": "ramp", "zs": zs, "ze": ze } })
+            }) });
+        }
+        if kind == "wall" && grade && h.get("wall").and_then(Value::as_str) == Some("retaining") {
+            late.push(GradeItem { id: id.clone(), kind: "ls-wall", name: name.clone(), patch: Box::new(move |surf| wall_patch(h, surf, units)) });
+        }
+        if kind == "path" && grade {
+            let nm = nm.clone();
+            out.push(GradeItem { id, kind: "ls-path", name, patch: Box::new(move |surf| {
+                let bodies = roads.map(|r| r());
+                let st = path_strip(h, surf, bodies.as_deref());
+                if st.left.len() < 2 {
+                    let none = bodies.as_ref().is_some_and(|b| !b.is_empty());
+                    return json!({ "problems": if none { Vec::<Value>::new() } else { vec![json!(t("ls.g.err.off", &[]))] }, "region": null, "points": [], "breaklines": [], "info": null });
+                }
+                let piece = |r: &StripRun| {
+                    let region: Vec<Value> = r.left.iter().chain(r.right.iter().rev()).map(|q| json!({ "x": q.x, "y": q.y })).collect();
+                    let l: Vec<Value> = r.left.iter().map(pj3).collect();
+                    let rr: Vec<Value> = r.right.iter().map(pj3).collect();
+                    json!({ "region": region, "points": [], "breaklines": [{ "name": format!("{nm} L"), "pts": l }, { "name": format!("{nm} R"), "pts": rr }] })
+                };
+                let mut pieces: Vec<Value> = st.runs.iter().map(piece).collect();
+                if pieces.is_empty() {
+                    return json!({ "problems": [], "region": null, "points": [], "breaklines": [], "info": null });
+                }
+                let first = pieces.remove(0);
+                let mut m = Map::new();
+                m.insert("problems".into(), json!([]));
+                if let Some(o) = first.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                if !pieces.is_empty() {
+                    m.insert("more".into(), Value::Array(pieces));
+                }
+                m.insert("info".into(), json!({ "kind": "path", "steepest": st.steepest, "pieces": st.runs.len() }));
+                Value::Object(m)
+            }) });
+        }
+    }
+    out.extend(late);
     out
 }

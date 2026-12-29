@@ -77,6 +77,7 @@ pub mod offset_alignment;
 pub mod pad_edit;
 pub mod parcels;
 pub mod parking;
+pub mod paving_patterns;
 pub mod parking_apply;
 pub mod parking_regions;
 pub mod pipes;
