@@ -1,12 +1,27 @@
 {
+  "dimension.ref.column": "Column",
+  "dimension.ref.door": "Door",
+  "dimension.ref.end": "Wall end",
+  "dimension.ref.grid": "Grid line {tag}",
+  "dimension.ref.window": "Window",
   "mep.spec.err.fit": "Row {row} ({size}): a fitting length is a number above 0 (an elbow's is more than half the outside diameter).",
   "mep.spec.err.pair": "Size pair {row}: a fitting length is a number above 0.",
   "mep.spec.err.pairdup": "Size pair {row}: {from} to {to} is listed twice.",
   "mep.spec.err.pairs": "A spec holds at most {n} size pairs.",
   "mep.spec.err.pairsize": "Size pair {row} ({from} to {to}): name two different sizes of this spec.",
+  "stack.err.split": "A stacked wall cannot be split, divided or rejoined. Unstack first.",
   "sweep.strip.matname": "Light strip",
   "sweep.used.sweep": "Trim {name}",
   "wall.taper.err.arc": "A curved wall has one thickness. Make it straight, or split it into straight walls, to give it two.",
   "wall.taper.err.layers": "The finishes of this wall type alone are thicker than that. Enter a larger thickness for the thin end, or choose a type with thinner finishes.",
-  "wall.taper.err.locked": "Walls of this type may not vary in thickness. Turn on \"Walls of this type may vary in thickness\" in the wall type first."
+  "wall.taper.err.locked": "Walls of this type may not vary in thickness. Turn on \"Walls of this type may vary in thickness\" in the wall type first.",
+  "walls.eq.chain": "{a} to {b}",
+  "walls.err.dimoffwall": "The locked dimension would take the door or window off its wall.",
+  "walls.err.dimpinned": "The element that would have to move is pinned. Unpin it first.",
+  "walls.err.eqinner": "{el} is held by the equal spacing from {chain}. Use Remove equal to move it.",
+  "walls.err.eqlocked": "Equal spacing from {chain} cannot hold: {el} follows a lock of its own. Remove that lock or the equal spacing.",
+  "walls.err.eqoffwall": "Equal spacing from {chain} cannot hold: {el} would leave its wall.",
+  "walls.err.eqpinned": "Equal spacing from {chain} cannot hold: {el} is pinned. Unpin it or remove the equal spacing.",
+  "walls.err.eqvalue": "Equal spacing from {chain} cannot hold: the dimension {dim} is locked at {value}. Unlock it or remove the equal spacing.",
+  "walls.err.twolocks": "That element already follows another lock in this direction. Remove that lock first."
 }
