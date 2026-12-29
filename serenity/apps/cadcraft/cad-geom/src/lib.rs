@@ -31,6 +31,7 @@
 
 pub mod acis_plan;
 pub mod anno_scale_cad;
+pub mod anno_scale_lists;
 pub mod annoscale;
 #[allow(unused_imports)]
 pub mod arrays;
