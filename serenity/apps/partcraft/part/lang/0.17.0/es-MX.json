@@ -123,6 +123,7 @@
   "mw781.nope.edge": "Esa cara no tiene arista recta. Elija otra cara.",
   "mw781.problem.held": "{name} también está sujeta por una unión o un grupo, así que su colocación de marco no se aplica.",
   "mw781.problem.lost": "No se encuentra ya el marco en {part}, así que {name} se queda donde estaba ({why}).",
+  "rule.err.sharp_cmp": "Sharp se compara con < o >, por ejemplo sharp > 45.",
   "sheet.bump.err.sides": "La lámina debe tener lados rectos en toda la fila de dobleces, de {width} mm de ancho: aleje la línea de agujeros, muescas y esquinas, o recórtelos después de este paso.",
   "sheet.convert.err.collar_sharp": "Un collarín alrededor de un agujero tiene una esquina viva donde su pared se une con la cara. Dale un radio de doblez a esa esquina en el sólido y vuelve a convertir.",
   "sheet.convert.err.collar_square": "Un collarín alrededor de un agujero no está a escuadra con su cara (la pared se abre o se inclina), así que no se puede aplanar. Haz que la pared quede a escuadra con la cara.",

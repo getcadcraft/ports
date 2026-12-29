@@ -141,6 +141,7 @@
   "plate.size": "Plate {w} × {h} mm, {t} mm thick.",
   "plate.volume": "Volume differs from the file by {diff} %.",
   "plate.windows": "Slots and windows kept in the sketch: {n}.",
+  "rule.err.sharp_cmp": "Sharp is compared with < or >, for example sharp > 45.",
   "sheet.bump.err.sides": "The sheet must have straight sides across the whole row of bends, {width} mm wide: move the line away from holes, notches and corners, or cut them after this step.",
   "sheet.convert.err.collar_sharp": "A collar round a hole has a sharp corner where its wall meets the face. Give that corner a bend radius in the solid, then Convert again.",
   "sheet.convert.err.collar_square": "A collar round a hole is not square to its face (its wall flares or leans), so it cannot be laid flat. Make the wall stand square to the face.",
