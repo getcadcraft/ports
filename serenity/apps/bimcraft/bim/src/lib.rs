@@ -231,6 +231,7 @@ pub mod sheet_order;
 pub mod sheet_own_notes;
 pub mod stair_plan_graphics;
 pub mod sun_shadows_study;
+pub mod view_copies;
 pub mod view_display;
 pub mod view_filters;
 pub mod view_store;
