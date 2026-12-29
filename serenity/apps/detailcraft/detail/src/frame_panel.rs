@@ -12,8 +12,8 @@ use crate::frame_concrete::clean_concrete;
 use crate::frame_design::clean_design;
 
 pub use cc_cad::frame_panel::{
-    ACTIONS, DIRS, LOCK_TOL, MODES, SNAP_IMPERIAL, SNAP_METRIC, clean_dyn, clean_loads, dir_key, end_kind, end_shared, foot_kind,
-    foot_of, foot_shared, foot_spring, normal_locks, SPEED_UNITS, default_loads, set_ends, set_feet, set_feet_spring, snap_along, snap_step,
+    ACTIONS, DIRS, LOCK_TOL, MODES, SNAP_IMPERIAL, SNAP_METRIC, SPEED_UNITS, clean_dyn, clean_loads, default_loads, dir_key, end_kind,
+    end_shared, foot_kind, foot_of, foot_shared, foot_spring, normal_locks, set_ends, set_feet, set_feet_spring, snap_along, snap_step,
 };
 
 /// `defaultAnalysis(t)`: Dead (own weight), Live, Dead + Live; bases fixed, beam ends rigid, braces pinned.
