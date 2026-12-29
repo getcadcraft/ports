@@ -271,6 +271,7 @@ pub mod nest_stock;
 pub mod nfc_pocket;
 pub mod omap;
 pub mod openbox;
+pub mod import_place;
 pub mod own_section;
 pub mod params;
 pub mod params_part;
