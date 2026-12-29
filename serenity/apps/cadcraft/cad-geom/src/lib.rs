@@ -90,6 +90,7 @@ pub mod parity;
 pub mod pdf_emit;
 pub mod pdf_vector;
 pub mod pick;
+pub mod plan2d_walls;
 pub mod plot_tile_grid;
 pub mod qrencode;
 pub mod region2d;
