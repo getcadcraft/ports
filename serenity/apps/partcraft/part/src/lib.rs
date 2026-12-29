@@ -150,6 +150,7 @@ pub mod cam_turn_ops;
 pub mod cam_turn_words;
 pub mod cam_waterline;
 pub mod cam_waterline_ops;
+pub mod cam_worker;
 pub mod cam_zmap;
 pub mod clipboard;
 pub mod code_template;
