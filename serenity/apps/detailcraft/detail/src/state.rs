@@ -196,6 +196,8 @@ pub struct Conn {
     pub b_end: String,
     pub brace: Option<String>,
     pub support: Option<String>,
+    /// a purlin cleat (purlin.js): the purlin it holds; `support` is the beam under it
+    pub purlin: Option<String>,
     pub params: Params,
 }
 
@@ -232,7 +234,7 @@ pub(crate) fn kind_params(kind: &str) -> &'static [(&'static str, &'static Value
     type Table = Vec<(&'static str, Vec<(&'static str, &'static Value, u16)>)>;
     static T: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
     let t = T.get_or_init(|| {
-        ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre"]
+        ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre", "purlin"]
             .into_iter()
             .map(|kind| {
                 let list = crate::connections::defaults_ref(kind)
@@ -304,7 +306,7 @@ pub(crate) fn param_names() -> &'static [&'static str] {
     static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     NAMES.get_or_init(|| {
         let mut out: Vec<&'static str> = Vec::new();
-        for kind in ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre"] {
+        for kind in ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre", "purlin"] {
             for k in crate::connections::defaults_ref(kind).and_then(Value::as_object).into_iter().flat_map(|m| m.keys()) {
                 if !out.contains(&k.as_str()) {
                     out.push(k.as_str());
@@ -340,6 +342,7 @@ impl Conn {
             b_end: s(v.get("bEnd")).into(),
             brace: o("brace"),
             support: o("support"),
+            purlin: o("purlin"),
             params: v.get("params").and_then(JVal::as_object).map(Params::of).unwrap_or_default(),
         }
     }
@@ -367,6 +370,7 @@ impl Conn {
         match self.kind.as_str() {
             "splice" | "mitre" => vec![self.a.as_deref(), self.b.as_deref()],
             "gusset" => vec![self.support.as_deref(), self.brace.as_deref()],
+            "purlin" => vec![self.support.as_deref(), self.purlin.as_deref()],
             _ if self.is_beam_end() => vec![self.beam.as_deref(), self.column.as_deref()],
             _ => vec![self.column.as_deref()],
         }
@@ -387,6 +391,7 @@ pub fn members_of_v<T: Jsv>(c: &T) -> Vec<Option<&T::Item>> {
     match c.js_get("type").and_then(Jsv::js_str) {
         Some("splice" | "mitre") => vec![g("a"), g("b")],
         Some("gusset") => vec![g("support"), g("brace")],
+        Some("purlin") => vec![g("support"), g("purlin")],
         _ if is_beam_end_v(c) => vec![g("beam"), g("column")],
         _ => vec![g("column")],
     }

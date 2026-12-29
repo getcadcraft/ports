@@ -447,8 +447,16 @@ pub struct Marked {
     pub marks: usize,
 }
 
-/// `pdfWithMarks(PDFLib, bytes, fileHash, state, { legend })`.
+/// `pdfWithMarks(PDFLib, bytes, fileHash, state, { legend })` of 0.16: every count dot the same size, a share of the page.
 pub fn pdf_with_marks(bytes: &[u8], file_hash: &str, state: &Value, legend: bool) -> Result<Marked, String> {
+    marked(bytes, file_hash, state, legend, None)
+}
+/// `pdfWithMarks(PDFLib, bytes, fileHash, state, { legend, marker })` of 0.17: count dots at the screen's size on paper whatever the sheet size
+/// (countmarker.js `markerPdfRadius`), smaller on a page whose dots would touch (`pageMarkerRadius`). `marker` is a key of `MARKER_SIZES` (`None`: medium).
+pub fn pdf_with_marks_017(bytes: &[u8], file_hash: &str, state: &Value, legend: bool, marker: Option<&str>) -> Result<Marked, String> {
+    marked(bytes, file_hash, state, legend, Some(marker.unwrap_or("")))
+}
+fn marked(bytes: &[u8], file_hash: &str, state: &Value, legend: bool, dots: Option<&str>) -> Result<Marked, String> {
     let tr = read_trailer(bytes)?;
     if tr.encrypted {
         return Err(t("pdf.err.encrypted"));
@@ -487,6 +495,17 @@ pub fn pdf_with_marks(bytes: &[u8], file_hash: &str, state: &Value, legend: bool
         let pd = page.raw();
         let bx = crop_box(&pdf, pd);
         let lw = cc_m3d::js::max(0.75, cc_m3d::js::min(bx[2], bx[3]) / 600.0);
+        // count dots: the screen's size on paper, whatever the sheet size; smaller on a page whose dots would touch (countmarker.js)
+        let dot_r = dots.map(|k| {
+            let uu = pd.get::<Number>(b"UserUnit".as_slice()).map_or(1.0, |n| n.as_f64());
+            let uu = if uu == 0.0 || uu.is_nan() { 1.0 } else { uu };
+            let at: Vec<[f64; 2]> = marks
+                .iter()
+                .filter(|m| jv::str(m.get("kind")) == Some("count"))
+                .filter_map(|m| model::pts_of(m.get("pts")).first().map(|q| [q.x, q.y]))
+                .collect();
+            cc_takeoff::countmarker::page_marker_radius(k, &at, uu)
+        });
         let mut cv = Canvas::new();
         let fill = w.add(&PO::dict(vec![("Type", PO::name("ExtGState")), ("ca", PO::Num(0.22)), ("CA", PO::Num(1.0))]));
         let dotg = w.add(&PO::dict(vec![("Type", PO::name("ExtGState")), ("ca", PO::Num(0.85)), ("CA", PO::Num(1.0))]));
@@ -537,7 +556,7 @@ pub fn pdf_with_marks(bytes: &[u8], file_hash: &str, state: &Value, legend: bool
                     cv.c.op("S", &[]);
                 }
                 _ => {
-                    let r = lw * 3.5;
+                    let r = dot_r.unwrap_or(lw * 3.5);
                     let k = 0.5523 * r;
                     let p0 = pts.first().copied().unwrap_or_default();
                     cv.c.op("q", &[]);

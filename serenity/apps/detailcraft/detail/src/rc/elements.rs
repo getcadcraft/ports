@@ -18,12 +18,14 @@ use crate::js::{cos, hypot3, max, min, num, round, sin, slice16, trim};
 use crate::rc::anchorage::{ACI, EC2};
 use serde_json::{Map, Value, json};
 
+/// Center spacing of a beam rule that is missing its own (mm).
+pub const BEAM_SPACING: f64 = 150.0;
 /// `KINDS`.
 pub const KINDS: [&str; 4] = ["beam", "column", "slab", "wall"];
 
 /// `SETTINGS_DEFAULTS`.
 pub fn settings_defaults() -> Value {
-    json!({ "code": "aci", "fc": 28, "fy": 420, "lambda": 1, "coating": "none", "exposure": "interior", "stock": 12000, "lapClass": "B", "colLap": "compression", "gammaC": 1.5, "gammaS": 1.15, "alphaCt": 1.0 })
+    json!({ "code": "aci", "fc": 28, "fy": 420, "lambda": 1, "coating": "none", "exposure": "interior", "stock": 12000, "lapClear": 5, "lapArc": 20, "lapClass": "B", "colLap": "compression", "gammaC": 1.5, "gammaS": 1.15, "alphaCt": 1.0 })
 }
 
 /// `DEFAULTS`: the starting section and bar layout of each element kind.
@@ -141,6 +143,8 @@ pub fn clean_settings(s: Option<&Value>) -> Value {
         ("fy", 200.0, 700.0),
         ("lambda", 0.75, 1.0),
         ("stock", 3000.0, 24000.0),
+        ("lapClear", 0.0, 20.0),
+        ("lapArc", 3.0, 1000.0),
         ("gammaC", 1.0, 2.0),
         ("gammaS", 1.0, 1.5),
         ("alphaCt", 0.8, 1.0),
@@ -184,11 +188,31 @@ fn bar_spec(x: Option<&Value>, has_bar: &dyn Fn(&str) -> bool, keys: &[(&str, f6
         let v = if matches!(*k, "n" | "nw" | "nd") { round(v) } else { v };
         o.insert((*k).to_string(), json!(v));
     }
-    if keys.iter().any(|(k, _, _)| *k == "s") {
-        let rule = crate::rc::setout::clean_rule(xo.and_then(|o| o.get("rule")).unwrap_or(&Value::Null));
-        if let Some(r) = rule {
-            o.insert("rule".into(), crate::rc::setout::rule_value(r));
+    let rule_in = xo.and_then(|o| o.get("rule")).unwrap_or(&Value::Null);
+    let mut rule = if keys.iter().any(|(k, _, _)| *k == "s") { crate::rc::setout::clean_rule(rule_in) } else { None };
+    // beam main bars: smallest clear gap (MW.631), largest spacing and number at a spacing
+    if rule.is_none() && keys.len() == 1 && keys[0].0 == "n" && keys[0].1 == 2.0 {
+        // `max` is written here: a beam with no rule means the typed number
+        let q = if rule_in.get("k").and_then(Value::as_str) == Some("max") {
+            Some(crate::rc::setout::Rule::Max)
+        } else {
+            crate::rc::setout::clean_rule(rule_in)
+        };
+        if let Some(q) = q
+            && !matches!(q, crate::rc::setout::Rule::Fixed(_))
+        {
+            rule = Some(q);
         }
+        if let Some(r) = rule
+            && !matches!(r, crate::rc::setout::Rule::Clear(_))
+        {
+            // saved only with these two rules
+            let sv = numr(Some(nn(xo.and_then(|o| o.get("s")), &json!(BEAM_SPACING))), 10.0, 2000.0)?;
+            o.insert("s".into(), json!(sv));
+        }
+    }
+    if let Some(r) = rule {
+        o.insert("rule".into(), crate::rc::setout::rule_value(r));
     }
     Some(Value::Object(o))
 }
@@ -356,6 +380,20 @@ pub fn clean_element(e: &Value, has_bar: &dyn Fn(&str) -> bool) -> Value {
             out.insert("ties".into(), ties);
             out.insert("top".into(), json!(top));
             out.insert("lap".into(), json!(lap));
+            // written only when turned on, so older files read and write as before
+            if let Some(ct) = crate::rc::crossties::clean_cross_ties(
+                e.get("crossTies").unwrap_or(&Value::Null),
+                fv(&out["long"], "nw"),
+                fv(&out["long"], "nd"),
+            ) {
+                out.insert(
+                    "crossTies".into(),
+                    match ct {
+                        crate::rc::crossties::CrossTies::Auto => json!({ "mode": "auto" }),
+                        crate::rc::crossties::CrossTies::Hand { w, d } => json!({ "mode": "hand", "w": w, "d": d }),
+                    },
+                );
+            }
         }
         "slab" => {
             let x = numr(e.get("x"), -1e7, 1e7);
@@ -512,11 +550,17 @@ pub fn clean_element(e: &Value, has_bar: &dyn Fn(&str) -> bool) -> Value {
             }
         }
     }
-    let lp = crate::rc::laps::clean_lap_plan(e.get("lapPlan").unwrap_or(&Value::Null));
+    let mut lp = crate::rc::laps::clean_lap_plan(e.get("lapPlan").unwrap_or(&Value::Null));
+    let by = lp.get("by").is_some_and(|b| !b.is_null());
+    if by {
+        prune_lap_bars(&Value::Object(out.clone()), &mut lp);
+    }
     let default_plan = lp.get("mode").and_then(Value::as_str) == Some("equal")
         && lp.get("at").and_then(Value::as_array).is_none_or(Vec::is_empty)
         && lp.get("free").and_then(Value::as_array).is_none_or(Vec::is_empty)
-        && lp.get("draw").and_then(Value::as_str) == Some("side");
+        && lp.get("draw").and_then(Value::as_str) == Some("side")
+        && lp.get("by").is_none_or(Value::is_null);
+    // MW.501: kept only when it differs from equal steps drawn side by side, so older files read and write as before
     if !default_plan {
         out.insert("lapPlan".into(), lp);
     }
@@ -560,25 +604,32 @@ fn by_rule(rule: Option<&Value>, length: f64, sp: f64, db: f64, mn: f64, where_:
     crate::rc::setout::set_out(None, length, sp, db, mn)
 }
 
+/// `endSteps(zl, es)`: steps of es that cover an end zone of length zl: the last one stands at its end or past it.
+pub fn end_steps(zl: f64, es: f64) -> f64 {
+    max(1.0, (zl / es - 1e-9).ceil())
+}
+
 fn stations_by_rule(x0: f64, x1: f64, zl: f64, es: f64, s: f64, rules: &Value, db: f64, mut issues: Option<&mut Vec<Value>>) -> Vec<f64> {
     let span = x1 - x0;
     if span <= 2.0 * zl {
         let r = by_rule(rules.get("ends"), span, es, db, 2.0, "ends", &mut issues);
         return pos_of(&r).iter().map(|p| x0 + p).collect();
     }
-    let ep: Vec<f64> = if rules.get("ends").is_some_and(|v| crate::js::truthy(Some(v))) {
+    let ends_ruled = rules.get("ends").is_some_and(|v| crate::js::truthy(Some(v)));
+    let ep: Vec<f64> = if ends_ruled {
         let r = by_rule(rules.get("ends"), zl, es, db, 1.0, "ends", &mut issues);
         pos_of(&r)
     } else {
-        let ne = max(1.0, (zl / es + 1e-9).floor());
-        let mut v = Vec::new();
-        let mut i = 0.0;
-        while i <= ne {
-            v.push(i * es);
-            i += 1.0;
-        }
-        v
+        // no end rule: the usual steps
+        (0..=(end_steps(zl, es) as usize)).map(|i| i as f64 * es).collect()
     };
+    // a gap between the zones under this has no two stirrups on one another
+    let least = if ends_ruled { min(es, db + 25.0) } else { es };
+    let last = ep.last().copied().unwrap_or(f64::NAN);
+    if 2.0 * last + least >= span - 1e-6 {
+        let n = max(2.0, (span / es - 1e-9).ceil() + 1.0);
+        return spread(x0, x1, n);
+    }
     let a: Vec<f64> = ep.iter().map(|p| x0 + p).collect();
     let b: Vec<f64> = ep.iter().map(|p| x1 - p).collect();
     let m0 = a.last().copied().unwrap_or(x0);
@@ -587,14 +638,12 @@ fn stations_by_rule(x0: f64, x1: f64, zl: f64, es: f64, s: f64, rules: &Value, d
     let mut mid = Vec::new();
     if rules.get("mid").is_some_and(|v| crate::js::truthy(Some(v))) {
         let r = by_rule(rules.get("mid"), gap, s, db, 2.0, "middle", &mut issues);
-        let pos = pos_of(&r);
-        let n = r.get("n").and_then(Value::as_f64).unwrap_or(0.0);
-        let mut i = 1.0;
-        while i < n - 1.0 {
-            if let Some(p) = pos.get(i as usize) {
+        // a place on the end zones' first or last stirrup is that one
+        let on = max(db, 1e-6);
+        for p in pos_of(&r) {
+            if p >= on && p <= gap - on {
                 mid.push(m0 + p);
             }
-            i += 1.0;
         }
     } else {
         let nm = (gap / s - 1e-9).ceil();
@@ -627,7 +676,12 @@ pub fn stations(x0: f64, x1: f64, zl: f64, es: f64, s: f64, rules: Option<&Value
         let n = max(2.0, (span / es - 1e-9).ceil() + 1.0);
         return spread(x0, x1, n);
     }
-    let n_end = max(1.0, (zl / es + 1e-9).floor());
+    let n_end = end_steps(zl, es);
+    // the two end zones meet, or leave less than one step
+    if (2.0 * n_end + 1.0) * es >= span - 1e-6 {
+        let n = max(2.0, (span / es - 1e-9).ceil() + 1.0);
+        return spread(x0, x1, n);
+    }
     let mut a = Vec::new();
     let mut b = Vec::new();
     let mut i = 0.0;
@@ -801,6 +855,24 @@ fn arr3(v: &Value) -> [f64; 3] {
     [g(0), g(1), g(2)]
 }
 
+/// `bodyOf(el, placed)`: the body with a placed detail's solids (and, for a dapped beam, its profile) merged over the box; the box
+/// stays for callers that want the box (MW.1506).
+pub fn body_of_placed(el: &Value, placed: Option<&Value>) -> Value {
+    let mut b = body_of(el);
+    let kind = el.get("kind").and_then(Value::as_str);
+    if let (Some(p), true) = (placed, kind == Some("beam") || kind == Some("column")) {
+        let f = if kind == Some("beam") { beam_frame(el) } else { column_frame(el) };
+        if let (Some(more), Some(bo)) = (crate::rc::placed::placed_body(el, p, &f), b.as_object_mut()) {
+            if let Some(mo) = more.as_object() {
+                for (k, v) in mo {
+                    bo.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+    b
+}
+
 /// `bodyOf(el)`: the concrete body — a box (o = a corner, ex, ey, ez, size) and, for slabs and walls, the openings in
 /// panel coordinates.
 pub fn body_of(el: &Value) -> Value {
@@ -846,54 +918,106 @@ fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-struct Collector {
-    keys: Vec<String>,
-    list: Vec<Value>,
+fn empty_res(body: &Value) -> Value {
+    json!({ "groups": [], "laps": [], "anchors": [], "body": body, "info": {}, "marks": [], "lapIssues": [] })
 }
-impl Collector {
-    fn new() -> Collector {
-        Collector { keys: Vec::new(), list: Vec::new() }
-    }
-    fn add(&mut self, role: &str, b: &crate::rebar::Bar, shape: &str, pts: &[[f64; 3]], rc: f64, meta: Option<(&str, Value)>) {
-        let dims = crate::rc::bars::out_dims_016(shape, pts, b, rc);
-        let length = crate::rc::bars::cut_length(shape, pts, b, rc);
-        let mut parts: Vec<String> = vec![role.to_string(), b.name.clone(), shape.to_string()];
-        if let Some(o) = dims.as_object() {
-            for v in o.values() {
-                parts.push(istr(v.as_f64().unwrap_or(f64::NAN)));
-            }
-        }
-        parts.push(istr(length));
-        let key = parts.join("|");
-        if let Some(i) = self.keys.iter().position(|k| *k == key) {
-            if let Some(g) = self.list.get_mut(i).and_then(Value::as_object_mut) {
-                if let Some(polys) = g.get_mut("polys").and_then(Value::as_array_mut) {
-                    polys.push(json!(pts));
-                }
-                let c = g.get("count").and_then(Value::as_f64).unwrap_or(0.0) + 1.0;
-                g.insert("count".into(), json!(c));
-            }
-            return;
-        }
-        let mut m = Map::new();
-        m.insert("role".into(), json!(role));
-        m.insert("bar".into(), json!(b.name));
-        m.insert("shape".into(), json!(shape));
-        m.insert("dims".into(), dims);
-        m.insert("length".into(), json!(length));
-        m.insert("rc".into(), json!(rc));
-        m.insert("polys".into(), json!([pts]));
-        m.insert("count".into(), json!(1));
-        if let Some((k, v)) = meta {
-            m.insert(k.to_string(), v);
-        }
-        self.keys.push(key);
-        self.list.push(Value::Object(m));
+
+/// `castAbove(settings, below, h)`: a horizontal bar with `below` mm of concrete cast under it in a member `h` mm high: ACI 318-19
+/// 25.4.2.5 (psi-t, more than 300 mm) or EN 1992-1-1 Figure 8.2 (poor bond: past the lowest 250 mm; in members over 600 mm, the top
+/// 300 mm).
+pub fn cast_above(settings: &Value, below: f64, h: f64) -> bool {
+    if settings.get("code").and_then(Value::as_str) == Some("ec2") {
+        if h > 600.0 { h - below < 300.0 } else { h > 250.0 && below > 250.0 }
+    } else {
+        below > 300.0
     }
 }
 
-fn empty_res(body: &Value) -> Value {
-    json!({ "groups": [], "laps": [], "anchors": [], "body": body, "info": {}, "marks": [], "lapIssues": [] })
+/// Where the bars of a beam layer stand across the width (`beamLayerBars`).
+#[derive(Clone, Debug)]
+pub struct BeamLayer {
+    pub ys: Vec<f64>,
+    /// only when the bars do not fill the width
+    pub pitch: Option<f64>,
+    /// the rule's refusal (`{ ok: false, code, vars }`); a refused rule keeps the typed count
+    pub refused: Option<Value>,
+    pub y_max: f64,
+}
+/// `beamLayerBars(el, spec, stDb, db)` (MW.631: the count follows the width inside cover and stirrups, bar diameter counted).
+pub fn beam_layer_bars(el: &Value, spec: &Value, st_db: f64, db: f64) -> BeamLayer {
+    let y_max = fv(el, "w") / 2.0 - fv(el, "cover") - st_db - db / 2.0;
+    let mut ys = spread(-y_max, y_max, fv(spec, "n"));
+    let mut pitch = None;
+    let mut refused = None;
+    if let Some(rule) = spec.get("rule").filter(|r| crate::js::truthy(Some(r))) {
+        let s = spec.get("s").and_then(Value::as_f64).unwrap_or(f64::NAN);
+        let r = crate::rc::setout::set_out(Some(rule), 2.0 * y_max, s, db, 2.0);
+        if r.get("ok").and_then(Value::as_bool) != Some(true) {
+            refused = Some(r);
+        } else {
+            let pos = pos_of(&r);
+            if rule.get("k").and_then(Value::as_str) == Some("nAt") {
+                let (n, sp) = (fv(&r, "n"), fv(&r, "spacing"));
+                pitch = Some(sp);
+                ys = pos.iter().map(|p| p - (n - 1.0) * sp / 2.0).collect();
+            } else {
+                ys = pos.iter().map(|p| -y_max + p).collect();
+            }
+        }
+    }
+    BeamLayer { ys, pitch, refused, y_max }
+}
+
+/// `pruneLapBars(el, lp, bars)` (MW.1410): a beam's own places for bars that the layer no longer has are dropped and remembered in
+/// `gone`; other kinds keep one list.
+pub fn prune_lap_bars(el: &Value, lp: &mut Value) {
+    if el.get("kind").and_then(Value::as_str) != Some("beam") {
+        if let Some(o) = lp.as_object_mut() {
+            o.remove("by");
+        }
+        return;
+    }
+    let Some(st) = crate::rc::loose::bar_of(el["stir"]["bar"].as_str().unwrap_or("")) else { return };
+    for role in ["top", "bot"] {
+        let Some(key) = crate::rc::laps::layer_key(role) else { continue };
+        let Some(b) = lp.get_mut("by").and_then(|by| by.get_mut(key)).and_then(Value::as_object_mut) else { continue };
+        let spec = &el[role];
+        let Some(sb) = crate::rc::loose::bar_of(spec["bar"].as_str().unwrap_or("")) else { continue };
+        let n = beam_layer_bars(el, spec, st.db, sb.db).ys.len() as f64;
+        let mut gone: Vec<f64> =
+            b.get("gone").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_f64).filter(|i| *i >= n).collect();
+        if let Some(bars) = b.get_mut("bars").and_then(Value::as_object_mut) {
+            let keys: Vec<String> = bars.keys().cloned().collect();
+            for k in keys {
+                let kn = crate::js::str_to_number(&k);
+                if kn >= n {
+                    gone.push(kn);
+                    bars.remove(&k);
+                }
+            }
+            if bars.is_empty() {
+                b.remove("bars");
+            }
+        }
+        gone.sort_by(f64::total_cmp);
+        gone.dedup();
+        if gone.is_empty() {
+            b.remove("gone");
+        } else {
+            b.insert("gone".into(), json!(gone));
+        }
+        if !b.contains_key("at")
+            && !b.contains_key("bars")
+            && !b.contains_key("gone")
+            && let Some(by) = lp.get_mut("by").and_then(Value::as_object_mut)
+        {
+            by.remove(key);
+        }
+    }
+    let empty = lp.get("by").and_then(Value::as_object).is_some_and(serde_json::Map::is_empty);
+    if empty && let Some(o) = lp.as_object_mut() {
+        o.remove("by");
+    }
 }
 
 fn column_at(p: [f64; 3], elements: &[Value]) -> Option<Value> {
@@ -962,7 +1086,7 @@ fn lap_base(role: &str, bar: &str, req: &Value, provided: f64, auto: bool, kind:
     Value::Object(m)
 }
 
-fn note_lap(laps: &mut Vec<Value>, base: &Value, c: f64) {
+fn note_lap(laps: &mut Vec<Value>, base: &Value, c: f64, index: usize) {
     let role = base["role"].as_str().unwrap_or("");
     let bar = base["bar"].as_str().unwrap_or("");
     let pos = laps.iter().position(|l| {
@@ -971,15 +1095,20 @@ fn note_lap(laps: &mut Vec<Value>, base: &Value, c: f64) {
             && !crate::js::truthy(l.get("above"))
             && (l["at"].as_f64().unwrap_or(0.0) - c).abs() < 0.5
     });
+    // MW.1410: `bars` = which bars of the group lap here
     if let Some(i) = pos {
         if let Some(f) = laps.get_mut(i).and_then(Value::as_object_mut) {
             let n = f.get("n").and_then(Value::as_f64).unwrap_or(0.0) + 1.0;
             f.insert("n".into(), json!(n));
+            if let Some(b) = f.get_mut("bars").and_then(Value::as_array_mut) {
+                b.push(json!(index));
+            }
         }
     } else {
         let mut o = base.as_object().cloned().unwrap_or_default();
         o.insert("at".into(), json!(r1x(c)));
         o.insert("n".into(), json!(1));
+        o.insert("bars".into(), json!([index]));
         laps.push(Value::Object(o));
     }
 }
@@ -1030,11 +1159,19 @@ fn plan_of(el: &Value) -> Value {
 /// `elementBars(el, ctx)`: every bar of the element, placed — the bar groups (with their polylines), the laps, the
 /// anchorages, the concrete body, the lap marks, the set-out issues and the info the checks read.
 pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
+    element_bars_placed(el, ctx, None)
+}
+
+/// `elementBars(el, ctx)` for a member that has a placed detail (MW.1506: `ctx.placed.get(el.id)`, a record
+/// `{ daps: [{ end, rec }], corbels: [{ face, z, rec }] }`, already passed through `placed::hosted`): the bottom bars and stirrups of a
+/// dapped beam stop at the dap's full-depth face, the detail's own bars are added and the body carries its solids. A bar the detail
+/// names that the bar table does not know is where the JS throws: the detail's bars are left out and `info.placedError` names it.
+pub fn element_bars_placed(el: &Value, ctx: &Ctx, placed: Option<&Value>) -> Value {
     let s = ctx.settings;
     let code = s.get("code").and_then(Value::as_str).unwrap_or("aci");
     let aci = code != "ec2";
     let stock = fv(s, "stock");
-    let body = body_of(el);
+    let body = body_of_placed(el, placed);
     if el.get("bars").and_then(Value::as_str) == Some("imported") {
         return json!({ "groups": [], "laps": [], "anchors": [], "body": body, "info": { "imported": true }, "marks": [], "lapIssues": [] });
     }
@@ -1042,7 +1179,7 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
     let lp = plan_of(el);
     let side_by_side = lp.get("draw").and_then(Value::as_str) == Some("side");
     let draw = lp.get("draw").and_then(Value::as_str).unwrap_or("none").to_string();
-    let mut c = Collector::new();
+    let mut c = crate::rc::placed::Collector::new();
     let mut laps: Vec<Value> = Vec::new();
     let mut anchors: Vec<Value> = Vec::new();
     let mut info = Map::new();
@@ -1084,40 +1221,109 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
             }
         }
         info.insert("supports".into(), Value::Array(sup_info.clone()));
+        info.insert("ex".into(), j3(ex));
         let (near0, far0) = (fv(&sup_info[0], "near"), fv(&sup_info[0], "far"));
         let (near1, far1) = (fv(&sup_info[1], "near"), fv(&sup_info[1], "far"));
+        // bar ends (outside of a hook leg), inside the stirrups' cover line
         let (x0, x1) = (far0 + cv + st.db, far1 - cv - st.db);
+        // MW.1506: bottom bars and stirrups stop at a dap's full-depth face
+        let dl = match placed {
+            Some(p) => crate::rc::placed::dap_limits(el, p, l, cv, st.db),
+            None => [None, None],
+        };
         let zc_bot = -h + cv + st.db + bb.db / 2.0;
         let zc_top = -cv - st.db - tb.db / 2.0;
         for (role, spec, zc, hook_dir) in [("bot", el["bot"].clone(), zc_bot, 1.0), ("top", el["top"].clone(), zc_top, -1.0)] {
             let Some(b) = crate::rc::loose::bar_of(spec["bar"].as_str().unwrap_or("")) else { continue };
-            let n = fv(&spec, "n");
-            let y_max = w / 2.0 - cv - st.db - b.db / 2.0;
-            let ys = spread(-y_max, y_max, n);
-            let top_bar = role == "top" && h - (cv + st.db + b.db / 2.0) > 300.0;
-            let clear = if n > 1.0 { (2.0 * y_max) / (n - 1.0) - b.db } else { f64::INFINITY };
+            let (lx0, lx1) =
+                if role == "bot" { (dl[0].map_or(x0, |d| max(x0, d.x)), dl[1].map_or(x1, |d| min(x1, d.x))) } else { (x0, x1) };
+            let bl = beam_layer_bars(el, &spec, st.db, b.db);
+            if let Some(r) = &bl.refused {
+                let mut vars = r.get("vars").cloned().unwrap_or(json!({}));
+                if let Some(len) = vars.get("length").and_then(Value::as_f64) {
+                    vars["length"] = json!(r1x(len));
+                }
+                set_issues
+                    .push(json!({ "where": role, "code": r.get("code").cloned().unwrap_or(Value::Null), "vars": vars, "beam": true }));
+            }
+            let ys = bl.ys.clone();
+            let n_use = ys.len();
+            let spacing = if n_use > 1 { bl.pitch.unwrap_or((2.0 * bl.y_max) / (n_use as f64 - 1.0)) } else { 0.0 };
+            let top_bar = role == "top" && cast_above(s, h - (cv + st.db + b.db / 2.0), h);
+            let clear = if n_use > 1 { spacing - b.db } else { f64::INFINITY };
             let o = code_opts(s, Some(&json!({ "top": top_bar, "cover": cv + st.db, "clear": clear, "confined": true })));
-            let share = crate::rc::laps::lap_share(&lp, n);
-            let mut o_lap = o.clone();
-            o_lap["lapPct"] = json!(share);
-            let lap_req = with_share(&crate::rc::anchorage::lap(b.db, &o_lap), share, aci);
+            let share = crate::rc::laps::lap_share(&lp, n_use as f64);
+            let lap_at = |pct: f64| {
+                let mut ol = o.clone();
+                ol["lapPct"] = json!(pct);
+                with_share(&crate::rc::anchorage::lap(b.db, &ol), pct, aci)
+            };
+            let lap_req = lap_at(share);
             let lap_el = el["lap"].get(role).and_then(Value::as_f64).unwrap_or(0.0);
-            let lap_use = if lap_el > 0.0 { lap_el } else { crate::rc::anchorage::round_up(fv(&lap_req, "value"), 25.0) };
+            let use_of = |req: &Value| if lap_el > 0.0 { lap_el } else { crate::rc::anchorage::round_up(fv(req, "value"), 25.0) };
+            let lap_use = use_of(&lap_req);
             let hk = el["ends"].get(role).and_then(Value::as_str) == Some("hook");
             let room = h - 2.0 * cv - 2.0 * st.db - b.db;
             let leg_v = if hk { min(hook_leg_out(&b), room) - b.db / 2.0 } else { 0.0 };
             let rc_b = crate::rc::bars::bend(&b, "main").rc;
             let hk_len = if hk { leg_v + b.db / 2.0 } else { 0.0 };
-            let runs: Vec<Value> = ys
-                .iter()
-                .enumerate()
-                .map(|(bi, _)| {
+            let mut runs: Vec<Value> = (0..n_use)
+                .map(|bi| {
                     crate::rc::laps::plan_run(&json!({
-                        "x0": x0, "x1": x1, "stock": stock, "lapL": lap_use, "h0": hk_len, "h1": hk_len,
-                        "plan": &lp, "index": bi as f64, "n": ys.len() as f64, "role": role
+                        "x0": lx0, "x1": lx1, "stock": stock, "lapL": lap_use, "h0": hk_len, "h1": hk_len,
+                        "plan": &lp, "index": bi as f64, "n": n_use as f64, "role": role
                     }))
                 })
                 .collect();
+            // MW.1410: where bars of this layer have places of their own (or all lap at typed places), each lap's length follows the
+            // share lapped there
+            let counted = lp.get("mode").and_then(Value::as_str) == Some("at")
+                || crate::rc::laps::layer_key(role)
+                    .is_some_and(|k| lp.get("by").and_then(|by| by.get(k)).is_some_and(|v| crate::js::truthy(Some(v))));
+            let centres: Vec<Vec<f64>> = runs.iter().map(centres_of).collect();
+            let mut shares: Vec<(f64, Value, f64)> = Vec::new(); // share -> { req, use }
+            let mut per_bar: Vec<Vec<(Value, f64, f64)>> = Vec::new();
+            for list in &centres {
+                let mut row = Vec::new();
+                for &cx in list {
+                    if counted {
+                        let pct = r1x(crate::rc::laps::lap_share_at(cx, &centres, lap_use));
+                        if !shares.iter().any(|(p, _, _)| *p == pct) {
+                            let req = lap_at(pct);
+                            let u = use_of(&req);
+                            shares.push((pct, req, u));
+                        }
+                        let q = shares.iter().find(|(p, _, _)| *p == pct);
+                        if let Some((p, req, u)) = q {
+                            row.push((req.clone(), *u, *p));
+                        }
+                    } else {
+                        row.push((lap_req.clone(), lap_use, share));
+                    }
+                }
+                per_bar.push(row);
+            }
+            if counted {
+                for (bi, r) in runs.iter_mut().enumerate() {
+                    if centres[bi].is_empty() {
+                        continue;
+                    }
+                    let lens: Vec<f64> = per_bar[bi].iter().map(|q| q.1).collect();
+                    let pcs = crate::rc::laps::run_pieces(lx0, lx1, &centres[bi], &lens);
+                    let mut iss: Vec<Value> =
+                        issues_of(r).into_iter().filter(|q| q.get("code").and_then(Value::as_str) != Some("lap-long")).collect();
+                    for p in &pcs {
+                        let len = fv(p, "e") - fv(p, "s")
+                            + if p.get("first").and_then(Value::as_bool) == Some(true) { hk_len } else { 0.0 }
+                            + if p.get("last").and_then(Value::as_bool) == Some(true) { hk_len } else { 0.0 };
+                        if len > stock + 1e-6 {
+                            iss.push(json!({ "code": "lap-long", "at": r1x(fv(p, "e")), "len": r1x(len), "stock": stock }));
+                        }
+                    }
+                    r["pieces"] = Value::Array(pcs);
+                    r["issues"] = Value::Array(iss);
+                }
+            }
             for r in &runs {
                 note_issues(&mut lap_issues, &issues_of(r), role);
             }
@@ -1130,21 +1336,23 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
                     let first = pc.get("first").and_then(Value::as_bool) == Some(true);
                     let last = pc.get("last").and_then(Value::as_bool) == Some(true);
                     let shape = if hk && (first || last) { if first && last { "U" } else { "L" } } else { "S" };
-                    let y_or = if y == 0.0 || y.is_nan() { 1.0 } else { y };
-                    let yy = y + if side_by_side && (k % 2) == 1 { -crate::js::sign(y_or) * b.db } else { 0.0 };
+                    // a lapped piece lies against the one it laps, toward the beam's middle: beside it there may be another bar, or
+                    // the stirrup
+                    let zz = zc + if side_by_side && (k % 2) == 1 { hook_dir * b.db } else { 0.0 };
+                    let leg = min(leg_v + (zz - zc).abs(), room - b.db / 2.0);
                     let (ps, pe) = (fv(pc, "s"), fv(pc, "e"));
                     let mut pts: Vec<[f64; 3]> = Vec::new();
                     if hk && first {
-                        pts.push(p3(ps + b.db / 2.0, yy, zc + hook_dir * leg_v));
-                        pts.push(p3(ps + b.db / 2.0, yy, zc));
+                        pts.push(p3(ps + b.db / 2.0, y, zc + hook_dir * leg));
+                        pts.push(p3(ps + b.db / 2.0, y, zz));
                     } else {
-                        pts.push(p3(ps, yy, zc));
+                        pts.push(p3(ps, y, zz));
                     }
                     if hk && last {
-                        pts.push(p3(pe - b.db / 2.0, yy, zc));
-                        pts.push(p3(pe - b.db / 2.0, yy, zc + hook_dir * leg_v));
+                        pts.push(p3(pe - b.db / 2.0, y, zz));
+                        pts.push(p3(pe - b.db / 2.0, y, zc + hook_dir * leg));
                     } else {
-                        pts.push(p3(pe, yy, zc));
+                        pts.push(p3(pe, y, zz));
                     }
                     if shape == "L" && first {
                         pts.reverse();
@@ -1153,19 +1361,28 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
                 }
             }
             for (bi, &y) in ys.iter().enumerate() {
-                let base = lap_base(role, &bar_name, &lap_req, lap_use, !(lap_el > 0.0), "tension", Some(share));
-                for cx in runs.get(bi).map(centres_of).unwrap_or_default() {
-                    note_lap(&mut laps, &base, cx);
+                for (j, &cx) in centres[bi].iter().enumerate() {
+                    let Some((req, u, sh)) = per_bar.get(bi).and_then(|r| r.get(j)) else { continue };
+                    let base = lap_base(role, &bar_name, req, *u, !(lap_el > 0.0), "tension", Some(*sh));
+                    note_lap(&mut laps, &base, cx, bi);
                     if !side_by_side {
-                        let a = p3(cx - lap_use / 2.0, y, zc);
-                        let b2 = p3(cx + lap_use / 2.0, y, zc);
+                        let a = p3(cx - u / 2.0, y, zc);
+                        let b2 = p3(cx + u / 2.0, y, zc);
                         marks.extend(crate::rc::laps::lap_marks(&draw, a, b2, ey, 1.5 * b.db));
                     }
                 }
             }
+            // anchorage into each support
             for i in [0usize, 1] {
                 let sup = &sup_info[i];
-                let req = if hk { crate::rc::anchorage::hook_develop(b.db, &o) } else { crate::rc::anchorage::develop(b.db, &o) };
+                let req = if hk {
+                    let mut oh = o.clone();
+                    oh["spacing"] = json!(if n_use > 1 { spacing } else { 0.0 });
+                    oh["sideCover"] = json!(cv + st.db);
+                    crate::rc::anchorage::hook_develop(b.db, &oh)
+                } else {
+                    crate::rc::anchorage::develop(b.db, &o)
+                };
                 let slen = fv(sup, "len");
                 let avail = if slen > 0.0 { json!(slen - cv - st.db) } else { Value::Null };
                 anchors.push(json!({
@@ -1174,7 +1391,13 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
                     "legShort": hk && hook_leg_out(&b) > room + 1e-6
                 }));
             }
-            info.insert(role.to_string(), json!({ "ys": ys, "z": zc, "clear": clear, "bar": spec["bar"] }));
+            info.insert(
+                role.to_string(),
+                json!({
+                    "ys": ys, "z": zc, "clear": clear, "bar": spec["bar"], "n": n_use, "spacing": spacing, "x0": lx0, "x1": lx1,
+                    "lapL": lap_use, "o": j3(p3(0.0, 0.0, zc)), "across": j3(ey), "centres": centres
+                }),
+            );
         }
         if fv(&el["skin"], "n") > 0.0 {
             if let Some(sb) = crate::rc::loose::bar_of(el["skin"]["bar"].as_str().unwrap_or("")) {
@@ -1182,26 +1405,65 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
                 let all = spread(-h + cv + st.db + bb.db, -cv - st.db - tb.db, fv(&el["skin"], "n") + 2.0);
                 let zs: Vec<f64> = if all.len() > 2 { all[1..all.len() - 1].to_vec() } else { Vec::new() };
                 let rc_b = crate::rc::bars::bend(&sb, "main").rc;
+                let zl = zs.last().copied().unwrap_or(f64::NAN);
+                let skin_clear = if zs.len() > 1 { zs[1] - zs[0] - sb.db } else { f64::INFINITY };
+                let so = code_opts(
+                    s,
+                    Some(&json!({ "cover": cv + st.db, "clear": skin_clear, "confined": true, "top": cast_above(s, h + zl, h) })),
+                );
+                let mut so100 = so.clone();
+                so100["lapPct"] = json!(100);
+                let req = crate::rc::anchorage::lap(sb.db, &so100);
+                let lap_use = crate::rc::anchorage::round_up(fv(&req, "value"), 25.0);
+                let skin_bar = el["skin"]["bar"].as_str().unwrap_or("").to_string();
+                let mut skin_no = 0usize;
                 for &z in &zs {
                     for yy in [-y, y] {
-                        c.add("skin", &sb, "S", &[p3(x0, yy, z), p3(x1, yy, z)], rc_b, None);
+                        // MW.1506: clear of a nib
+                        let s0 = match dl[0] {
+                            Some(d) if z < -d.dn + cv => max(x0, d.x),
+                            _ => x0,
+                        };
+                        let s1 = match dl[1] {
+                            Some(d) if z < -d.dn + cv => min(x1, d.x),
+                            _ => x1,
+                        };
+                        // longer than the stock bar: in pieces, lapped, as the main bars
+                        let run = crate::rc::laps::plan_run(&json!({
+                            "x0": s0, "x1": s1, "stock": stock, "lapL": lap_use, "plan": &lp, "role": "skin"
+                        }));
+                        note_issues(&mut lap_issues, &issues_of(&run), "skin");
+                        for (k, pc) in pieces_of(&run).iter().enumerate() {
+                            let q = yy - if side_by_side && (k % 2) == 1 { crate::js::sign(yy) * sb.db } else { 0.0 };
+                            c.add("skin", &sb, "S", &[p3(fv(pc, "s"), q, z), p3(fv(pc, "e"), q, z)], rc_b, Some(("piece", json!(k))));
+                        }
+                        for cx in centres_of(&run) {
+                            let base = lap_base("skin", &skin_bar, &req, lap_use, true, "tension", Some(100.0));
+                            note_lap(&mut laps, &base, cx, skin_no);
+                        }
+                        skin_no += 1;
                     }
                 }
                 info.insert("skin".into(), json!({ "zs": zs }));
             }
         }
         let rc_s = crate::rc::bars::bend(&st, "tie").rc;
-        let tail = crate::rc::bars::hook_tail(&st, fv(&el["stir"], "hook"), code, "tie");
+        let st_hook = fv(&el["stir"], "hook");
+        let tail = crate::rc::bars::hook_tail(&st, st_hook, code, "tie");
         let wc = w - 2.0 * cv - st.db;
         let hc = h - 2.0 * cv - st.db;
         let first = fv(&el["stir"], "first");
         let rules = json!({ "ends": el["stir"]["ends"].get("rule").cloned().unwrap_or(Value::Null), "mid": el["stir"].get("rule").cloned().unwrap_or(Value::Null) });
         let (ends_len, ends_s) = (fv(&el["stir"]["ends"], "len"), fv(&el["stir"]["ends"], "s"));
         let xs = stations(near0 + first, near1 - first, ends_len, ends_s, fv(&el["stir"], "s"), Some(&rules), st.db, Some(&mut set_issues));
-        let tail_total = tail.value + rc_s * (hook_deg(fv(&el["stir"], "hook")) * std::f64::consts::PI / 180.0).tan();
+        let tail_total = tail.value + rc_s * libm::tan(hook_deg(st_hook) * std::f64::consts::PI / 180.0);
         for &x in &xs {
-            let pts = crate::rc::bars::closed_tie(p3(x, 0.0, -h / 2.0), ex, ey, ez, wc, hc, tail_total, st.db);
-            c.add("stir", &st, "T", &pts, rc_s, None);
+            // MW.1506: none in a nib
+            if dl[0].is_some_and(|d| x < d.face + cv + st.db / 2.0 - 0.5) || dl[1].is_some_and(|d| x > d.face - cv - st.db / 2.0 + 0.5) {
+                continue;
+            }
+            let pts = crate::rc::bars::closed_tie_hooked(p3(x, 0.0, -h / 2.0), ex, ey, ez, wc, hc, tail_total, st.db, st_hook, rc_s);
+            c.add("stir", &st, if st_hook == 90.0 { "T90" } else { "T" }, &pts, rc_s, None);
         }
         info.insert("stations".into(), json!(xs));
         info.insert("setIssues".into(), Value::Array(set_issues.clone()));
@@ -1291,7 +1553,7 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
         let base = lap_base("long", &long_bar, &lap_req, lap_use, !(lap_el > 0.0), lap_kind, Some(share));
         for (bi, &[x, y]) in pos.iter().enumerate() {
             for cz in runs.get(bi).map(centres_of).unwrap_or_default() {
-                note_lap(&mut laps, &base, cz);
+                note_lap(&mut laps, &base, cz, bi);
                 if !side_by_side {
                     let side = if x.abs() >= y.abs() { ey } else { ex };
                     marks.extend(crate::rc::laps::lap_marks(
@@ -1317,11 +1579,22 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
         let rules = json!({ "ends": el["ties"]["ends"].get("rule").cloned().unwrap_or(Value::Null), "mid": el["ties"].get("rule").cloned().unwrap_or(Value::Null) });
         let (ends_len, ends_s) = (fv(&el["ties"]["ends"], "len"), fv(&el["ties"]["ends"], "s"));
         let zs = stations(first, h_col - first, ends_len, ends_s, fv(&el["ties"], "s"), Some(&rules), tb.db, Some(&mut set_issues));
-        let tail_total = tail.value + rc_s * (hook_deg(fv(&el["ties"], "hook")) * std::f64::consts::PI / 180.0).tan();
+        let tie_hook = fv(&el["ties"], "hook");
+        let tail_total = tail.value + rc_s * libm::tan(hook_deg(tie_hook) * std::f64::consts::PI / 180.0);
         for &z in &zs {
-            let pts =
-                crate::rc::bars::closed_tie(p3(0.0, 0.0, z), ez, ex, ey, w - 2.0 * cv - tb.db, d - 2.0 * cv - tb.db, tail_total, tb.db);
-            c.add("tie", &tb, "T", &pts, rc_s, None);
+            let pts = crate::rc::bars::closed_tie_hooked(
+                p3(0.0, 0.0, z),
+                ez,
+                ex,
+                ey,
+                w - 2.0 * cv - tb.db,
+                d - 2.0 * cv - tb.db,
+                tail_total,
+                tb.db,
+                tie_hook,
+                rc_s,
+            );
+            c.add("tie", &tb, if tie_hook == 90.0 { "T90" } else { "T" }, &pts, rc_s, None);
         }
         info.insert("stations".into(), json!(zs));
         info.insert("setIssues".into(), Value::Array(set_issues.clone()));
@@ -1330,11 +1603,41 @@ pub fn element_bars(el: &Value, ctx: &Ctx) -> Value {
         info.insert("clear".into(), json!(min(clear_w, clear_d)));
         info.insert("lap".into(), json!({ "req": lap_req, "use": lap_use }));
         info.insert("tail".into(), json!({ "value": tail.value, "clause": tail.clause }));
+        let ct = crate::rc::crossties::clean_cross_ties(el.get("crossTies").unwrap_or(&Value::Null), nw, nd);
+        let placed_ct = {
+            let tie_name = el["ties"]["bar"].as_str().unwrap_or("");
+            let place = crate::rc::crossties::Place {
+                tie_bar_name: tie_name,
+                cover: cv,
+                w,
+                d,
+                nw,
+                nd,
+                cross_ties: ct.as_ref(),
+                tb: &tb,
+                lb: &lb,
+                code,
+                xm,
+                ym,
+                levels: &zs,
+                rc: rc_s,
+            };
+            let mut add = |role: &str, _bn: &str, shape: &str, pts: Vec<[f64; 3]>, rc: f64| c.add(role, &tb, shape, &pts, rc, None);
+            crate::rc::crossties::place_cross_ties(&mut add, &p3, &place)
+        };
+        info.insert("crossTies".into(), json!({ "w": placed_ct.w, "d": placed_ct.d, "sw": placed_ct.sw, "sd": placed_ct.sd }));
     } else {
         let mut wctx = PanelW { lp: &lp, side_by_side, marks: &mut marks, lap_issues: &mut lap_issues, set_issues: &mut set_issues };
         panel_bars(el, s, &mut c, &mut laps, &mut info, &mut wctx, aci, stock);
         let si = set_issues.clone();
         info.insert("setIssues".into(), Value::Array(si));
+    }
+    if let Some(p) = placed {
+        let frame = if kind == "beam" { beam_frame(el) } else { column_frame(el) };
+        let pctx = crate::rc::placed::Ctx { bars: &crate::rc::loose::bar_of, settings: s };
+        if let Err(m) = crate::rc::placed::placed_bars(el, p, &mut c, &pctx, &frame) {
+            info.insert("placedError".into(), json!(m));
+        }
     }
     json!({ "groups": c.list, "laps": laps, "anchors": anchors, "body": body, "info": info, "marks": marks, "lapIssues": lap_issues })
 }
@@ -1379,7 +1682,7 @@ fn mat_layout(w: f64, spec: &Value, db: f64, issues: &mut Vec<Value>, role: &str
 fn panel_bars(
     el: &Value,
     s: &Value,
-    c: &mut Collector,
+    c: &mut crate::rc::placed::Collector,
     laps: &mut Vec<Value>,
     info: &mut Map<String, Value>,
     wctx: &mut PanelW,
@@ -1435,7 +1738,7 @@ fn panel_bars(
         info.insert("meshReplaces".into(), Value::Array(repl));
         let mut laids: Vec<Value> = Vec::new();
         for key in if wall { ["near", "far"].as_slice() } else { ["bottom", "top"].as_slice() } {
-            let l = crate::rc::mesh::lay_mesh_016(&f, el, key);
+            let l = crate::rc::mesh::lay_mesh(&f, el, key);
             if !l.is_null() {
                 laids.push(l);
             }
@@ -1460,7 +1763,6 @@ fn panel_bars(
                 if face == 0.0 { d } else { t - d }
             }
         };
-        let top = !wall && face == 1.0 && t - (ly_cover + bu.db) > 300.0;
         let mut dirs = Map::new();
         for (dir, spec) in [("u", ly["u"].clone()), ("v", ly["v"].clone())] {
             let Some(b) = crate::rc::loose::bar_of(spec["bar"].as_str().unwrap_or("")) else { continue };
@@ -1473,6 +1775,9 @@ fn panel_bars(
             let lay_sp = fv(&lay, "spacing");
             let lay_pos: Vec<f64> = lay["pos"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
             let clear = lay_sp - b.db;
+            // a wall's horizontal bars: one lap for all, the one the high bars need
+            let top =
+                if wall { dir == "u" && cast_above(s, v_len - ce, v_len) } else { face == 1.0 && cast_above(s, t - (ly_cover + bu.db), t) };
             let o = code_opts(s, Some(&json!({ "top": top, "cover": ly_cover, "clear": clear, "confined": false, "compression": false })));
             let share = crate::rc::laps::lap_share(wctx.lp, lay_n);
             let mut o_lap = o.clone();
@@ -1535,14 +1840,19 @@ fn panel_bars(
                         }));
                         note_issues(wctx.lap_issues, &issues_of(&run), &role);
                         for (k, pc) in pieces_of(&run).iter().enumerate() {
-                            let qq = q + if wctx.side_by_side && (k % 2) == 1 { b.db } else { 0.0 };
+                            // the last bar's toward the middle, not into the cover
+                            let qq = q + if wctx.side_by_side && (k % 2) == 1 {
+                                if (i as f64) == lay_n - 1.0 { -b.db } else { b.db }
+                            } else {
+                                0.0
+                            };
                             let (ps, pe) = (fv(pc, "s"), fv(pc, "e"));
                             let pts = if dir == "u" { vec![p3(ps, qq, n), p3(pe, qq, n)] } else { vec![p3(qq, ps, n), p3(qq, pe, n)] };
                             c.add(&role, &b, "S", &pts, rc_b, Some(("piece", json!(k))));
                         }
                         let draw = wctx.lp.get("draw").and_then(Value::as_str).unwrap_or("none").to_string();
                         for cx in centres_of(&run) {
-                            note_lap(laps, &base, cx);
+                            note_lap(laps, &base, cx, i);
                             if !wctx.side_by_side {
                                 let (a0, a1) = if dir == "u" {
                                     (p3(cx - lap_use / 2.0, q, n), p3(cx + lap_use / 2.0, q, n))
@@ -1577,6 +1887,8 @@ fn panel_bars(
                     let step = tb.db + max(25.4, tb.db);
                     let s0 = max(ce, a0 - crate::rc::anchorage::round_up(ld_v, 25.0));
                     let e0 = min(along - ce, a1 + crate::rc::anchorage::round_up(ld_v, 25.0));
+                    // where the opening goes down to a wall's foot (a door) there is no concrete, and nothing is asked for
+                    let mut placed_n = [0usize; 2];
                     let nt_count = usize::try_from(cc_civil::js::i64_of(nt).unwrap_or(0)).unwrap_or(0);
                     for side in [-1.0f64, 1.0] {
                         for j in 0..nt_count {
@@ -1585,14 +1897,17 @@ fn panel_bars(
                             } else {
                                 b1 + ly_cover + tb.db / 2.0 + (j as f64) * step
                             };
-                            if q < ce || q > across - ce {
+                            // no room before the edge's cover: counted below
+                            if q - tb.db / 2.0 < ce - 1e-6 || q + tb.db / 2.0 > across - ce + 1e-6 {
                                 continue;
                             }
+                            placed_n[usize::from(side >= 0.0)] += 1;
                             let pts = if dir == "u" { vec![p3(s0, q, n), p3(e0, q, n)] } else { vec![p3(q, s0, n), p3(q, e0, n)] };
                             c.add(&format!("trim-{dir}"), &tb, "S", &pts, crate::rc::bars::bend(&tb, "main").rc, None);
                         }
                     }
-                    trims.push(json!({ "opening": i, "cut": k, "each": nt, "bar": el["trim"]["bar"], "ld": ld_v, "clause": ld_t["clause"], "areaCut": k * b.area, "areaEach": nt * tb.area }));
+                    let reach = min(if a0 > 1e-6 { a0 - s0 } else { f64::INFINITY }, e0 - a1);
+                    trims.push(json!({ "opening": i, "cut": k, "each": nt, "placed": placed_n, "sides": [b0 > 1e-6, b1 < across - 1e-6], "reach": reach, "bar": el["trim"]["bar"], "ld": ld_v, "clause": ld_t["clause"], "areaCut": k * b.area, "areaEach": nt * tb.area }));
                 }
             }
             dirs.insert(
@@ -1611,10 +1926,18 @@ fn panel_bars(
     let edge_on = if wall { crate::js::truthy(el["ends"].get("on")) } else { crate::js::truthy(el["edges"].get("on")) };
     if edge_on {
         let eb_name = if wall { el["ends"]["bar"].as_str().unwrap_or("") } else { el["edges"]["bar"].as_str().unwrap_or("") };
-        let es = if wall { fv(&el["v"], "s") } else { fv(&el["edges"], "s") };
         let cover_e = if wall { cover } else { min(fv(&el["cover"], "bot"), fv(&el["cover"], "top")) };
         if let Some(eb) = crate::rc::loose::bar_of(eb_name) {
-            let mut o_e = code_opts(s, Some(&json!({ "cover": cover_e, "clear": es - eb.db, "confined": false })));
+            // a wall's end U-bars close the horizontal bars, so they stand at their spacing
+            let spec = if wall { el["u"].clone() } else { json!({ "s": fv(&el["edges"], "s") }) };
+            // the higher leg (a slab) or the higher U-bars (a wall)
+            let top = if wall { cast_above(s, v_len - ce - eb.db, v_len) } else { cast_above(s, t - cover_e - eb.db, t) };
+            let es = if wall {
+                fv(&mat_layout(v_len - 2.0 * ce - eb.db, &spec, eb.db, &mut Vec::new(), "edge"), "spacing")
+            } else {
+                fv(&spec, "s")
+            };
+            let mut o_e = code_opts(s, Some(&json!({ "top": top, "cover": cover_e, "clear": es - eb.db, "confined": false })));
             o_e["lapPct"] = json!(100);
             let lap_e = crate::rc::anchorage::lap(eb.db, &o_e);
             let leg = crate::rc::anchorage::round_up(fv(&lap_e, "value"), 25.0);
@@ -1624,12 +1947,12 @@ fn panel_bars(
             for k in edges {
                 let along_u = k.starts_with('v');
                 let span = if along_u { u_len } else { v_len };
-                let lay = layout(span - 2.0 * ce - eb.db, es);
+                let lay = mat_layout(span - 2.0 * ce - eb.db, &spec, eb.db, &mut Vec::new(), "edge");
                 let lay_n = fv(&lay, "n");
-                let lay_sp = fv(&lay, "spacing");
+                let lay_pos: Vec<f64> = lay["pos"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
                 let count = usize::try_from(cc_civil::js::i64_of(lay_n).unwrap_or(0)).unwrap_or(0);
                 for i in 0..count {
-                    let q = ce + eb.db / 2.0 + (i as f64) * lay_sp;
+                    let q = ce + eb.db / 2.0 + lay_pos.get(i).copied().unwrap_or(0.0);
                     let side0 = k.ends_with('0');
                     let e0 = if side0 { ce + eb.db / 2.0 } else { (if along_u { v_len } else { u_len }) - ce - eb.db / 2.0 };
                     let inward = if side0 { 1.0 } else { -1.0 };
@@ -1655,10 +1978,11 @@ fn num_or_null(v: f64) -> Value {
 
 fn mkc(id: &str, code: &str, clause: &str, demand: f64, capacity: f64, op: &str, unit: &str, vars: Value) -> Value {
     let ok = if op == "<=" { demand <= capacity + 1e-6 } else { demand >= capacity - 1e-6 };
+    let rnd = |v: f64| if unit == "pct" && v.is_finite() { json!(round(v * 100.0) / 100.0) } else { num_or_null(v) };
     json!({
         "id": id, "code": code, "clause": clause, "status": if ok { "ok" } else { "fail" }, "severity": "warning",
-        "req": { "op": op, "value": num_or_null(capacity), "unit": unit },
-        "found": { "value": num_or_null(demand), "unit": unit },
+        "req": { "op": op, "value": rnd(capacity), "unit": unit },
+        "found": { "value": rnd(demand), "unit": unit },
         "vars": vars
     })
 }
@@ -1732,6 +2056,10 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
     let ec2_clause = format!("{EC2} 4.4.1.2 Table 4.2");
     let info = res.get("info").cloned().unwrap_or(json!({}));
     let kind = el.get("kind").and_then(Value::as_str).unwrap_or("");
+    // MW.1506
+    for (i, q) in res["body"].get("issues").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        out.push(json!({ "id": format!("placed:{}:{i}", q["code"].as_str().unwrap_or("")), "code": q["code"], "clause": "", "status": "fail", "severity": "warning", "vars": q.get("vars").cloned().unwrap_or(Value::Null) }));
+    }
     // laps and anchorage, every code
     for (i, l) in res.get("laps").and_then(Value::as_array).into_iter().flatten().enumerate() {
         let role = l["role"].as_str().unwrap_or("");
@@ -1765,7 +2093,19 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
                 vars.insert(k.clone(), v.clone());
             }
         }
-        out.push(json!({ "id": format!("setout:{wh}:{i}"), "code": format!("setout-{}", q["code"].as_str().unwrap_or("")), "clause": "", "status": "fail", "severity": "warning", "vars": Value::Object(vars) }));
+        out.push(json!({ "id": format!("setout:{wh}:{i}"), "code": format!("{}{}", if crate::js::truthy(q.get("beam")) { "setout-beam-" } else { "setout-" }, q["code"].as_str().unwrap_or("")), "clause": "", "status": "fail", "severity": "warning", "vars": Value::Object(vars) }));
+    }
+    // MW.1410: own places of bars the layer no longer has
+    if kind == "beam" {
+        for role in ["top", "bot"] {
+            let gone = crate::rc::laps::layer_key(role)
+                .and_then(|k| el.get("lapPlan")?.get("by")?.get(k)?.get("gone"))
+                .filter(|g| crate::js::truthy(Some(g)));
+            if let Some(g) = gone {
+                let list: Vec<String> = g.as_array().into_iter().flatten().map(|i| crate::js::num_to_string(num(Some(i)) + 1.0)).collect();
+                out.push(json!({ "id": format!("lapgone:{role}"), "code": "lap-bar-gone", "clause": "", "status": "fail", "severity": "warning", "vars": { "role": role, "bars": list.join(", ") } }));
+            }
+        }
     }
     for (i, q) in res.get("lapIssues").and_then(Value::as_array).into_iter().flatten().enumerate() {
         out.push(json!({
@@ -1846,7 +2186,8 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
             fv(&el["stir"]["ends"], "s")
         };
         out.push(mkc("stir-s-end", "stir-s", &cl("9.7.6.2.2", "9.2.2 (6) (9.6N)"), stir_end, smax, "<=", "mm", json!({ "zone": "ends" })));
-        let as_bot = fv(&el["bot"], "n") * bof(el["bot"]["bar"].as_str().unwrap_or("")).area;
+        let n_of = |role: &str| crate::js::or(fv(&info[role], "n"), fv(&el[role], "n"));
+        let as_bot = n_of("bot") * bof(el["bot"]["bar"].as_str().unwrap_or("")).area;
         let (fc, fy) = (fv(s, "fc"), fv(s, "fy"));
         let as_min = if aci {
             max(0.25 * fc.sqrt() / fy, 1.4 / fy) * fv(el, "w") * d
@@ -1855,7 +2196,7 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
         };
         out.push(mkc("as-min", "as-min", &cl("9.6.1.2", "9.2.1.1 (1) (9.1N)"), as_bot, as_min, ">=", "mm²", json!({ "role": "bot" })));
         if !aci {
-            let tot = as_bot + fv(&el["top"], "n") * bof(el["top"]["bar"].as_str().unwrap_or("")).area;
+            let tot = as_bot + n_of("top") * bof(el["top"]["bar"].as_str().unwrap_or("")).area;
             out.push(mkc("as-max", "as-max", &format!("{EC2} 9.2.1.1 (3)"), tot, 0.04 * fv(el, "w") * fv(el, "h"), "<=", "mm²", json!({})));
         }
         if aci && fv(el, "h") > 900.0 && fv(&el["skin"], "n") == 0.0 {
@@ -1924,24 +2265,6 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
                 "mm",
                 json!({ "bar": el["ties"]["bar"] }),
             ));
-            let span = |nf: f64, half: f64| -> f64 {
-                if nf > 3.0 {
-                    f64::INFINITY
-                } else if nf == 3.0 {
-                    half - lb.db
-                } else {
-                    0.0
-                }
-            };
-            let c_w = fv(el, "w") / 2.0 - fv(el, "cover") - tb.db - lb.db / 2.0;
-            let c_d = fv(el, "d") / 2.0 - fv(el, "cover") - tb.db - lb.db / 2.0;
-            let worst = max(span(fv(&el["long"], "nw"), c_w), span(fv(&el["long"], "nd"), c_d));
-            if worst > 150.0 {
-                out.push(json!({
-                    "id": "crossties", "code": "crossties", "clause": format!("{ACI} 25.7.2.3"), "status": "fail", "severity": "warning",
-                    "req": { "op": "<=", "value": 150, "unit": "mm" }, "found": { "value": num_or_null(worst), "unit": "mm" }, "vars": {}
-                }));
-            }
         } else {
             out.push(mkc("rho-min", "as-min", &format!("{EC2} 9.5.2 (2)"), ast, 0.002 * ag, ">=", "mm²", json!({ "ned": 1 })));
             out.push(mkc("rho-max", "as-max", &format!("{EC2} 9.5.2 (3)"), ast, 0.04 * ag, "<=", "mm²", json!({})));
@@ -1991,6 +2314,18 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
                 json!({ "bar": el["ties"]["bar"] }),
             ));
         }
+        {
+            let idx = |k: &str| -> Vec<usize> {
+                info["crossTies"][k].as_array().into_iter().flatten().filter_map(Value::as_f64).map(|v| v as usize).collect()
+            };
+            let placed = crate::rc::crossties::Placed {
+                w: idx("w"),
+                d: idx("d"),
+                sw: fv(&info["crossTies"], "sw"),
+                sd: fv(&info["crossTies"], "sd"),
+            };
+            out.extend(crate::rc::crossties::cross_tie_checks(fv(&el["long"], "nw"), fv(&el["long"], "nd"), &placed, lb.db, aci));
+        }
         let below = starters_below(el, ctx);
         if below.is_null() {
             out.push(bnote("lap-base", "lap-base-none", "", json!({})));
@@ -2004,7 +2339,15 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
                 ),
             );
             o["lapPct"] = json!(100);
-            let req = crate::rc::anchorage::lap(sb.db, &o);
+            let mut req = crate::rc::anchorage::lap(sb.db, &o);
+            // bars of two sizes: the smaller one's lap, but no less than the larger one develops in (ACI 318-19 25.5.2.2, and 25.5.5 in
+            // compression); EN: the longer of the two laps
+            if sb.db != lb.db {
+                let (small, big) = if sb.db < lb.db { (&sb, &lb) } else { (&lb, &sb) };
+                let a = crate::rc::anchorage::lap(small.db, &o);
+                let b = if aci { crate::rc::anchorage::develop(big.db, &o) } else { crate::rc::anchorage::lap(big.db, &o) };
+                req = if fv(&b, "value") > fv(&a, "value") { b } else { a };
+            }
             out.push(mkc(
                 "lap-base",
                 "lap-base",
@@ -2086,6 +2429,18 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
                 out.push(mkc(&format!("s:{tag}"), "spacing", &clause, fv(&dd, "spacing"), smax, "<=", "mm", json!({ "role": tag })));
                 for tr in dd["trims"].as_array().into_iter().flatten() {
                     let opening = fv(tr, "opening");
+                    let placed_of = |i: usize| tr["placed"].get(i).and_then(Value::as_f64).unwrap_or(0.0);
+                    let short = (0..2)
+                        .any(|i| tr["sides"].get(i).is_some_and(|v| crate::js::truthy(Some(v))) && placed_of(i) < fv(tr, "each"))
+                        || tr["reach"].as_f64().is_some_and(|r| r < fv(tr, "ld") - 1e-6);
+                    if short {
+                        out.push(json!({
+                            "id": format!("trim:{tag}:{}", opening as i64), "code": "trim-short", "clause": tr["clause"], "status": "fail", "severity": "warning",
+                            "vars": { "role": tag, "cut": tr["cut"], "each": tr["each"], "bar": tr["bar"], "ld": num_or_null(fv(tr, "ld")), "n": opening + 1.0,
+                                      "one": placed_of(0), "two": placed_of(1), "reach": num_or_null(max(0.0, fv(tr, "reach"))) }
+                        }));
+                        continue;
+                    }
                     out.push(bnote(&format!("trim:{tag}:{}", opening as i64), "trim", tr["clause"].as_str().unwrap_or(""), json!({ "role": tag, "cut": tr["cut"], "each": tr["each"], "bar": tr["bar"], "ld": num_or_null(fv(tr, "ld")), "n": opening + 1.0 })));
                 }
             }
@@ -2169,13 +2524,12 @@ pub fn check_element(el: &Value, res: &Value, ctx: &Ctx) -> Vec<Value> {
             as_v += mesh_as(dir, None);
             if !wall {
                 if aci {
-                    let rho = if fy < 420.0 { 0.0020 } else { max(0.0018 * 420.0 / fy, 0.0014) };
                     out.push(mkc(
                         &format!("rho:{dir}"),
                         "rho-min",
                         &format!("{ACI} 24.4.3.2"),
                         as_v / (1000.0 * t) * 100.0,
-                        rho * 100.0,
+                        0.18,
                         ">=",
                         "pct",
                         json!({ "dir": dir }),
@@ -2321,7 +2675,10 @@ mod tests {
     #[test]
     fn rc_elements_helpers_oracle() {
         // oracle: node on app/rc/elements.js cleanSettings/cleanElement/layout/stations/trueSpacing/pieces/codeOpts/frames/aciCover
-        let o: Value = serde_json::from_str(include_str!("../../tests/data/rc_elements_oracle.json")).unwrap_or(Value::Null);
+        // (0.17 oracle: the 0.16 file rc_elements_oracle.json stays for the record; this scene is the same, run on the 0.17 JS)
+        let o: Value =
+            serde_json::from_str::<Value>(include_str!("../../tests/data/rc_elements_017_oracle.json")).unwrap_or(Value::Null)["helpers"]
+                .clone();
         assert_same!(norm(&settings_defaults()), norm(&o["settingsDefaults"]));
         assert_same!(norm(&defaults()), norm(&o["defaults"]));
         let settings_in = [
@@ -2333,6 +2690,8 @@ mod tests {
             Some(
                 json!({ "code": "x", "fc": 5, "fy": 900, "lambda": 2, "coating": "gold", "exposure": "space", "lapClass": "C", "stock": 1000, "gammaC": 9, "alphaCt": 0.5 }),
             ),
+            Some(json!({ "lapClear": 12, "lapArc": 40 })),
+            Some(json!({ "lapClear": 25, "lapArc": 1 })),
         ];
         let got_s: Vec<Value> = settings_in.iter().map(|s| clean_settings(s.as_ref())).collect();
         assert_same!(norm(&Value::Array(got_s)), norm(&o["settings"]));
@@ -2484,7 +2843,10 @@ mod bars_tests {
         // oracle: node on app/rc/elements.js cleanElement + elementBars for this scene (columns at the beam ends, a
         // hooked beam with typed supports and laps, a rotated hooked column, a slab with a mesh layer, edges and an
         // opening, two walls (two faces with a set-out rule and a splice; one face without edge U-bars))
-        let o: Value = serde_json::from_str(include_str!("../../tests/data/element_bars_oracle.json")).unwrap_or(Value::Null);
+        // (0.17 oracle: the 0.16 file element_bars_oracle.json stays for the record; this scene is the same, run on the 0.17 JS)
+        let o: Value =
+            serde_json::from_str::<Value>(include_str!("../../tests/data/rc_elements_017_oracle.json")).unwrap_or(Value::Null)["bars"]
+                .clone();
         let has_bar = |n: &str| !crate::rc_detail::bar_of(n).is_null();
         let scene = vec![
             json!({ "id": "c1", "kind": "column", "name": "C1", "x": 0, "y": 0, "z0": 0, "z1": 3000, "w": 400, "d": 400 }),
@@ -2599,7 +2961,10 @@ mod check_tests {
     fn rc_check_element_oracle() {
         // oracle: node on app/rc/elements.js cleanElement + elementBars + checkElement + startersBelow (ACI and EC2), with
         // a footing under c1 (its starters) and the column c0 below c3 spliced up
-        let o: Value = serde_json::from_str(include_str!("../../tests/data/check_element_oracle.json")).unwrap_or(Value::Null);
+        // (0.17 oracle: the 0.16 file check_element_oracle.json stays for the record; this scene is the same, run on the 0.17 JS)
+        let o: Value =
+            serde_json::from_str::<Value>(include_str!("../../tests/data/rc_elements_017_oracle.json")).unwrap_or(Value::Null)["checks"]
+                .clone();
         let has_bar = |n: &str| !crate::rc_detail::bar_of(n).is_null();
         let mut elements: Vec<Value> = Vec::new();
         for e in &scene() {

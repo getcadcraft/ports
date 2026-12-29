@@ -432,6 +432,9 @@ fn inst_value_with(id: f64, i: &Inst, jn: impl Fn(f64) -> Value) -> Value {
     if let Some(t) = i.tag.as_deref().filter(|t| !t.is_empty()) {
         o.insert("tag".into(), Value::String(t.to_string()));
     }
+    if let Some(f) = i.folder.as_deref().filter(|f| !f.is_empty()) {
+        o.insert("folder".into(), Value::String(f.to_string()));
+    }
     if let Some(c) = i.ifc_class.as_deref().and_then(|c| crate::bclass::clean_class(Some(c))) {
         o.insert("ifcClass".into(), Value::String(c.to_string()));
     }
@@ -649,6 +652,9 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
             if !c.is_empty() {
                 ins.tag = Some(c);
             }
+        }
+        if let Some(f) = json::str(i.get("folder")).filter(|f| folder_id_ok(f)) {
+            ins.folder = Some(f.to_string());
         }
         if let Some(c) = crate::bclass::clean_class(json::str(i.get("ifcClass"))) {
             ins.ifc_class = Some(c.to_string());
@@ -1418,6 +1424,31 @@ impl Model {
             }
             o.ch(']');
         }
+        if !self.folders.is_empty() {
+            o.raw(",\"folders\":[");
+            for (i, f) in self.folders.iter().enumerate() {
+                if i > 0 {
+                    o.ch(',');
+                }
+                o.raw("{\"id\":");
+                o.str(&f.id);
+                o.raw(",\"name\":");
+                o.str(&f.name);
+                o.raw(",\"parent\":");
+                match &f.parent {
+                    Some(p) => o.str(p),
+                    None => o.raw("null"),
+                }
+                if !f.open {
+                    o.raw(",\"open\":false");
+                }
+                if f.locked {
+                    o.raw(",\"locked\":true");
+                }
+                o.ch('}');
+            }
+            o.ch(']');
+        }
         o.ch('}');
     }
 
@@ -1768,6 +1799,7 @@ impl Model {
             }
         }
         self.ensure_tags();
+        self.folders = clean_folders(j.get("folders"), &mut self.defs);
         self.units = json::str(j.get("units")).filter(|u| UNIT_KEYS.contains(u)).unwrap_or("ft-in").to_string();
         self.variables = crate::variables::clean_variables(j.get("variables"));
         self.addons = j.get("addons").cloned().unwrap_or(serde_json::Value::Null);
@@ -1961,4 +1993,61 @@ mod view_tests {
         }
         assert!(same > 8_000, "enough of them read without an error: {same}");
     }
+}
+
+/// `FOLDER_ID`: letters, digits, underscore, hyphen; 1 to 40.
+fn folder_id_ok(s: &str) -> bool {
+    (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `cleanFolders(raw, defs)` (0.14 MW.470): the folder list of a file, checked: ids unique, names cut, a parent that exists and does not loop back
+/// (else the top level), at most 2000. A placement naming a folder that is not there loses the name.
+pub(crate) fn clean_folders(raw: Option<&Value>, defs: &mut crate::omap::OMap<String, Def>) -> Vec<crate::model::Folder> {
+    let mut out: Vec<crate::model::Folder> = Vec::new();
+    for f in raw.and_then(Value::as_array).map_or(&[][..], |a| a.get(..2000).unwrap_or(a)) {
+        let id = json::str(f.get("id")).filter(|i| folder_id_ok(i)).unwrap_or("");
+        let nm = json::clean(f.get("name"), 120);
+        if id.is_empty() || nm.is_empty() || out.iter().any(|x| x.id == id) {
+            continue;
+        }
+        out.push(crate::model::Folder {
+            id: id.to_string(),
+            name: nm,
+            parent: json::str(f.get("parent")).map(str::to_string),
+            open: f.get("open") != Some(&Value::Bool(false)),
+            locked: f.get("locked") == Some(&Value::Bool(true)),
+        });
+    }
+    let ids: Vec<String> = out.iter().map(|f| f.id.clone()).collect();
+    for f in out.iter_mut() {
+        if f.parent.as_deref().is_some_and(|p| !ids.iter().any(|x| x == p)) {
+            f.parent = None;
+        }
+    }
+    for i in 0..out.len() {
+        // the chain from this folder up, as the folders are now: one that comes back to this folder (or never ends) cuts it loose
+        let me = out.get(i).map(|f| f.id.clone()).unwrap_or_default();
+        let mut g = out.get(i).and_then(|f| f.parent.clone());
+        let mut n: u32 = 0;
+        let mut loops = false;
+        while let Some(p) = g {
+            if n > 2000 || p == me {
+                loops = true;
+                break;
+            }
+            n = n.saturating_add(1);
+            g = out.iter().find(|x| x.id == p).and_then(|x| x.parent.clone());
+        }
+        if loops && let Some(f) = out.get_mut(i) {
+            f.parent = None;
+        }
+    }
+    for d in defs.values_mut() {
+        for i in d.insts.values_mut() {
+            if i.folder.as_deref().is_some_and(|f| !out.iter().any(|x| x.id == f)) {
+                i.folder = None;
+            }
+        }
+    }
+    out
 }

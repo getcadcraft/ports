@@ -300,6 +300,13 @@ fn str_of(v: Option<&Value>) -> String {
     }
 }
 
+impl Kept {
+    /// The record as `state.keptMarks` holds it: `{ id, m, p, s, ids }`.
+    pub fn to_value(&self) -> Value {
+        serde_json::json!({ "id": self.id, "m": self.m, "p": self.p, "s": self.s, "ids": self.ids })
+    }
+}
+
 /// `cleanKept(x)`: a record from a file, or None.
 pub fn clean_kept(x: &Value) -> Option<Kept> {
     let o: &Map<String, Value> = x.as_object()?;

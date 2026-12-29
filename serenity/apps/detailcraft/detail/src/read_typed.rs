@@ -388,13 +388,13 @@ impl MemberSrc for MemberIn {
     }
 }
 
-const CONN_KEYS: [&str; 11] = ["id", "type", "a", "aEnd", "b", "bEnd", "brace", "support", "end", "column", "beam"];
+const CONN_KEYS: [&str; 12] = ["id", "type", "a", "aEnd", "b", "bEnd", "brace", "support", "end", "column", "beam", "purlin"];
 
 /// A connection as the reader asks for it: its fields, and its params as given (an object's entries; last one wins).
 #[derive(Default, Debug)]
 pub struct ConnIn {
     kind: Kind,
-    v: [Option<JVal>; 11],
+    v: [Option<JVal>; 12],
     params: Option<Params>,
 }
 impl Slots for ConnIn {

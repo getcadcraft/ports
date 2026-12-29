@@ -66,6 +66,21 @@ pub struct Storey {
     pub name: String,
     pub elevation: f64,
 }
+/// An Outliner folder (0.14 MW.470): it only orders the list and holds no transform.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
+    /// the folder it sits in (None: the top)
+    pub parent: Option<String>,
+    pub open: bool,
+    pub locked: bool,
+}
+impl Default for Folder {
+    fn default() -> Self {
+        Folder { id: String::new(), name: String::new(), parent: None, open: true, locked: false }
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tag {
     pub name: String,
@@ -311,6 +326,8 @@ pub struct Model {
     pub section_view: SectionView,
     pub scenes: Vec<Scene>,
     pub tags: Vec<Tag>,
+    /// 0.14 MW.470: the Outliner's folders.
+    pub folders: Vec<Folder>,
     pub units: String,
     /// 0.14 MW.274: the model's variables [{name, text}] (variables.js); replaced, never edited in place.
     pub variables: Vec<crate::variables::Variable>,
@@ -391,6 +408,7 @@ impl Model {
             section_view: SectionView { planes: true, cuts: true },
             scenes: Vec::new(),
             tags: Vec::new(),
+            folders: Vec::new(),
             units: "ft-in".into(),
             variables: Vec::new(),
             addons: serde_json::Value::Null,
@@ -425,6 +443,7 @@ impl Model {
         self.section_view = SectionView { planes: true, cuts: true };
         self.scenes = Vec::new();
         self.tags = Vec::new();
+        self.folders = Vec::new();
         self.units = "ft-in".into();
         self.variables = Vec::new();
         self.next_id = 1.0;
@@ -1245,6 +1264,132 @@ impl Model {
             self.walk_in(sub, &mmul(m, &inst.m), path, depth + 1, c, off, cb, budget);
             path.pop();
         }
+    }
+
+    // ---- folders (0.14 MW.470): Outliner folders only order the list; a folder holds no transform and is not a definition ----
+    /// `folder(id)`.
+    pub fn folder(&self, id: &str) -> Option<&Folder> {
+        self.folders.iter().find(|f| f.id == id)
+    }
+    /// `addFolder(name, parent)`: a new folder (a free name from `name`) under `parent` (None: the top). → its id.
+    pub fn add_folder(&mut self, name: &str, parent: Option<&str>) -> Res<String> {
+        if parent.is_some_and(|p| self.folder(p).is_none()) {
+            return Err(msg("m3d.folder.gone"));
+        }
+        if self.folders.len() >= 2000 {
+            return Err(msg("m3d.folder.too_many"));
+        }
+        let mut base = js::clean_text(name, 120);
+        if base.is_empty() {
+            base = t("m3d.folder.default", &[]);
+        }
+        let mut nm = base.clone();
+        let mut k = 2u64;
+        while self.folders.iter().any(|f| f.name.to_lowercase() == nm.to_lowercase()) {
+            nm = format!("{base} {k}");
+            k = k.saturating_add(1);
+        }
+        let mut n = 1u64;
+        for f in &self.folders {
+            if let Some(d) =
+                f.id.strip_prefix('F')
+                    .filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|d| d.parse::<u64>().ok())
+            {
+                n = n.max(d.saturating_add(1));
+            }
+        }
+        let id = format!("F{n}");
+        self.folders.push(Folder { id: id.clone(), name: nm, parent: parent.map(str::to_string), open: true, locked: false });
+        Ok(id)
+    }
+    /// `renameFolder(id, name)`.
+    pub fn rename_folder(&mut self, id: &str, name: &str) -> Res<()> {
+        let nm = js::clean_text(name, 120);
+        let Some(f) = self.folders.iter_mut().find(|f| f.id == id) else { return Err(msg("m3d.folder.gone")) };
+        if nm.is_empty() {
+            return Err(msg("m3d.folder.empty"));
+        }
+        f.name = nm;
+        Ok(())
+    }
+    /// `folderTree(id)`: the folder and every folder inside it.
+    pub fn folder_tree(&self, id: &str) -> std::collections::HashSet<String> {
+        let mut out = std::collections::HashSet::new();
+        if self.folder(id).is_none() {
+            return out;
+        }
+        let mut todo = vec![id.to_string()];
+        while let Some(x) = todo.pop() {
+            if !out.insert(x.clone()) {
+                continue;
+            }
+            todo.extend(self.folders.iter().filter(|f| f.parent.as_deref() == Some(x.as_str())).map(|f| f.id.clone()));
+        }
+        out
+    }
+    /// `moveFolder(id, parent)`: folder `id` goes inside folder `parent` (None: the top). An error when it would go inside itself.
+    pub fn move_folder(&mut self, id: &str, parent: Option<&str>) -> Res<()> {
+        if self.folder(id).is_none() || parent.is_some_and(|p| self.folder(p).is_none()) {
+            return Err(msg("m3d.folder.gone"));
+        }
+        if parent.is_some_and(|p| self.folder_tree(id).contains(p)) {
+            return Err(msg("m3d.folder.into_itself"));
+        }
+        if let Some(f) = self.folders.iter_mut().find(|f| f.id == id) {
+            f.parent = parent.map(str::to_string);
+        }
+        Ok(())
+    }
+    /// `deleteFolder(id)`: its objects and folders go up one level; nothing else is deleted. → how many placements were in it.
+    pub fn delete_folder(&mut self, id: &str) -> f64 {
+        let Some(parent) = self.folder(id).map(|f| f.parent.clone()) else { return 0.0 };
+        let mut n = 0.0;
+        for d in self.defs.values_mut() {
+            for i in d.insts.values_mut() {
+                if i.folder.as_deref() == Some(id) {
+                    n += 1.0;
+                    i.folder = parent.clone();
+                }
+            }
+        }
+        for x in self.folders.iter_mut() {
+            if x.parent.as_deref() == Some(id) {
+                x.parent = parent.clone();
+            }
+        }
+        self.folders.retain(|x| x.id != id);
+        n
+    }
+    /// `setFolder(def, iids, id)`: files placements `iids` of `def` in folder `id` (None: out of any folder).
+    pub fn set_folder(&mut self, def: &str, iids: &[f64], id: Option<&str>) -> Res<()> {
+        if id.is_some_and(|i| self.folder(i).is_none()) {
+            return Err(msg("m3d.folder.gone"));
+        }
+        if let Some(d) = self.defs.get_mut(def) {
+            for iid in iids {
+                if let Some(i) = d.insts.get_mut(*iid) {
+                    i.folder = id.map(str::to_string);
+                }
+            }
+        }
+        Ok(())
+    }
+    /// `lockedFolder(id)`: the locked folder (itself or one it sits in) a folder id is under.
+    pub fn locked_folder(&self, id: &str) -> Option<&Folder> {
+        let mut f = self.folder(id);
+        let mut n = 0;
+        while let Some(x) = f {
+            if x.locked {
+                return Some(x);
+            }
+            n += 1;
+            if n > 2000 {
+                return None;
+            }
+            f = x.parent.as_deref().and_then(|p| self.folder(p));
+        }
+        None
     }
 
     // ---- tags (0.4 M6) ----

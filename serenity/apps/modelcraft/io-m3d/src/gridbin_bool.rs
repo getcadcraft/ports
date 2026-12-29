@@ -148,3 +148,35 @@ impl cc_m3d::woodjoint::SeatOps for ManifoldBool {
         Ok(if x.is_empty() { 0.0 } else { x.volume() })
     }
 }
+
+/// print-solid.js `booleanTris` as 0.17 has it: the union of the lists, or the first minus the rest as one closed skin, the kernel's mesh as it comes
+/// (no 1 µm grid). A part that does not close is refused (`open`), and nothing left is `empty`.
+pub struct BooleanTris;
+impl BoolOps for BooleanTris {
+    fn join(&mut self, parts: &[Vec<Tri>]) -> Res<Vec<Tri>> {
+        let refs: Vec<&[Tri]> = parts.iter().map(Vec::as_slice).collect();
+        let o = origin(&refs);
+        let mut ms = Vec::new();
+        for p in parts {
+            ms.push(to_manifold(p, o).map_err(|_| Error::Msg("open".into()))?);
+        }
+        let r = Manifold::union(&ms);
+        if r.is_empty() {
+            return Err(Error::Msg("empty".into()));
+        }
+        Ok(tris_of_raw(&r, o))
+    }
+    fn cut(&mut self, keep: &[Tri], cutters: &[Tri]) -> Res<Vec<Tri>> {
+        let o = origin(&[keep, cutters]);
+        let a = to_manifold(keep, o).map_err(|_| Error::Msg("open".into()))?;
+        let mut r = Manifold::union(&[a]);
+        if !cutters.is_empty() {
+            let b = to_manifold(cutters, o).map_err(|_| Error::Msg("open".into()))?;
+            r = r.subtract(&b);
+        }
+        if r.is_empty() {
+            return Err(Error::Msg("empty".into()));
+        }
+        Ok(tris_of_raw(&r, o))
+    }
+}

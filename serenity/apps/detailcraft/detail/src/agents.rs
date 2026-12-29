@@ -7,7 +7,7 @@ use crate::build::Built;
 use crate::clash::clash_check;
 use crate::connections::{find_joints, free_brace_ends, free_mitres, free_splices};
 use crate::js::{Res, arr, jnum, num, round, s, string_of, truthy, upper};
-use crate::marks::{Marks, mark_footings, mark_parts};
+use crate::marks::{Marks, mark_footings_kept, mark_parts_kept};
 use crate::model::Model;
 use crate::state;
 use serde_json::{Map, Value, json};
@@ -71,8 +71,12 @@ impl AgentApp {
     fn ensure(&mut self) -> Res<()> {
         if self.cache.as_ref().is_none_or(|c| c.0 != self.model.version) {
             let b = crate::build::build_017(&self.model.state)?;
-            let k = mark_parts(&b, 1.0, false);
-            let fm = mark_footings(self.model.state.list("footings"), false);
+            // detailcraft.js recompute: numbered per phase unless the model says otherwise, round the marks kept since a drawing was issued
+            let per_phase = self.model.state.get("numbering").and_then(|n| n.get("perPhase")).and_then(|v| v.as_bool()) != Some(false);
+            let kept: Vec<crate::kept_marks::Kept> =
+                self.model.state.list("keptMarks").iter().filter_map(|k| crate::kept_marks::clean_kept(&k.to_value())).collect();
+            let k = mark_parts_kept(&b, 1.0, per_phase, &kept);
+            let fm = mark_footings_kept(self.model.state.list("footings"), per_phase, &kept);
             self.cache = Some((self.model.version, b, k, fm));
         }
         Ok(())

@@ -1,10 +1,12 @@
 //! picture-frame-solid.js (0.14 MW.463) — a frame for a picture of a typed size: a moulding section (nine profiles, five
 //! outer edges) swept round an outline (rectangle, rounded rectangle, arch, oval) with a rabbet at the back for glass,
 //! mat and backing. Lengths in millimetres, z up, the back on z = 0. Ported from `modelcraft-v0.14.0`; the tabs, the
-//! hanging slot and splitFrame need the join/cut booleans and are left for a later slice (refused with code cut).
+//! hanging slot, the turn buttons (0.17) and splitFrame need the join/cut booleans (`BoolOps`; refused with code cut without them).
+//! The 0.15 to 0.17 options that `FrameOpts` does not carry (deep, edge size, twin, two keyholes, buttons and their play) are in `Extra`.
 
 use crate::error::{Error, Res};
 use crate::gridbin::BoolOps;
+use crate::js;
 
 pub const MAX_TRIS: usize = 100_000;
 pub const GROUP_MAX_TRIS: usize = 8000;
@@ -178,8 +180,45 @@ impl Default for FrameOpts {
     }
 }
 
-fn check(o: &FrameOpts) -> Res<()> {
-    if !(o.pic_w >= 10.0 && o.pic_w <= 1000.0 && o.pic_h >= 10.0 && o.pic_h <= 1000.0) {
+/// The options 0.15 to 0.17 added to `frameSolid(o)`: a deeper rabbet (`deep`), the size of the outer edge treatment, the side-by-side
+/// layout's wider limit (`twin`), the hangers (`none`, `middle`, `two`; None = `hang` of `FrameOpts`), turn buttons instead of recesses
+/// (`buttons`, with `play` round the pin, 0.3 when None) and whether the frame is to be split (`split`, which keeps buttons off the cuts).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extra {
+    pub deep: bool,
+    pub edge_size: Option<f64>,
+    pub twin: bool,
+    pub hangers: Option<String>,
+    pub buttons: bool,
+    pub play: Option<f64>,
+    pub split: bool,
+}
+pub const HANGERS: &[&str] = &["none", "middle", "two"];
+/// `BUTTON`: a turn button's sizes.
+pub struct Button17 {
+    pub w: f64,
+    pub len: f64,
+    pub t: f64,
+    pub pin_r: f64,
+    pub head_t: f64,
+    pub head_over: f64,
+    pub wall: f64,
+    pub play_min: f64,
+    pub play_max: f64,
+}
+pub const BUTTON: Button17 =
+    Button17 { w: 6.0, len: 18.0, t: 2.0, pin_r: 1.2, head_t: 0.8, head_over: 0.5, wall: 1.2, play_min: 0.1, play_max: 0.5 };
+/// `buttonsFit(o)`: is the back wide enough for a turn button?
+pub fn buttons_fit(o: &FrameOpts) -> bool {
+    o.mould_w - (o.lip + o.clear) >= BUTTON.w + 0.5
+}
+fn with_buttons(o: &FrameOpts, x: &Extra) -> bool {
+    x.buttons && o.tabs > 0.0 && buttons_fit(o)
+}
+
+fn check(o: &FrameOpts, x: &Extra) -> Res<()> {
+    let max_w = if x.twin { 2100.0 } else { 1000.0 };
+    if !(o.pic_w >= 10.0 && o.pic_w <= max_w && o.pic_h >= 10.0 && o.pic_h <= 1000.0) {
         return Err(refuse("size", "the picture must be 10 to 1000 mm each way"));
     }
     if !(o.mould_w > 0.0) || !(o.mould_h > 0.0) {
@@ -218,9 +257,13 @@ pub struct Section {
 
 /// The closed section in (s, z) turned counter-clockwise, ready to be swept.
 pub fn section_of(o: &FrameOpts) -> Res<Section> {
-    check(o)?;
+    section_with(o, &Extra::default())
+}
+/// `sectionOf(o)` with the 0.15 to 0.17 options.
+pub fn section_with(o: &FrameOpts, x: &Extra) -> Res<Section> {
+    check(o, x)?;
     let (lip, clear, w, h, max_o) = (o.lip, o.clear, o.mould_w, o.mould_h, o.max_overhang.min(85.0).max(5.0));
-    let depth = o.glass_t + o.mat_t + o.back_t + 1.0;
+    let depth = o.glass_t + o.mat_t + o.back_t + if x.deep || with_buttons(o, x) { BUTTON.t } else { 1.0 };
     let sr = lip + clear;
     let z0 = depth + LIP_T;
     if !(w >= sr + 3.0) {
@@ -260,7 +303,7 @@ pub fn section_of(o: &FrameOpts) -> Res<Section> {
     }
     let z_end = front.last().map_or(z0, |p| p[1]);
     let head: Vec<P2>;
-    let c = if o.edge == "square" { 0.0 } else { 2.5_f64.min(w * 0.3).min((z_end - 0.4) * 0.6) };
+    let c = if o.edge == "square" { 0.0 } else { x.edge_size.unwrap_or(2.5).min(w * 0.3).min((z_end - 0.4) * 0.6) };
     if o.edge != "square" && c >= 0.3 {
         let v = [w, z_end];
         let q = [w, z_end - c];
@@ -334,7 +377,7 @@ pub struct Geom {
     pub yc: f64,
 }
 
-fn geom(o: &FrameOpts) -> Res<Geom> {
+pub fn geom(o: &FrameOpts) -> Res<Geom> {
     let a = o.pic_w / 2.0;
     let b = o.pic_h / 2.0;
     let lip = o.lip;
@@ -483,6 +526,10 @@ pub struct FrameStats {
     pub window_h: f64,
     pub back_w: f64,
     pub mesh: bool,
+    /// 0.17: the turn buttons made, how many found no room, and whether the back was too narrow for any
+    pub buttons: usize,
+    pub buttons_left: usize,
+    pub buttons_narrow: bool,
 }
 #[derive(Clone, Debug)]
 pub struct FrameRings {
@@ -509,6 +556,10 @@ pub struct HangSpot {
 pub struct FrameSpots {
     pub tabs: Vec<TabSpot>,
     pub hang: Option<HangSpot>,
+    /// 0.16: every keyhole (one, or two with `hangers: two`)
+    pub hangs: Vec<HangSpot>,
+    /// 0.17: the turn buttons' pins and outward normals
+    pub buttons: Vec<TabSpot>,
 }
 #[derive(Clone, Debug)]
 pub struct Frame {
@@ -524,13 +575,15 @@ pub fn frame_solid(o: &FrameOpts) -> Res<Frame> {
 }
 
 /// `frameSolid(o)` with the join/cut booleans: the turn tabs and the keyhole hanging slot are cut from the skin.
-pub fn frame_solid_ops(o: &FrameOpts, mut ops: Option<&mut dyn BoolOps>) -> Res<Frame> {
-    let sec = section_of(o)?;
+pub fn frame_solid_ops(o: &FrameOpts, ops: Option<&mut dyn BoolOps>) -> Res<Frame> {
+    frame_solid_with(o, &Extra::default(), ops)
+}
+
+/// `frameSolid(o)` of 0.17: the options of `FrameOpts` and `Extra` (hangers one or two, turn buttons with their play, a deeper rabbet).
+pub fn frame_solid_with(o: &FrameOpts, x: &Extra, mut ops: Option<&mut dyn BoolOps>) -> Res<Frame> {
+    let sec = section_with(o, x)?;
     let g = geom(o)?;
     let n = o.n;
-    if (o.tabs > 0.0 || o.hang) && ops.is_none() {
-        return Err(refuse("cut", "the tabs and the hanging slot need the solid library"));
-    }
     let mut b = Builder::new();
     let mut ids: Vec<Vec<usize>> = Vec::new();
     for [s, z] in &sec.pts {
@@ -544,7 +597,18 @@ pub fn frame_solid_ops(o: &FrameOpts, mut ops: Option<&mut dyn BoolOps>) -> Res<
     let mut tris = b.out();
     let mut spots = FrameSpots::default();
     let back_w0 = o.mould_w - sec.sr;
-    if o.tabs > 0.0 {
+    // turn tabs: a recess at the back beside the rabbet wall
+    let buttons_on = with_buttons(o, x);
+    let play = x.play.unwrap_or(0.3);
+    if buttons_on {
+        if !(play >= BUTTON.play_min - 1e-9 && play <= BUTTON.play_max + 1e-9) {
+            return Err(refuse("play", "the play round the pin must be 0.1 to 0.5 mm"));
+        }
+        if ops.is_none() {
+            return Err(refuse("cut", "the turn buttons need the solid library"));
+        }
+    }
+    if o.tabs > 0.0 && !buttons_on {
         let Some(ops) = ops.as_deref_mut() else { return Err(refuse("cut", "the tabs need the solid library")) };
         let l = 8.0f64.min(back_w0 - 3.0);
         let wtab = 14.0;
@@ -553,8 +617,8 @@ pub fn frame_solid_ops(o: &FrameOpts, mut ops: Option<&mut dyn BoolOps>) -> Res<
             return Err(refuse("tabs", "the back is too narrow for turn tabs"));
         }
         let t = sec.sr + 1.0 + l / 2.0 - o.lip;
-        let cnt = (o.tabs.round() as i64).max(1);
-        let mut list = tab_spots(&g, o, t, cnt, wtab)?;
+        let cnt = (js::round(o.tabs) as i64).max(1);
+        let mut list = tab_spots(&g, o, t, js::round(o.tabs) as i64, wtab)?;
         for (i, sp) in list.iter_mut().enumerate() {
             let off = 0.12 * (i as i64 % cnt) as f64;
             sp.x += sp.nx * off;
@@ -572,7 +636,16 @@ pub fn frame_solid_ops(o: &FrameOpts, mut ops: Option<&mut dyn BoolOps>) -> Res<
             tris = r;
         }
     }
-    if o.hang {
+    // hangers in the back of the top bar: one keyhole in the middle, or two (0.16 MW.1018; `hang: true` is the older way to ask for one)
+    let hangers = x.hangers.clone().unwrap_or_else(|| if o.hang { "middle".into() } else { "none".into() });
+    if !HANGERS.contains(&hangers.as_str()) {
+        return Err(refuse("hang", "unknown hangers choice"));
+    }
+    if hangers != "none" {
+        let two = hangers == "two";
+        if two && g.kind != "rect" && g.kind != "rounded" {
+            return Err(refuse("hang", "two keyholes need a straight top bar"));
+        }
         let Some(ops) = ops.as_deref_mut() else { return Err(refuse("cut", "the hanging slot needs the solid library")) };
         let hd = 8.0f64.min(back_w0 - 4.0);
         let slot = back_w0 - hd - 2.5;
@@ -586,11 +659,45 @@ pub fn frame_solid_ops(o: &FrameOpts, mut ops: Option<&mut dyn BoolOps>) -> Res<
         };
         let y_head = y_at(sec.sr + 1.0 + hd / 2.0);
         let y_top = y_head + slot;
-        let head = cylinder([0.0, y_head, -1.0], [0.0, y_head, dcap], hd / 2.0, 24);
-        let bar = prism(&[[-hd * 0.25, y_head], [hd * 0.25, y_head], [hd * 0.25, y_top], [-hd * 0.25, y_top]], -1.0, dcap);
-        tris = ops.cut(&tris, &head)?;
-        tris = ops.cut(&tris, &bar)?;
-        spots.hang = Some(HangSpot { x: 0.0, y: y_head, dia: hd, slot });
+        let mut xs = vec![0.0];
+        if two {
+            // a quarter of the outer width from the middle, kept 6 mm clear of the inside corners (and so away from a split frame's cuts)
+            let straight = if g.kind == "rounded" { g.a - g.r } else { g.a };
+            let xx = ((g.a + o.mould_w - o.lip) / 2.0).min(straight - 6.0 - hd / 2.0);
+            if !(xx >= hd / 2.0 + 3.0) {
+                return Err(refuse("hang", "the top bar is too short for two keyholes"));
+            }
+            xs = vec![-xx, xx];
+        }
+        for &xv in &xs {
+            let head = cylinder([xv, y_head, -1.0], [xv, y_head, dcap], hd / 2.0, 24);
+            let bar =
+                prism(&[[xv - hd * 0.25, y_head], [xv + hd * 0.25, y_head], [xv + hd * 0.25, y_top], [xv - hd * 0.25, y_top]], -1.0, dcap);
+            let c1 = ops.cut(&tris, &head)?;
+            tris = ops.cut(&c1, &bar)?;
+        }
+        spots.hangs = xs.iter().map(|&xv| HangSpot { x: xv, y: y_head, dia: hd, slot }).collect();
+        if !two {
+            spots.hang = spots.hangs.first().cloned();
+        }
+    }
+    // turn buttons, after the hangers so that they keep clear of the keyholes
+    let (mut buttons, mut buttons_left) = (0usize, 0usize);
+    if buttons_on {
+        let Some(ops) = ops.as_deref_mut() else { return Err(refuse("cut", "the turn buttons need the solid library")) };
+        let list = button_spots(&g, o, x.split, &sec, play, &spots.hangs, None);
+        buttons = list.spots.len();
+        buttons_left = list.left;
+        spots.buttons = list.spots.clone();
+        for bt in &list.spots {
+            let m = button_solids(bt, play, ops)?;
+            let cut = ops.cut(&tris, &m.pocket)?;
+            let mut joined = ops.join(&[cut, m.pin, m.head])?;
+            joined.extend(m.bar);
+            tris = joined;
+        }
+    } else if x.buttons && o.tabs > 0.0 {
+        buttons_left = (if g.kind == "arch" { 3 } else { 4 }) * js::round(o.tabs) as usize;
     }
     if tris.len() > MAX_TRIS {
         return Err(refuse("size", "this makes more triangles than allowed"));
@@ -622,13 +729,16 @@ pub fn frame_solid_ops(o: &FrameOpts, mut ops: Option<&mut dyn BoolOps>) -> Res<
         window_h: o.pic_h - 2.0 * o.lip,
         back_w,
         mesh: tris.len() > GROUP_MAX_TRIS,
+        buttons,
+        buttons_left,
+        buttons_narrow: x.buttons && o.tabs > 0.0 && !buttons_on,
     };
     let outer = ring_at(&g, o.mould_w - o.lip, n);
     Ok(Frame { tris, stats, rings: FrameRings { geom: g, sec, outer, opts: o.clone() }, spots })
 }
 
 /// A prism on a convex plan polygon from z0 to z1 (a fan on each cap): a cutter.
-fn prism(poly: &[P2], z0: f64, z1: f64) -> Vec<Tri> {
+pub fn prism(poly: &[P2], z0: f64, z1: f64) -> Vec<Tri> {
     let mut b = Builder::new();
     let lo = b.add(poly, z0);
     let hi = b.add(poly, z1);
@@ -652,7 +762,7 @@ fn prism(poly: &[P2], z0: f64, z1: f64) -> Vec<Tri> {
 }
 
 /// A cylinder from p0 to p1 (3D points), radius r (a cutter).
-fn cylinder(p0: [f64; 3], p1: [f64; 3], r: f64, seg: usize) -> Vec<Tri> {
+pub fn cylinder(p0: [f64; 3], p1: [f64; 3], r: f64, seg: usize) -> Vec<Tri> {
     let ax = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
     let l = (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]).sqrt();
     let d = [ax[0] / l, ax[1] / l, ax[2] / l];
@@ -694,7 +804,7 @@ fn cylinder(p0: [f64; 3], p1: [f64; 3], r: f64, seg: usize) -> Vec<Tri> {
 }
 
 /// Where turn-tab recesses go at ring offset t: the recesses with the outward normal.
-fn tab_spots(g: &Geom, o: &FrameOpts, t: f64, cnt: i64, wtab: f64) -> Res<Vec<TabSpot>> {
+pub fn tab_spots(g: &Geom, o: &FrameOpts, t: f64, cnt: i64, wtab: f64) -> Res<Vec<TabSpot>> {
     let mut out: Vec<TabSpot> = Vec::new();
     let mut line = |len: f64, mk: &dyn Fn(f64) -> TabSpot| -> Res<()> {
         let u = len - wtab / 2.0 - 3.0;
@@ -946,4 +1056,289 @@ mod tests {
         assert_eq!(paper_size("8x10"), Some([203.2, 254.0]));
         assert_eq!(paper_size("nope"), None);
     }
+}
+
+/* ---------- turn buttons (0.17) ---------- */
+
+/// `roundHull(centers, r, outside)`: the convex outline of circles of radius r round the given centres, counter-clockwise; `outside` keeps the
+/// polygon outside the circles.
+fn round_hull(centers: &[P2], r: f64, outside: bool) -> Vec<P2> {
+    let n = 32usize;
+    let big = if outside { r / (core::f64::consts::PI / n as f64).cos() } else { r };
+    let mut p: Vec<P2> = Vec::new();
+    for [x, y] in centers {
+        for i in 0..n {
+            let a = (TAU * i as f64) / n as f64;
+            p.push([x + big * a.cos(), y + big * a.sin()]);
+        }
+    }
+    p.sort_by(|a, b| {
+        a[0].partial_cmp(&b[0]).unwrap_or(core::cmp::Ordering::Equal).then(a[1].partial_cmp(&b[1]).unwrap_or(core::cmp::Ordering::Equal))
+    });
+    let turn = |o: P2, a: P2, b: P2| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let half = |list: &[P2]| -> Vec<P2> {
+        let mut h: Vec<P2> = Vec::new();
+        for &q in list {
+            while h.len() > 1 && turn(h[h.len() - 2], h[h.len() - 1], q) <= 1e-9 {
+                h.pop();
+            }
+            h.push(q);
+        }
+        h.pop();
+        h
+    };
+    let rev: Vec<P2> = p.iter().rev().copied().collect();
+    let mut out = half(&p);
+    out.extend(half(&rev));
+    out
+}
+/// From the pin to the centre of the far round end.
+const REACH: f64 = BUTTON.len - BUTTON.w;
+
+/// A button's own frame: u along the frame side, v toward the window; the pin at (0, 0).
+fn place_in(b: &TabSpot, poly: &[P2]) -> Vec<P2> {
+    poly.iter().map(|[u, v]| [b.x - b.ny * u - b.nx * v, b.y + b.nx * u - b.ny * v]).collect()
+}
+
+/// `pocketOutline(b, play)`: everything the bar passes over on its quarter turn, plus the play.
+pub fn pocket_outline(b: &TabSpot, play: f64) -> Vec<P2> {
+    let mut c: Vec<P2> = vec![[0.0, 0.0]];
+    for i in 0..=12 {
+        let a = (core::f64::consts::PI / 2.0) * (i as f64 / 12.0);
+        c.push([REACH * a.cos(), REACH * a.sin()]);
+    }
+    place_in(b, &round_hull(&c, BUTTON.w / 2.0 + play, true))
+}
+
+/// `barOutline(b, turned)`: the bar's outline, drawn along the frame (turned = false) or a quarter turned over the backing (turned = true).
+pub fn bar_outline(b: &TabSpot, turned: bool) -> Vec<P2> {
+    place_in(b, &round_hull(&[[0.0, 0.0], if turned { [0.0, REACH] } else { [REACH, 0.0] }], BUTTON.w / 2.0, false))
+}
+
+/// `{pocket (cutter), pin, head (joined to the frame), bar (its own shell)}` for one button.
+#[derive(Clone, Debug)]
+pub struct ButtonSolids {
+    pub pocket: Vec<Tri>,
+    pub pin: Vec<Tri>,
+    pub head: Vec<Tri>,
+    pub bar: Vec<Tri>,
+}
+/// `buttonSolids(b, play, cut)`.
+pub fn button_solids(b: &TabSpot, play: f64, ops: &mut dyn BoolOps) -> Res<ButtonSolids> {
+    let (pin_r, head_t, head_over, t) = (BUTTON.pin_r, BUTTON.head_t, BUTTON.head_over, BUTTON.t);
+    let floor = t + play;
+    let seg = 32usize;
+    let out = 1.0 / (core::f64::consts::PI / seg as f64).cos();
+    let head_r = pin_r + play + head_over;
+    let cyl = |r: f64, z0: f64, z1: f64| cylinder([b.x, b.y, z0], [b.x, b.y, z1], r, seg);
+    let mut bar = prism(&bar_outline(b, false), 0.0, t);
+    bar = ops.cut(&bar, &cyl((pin_r + play) * out, -1.0, t + 1.0))?;
+    bar = ops.cut(&bar, &cyl((head_r + play) * out, -1.0, head_t + play))?;
+    Ok(ButtonSolids {
+        pocket: prism(&pocket_outline(b, play), -1.0, floor),
+        pin: cyl(pin_r, head_t - 0.2, floor + 0.3),
+        head: cyl(head_r, 0.0, head_t),
+        bar,
+    })
+}
+
+/// `tooNear(A, B, gap)`: do two convex polygons come closer than `gap`? (separating axes of both)
+pub fn too_near(a: &[P2], b: &[P2], gap: f64) -> bool {
+    for poly in [a, b] {
+        for i in 0..poly.len() {
+            let p = poly[i];
+            let q = poly[(i + 1) % poly.len()];
+            let l = (q[0] - p[0]).hypot(q[1] - p[1]);
+            if l < 1e-9 {
+                continue;
+            }
+            let (nx, ny) = ((q[1] - p[1]) / l, (p[0] - q[0]) / l);
+            let span = |s: &[P2]| {
+                s.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |r, p| {
+                    let d = p[0] * nx + p[1] * ny;
+                    [js::min(r[0], d), js::max(r[1], d)]
+                })
+            };
+            let (sa, sb) = (span(a), span(b));
+            if sa[0] - sb[1] >= gap || sb[0] - sa[1] >= gap {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// `inPolygon(p, P)`: the even-odd test.
+pub fn in_polygon(p: P2, poly: &[P2]) -> bool {
+    let mut c = false;
+    let n = poly.len();
+    let mut j = n.wrapping_sub(1);
+    for i in 0..n {
+        let (pi, pj) = (poly[i], poly[j % n.max(1)]);
+        if (pi[1] > p[1]) != (pj[1] > p[1]) && p[0] < ((pj[0] - pi[0]) * (p[1] - pi[1])) / (pj[1] - pi[1]) + pi[0] {
+            c = !c;
+        }
+        j = i;
+    }
+    c
+}
+
+/// What `buttonSpots` gives: the places (pin and outward normal) and how many found no room.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ButtonSpots {
+    pub spots: Vec<TabSpot>,
+    pub left: usize,
+}
+enum Side {
+    /// a straight side: the outward normal, a point on the side's line, and the farthest pocket middle
+    Straight { nx: f64, ny: f64, cx: f64, cy: f64, u: f64 },
+    /// the oval: a quarter of the way round counts as a side
+    Oval { th0: f64, speed: f64, u: f64 },
+}
+impl Side {
+    fn reach(&self) -> f64 {
+        match self {
+            Side::Straight { u, .. } | Side::Oval { u, .. } => *u,
+        }
+    }
+    fn at(&self, c: f64, mid: f64, g: &Geom, t: f64) -> TabSpot {
+        match self {
+            Side::Straight { nx, ny, cx, cy, .. } => TabSpot { x: cx - ny * (c - mid), y: cy + nx * (c - mid), nx: *nx, ny: *ny },
+            Side::Oval { th0, speed, .. } => {
+                let th = th0 + (c - mid) / speed;
+                let (cc, s) = (th.cos(), th.sin());
+                let l = (g.b * cc).hypot(g.a * s);
+                TabSpot { x: g.a * cc + (t * g.b * cc) / l, y: g.b * s + (t * g.a * s) / l, nx: (g.b * cc) / l, ny: (g.a * s) / l }
+            }
+        }
+    }
+}
+
+/// `buttonSpots(G, O, sec, play, hangs, plan)`: where the turn buttons go. A button that would break the outer wall, meet another pocket or a keyhole,
+/// or (split frames) lie near a cut is moved along its side toward the middle; if no place fits it is left out and counted. `plan`: how many on
+/// [bottom, right, top, left]; None = `round(tabs)` on each. `split`: the frame is to be split (`O.split`).
+pub fn button_spots(
+    g: &Geom,
+    o: &FrameOpts,
+    split: bool,
+    sec: &Section,
+    play: f64,
+    hangs: &[HangSpot],
+    plan: Option<[usize; 4]>,
+) -> ButtonSpots {
+    let r = BUTTON.w / 2.0 + play;
+    let back_w = o.mould_w - sec.sr;
+    let cnt = (js::round(o.tabs).max(1.0)) as usize;
+    let wall = BUTTON.wall.min(js::max(0.2, back_w - r - 2.0));
+    let d = js::min(8.0, back_w - r / (core::f64::consts::PI / 32.0).cos() - 0.05 - wall);
+    if !(d >= BUTTON.pin_r + 0.5) {
+        return ButtonSpots { spots: Vec::new(), left: (if g.kind == "arch" { 3 } else { 4 }) * cnt };
+    }
+    let t = sec.sr + d - o.lip;
+    let limit = ring_at(g, o.mould_w - o.lip - wall + 0.02, 40);
+    let along = REACH + 2.0 * r;
+    let mid = REACH / 2.0; // the pocket's middle, measured from the pin
+    let mut sides: Vec<Side> = Vec::new();
+    let mut straight = |nx: f64, ny: f64, cx: f64, cy: f64, half: f64| sides.push(Side::Straight { nx, ny, cx, cy, u: half - along / 2.0 });
+    if g.kind == "rect" || g.kind == "rounded" {
+        let rounded = g.kind == "rounded";
+        let hx = if rounded { g.a - g.r + d } else { g.a + o.clear };
+        let hy = if rounded { g.b - g.r + d } else { g.b + o.clear };
+        straight(0.0, -1.0, 0.0, -(g.b + t), hx);
+        straight(1.0, 0.0, g.a + t, 0.0, hy);
+        straight(0.0, 1.0, 0.0, g.b + t, hx);
+        straight(-1.0, 0.0, -(g.a + t), 0.0, hy);
+    } else if g.kind == "arch" {
+        let lo = -(g.b + t);
+        let hy = (g.yc - lo) / 2.0;
+        straight(0.0, -1.0, 0.0, lo, g.a + o.clear);
+        straight(1.0, 0.0, g.a + t, (g.yc + lo) / 2.0, hy);
+        straight(-1.0, 0.0, -(g.a + t), (g.yc + lo) / 2.0, hy);
+    } else {
+        for th0 in [1.5 * core::f64::consts::PI, 0.0, 0.5 * core::f64::consts::PI, core::f64::consts::PI] {
+            let (c, s) = (th0.cos(), th0.sin());
+            let speed = (g.a * s).hypot(g.b * c);
+            let half = (speed * core::f64::consts::PI) / 4.0;
+            sides.push(Side::Oval { th0, speed, u: half - along / 4.0 });
+        }
+    }
+    let planes: Option<Vec<Vec<[f64; 3]>>> = if split {
+        let (rays, extra) = split_cuts(g);
+        Some(
+            (0..4)
+                .filter_map(|j| {
+                    let a = rays.get(j)?;
+                    let b = rays.get((j + 1) % 4)?;
+                    let mut hs =
+                        vec![[a.u[1], -a.u[0], a.u[1] * a.o[0] - a.u[0] * a.o[1]], [-b.u[1], b.u[0], -b.u[1] * b.o[0] + b.u[0] * b.o[1]]];
+                    hs.extend(extra.get(j).into_iter().flatten().copied());
+                    Some(hs)
+                })
+                .collect(),
+        )
+    } else {
+        None
+    };
+    let clear_cut = js::max(3.0, js::min(8.0, 0.4 * back_w)) + 1.0;
+    // a keyhole and its slot: a box up from the head
+    let holes: Vec<Vec<P2>> = hangs
+        .iter()
+        .map(|h| {
+            let k = h.dia / 2.0;
+            vec![[h.x - k, h.y - k], [h.x + k, h.y - k], [h.x + k, h.y + h.slot + k], [h.x - k, h.y + h.slot + k]]
+        })
+        .collect();
+    let mut taken: Vec<Vec<P2>> = Vec::new();
+    let mut spots: Vec<TabSpot> = Vec::new();
+    let mut left = 0usize;
+    let fits = |b: &TabSpot, taken: &[Vec<P2>]| -> Option<Vec<P2>> {
+        let p = pocket_outline(b, play);
+        // only the outer wall is checked: what reaches past the window side is over the open rabbet
+        if !p.iter().all(|q| in_polygon(*q, &limit)) {
+            return None;
+        }
+        if taken.iter().any(|q| too_near(&p, q, 1.2)) || holes.iter().any(|q| too_near(&p, q, 1.0)) {
+            return None;
+        }
+        if let Some(pl) = &planes
+            && !pl.iter().any(|hs| hs.iter().all(|[nx, ny, c]| p.iter().all(|q| nx * q[0] + ny * q[1] - c <= -clear_cut)))
+        {
+            return None;
+        }
+        Some(p)
+    };
+    for (k, side) in sides.iter().enumerate() {
+        let per = plan.map_or(cnt, |pl| pl.get(k).copied().unwrap_or(0));
+        for i in 0..per {
+            let u = side.reach();
+            let want = if per == 1 || u <= 0.0 { 0.0 } else { -u + (2.0 * u * i as f64) / (per - 1) as f64 };
+            let mut got: Option<TabSpot> = None;
+            let max = js::max(0.0, u) * 2.0 + 8.0;
+            let mut step = 0.0f64;
+            while step <= max && got.is_none() {
+                let tries: Vec<f64> = if step == 0.0 {
+                    vec![want]
+                } else {
+                    vec![want + if want > 0.0 { -step } else { step }, want + if want > 0.0 { step } else { -step }]
+                };
+                for c in tries {
+                    if c.abs() > js::max(0.0, u) + 1e-9 {
+                        continue;
+                    }
+                    let b = side.at(c, mid, g, t);
+                    if let Some(p) = fits(&b, &taken) {
+                        got = Some(b);
+                        taken.push(p);
+                        break;
+                    }
+                }
+                step += 1.0;
+            }
+            match got {
+                Some(b) => spots.push(b),
+                None => left += 1,
+            }
+        }
+    }
+    ButtonSpots { spots, left }
 }

@@ -119,13 +119,20 @@ pub fn merge_schedule(foot: &Value, rcs: &Value) -> Value {
     let rc_rows = rcs.get("schedule").and_then(|s| s.get("rows")).and_then(Value::as_array).cloned().unwrap_or_default();
     let mut rows = foot_rows.clone();
     rows.extend(rc_rows.clone());
-    json!({
+    let mut o = json!({
         "rows": rows,
         "byFooting": foot.get("byFooting").cloned().unwrap_or(Value::Null),
         "byElement": rcs.get("schedule").and_then(|s| s.get("byElement")).cloned().unwrap_or(Value::Null),
-        "footRows": foot_rows,
-        "rcRows": rc_rows
-    })
+    });
+    // an undefined `fittings` is not there at all
+    if let (Some(m), Some(f)) = (o.as_object_mut(), rcs.get("schedule").and_then(|s| s.get("fittings"))) {
+        m.insert("fittings".into(), f.clone());
+    }
+    if let Some(m) = o.as_object_mut() {
+        m.insert("footRows".into(), Value::Array(foot_rows));
+        m.insert("rcRows".into(), Value::Array(rc_rows));
+    }
+    o
 }
 /// `meshTable(mesh)`: the mesh list as a table (header, rows, total): sizes in mm, areas in m², weight in kg.
 pub fn mesh_table(mesh: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Value {
@@ -181,14 +188,53 @@ pub fn mesh_table(mesh: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> V
     Value::Array(out)
 }
 
-/// `roleText(el, g)`: what a bar does, in words, for the schedule's "used for" column.
+/// `tw(key, vars)` of curved-words.js: the catalog's words, or the English the file holds for a key the catalog lacks.
+fn tw(t: &dyn Fn(&str, Option<&Value>) -> String, key: &str, vars: &Value) -> String {
+    let s = t(key, Some(vars));
+    let fallback = match key {
+        "rc.role.radius" => Some("radius {r} mm"),
+        "rc.role.space" => Some("not in one plane"),
+        _ => None,
+    };
+    match fallback {
+        Some(f) if s == key => {
+            let pairs: Vec<(String, String)> =
+                vars.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), crate::js::to_js_string(v))).collect()).unwrap_or_default();
+            let refs: Vec<(&str, F)> = pairs.iter().map(|(k, v)| (k.as_str(), F::S(v.clone()))).collect();
+            crate::i18n::fill(f, &refs)
+        }
+        _ => s,
+    }
+}
+
+/// `roleText(el, g)`: what a bar does, in words, for the schedule's "used for" column (0.17: a corner radius of its own and a bar out of plane are said
+/// in words; bars placed by hand; a loose bar's bends).
 pub fn role_text(el: &Value, g: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> String {
     let role = g.get("role").and_then(Value::as_str).unwrap_or("");
     let base = role.split(':').next().unwrap_or(role);
     let kind = el.get("kind").and_then(Value::as_str).unwrap_or("");
+    let mut curve = String::new();
+    if let Some(radii) = g.get("radii").filter(|v| crate::js::truthy(Some(*v))) {
+        let mut seen: Vec<String> = Vec::new();
+        for r in radii.as_array().into_iter().flatten() {
+            let s = crate::js::to_js_string(r);
+            if !seen.contains(&s) {
+                seen.push(s);
+            }
+        }
+        curve.push_str(&format!(", {}", tw(t, "rc.role.radius", &json!({ "r": seen.join(" / ") }))));
+    }
+    if crate::js::truthy(g.get("space")) {
+        curve.push_str(&format!(", {}", tw(t, "rc.role.space", &json!({}))));
+    }
+    if kind == "placed" {
+        return format!("{}{curve}", t(if crate::js::truthy(g.get("set")) { "rc.role.hand-set" } else { "rc.role.hand" }, None));
+    }
     if kind == "loose" {
         let host = g.get("hostName").and_then(Value::as_str).unwrap_or("");
-        return if !host.is_empty() { t("rc.role.loose-in", Some(&json!({ "host": host }))) } else { t("rc.role.loose", None) };
+        let head = if !host.is_empty() { t("rc.role.loose-in", Some(&json!({ "host": host }))) } else { t("rc.role.loose", None) };
+        let bends = g.get("bends").and_then(Value::as_str).filter(|b| !b.is_empty()).map(|b| format!(": {b}")).unwrap_or_default();
+        return format!("{head}{curve}{bends}");
     }
     let kind_word = t(&format!("rc.kind.{kind}"), None).to_lowercase();
     format!("{} ({kind_word})", t(&format!("rc.role.{base}"), None))
@@ -228,68 +274,120 @@ fn pts3(v: &Value) -> Vec<[f64; 3]> {
         })
         .collect()
 }
-/// `looseGroups(list)`: loose bars as groups (identical bars of one host together).
+/// `bendText(pts)`: the bends of a bar with no standard shape, as the schedule shows them: "45° / −45°" (− = back the other way),
+/// "90° ∠30°" (its plane turned 30°).
+fn bend_text(pts: &[[f64; 3]]) -> String {
+    let mut way = 1.0;
+    crate::rc::loose::bend_key(pts)
+        .iter()
+        .map(|k| {
+            if k.d == 180.0 {
+                way = -way;
+            }
+            let turn = if k.d != 0.0 && k.d != 180.0 {
+                format!(" ∠{}°", crate::js::num_to_string(k.d).replace('-', "−"))
+            } else {
+                String::new()
+            };
+            format!("{}{}°{}", if way < 0.0 { "−" } else { "" }, crate::js::num_to_string(k.a), turn)
+        })
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+/// `looseGroups(list)`: loose bars as groups (identical bars of one host together), for the schedule, the view and the IFC writer.
+/// MW.1645: a corner radius of its own, and a bar out of plane, are kept in the group (`radii`, `space`, `form`, `bends`).
 pub fn loose_groups(list: &Value) -> Vec<Value> {
     let mut groups: Vec<Value> = Vec::new();
     let mut keys: Vec<String> = Vec::new();
     let arr = list.as_array().cloned().unwrap_or_default();
     for b in &arr {
         let bar_name = b.get("bar").and_then(Value::as_str).unwrap_or("");
-        if bar_struct(bar_name).is_none() {
-            continue;
-        }
-        let bar = bar_struct(bar_name).unwrap_or_else(|| {
-            rebar::bars().first().cloned().unwrap_or(rebar::Bar {
-                name: String::new(),
-                num: 0.0,
-                db: 0.0,
-                mass: 0.0,
-                area: 0.0,
-                bend_d: 0.0,
-                set: "other",
-                mark_pre: String::new(),
-                metric: String::new(),
-                r: 0.0,
-                pp: 0.0,
-                pub_: None,
-            })
-        });
+        let Some(bar) = bar_struct(bar_name) else { continue };
         let pts = pts3(b.get("pts").unwrap_or(&Value::Null));
-        let rc_v = b.get("rc").and_then(Value::as_f64).unwrap_or(0.0);
+        let rc_num = crate::js::num(b.get("rc"));
+        let radii: Option<Vec<f64>> = b
+            .get("radii")
+            .filter(|v| crate::js::truthy(Some(v)))
+            .and_then(Value::as_array)
+            .map(|a| a.iter().map(|v| crate::js::to_number(v)).collect());
+        let rc = match &radii {
+            Some(r) => crate::rc::bars::Rc::Each(r.clone()),
+            None => crate::rc::bars::Rc::One(rc_num),
+        };
         let shape = crate::rc::loose::classify(&pts);
-        let dim_shape = if matches!(shape, "T" | "K" | "S" | "L" | "U") { shape } else { "K" };
-        let dims = crate::rc::bars::out_dims(dim_shape, &pts, &bar, rc_v);
-        let length = crate::rc::bars::center_length(&pts, rc_v);
-        let mark = b.get("mark").and_then(Value::as_str).unwrap_or("").to_string();
+        let dim_shape = if matches!(shape, "T" | "T90" | "K" | "S" | "L" | "U") { shape } else { "K" };
+        let dims = crate::rc::bars::out_dims(dim_shape, &pts, &bar, rc_num);
+        let length = crate::rc::bars::center_length(&pts, &rc);
+        let form = if shape == "K" {
+            let def = if radii.is_some() { crate::rc::handbars::bend_of(&json!({ "shape": "K" }), &bar) } else { rc_num };
+            crate::rc::handbars::form_of(&pts, &rc, def)
+        } else {
+            None
+        };
+        let bends = if shape == "K" { bend_text(&pts) } else { String::new() };
+        // `x || ''`
+        let or_empty = |v: Option<&Value>| -> String {
+            v.filter(|x| crate::js::truthy(Some(x))).map(|x| crate::js::string_of(Some(x))).unwrap_or_default()
+        };
+        let mark = or_empty(b.get("mark"));
         let host = b.get("host").cloned().unwrap_or(Value::Null);
-        let host_guid = host.get("guid").and_then(Value::as_str).unwrap_or("").to_string();
-        let host_name = host.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-        let mut key_parts: Vec<String> = vec![bar_name.to_string(), shape.to_string(), mark.clone(), host_guid];
+        let host_guid = or_empty(host.get("guid"));
+        let host_name = or_empty(host.get("name"));
+        let mut key_parts: Vec<String> = vec![bar_name.to_string(), shape.to_string(), bends.clone(), mark.clone(), host_guid];
         if let Some(d) = dims.as_object() {
             for v in d.values() {
-                key_parts.push(format!("{}", round(v.as_f64().unwrap_or(f64::NAN))));
+                key_parts.push(crate::js::num_to_string(round(crate::js::num(Some(v)))));
             }
         }
-        key_parts.push(format!("{}", round(length)));
+        key_parts.push(crate::js::num_to_string(round(length)));
+        key_parts.push(form.as_ref().map_or(String::new(), |f| f.key.clone()));
         let key = key_parts.join("|");
-        if let Some(idx) = keys.iter().position(|k| *k == key) {
-            if let Some(g) = groups.get_mut(idx) {
-                if let Some(polys) = g.get_mut("polys").and_then(Value::as_array_mut) {
-                    polys.push(Value::Array(pts.iter().map(|p| json!(p)).collect()));
+        let idx = match keys.iter().position(|k| *k == key) {
+            Some(i) => i,
+            None => {
+                let mut g = serde_json::Map::new();
+                g.insert("role".into(), json!("loose"));
+                g.insert("bar".into(), json!(bar_name));
+                g.insert("shape".into(), json!(shape));
+                g.insert("bends".into(), json!(bends));
+                g.insert("dims".into(), dims);
+                g.insert("length".into(), json!(length));
+                g.insert(
+                    "rc".into(),
+                    match &radii {
+                        Some(r) => json!(r),
+                        None => b.get("rc").cloned().unwrap_or(Value::Null),
+                    },
+                );
+                if let Some(f) = &form {
+                    if let Some(r) = &f.radii {
+                        g.insert("radii".into(), json!(r));
+                    }
+                    if f.space {
+                        g.insert("space".into(), json!(true));
+                    }
+                    g.insert("form".into(), json!(f.key));
                 }
-                if let Some(ids) = g.get_mut("ids").and_then(Value::as_array_mut) {
-                    ids.push(b.get("id").cloned().unwrap_or(Value::Null));
-                }
-                let count = g.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
-                g["count"] = json!(count);
+                g.insert("polys".into(), json!([]));
+                g.insert("ids".into(), json!([]));
+                g.insert("count".into(), json!(0));
+                g.insert("mark".into(), json!(mark));
+                g.insert("hostName".into(), json!(host_name));
+                g.insert("host".into(), host);
+                keys.push(key);
+                groups.push(Value::Object(g));
+                groups.len().saturating_sub(1)
             }
-        } else {
-            keys.push(key);
-            groups.push(json!({
-                "role": "loose", "bar": bar_name, "shape": shape, "dims": dims, "length": length, "rc": rc_v,
-                "polys": [pts.iter().map(|p| json!(p)).collect::<Vec<_>>()], "ids": [b.get("id").cloned().unwrap_or(Value::Null)],
-                "count": 1, "mark": mark, "hostName": host_name, "host": host
-            }));
+        };
+        if let Some(g) = groups.get_mut(idx) {
+            if let Some(polys) = g.get_mut("polys").and_then(Value::as_array_mut) {
+                polys.push(Value::Array(pts.iter().map(|p| json!(p)).collect()));
+            }
+            if let Some(ids) = g.get_mut("ids").and_then(Value::as_array_mut) {
+                ids.push(b.get("id").cloned().unwrap_or(Value::Null));
+            }
+            let count = g.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
+            g["count"] = json!(count);
         }
     }
     groups
@@ -413,6 +511,29 @@ pub fn clean_rc_uid(j: &Value, uid: &mut dyn FnMut(&Value, &str) -> String) -> V
         }
         elements.push(Value::Object(rec));
     }
+    // MW.1513: bars placed by hand and sets along a path (only a file that has them gets the key)
+    let mut hand: Vec<Value> = Vec::new();
+    let mut bad_hand = 0usize;
+    for b in j.get("placed").and_then(Value::as_array).into_iter().flatten().take(crate::rc::handbars::MAX_PLACED) {
+        let Ok(rec) = crate::rc::handbars::clean_placed(b, &bar_struct) else {
+            bad_hand += 1;
+            continue;
+        };
+        let ph = crate::js::num(b.get("phase"));
+        let phase = if ph.is_finite() && ph.fract() == 0.0 && (1.0..=999.0).contains(&ph) { ph } else { 1.0 };
+        let mut o = serde_json::Map::new();
+        o.insert("id".into(), Value::from(uid(b.get("id").unwrap_or(&Value::Null), "b")));
+        o.insert("phase".into(), json!(phase));
+        if let Some(m) = rec.as_object() {
+            for (k, v) in m {
+                o.insert(k.clone(), v.clone());
+            }
+        }
+        hand.push(Value::Object(o));
+    }
+    if bad_hand > 0 {
+        warnings.push(Value::from(t("rc.warn.hand-dropped", &[("n", F::N(bad_hand as f64))])));
+    }
     let sizes = crate::rc::loose::table_sizes();
     let mut loose: Vec<Value> = Vec::new();
     let mut dropped = 0usize;
@@ -438,9 +559,12 @@ pub fn clean_rc_uid(j: &Value, uid: &mut dyn FnMut(&Value, &str) -> String) -> V
         warnings.push(Value::from(t("rc.warn.loose-dropped", &[("n", F::N(dropped as f64))])));
     }
     let mt = clean_mesh_types(j.get("meshTypes"));
-    let keep = !elements.is_empty() || !loose.is_empty() || crate::js::truthy(j.get("settings")) || !mt.is_empty();
+    let keep = !elements.is_empty() || !loose.is_empty() || !hand.is_empty() || crate::js::truthy(j.get("settings")) || !mt.is_empty();
     out.insert("elements".into(), Value::Array(elements));
     out.insert("loose".into(), Value::Array(loose));
+    if !hand.is_empty() {
+        out.insert("placed".into(), Value::Array(hand));
+    }
     if !mt.is_empty() {
         out.insert("meshTypes".into(), Value::Array(mt));
     }
@@ -534,16 +658,24 @@ pub fn rc_build(state: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Va
     let elements = rc.get("elements").and_then(Value::as_array).cloned().unwrap_or_default();
     let footings = state.get("footings").and_then(Value::as_array).cloned().unwrap_or_default();
     let ctx = crate::rc::elements::Ctx { settings: &settings, elements: &elements, footings: &footings };
+    // MW.1506: dapped ends and corbels placed on members
+    let placed = crate::placed_rc::placed_of(state);
     let mut items: Vec<Value> = Vec::new();
-    let mut by_id = serde_json::Map::new();
     for el in &elements {
-        let res = crate::rc::elements::element_bars(el, &ctx);
+        let mine = placed.get(el["id"].as_str().unwrap_or(""));
+        let res = crate::rc::elements::element_bars_placed(el, &ctx, mine);
         let checks = crate::rc::elements::check_element(el, &res, &ctx);
-        let it = json!({ "el": el, "res": res, "checks": checks });
-        by_id.insert(el["id"].as_str().unwrap_or("").to_string(), it.clone());
-        items.push(it);
+        items.push(json!({ "el": el, "res": res, "checks": checks }));
+    }
+    let seats = crate::placed_rc::placed_checks(&mut items, &placed, &|n| bar_of(n)["db"].as_f64().unwrap_or(f64::NAN));
+    let mut by_id = serde_json::Map::new();
+    for it in &items {
+        by_id.insert(it["el"]["id"].as_str().unwrap_or("").to_string(), it.clone());
     }
     let loose = loose_groups(&rc.get("loose").cloned().unwrap_or(json!([])));
+    // MW.1513: bars placed by hand; MW.1514: lapped bars as their pieces
+    let hand_list: Vec<Value> = rc.get("placed").and_then(Value::as_array).cloned().unwrap_or_default();
+    let hand = crate::rc::handbars::placed_groups(&hand_list, &bar_struct, Some(&settings));
     let mesh_laids: Vec<Value> = items.iter().flat_map(|i| i["res"]["info"]["mesh"].as_array().cloned().unwrap_or_default()).collect();
     let marked = crate::rc::mesh::assign_marks(Value::Array(mesh_laids));
     let mut mesh = crate::rc::mesh::mesh_list(&marked);
@@ -551,6 +683,9 @@ pub fn rc_build(state: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Va
         o.insert("laids".into(), marked);
     }
     let mut sched_items: Vec<Value> = items.iter().map(|i| json!({ "el": i["el"], "groups": i["res"]["groups"] })).collect();
+    if !hand.is_empty() {
+        sched_items.push(json!({ "el": { "id": "placed", "kind": "placed" }, "groups": hand }));
+    }
     if !loose.is_empty() {
         sched_items.push(json!({ "el": { "id": "loose", "kind": "loose" }, "groups": loose }));
     }
@@ -567,7 +702,10 @@ pub fn rc_build(state: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Va
     let role_label = |el: &Value, g: &Value| -> String { role_text(el, g, t) };
     let schedule = crate::rc::schedule::rc_schedule(&Value::Array(sched_items), &bar_of, &role_label);
     let labels = rc_labels(&rc, t);
-    json!({ "items": items, "loose": loose, "schedule": schedule, "byId": by_id, "settings": settings, "mesh": mesh, "labels": labels })
+    json!({
+        "items": items, "loose": loose, "hand": hand, "schedule": schedule, "byId": by_id, "settings": settings, "mesh": mesh,
+        "placed": placed, "seats": seats, "labels": labels
+    })
 }
 
 /// body's top face; null when the reference names nothing (or the model has no `rc`).
@@ -581,6 +719,14 @@ pub fn rc_anchor(state: &Value, r: Option<&Value>) -> Value {
         let Some(b) = b else { return Value::Null };
         let pts = b.get("pts").and_then(Value::as_array).cloned().unwrap_or_default();
         return pts.get(pts.len() / 2).cloned().unwrap_or(Value::Null);
+    }
+    if kind == "rchand" {
+        let b = rc.get("placed").and_then(Value::as_array).and_then(|a| a.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)));
+        let Some(b) = b else { return Value::Null };
+        return match b.get("set").filter(|v| crate::js::truthy(Some(*v))) {
+            Some(set) => set.get("path").and_then(|p| p.get(0)).cloned().unwrap_or(Value::Null),
+            None => b.get("frame").and_then(|f| f.get("o")).cloned().unwrap_or(Value::Null),
+        };
     }
     if kind != "rc" {
         return Value::Null;
@@ -739,9 +885,9 @@ mod tests {
             norm(&Value::Array(groups)),
             json!([
                 { "role": "loose", "bar": "#4", "shape": "S", "dims": { "A": 1000 }, "length": 1000, "rc": 0,
-                  "polys": [[[0, 0, 0], [1000, 0, 0]], [[0, 0, 0], [1000, 0, 0]]], "ids": ["x1", "x2"], "count": 2, "mark": "1", "hostName": "H1", "host": { "guid": "g1", "name": "H1" } },
+                  "bends": "", "polys": [[[0, 0, 0], [1000, 0, 0]], [[0, 0, 0], [1000, 0, 0]]], "ids": ["x1", "x2"], "count": 2, "mark": "1", "hostName": "H1", "host": { "guid": "g1", "name": "H1" } },
                 { "role": "loose", "bar": "Ø10", "shape": "L", "dims": { "A": 505, "B": 405 }, "length": 878.5398163397448, "rc": 50,
-                  "polys": [[[0, 0, 0], [0, 0, 500], [400, 0, 500]]], "ids": ["x3"], "count": 1, "mark": "", "hostName": "", "host": null }
+                  "bends": "", "polys": [[[0, 0, 0], [0, 0, 500], [400, 0, 500]]], "ids": ["x3"], "count": 1, "mark": "", "hostName": "", "host": null }
             ])
         );
         let c1 = json!({ "id": "c1", "code": "spacing", "clause": "9.7.3", "status": "fail", "severity": "error",
@@ -821,7 +967,7 @@ mod clean_tests {
     #[test]
     fn clean_rc_oracle() {
         // oracle: node on app/rc-detail.js cleanRc (i18n not loaded there: the warnings are keys; here the catalog words)
-        let o: Value = serde_json::from_str(include_str!("../tests/data/clean_rc_oracle.json")).unwrap_or(Value::Null);
+        let o: Value = serde_json::from_str(include_str!("../tests/data/clean_rc_017_oracle.json")).unwrap_or(Value::Null);
         let j = json!({
             "settings": { "code": "ec2", "fc": 35, "stock": 9000 },
             "meshTypes": [{ "name": "M1", "dL": 6, "dC": 6, "pL": 200, "pC": 200 }, { "name": "M1", "dL": 8 }, { "name": "M2", "dL": 2 }, { "name": "", "dL": 6 }],
@@ -992,7 +1138,7 @@ mod build_tests {
     fn rc_build_oracle() {
         // oracle: node on app/rc-detail.js cleanRc + rcBuild (t returns keys there; the test closure does the same) for a
         // column on a footing's starters, a beam, a slab with a mesh layer and edge bars, a wall, and one loose bar
-        let o: Value = serde_json::from_str(include_str!("../tests/data/rc_build_oracle.json")).unwrap_or(Value::Null);
+        let o: Value = serde_json::from_str(include_str!("../tests/data/rc_build_017_oracle.json")).unwrap_or(Value::Null);
         let raw = o["raw"].clone();
         let rc = clean_rc(&raw);
         let state = json!({ "rc": rc, "footings": [{ "id": "f1", "x": 0, "y": 0, "top": 0, "L": 300, "B": 300, "rotation": 0, "starters": { "on": true, "bar": "#8", "projection": 600 } }] });
@@ -1028,7 +1174,7 @@ mod build_tests {
         assert_eq!(counts, vec!["c1:2:10", "b1:3:11", "s1:9:14", "w1:15:19"]);
         // the schedule has the loose bar's row last, a mesh sheet marked over the structure and one loose group
         let rows = rb["schedule"]["rows"].as_array().cloned().unwrap_or_default();
-        assert_eq!(rows.len(), 23);
+        assert_eq!(rows.len(), 22);
         assert_eq!(rows.last().map(|r| r["mark"].clone()), Some(json!("4X1")));
         assert_eq!(rb["mesh"]["laids"].as_array().map_or(0, Vec::len), 1);
         assert_eq!(rb["loose"].as_array().map_or(0, Vec::len), 1);

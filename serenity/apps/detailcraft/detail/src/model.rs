@@ -90,6 +90,7 @@ pub struct ConnIndex {
     splice_a_end: std::collections::HashSet<(String, String)>,
     splice_ab: std::collections::HashSet<(String, String)>,
     gussets: std::collections::HashSet<(String, String)>,
+    purlins: std::collections::HashSet<(String, String)>,
     /// member id → type of the first member with it
     members: std::collections::HashMap<String, String>,
 }
@@ -134,6 +135,11 @@ impl ConnIndex {
                     self.gussets.insert(p);
                 }
             }
+            Some("purlin") => {
+                if let Some(p) = k2("purlin", "support") {
+                    self.purlins.insert(p);
+                }
+            }
             _ => {}
         }
     }
@@ -150,6 +156,9 @@ impl ConnIndex {
         Self::pair(a, a_end).is_some_and(|p| self.splice_a_end.contains(&p))
             || Self::pair(b, a).is_some_and(|p| self.splice_ab.contains(&p))
             || Self::pair(a, b).is_some_and(|p| self.splice_ab.contains(&p))
+    }
+    fn purlin_taken(&self, purlin: Option<&Value>, support: Option<&Value>) -> bool {
+        Self::pair(purlin, support).is_some_and(|p| self.purlins.contains(&p))
     }
     fn gusset_taken(&self, brace: Option<&Value>, end: Option<&Value>) -> bool {
         Self::pair(brace, end).is_some_and(|p| self.gussets.contains(&p))
@@ -1363,6 +1372,34 @@ impl Tx<'_> {
         let pp = truthy(field(o, "perPhase"));
         self.st().insert("numbering", json!({ "perPhase": pp }));
     }
+    /// `keepMarks(list)`: keeps these marks as they are (`keptFrom` records); one kept before is kept as it is now.
+    pub fn keep_marks(&mut self, list: Option<&Value>) -> Res<()> {
+        let items: &[Value] = match list {
+            Some(Value::Array(a)) => a,
+            _ => return Err("list is not iterable".to_string()),
+        };
+        let mut by: Vec<Value> = arr(self.s.get("keptMarks")).to_vec();
+        for x in items {
+            let Some(c) = crate::kept_marks::clean_kept(x) else { continue };
+            let rec = c.to_value();
+            match by.iter().position(|k| k.get("id") == rec.get("id")) {
+                Some(i) => {
+                    if let Some(slot) = by.get_mut(i) {
+                        *slot = rec;
+                    }
+                }
+                None => by.push(rec),
+            }
+        }
+        if !by.is_empty() {
+            self.st().insert("keptMarks", Value::Array(by));
+        }
+        Ok(())
+    }
+    /// `releaseMarks()`: lets every kept mark go; the model is numbered afresh.
+    pub fn release_marks(&mut self) {
+        self.st().remove("keptMarks");
+    }
     pub fn add_issues(&mut self, list: Option<&Value>) -> Res<()> {
         let items = list.and_then(Value::as_array).cloned().unwrap_or_default();
         let st = self.st();
@@ -1374,6 +1411,27 @@ impl Tx<'_> {
             self.st().arr_mut("issues").push(Value::Object(c));
         }
         Ok(())
+    }
+    /// `setLocked(ids, on)` (lock.js): locks members (and the parts welded to them) against every change, or unlocks them. → how many changed.
+    pub fn set_locked(&mut self, ids: Option<&Value>, on: Option<&Value>) -> f64 {
+        let on = truthy(on);
+        let mut n = 0.0;
+        let ids: Vec<Value> = arr(ids).to_vec();
+        for id in &ids {
+            let Some(list) = self.st().held_mut("members") else { break };
+            let Some(m) = list.iter_mut().find(|x| strict_eq(x.get("id"), Some(id))) else { continue };
+            let now = m.get("locked").is_some_and(|v| v.as_bool() == Some(true));
+            if now == on {
+                continue;
+            }
+            if on {
+                jm_of(m).insert("locked", JVal::from(true));
+            } else {
+                jm_of(m).remove("locked");
+            }
+            n += 1.0;
+        }
+        n
     }
     pub fn set_phase_of(&mut self, refs: Option<&Value>, ph: Option<&Value>) -> Res<()> {
         let p = clean_phase(ph).ok_or_else(|| t("phase.err.number", &[("max", F::N(MAX_PHASE))]))?;
@@ -1823,6 +1881,36 @@ impl Tx<'_> {
                 o.insert("support".into(), v.clone());
             }
             o.insert("params".into(), params_with("gusset"));
+        } else if ty.and_then(Value::as_str) == Some("purlin") {
+            let ms = self.recs("members");
+            let (pu, sp) = (field(c, "purlin"), field(c, "support"));
+            let has_m = |v: Option<&Value>| match idx.as_deref() {
+                Some(ix) => ix.member_type(v).is_some(),
+                None => ms.iter().any(|m| strict_eq(m.get("id"), v)),
+            };
+            if !has_m(pu) || !has_m(sp) || strict_eq(pu, sp) {
+                return Err(t0("model.err.conn-gone"));
+            }
+            let taken = match idx.as_deref() {
+                Some(ix) => ix.purlin_taken(pu, sp),
+                None => conns.iter().any(|x| {
+                    x.get("type").and_then(JVal::as_str) == Some("purlin")
+                        && strict_eq(x.get("purlin"), pu)
+                        && strict_eq(x.get("support"), sp)
+                }),
+            };
+            if taken {
+                return Err(t0("model.err.purlin-taken"));
+            }
+            o.insert("id".into(), Value::from(id.clone()));
+            o.insert("type".into(), Value::from("purlin"));
+            if let Some(v) = pu {
+                o.insert("purlin".into(), v.clone());
+            }
+            if let Some(v) = sp {
+                o.insert("support".into(), v.clone());
+            }
+            o.insert("params".into(), params_with("purlin"));
         } else if ty.and_then(Value::as_str) == Some("mitre") {
             let ms = self.recs("members");
             let (a, b) = (field(c, "a"), field(c, "b"));
@@ -2537,6 +2625,7 @@ impl Tx<'_> {
                 self.set_phase_of(g(0), g(1))?;
                 None
             }
+            "setLocked" => Some(Value::from(self.set_locked(g(0), g(1)))),
             "addMember" => Some(self.add_member(g(0))?),
             "updateMember" => {
                 self.update_member(g(0), g(1))?;
@@ -2636,6 +2725,14 @@ impl Tx<'_> {
             }
             "setWeldTreatments" => {
                 self.set_weld_treatments(g(0));
+                None
+            }
+            "keepMarks" => {
+                self.keep_marks(g(0))?;
+                None
+            }
+            "releaseMarks" => {
+                self.release_marks();
                 None
             }
             "addSpotWelds" => {
@@ -2940,6 +3037,7 @@ fn read_core<M: MemberSrc, C: ConnSrc, FT: Jsv>(
         if !members_of_s(c).iter().all(|id| has_member(id.and_then(Jsv::js_str)))
             || ((ty == "splice" || ty == "mitre") && strict_eq(Src::get(c, "a"), Src::get(c, "b")))
             || (ty == "gusset" && strict_eq(Src::get(c, "brace"), Src::get(c, "support")))
+            || (ty == "purlin" && strict_eq(Src::get(c, "purlin"), Src::get(c, "support")))
         {
             dropped_c = dropped_c.saturating_add(1);
             continue;
@@ -3000,6 +3098,12 @@ fn read_core<M: MemberSrc, C: ConnSrc, FT: Jsv>(
                 o.0.push((JStr::S("type"), JVal::Str(JStr::S("gusset"))));
                 o.0.push((JStr::S("brace"), gv("brace")));
                 o.0.push((JStr::S("end"), end_of("end")));
+                o.0.push((JStr::S("support"), gv("support")));
+                o.0.push((JStr::S("params"), JVal::Obj(params)));
+            }
+            "purlin" => {
+                o.0.push((JStr::S("type"), JVal::Str(JStr::S("purlin"))));
+                o.0.push((JStr::S("purlin"), gv("purlin")));
                 o.0.push((JStr::S("support"), gv("support")));
                 o.0.push((JStr::S("params"), JVal::Obj(params)));
             }
@@ -3132,6 +3236,23 @@ fn read_core<M: MemberSrc, C: ConnSrc, FT: Jsv>(
     put(&mut s, "phases", Value::Array(phases));
     let pp = field(j.get("numbering"), "perPhase").and_then(Value::as_bool) != Some(false);
     put(&mut s, "numbering", json!({ "perPhase": pp }));
+    // 0.13: the marks kept since a drawing with them was issued (kept-marks.js), one record to an id
+    let mut keep: Vec<Value> = Vec::new();
+    for x in list_of(j.get("keptMarks"), 50000) {
+        let Some(c) = crate::kept_marks::clean_kept(&x.js_value()) else { continue };
+        let rec = c.to_value();
+        match keep.iter().position(|k| k.get("id") == rec.get("id")) {
+            Some(i) => {
+                if let Some(slot) = keep.get_mut(i) {
+                    *slot = rec;
+                }
+            }
+            None => keep.push(rec),
+        }
+    }
+    if !keep.is_empty() {
+        put(&mut s, "keptMarks", Value::Array(keep));
+    }
     // 0.14 MW.502: connection templates kept in the project; bad ones dropped, valid ones kept with ids
     let mut tpls = Value::Array(Vec::new());
     if let Some(a) = j.get("connTemplates").and_then(Value::as_array) {
@@ -3209,6 +3330,7 @@ fn members_of_s<S: Src>(c: &S) -> Vec<Option<&S::V>> {
     match c.get("type").and_then(Jsv::js_str) {
         Some("splice" | "mitre") => vec![g("a"), g("b")],
         Some("gusset") => vec![g("support"), g("brace")],
+        Some("purlin") => vec![g("support"), g("purlin")],
         _ if is_beam_end_s(c) => vec![g("beam"), g("column")],
         _ => vec![g("column")],
     }
@@ -3538,7 +3660,7 @@ mod rc_model_tests {
     #[test]
     fn rc_model_tx_oracle() {
         // oracle: node on app/model.js (Model over starterState, levels renamed to the catalog's "Level 1/2")
-        let o: Value = serde_json::from_str(include_str!("../tests/data/rc_model_oracle.json")).unwrap_or(Value::Null);
+        let o: Value = serde_json::from_str(include_str!("../tests/data/rc_model_017_oracle.json")).unwrap_or(Value::Null);
         let mut a = Model::new(starter_state("T"));
         let beam = json!({ "kind": "beam", "name": "B1", "a": [0, 0, 3000], "b": [4000, 0, 3000], "w": 300, "h": 600, "stir": { "bar": "#3", "hook": 135, "s": 250, "ends": { "len": 1200, "s": 125 }, "first": 50, "rule": { "k": "fixed", "n": 5 } } });
         let beam2 = json!({ "kind": "beam", "name": "B2", "a": [0, 0, 3000], "b": [4000, 0, 3000], "w": 300, "h": 600 });

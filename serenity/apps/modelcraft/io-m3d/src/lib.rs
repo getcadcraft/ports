@@ -109,6 +109,7 @@ pub mod support_rib;
 pub mod swept;
 pub mod text3d;
 pub mod tga;
+pub mod tool_tray_solid;
 pub mod util;
 pub mod view_cut;
 pub mod view_dxf;
