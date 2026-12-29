@@ -170,6 +170,7 @@ pub mod nurbs_loftends;
 pub mod nurbs_match;
 pub mod nurbs_moves;
 pub mod nurbs_mutual;
+pub mod nurbs_net;
 pub mod nurbs_nfill;
 pub mod nurbs_onsurface;
 pub mod nurbs_project;
