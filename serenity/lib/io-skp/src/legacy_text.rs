@@ -7,7 +7,11 @@ use crate::util::{Reader, ok_num};
 
 /// `move(m, p)`: a point moved by a 4×4 matrix (column-major, as a placement keeps it).
 pub fn move_pt(m: &[f64; 16], p: P3) -> P3 {
-    let at = |i: usize| m[i] * p[0] + m[i + 4] * p[1] + m[i + 8] * p[2] + m[i + 12];
+    let [x, y, z] = p;
+    let at = |i: usize| {
+        let c = |k: usize| m.get(k.saturating_mul(4).saturating_add(i)).copied().unwrap_or(f64::NAN);
+        c(0) * x + c(1) * y + c(2) * z + c(3)
+    };
     [at(0), at(1), at(2)]
 }
 
@@ -20,31 +24,29 @@ pub fn inside_point(loops: &[Vec<P3>]) -> Option<P3> {
     let drop = n.iter().position(|v| *v == max);
     let rest: Vec<usize> = (0..3).filter(|i| Some(*i) != drop).collect();
     let (u, w) = (*rest.first()?, *rest.get(1)?);
-    let lo = outer.iter().map(|p| p[w]).fold(f64::INFINITY, f64::min);
-    let hi = outer.iter().map(|p| p[w]).fold(f64::NEG_INFINITY, f64::max);
+    let at = |p: &P3, k: usize| p.get(k).copied().unwrap_or(f64::NAN);
+    let lo = outer.iter().map(|p| at(p, w)).fold(f64::INFINITY, f64::min);
+    let hi = outer.iter().map(|p| at(p, w)).fold(f64::NEG_INFINITY, f64::max);
     let level = lo + (hi - lo) * 0.5000123;
     let mut hits: Vec<P3> = Vec::new();
     for l in loops {
         for (i, a) in l.iter().enumerate() {
-            let b = l.get((i + 1) % l.len())?;
-            if (a[w] > level) == (b[w] > level) {
+            let b = l.get(i.saturating_add(1).checked_rem(l.len())?)?;
+            if (at(a, w) > level) == (at(b, w) > level) {
                 continue;
             }
-            let t = (level - a[w]) / (b[w] - a[w]);
+            let t = (level - at(a, w)) / (at(b, w) - at(a, w));
             hits.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
         }
     }
-    hits.sort_by(|a, b| (a[u] - b[u]).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+    hits.sort_by(|a, b| (at(a, u) - at(b, u)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
     let (mut best, mut wide) = (None, 0.0);
-    let mut i = 0;
-    while i + 1 < hits.len() {
-        let (a, b) = (hits[i], hits[i + 1]);
-        let span = b[u] - a[u];
+    for [a, b] in hits.as_chunks::<2>().0 {
+        let span = at(b, u) - at(a, u);
         if span > wide {
             wide = span;
             best = Some([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0]);
         }
-        i += 2;
     }
     best
 }
