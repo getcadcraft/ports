@@ -4,6 +4,7 @@
   "dimension.ref.end": "Extremo del muro",
   "dimension.ref.grid": "Línea de rejilla {tag}",
   "dimension.ref.window": "Ventana",
+  "fam.err.pastevalue": "Línea {line}, columna {column}: no se puede leer \"{value}\". No se pegó nada.",
   "mep.spec.err.fit": "Fila {row} ({size}): una longitud de pieza es un número mayor que 0 (la de un codo es más de la mitad del diámetro exterior).",
   "mep.spec.err.pair": "Par de tamaños {row}: una longitud de pieza es un número mayor que 0.",
   "mep.spec.err.pairdup": "Par de tamaños {row}: {from} a {to} aparece dos veces.",

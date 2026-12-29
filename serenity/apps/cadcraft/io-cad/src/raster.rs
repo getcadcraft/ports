@@ -23,11 +23,33 @@ pub const MAX_SIDE: u32 = 30_000;
 pub const MAX_ALLOC: u64 = 512 * 1024 * 1024;
 
 /// A PNG or JPEG → its pixels, at most `max_side` pixels a side (sampled down when larger). Errors are plain words.
+/// A PNG's PLTE chunk must hold whole colours (a multiple of 3 bytes, PNG spec 11.2.3). The png crate (0.18.1) indexes
+/// past the palette when it does not and panics, and libFuzzer's panic hook aborts before `catch_unwind` can answer,
+/// so such a picture is refused here, before the decoder sees it (cad_raster fuzz crash, 2026-12-29).
+fn png_palette_ok(b: &[u8]) -> bool {
+    let mut at = 8usize;
+    while at.checked_add(8).is_some_and(|e| e <= b.len()) {
+        let len = u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize;
+        if &b[at + 4..at + 8] == b"PLTE" && len % 3 != 0 {
+            return false;
+        }
+        // length, type, data, crc
+        at = match at.checked_add(12).and_then(|x| x.checked_add(len)) {
+            Some(x) => x,
+            None => return true,
+        };
+    }
+    true
+}
+
 pub fn decode(bytes: &[u8], max_side: u32) -> Result<Rgba, String> {
     if bytes.len() > MAX_BYTES {
         return Err("larger than 64 MB".into());
     }
     let Some((mime, _, _)) = sniff_picture(bytes) else { return Err("not a PNG or JPEG picture".into()) };
+    if mime == "image/png" && !png_palette_ok(bytes) {
+        return Err("the PNG's palette is not a whole number of colours".into());
+    }
     let fmt = if mime == "image/png" { image::ImageFormat::Png } else { image::ImageFormat::Jpeg };
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
@@ -81,6 +103,24 @@ mod tests {
         assert_eq!((r.w, r.h, r.px.len()), (4, 4, 64));
         let r = decode(&b, 2).unwrap();
         assert_eq!((r.w, r.h), (2, 2));
+    }
+
+    #[test]
+    fn refuses_a_png_palette_that_is_not_whole_colours() {
+        // IHDR 16 x 16, 8 bit, colour type 3, then a PLTE of 1 byte and a tRNS of 4: the png crate would panic on it
+        let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+        let chunk = |b: &mut Vec<u8>, ty: &[u8], data: &[u8]| {
+            b.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            b.extend_from_slice(ty);
+            b.extend_from_slice(data);
+            b.extend_from_slice(&[0, 0, 0, 0]);
+        };
+        chunk(&mut b, b"IHDR", &[0, 0, 0, 16, 0, 0, 0, 16, 8, 3, 0, 0, 0]);
+        chunk(&mut b, b"PLTE", &[7]);
+        chunk(&mut b, b"tRNS", &[0, 1, 2, 3]);
+        assert!(decode(&b, 100).is_err());
+        // the real picture of the other tests still decodes
+        assert!(png_palette_ok(PNG4));
     }
 
     #[test]
