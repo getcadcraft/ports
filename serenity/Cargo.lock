@@ -616,6 +616,7 @@ dependencies = [
  "cc-cad",
  "cc-cad-geom",
  "cc-clock",
+ "cc-detail",
  "cc-drawing",
  "cc-gcons",
  "cc-geom",
