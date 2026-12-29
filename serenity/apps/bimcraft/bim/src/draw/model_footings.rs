@@ -208,3 +208,225 @@ pub fn poly_area(p: &[[f64; 2]]) -> f64 {
         .abs()
         / 2.0
 }
+
+// ------------------------------------------------------------------------------------------------------------ the footings in the file
+use cc_io_ifc::model::Id;
+use serde_json::{Value as J, json};
+
+use crate::api::R;
+use crate::draw::writer::W;
+use crate::jsv::jnum;
+use crate::wapi::P;
+
+/// One footing as `readFootings` gives it (lengths in mm).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FootingRec {
+    pub id: Id,
+    pub guid: String,
+    pub storey: Option<Id>,
+    pub kind: String,
+    pub at: [f64; 2],
+    pub a: [f64; 2],
+    pub b: [f64; 2],
+    pub width: f64,
+    pub length: f64,
+    pub thickness: f64,
+    pub angle: f64,
+    pub top: f64,
+    pub piles: i64,
+    pub pile_dia: f64,
+    pub pile_length: f64,
+    pub pile_spacing: f64,
+    pub pile_kind: String,
+    pub type_name: String,
+    pub outline: Option<Vec<[f64; 2]>>,
+}
+impl FootingRec {
+    pub fn to_json(&self) -> J {
+        let p2 = |q: [f64; 2]| json!([jnum(q[0]), jnum(q[1])]);
+        let mut o = json!({ "guid": self.guid, "kind": self.kind, "at": p2(self.at), "width": jnum(self.width), "length": jnum(self.length),
+            "thickness": jnum(self.thickness), "angle": jnum(self.angle), "top": jnum(self.top), "piles": self.piles, "pileDia": jnum(self.pile_dia),
+            "pileLength": jnum(self.pile_length), "pileSpacing": jnum(self.pile_spacing), "pileKind": self.pile_kind, "typeName": self.type_name,
+            "storey": self.storey.map(|s| s.to_string()) });
+        if self.kind == "strip" {
+            o["a"] = p2(self.a);
+            o["b"] = p2(self.b);
+        }
+        if let Some(po) = &self.outline {
+            o["outline"] = J::Array(po.iter().map(|q| p2(*q)).collect());
+        }
+        o
+    }
+}
+/// One pile as `readPiles` gives it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PileRec {
+    pub id: Id,
+    pub guid: String,
+    pub storey: Option<Id>,
+    pub at: [f64; 2],
+    pub diameter: f64,
+    pub length: f64,
+    pub top: f64,
+    pub kind: String,
+    pub cap: String,
+    pub index: i64,
+    pub type_name: String,
+}
+impl PileRec {
+    pub fn to_json(&self) -> J {
+        json!({ "guid": self.guid, "storey": self.storey.map(|s| s.to_string()), "at": [jnum(self.at[0]), jnum(self.at[1])], "diameter": jnum(self.diameter),
+            "length": jnum(self.length), "top": jnum(self.top), "kind": self.kind, "cap": self.cap, "index": self.index, "typeName": self.type_name })
+    }
+}
+/// `planAt(w, id, st)`: where an element's placement stands in its level's plan
+fn plan_at(w: &mut W<'_>, id: Id, st: Option<Id>) -> R<[f64; 2]> {
+    let lp = w.must(id)?.a("ObjectPlacement").href();
+    let slp = match st {
+        Some(s) => w.must(s)?.a("ObjectPlacement").href(),
+        None => None,
+    };
+    match (slp, lp) {
+        (Some(sp), Some(p)) => {
+            let m = w.rel_matrix(sp, p)?;
+            Ok([m[12], m[13]])
+        }
+        _ => Ok([0.0, 0.0]),
+    }
+}
+fn reference(w: &mut W<'_>, id: Id, set: &str) -> R<String> {
+    Ok(match w.read_pset(id, set)?.and_then(|p| p.get("Reference").cloned()) {
+        Some(p) if p.truthy() => p.string(),
+        _ => String::new(),
+    })
+}
+fn unit(ps: &std::collections::HashMap<String, P>, k: &str, mm: f64) -> f64 {
+    let n = ps.get(k).map_or(f64::NAN, P::number);
+    (if n.is_nan() || n == 0.0 { 0.0 } else { n }) * mm
+}
+fn same_storey(want: Option<Id>, st: Option<Id>) -> bool {
+    match want {
+        None => true,
+        Some(w) => st.is_some_and(|s| cc_io_ifc::model::id_key(s) == cc_io_ifc::model::id_key(w)),
+    }
+}
+/// `readFootings(w, storey)`: the footings of the file (all, or one level's) with their strips' outlines
+pub fn read_footings(w: &mut W<'_>, storey: Option<Id>) -> R<Vec<FootingRec>> {
+    let so = w.storey_of()?;
+    let mm = w.unit_mm;
+    let mut out: Vec<FootingRec> = Vec::new();
+    for id in w.ids("IFCFOOTING") {
+        let Some(ps) = w.read_pset(id, FOOTING_PSET)? else { continue };
+        let st = so.get(&cc_io_ifc::model::id_key(id)).copied();
+        if !same_storey(storey, st) {
+            continue;
+        }
+        let guid = w.must(id)?.a("GlobalId").val_str().unwrap_or_default();
+        let type_name = reference(w, id, "Pset_FootingCommon")?;
+        let kind_is = |k: &str| ps.get("Kind").is_some_and(|p| p.string() == k);
+        if kind_is("strip") {
+            let a = [unit(&ps, "AX", mm), unit(&ps, "AY", mm)];
+            let b = [unit(&ps, "BX", mm), unit(&ps, "BY", mm)];
+            let r = strip_rect(a, b);
+            out.push(FootingRec {
+                id,
+                guid,
+                storey: st,
+                kind: "strip".into(),
+                at: r.at,
+                a,
+                b,
+                width: unit(&ps, "Width", mm),
+                length: r.length,
+                thickness: unit(&ps, "Thickness", mm),
+                angle: r.angle,
+                top: unit(&ps, "Top", mm),
+                piles: 0,
+                pile_dia: 0.0,
+                pile_length: 0.0,
+                pile_spacing: 0.0,
+                pile_kind: "bored".into(),
+                type_name,
+                outline: None,
+            });
+            continue;
+        }
+        let at = plan_at(w, id, st)?;
+        let num0 = |k: &str| {
+            let n = ps.get(k).map_or(f64::NAN, P::number);
+            if n.is_nan() || n == 0.0 { 0.0 } else { n }
+        };
+        out.push(FootingRec {
+            id,
+            guid,
+            storey: st,
+            kind: if kind_is("pilecap") { "pilecap" } else { "pad" }.into(),
+            at,
+            a: [0.0; 2],
+            b: [0.0; 2],
+            width: unit(&ps, "Width", mm),
+            length: unit(&ps, "Length", mm),
+            thickness: unit(&ps, "Thickness", mm),
+            angle: num0("Angle"),
+            top: unit(&ps, "Top", mm),
+            piles: m::round(num0("Piles")) as i64,
+            pile_dia: unit(&ps, "PileDiameter", mm),
+            pile_length: unit(&ps, "PileLength", mm),
+            pile_spacing: unit(&ps, "PileSpacing", mm),
+            pile_kind: if ps.get("PileKind").is_some_and(|p| p.string() == "driven") { "driven" } else { "bored" }.into(),
+            type_name,
+            outline: None,
+        });
+    }
+    let strips: Vec<Strip> = out
+        .iter()
+        .filter(|f| f.kind == "strip")
+        .map(|f| Strip {
+            guid: f.guid.clone(),
+            storey: f.storey.map_or(u64::MAX, cc_io_ifc::model::id_key),
+            a: f.a,
+            b: f.b,
+            width: f.width,
+            top: f.top,
+        })
+        .collect();
+    if !strips.is_empty() {
+        let polys = strip_outlines(&strips);
+        for f in out.iter_mut().filter(|f| f.kind == "strip") {
+            f.outline = polys.iter().find(|p| p.0 == f.guid).map(|p| p.1.clone());
+        }
+    }
+    Ok(out)
+}
+/// `readPiles(w, storey)`
+pub fn read_piles(w: &mut W<'_>, storey: Option<Id>) -> R<Vec<PileRec>> {
+    let so = w.storey_of()?;
+    let mm = w.unit_mm;
+    let mut out = Vec::new();
+    for id in w.ids("IFCPILE") {
+        let Some(ps) = w.read_pset(id, PILE_PSET)? else { continue };
+        let st = so.get(&cc_io_ifc::model::id_key(id)).copied();
+        if !same_storey(storey, st) {
+            continue;
+        }
+        let at = plan_at(w, id, st)?;
+        let idx = ps.get("Index").map_or(f64::NAN, P::number);
+        out.push(PileRec {
+            id,
+            guid: w.must(id)?.a("GlobalId").val_str().unwrap_or_default(),
+            storey: st,
+            at,
+            diameter: unit(&ps, "Diameter", mm),
+            length: unit(&ps, "Length", mm),
+            top: unit(&ps, "Top", mm),
+            kind: if ps.get("Kind").is_some_and(|p| p.string() == "driven") { "driven" } else { "bored" }.into(),
+            cap: match ps.get("Cap") {
+                Some(p) if p.truthy() => p.string(),
+                _ => String::new(),
+            },
+            index: if idx.is_nan() { 0 } else { m::round(idx) as i64 },
+            type_name: reference(w, id, "Pset_PileCommon")?,
+        });
+    }
+    Ok(out)
+}
