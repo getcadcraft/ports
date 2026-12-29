@@ -525,7 +525,7 @@ pub fn loft_ends(input: &[Section], o: &LoftEndsOpts) -> Result<LoftEnds, Fail> 
     }
     let r = r.map_err(loft_fail)?;
     let mut surface = r.surface;
-    let infos = info.borrow().clone();
+    let infos = *info.borrow();
     let mut report = [EndReport::Free, EndReport::Free];
     for (idx, t) in [(0usize, ps.start), (1usize, ps.end)] {
         if let Some((fullness, _)) = t {
