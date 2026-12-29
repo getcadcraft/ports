@@ -168,6 +168,7 @@ pub mod nurbs_match;
 pub mod nurbs_moves;
 pub mod nurbs_nfill;
 pub mod nurbs_onsurface;
+pub mod nurbs_project;
 pub mod nurbs_reverse;
 pub mod nurbs_sbool;
 pub mod nurbs_scatter;
