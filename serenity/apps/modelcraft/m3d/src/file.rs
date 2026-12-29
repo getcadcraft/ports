@@ -191,6 +191,9 @@ fn inst_json(id: f64, i: &Inst, o: &mut Out) {
     if i.hidden {
         o.raw(",\"hidden\":true");
     }
+    if i.zone {
+        o.raw(",\"zone\":true");
+    }
     if let Some(t) = i.tag.as_deref().filter(|t| !t.is_empty()) {
         o.raw(",\"tag\":");
         o.str(t);
@@ -402,6 +405,9 @@ fn inst_value_with(id: f64, i: &Inst, jn: impl Fn(f64) -> Value) -> Value {
     if i.hidden {
         o.insert("hidden".into(), Value::Bool(true));
     }
+    if i.zone {
+        o.insert("zone".into(), Value::Bool(true));
+    }
     if let Some(t) = i.tag.as_deref().filter(|t| !t.is_empty()) {
         o.insert("tag".into(), Value::String(t.to_string()));
     }
@@ -590,6 +596,7 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
             ins.color = Some(c.to_ascii_lowercase());
         }
         ins.hidden = json::is_true(i.get("hidden"));
+        ins.zone = json::is_true(i.get("zone"));
         if let Some(tg) = json::str(i.get("tag")) {
             let c = js::clean_text(tg, 80);
             if !c.is_empty() {
@@ -779,6 +786,7 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
             ins.color = Some(c.to_ascii_lowercase());
         }
         ins.hidden = i.hidden;
+        ins.zone = i.zone;
         if let Some(tg) = i.tag.as_deref().filter(|t| !t.is_empty()) {
             let c = js::clean_text(tg, 80);
             if !c.is_empty() {

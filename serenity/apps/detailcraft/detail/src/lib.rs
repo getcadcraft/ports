@@ -73,6 +73,7 @@ pub mod frame_design_en;
 pub mod frame_design_hollow;
 pub mod frame_joint_en;
 pub mod frame_model;
+pub mod frame_panel;
 pub mod frame_solve;
 pub mod frame_weld;
 pub mod framing;

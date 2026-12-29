@@ -35,6 +35,7 @@ pub mod fuzzdrive;
 pub mod fuzzterrain;
 pub mod i18n;
 pub mod infer;
+pub mod infer_more;
 pub mod js;
 pub mod jsre;
 pub mod looks;

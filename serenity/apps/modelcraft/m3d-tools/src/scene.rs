@@ -149,6 +149,10 @@ impl LocalCache {
         self.map.insert(def.id.clone(), (fp, l.clone()));
         l
     }
+    /// `fresh(model, def, local.get(def))`: is the kept [`Local`] of this definition still right for it?
+    pub fn is_fresh(&self, def: &Def) -> bool {
+        self.map.get(&def.id).is_some_and(|(f, _)| *f == fingerprint(def))
+    }
     pub fn clear(&mut self) {
         self.map.clear();
     }

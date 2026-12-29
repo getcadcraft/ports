@@ -5,6 +5,17 @@
 #[allow(unused_imports)]
 const EN: &[(&str, &str)] = &[
     (
+        "m3d.zone.mesh",
+        "Not scaled: a protected zone reaches the mesh {name}, and a mesh cannot keep a part of itself yet. Switch the zone off to scale it.",
+    ),
+    ("m3d.zone.overlap", "Not scaled: the protected zones {a} and {b} overlap or touch. Move one, or switch one off."),
+    ("m3d.zone.overlap_copies", "Not scaled: two copies of the protected zone {a} overlap or touch. Move one, or switch one off."),
+    ("m3d.zone.too_small", "Not scaled: the object would shrink into a protected zone. Use a larger factor, or switch the zone off."),
+    (
+        "m3d.zone.worked_out",
+        "Not scaled: a protected zone reaches {name}, whose shape is worked out from another object. Explode it first, or switch the zone off.",
+    ),
+    (
         "m3d.model.fa_coplanar",
         "The {face} next to it lies in the same plane and would have to turn with it. Erase the edge between them to merge them first.",
     ),
