@@ -28,21 +28,18 @@ fn nums(v: &Value) -> Vec<f64> {
     arr(v).iter().map(n).collect()
 }
 fn weld_opts(o: &Value) -> WeldOpts {
-    let mut w = WeldOpts::default();
-    w.all_around = o["allAround"].as_bool().unwrap_or(false);
-    w.both = o["both"].as_bool().unwrap_or(false);
-    w.pending = o["pending"].as_bool().unwrap_or(false);
-    w.tail = o["tail"].as_str().unwrap_or("").to_string();
-    w.cjp = o.get("cjp").cloned();
-    w.pjp = o.get("pjp").cloned();
-    if let Some(r) = o.get("reach") {
-        w.reach = n(r);
+    let d = WeldOpts::default();
+    WeldOpts {
+        all_around: o["allAround"].as_bool().unwrap_or(false),
+        both: o["both"].as_bool().unwrap_or(false),
+        pending: o["pending"].as_bool().unwrap_or(false),
+        tail: o["tail"].as_str().unwrap_or("").to_string(),
+        cjp: o.get("cjp").cloned(),
+        pjp: o.get("pjp").cloned(),
+        reach: o.get("reach").map_or(d.reach, n),
+        lift: o.get("lift").map_or(d.lift, n),
+        dir: o.get("dir").map_or(1.0, n),
     }
-    if let Some(r) = o.get("lift") {
-        w.lift = n(r);
-    }
-    w.dir = o.get("dir").map_or(1.0, n);
-    w
 }
 
 fn replay(sc: &Value) -> S17 {

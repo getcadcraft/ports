@@ -200,6 +200,7 @@ pub mod pictureframe;
 pub mod pictureframe_two;
 pub mod pinned_sizes;
 pub mod pivot;
+pub mod plant_detail;
 pub mod plants;
 pub mod ps_arrange;
 pub mod ps_plates;

@@ -707,3 +707,76 @@ pub fn read_plants(obj: &Value) -> Result<Read, PlantsError> {
 pub fn slug_of(v: &Value) -> String {
     slug(if v.is_null() { None } else { Some(v) })
 }
+
+// ---- the stages of growth (0.17.0 "Show planting at") ----
+
+/// `STAGES`.
+pub const STAGES: [&str; 4] = ["plant", "young", "established", "mature"];
+/// `STAGE_GROWN[which]`: the share of the way from the planting size to the mature size, and the share of the years to maturity.
+fn stage_grown(which: &str) -> Option<[f64; 2]> {
+    match which {
+        "young" => Some([0.3, 0.2]),
+        "established" => Some([0.65, 0.5]),
+        _ => None,
+    }
+}
+fn hs(v: Option<&Value>) -> (f64, f64) {
+    let n = |k: &str| v.and_then(|x| x.get(k)).and_then(Value::as_f64).unwrap_or(f64::NAN);
+    (n("h"), n("s"))
+}
+/// `sizeOf(sp, which)`: the plant's size (h, s) in meters at a stage. A plant with no planting size has nothing to estimate from: it stays at mature.
+pub fn size_of(sp: &Value, which: &str) -> (f64, f64) {
+    let size = sp.get("size");
+    let m = size.and_then(|s| s.get("mature"));
+    let p = size.and_then(|s| s.get("plant")).filter(|v| !v.is_null());
+    if which == "plant" {
+        return hs(p.or(m));
+    }
+    let (mh, ms) = hs(m);
+    match (stage_grown(which), p) {
+        (Some(g), Some(p)) => {
+            let (ph, ps) = hs(Some(p));
+            (r3(ph + (mh - ph) * g[0]), r3(ps + (ms - ps) * g[0]))
+        }
+        _ => (mh, ms),
+    }
+}
+/// `yearsOf(sp, which)`: about how many years after planting a stage is reached, from the growth rate (an estimate; 0 at planting; NaN for a growth rate
+/// that is not slow, medium or fast).
+pub fn years_of(sp: &Value, which: &str) -> f64 {
+    if which == "plant" {
+        return 0.0;
+    }
+    let ty = sp.get("type").and_then(Value::as_str).unwrap_or("");
+    let row: [f64; 3] = if ty == "tree" {
+        [40.0, 25.0, 15.0]
+    } else if matches!(ty, "shrub" | "hedge" | "climber") {
+        [12.0, 8.0, 5.0]
+    } else {
+        [5.0, 3.0, 2.0]
+    };
+    let growth = sp.get("growth").and_then(Value::as_str).filter(|g| !g.is_empty()).unwrap_or("medium");
+    let y = match growth {
+        "slow" => row[0],
+        "medium" => row[1],
+        "fast" => row[2],
+        _ => f64::NAN,
+    };
+    js::max(1.0, js::round(y * stage_grown(which).map_or(1.0, |g| g[1])))
+}
+/// `yearsRange(species, which)`: the fewest and most years a stage takes among these plants (None for none).
+pub fn years_range(species: &[Value], which: &str) -> Option<(f64, f64)> {
+    let all: Vec<f64> = species.iter().map(|sp| years_of(sp, which)).collect();
+    let first = *all.first()?;
+    let fold = |pick: fn(f64, f64) -> f64| all.iter().fold(first, |a, &b| if a.is_nan() || b.is_nan() { f64::NAN } else { pick(a, b) });
+    Some((fold(f64::min), fold(f64::max)))
+}
+/// `stageScale(sp, stage, from)`: what a plant drawn at `from` is multiplied by to show it at `stage` → (s across, h high).
+pub fn stage_scale(sp: &Value, stage: &str, from: &str) -> (f64, f64) {
+    let (a, b) = (size_of(sp, from), size_of(sp, stage));
+    (if a.1 > 0.0 { b.1 / a.1 } else { 1.0 }, if a.0 > 0.0 { b.0 / a.0 } else { 1.0 })
+}
+/// `planStage(stage, mature)`: the size plan symbols are drawn at: the mature spread (a project's default) or, when the person turns that off, the stage shown.
+pub fn plan_stage(stage: &str, mature: bool) -> &str {
+    if mature || !STAGES.contains(&stage) { "mature" } else { stage }
+}
