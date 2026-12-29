@@ -52,6 +52,7 @@ pub mod corners;
 pub mod decimalcomma;
 pub mod dimbreak;
 pub mod dimjog;
+pub mod dimkinds;
 pub mod dimrebuild;
 pub mod dims;
 pub mod dimspace;
