@@ -73,6 +73,7 @@ pub mod junction;
 pub mod junction_corner;
 pub mod landbook;
 pub mod landscape_irrigation;
+pub mod landscape_planting;
 pub mod masshaul;
 pub mod massing;
 pub mod measure_tools;
