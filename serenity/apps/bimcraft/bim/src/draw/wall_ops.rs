@@ -107,8 +107,8 @@ pub trait OpHost {
         Ok(())
     }
     /// the Shape hooks' `afterMove(w, before, after, guids)`: wall openings keep their place too
-    fn shape_after_move(&mut self, _w: &mut W<'_>, _before: &[ModelWall], _after: &[ModelWall], _guids: &[String]) -> R<()> {
-        Ok(())
+    fn shape_after_move(&mut self, w: &mut W<'_>, before: &[ModelWall], after: &[ModelWall], guids: &[String]) -> R<()> {
+        crate::draw::wall_openings::after_move(w, before, after, guids)
     }
     /// `adoptLibraryOpenings(w)` → the walls it put openings into
     fn adopt_library_openings(&mut self, _w: &mut W<'_>) -> R<Vec<String>> {
