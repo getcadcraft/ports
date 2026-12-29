@@ -151,7 +151,16 @@ pub fn default_assembly(units: &str) -> Assembly {
 /// `edgeEnd(last, ux, uy, eps)` (0.13.2 #2564): the daylight of a side with no end condition: a hair (`eps`) outside the last point, at
 /// the same height, so the surface has no zero-width step.
 pub fn edge_end(last: &CP, ux: f64, uy: f64, eps: f64) -> CP {
-    CP { part: None, layers: None, ctl: None, x: last.x + ux * eps, y: last.y + uy * eps, z: last.z, kind: Some("flat"), code: Some("DL".into()) }
+    CP {
+        part: None,
+        layers: None,
+        ctl: None,
+        x: last.x + ux * eps,
+        y: last.y + uy * eps,
+        z: last.z,
+        kind: Some("flat"),
+        code: Some("DL".into()),
+    }
 }
 
 /// What a use's point control gives for a template point: the controlled `(o?, z?, mark)`.
@@ -181,7 +190,7 @@ pub fn range_control(rows: &[Value], sta: f64, px: f64, py: f64, ux: f64, uy: f6
         }
         let (from, to, off) = (num(r, "from"), num(r, "to"), num(r, "off"));
         let off2 = r.get("off2").and_then(Value::as_f64).unwrap_or(off);
-        let u = if to > from { f64::min(1.0, f64::max(0.0, (sta - from) / (to - from))) } else { 0.0 };
+        let u = if to > from { crate::js::min(1.0, crate::js::max(0.0, (sta - from) / (to - from))) } else { 0.0 };
         return Some((Some(off + (off2 - off) * u), was_z, "a".into()));
     }
     was
@@ -527,7 +536,16 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
                     r = w.det;
                 }
             }
-            sections.push(Section { sta, slopes: sp.as_ref().map(|_| sl), l, r, comps: Some(Value::Object(comps)), region: Some(ri), eop, sh });
+            sections.push(Section {
+                sta,
+                slopes: sp.as_ref().map(|_| sl),
+                l,
+                r,
+                comps: Some(Value::Object(comps)),
+                region: Some(ri),
+                eop,
+                sh,
+            });
             continue;
         }
         if custom {
@@ -562,7 +580,16 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
                 }
             }
             let [l, r] = sides;
-            sections.push(Section { sta, slopes: sp.as_ref().map(|_| sl), l, r, comps: None, region: None, eop: [None, None], sh: [None, None] });
+            sections.push(Section {
+                sta,
+                slopes: sp.as_ref().map(|_| sl),
+                l,
+                r,
+                comps: None,
+                region: None,
+                eop: [None, None],
+                sh: [None, None],
+            });
             continue;
         }
         let mut sides: [Vec<CP>; 2] = [Vec::new(), Vec::new()];
@@ -584,7 +611,8 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             let eop_z = h_e_eop.map_or(z0 - lane_w * sl_side, |(_, z)| z);
             let ls = if lane_w > 1e-9 { (z0 - eop_z) / lane_w } else { sl_side };
             let ss = if ls > a.shoulder_slope { ls } else { a.shoulder_slope }; // the low side's shoulder no flatter than its lane
-            let eop = CP { part: None, layers: None, ctl: None, x: p.x + ux * lane_w, y: p.y + uy * lane_w, z: eop_z, kind: None, code: None };
+            let eop =
+                CP { part: None, layers: None, ctl: None, x: p.x + ux * lane_w, y: p.y + uy * lane_w, z: eop_z, kind: None, code: None };
             let sh_w = h_w_sh.map_or(a.shoulder, |(t, _)| max(0.0, t - lane_w));
             let sh = CP {
                 part: None,
@@ -612,7 +640,16 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             }
         }
         let [l, r] = sides;
-        sections.push(Section { sta, slopes: sp.as_ref().map(|_| sl), l, r, comps: None, region: None, eop: [None, None], sh: [None, None] });
+        sections.push(Section {
+            sta,
+            slopes: sp.as_ref().map(|_| sl),
+            l,
+            r,
+            comps: None,
+            region: None,
+            eop: [None, None],
+            sh: [None, None],
+        });
     }
     if sections.len() < 2 {
         return empty(t("corr.err.two", &[]));
@@ -800,7 +837,8 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
         .map(|(name, pts)| Breakline {
             name: name.clone(),
             pts: pts.iter().map(|q| P3 { x: q.x, y: q.y, z: q.z }).collect(),
-            from_group: false, terrain_support: false,
+            from_group: false,
+            terrain_support: false,
         })
         .collect();
     // every section across (so the triangles follow the sections, and the ends close the corridor)
@@ -1309,7 +1347,16 @@ fn walk_templates_side(
             *n += 1;
             let code = if *n > 1 { format!("{code0}{n}") } else { code0 };
             let off = q.get("kind").and_then(Value::as_str) == Some("off");
-            det.push(CP { part: None, layers: None, ctl: None, x: px + ux * o, y: py + uy * o, z: qz, kind: off.then_some("off"), code: Some(code) });
+            det.push(CP {
+                part: None,
+                layers: None,
+                ctl: None,
+                x: px + ux * o,
+                y: py + uy * o,
+                z: qz,
+                kind: off.then_some("off"),
+                code: Some(code),
+            });
             if let Some(m) = q.get("ctl").and_then(Value::as_str).filter(|m| !m.is_empty())
                 && let Some(l) = det.last_mut()
             {

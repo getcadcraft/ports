@@ -26,7 +26,10 @@ fn nums(v: &Value) -> Vec<f64> {
 
 fn load() -> (Value, cc_civil::tin::Surface) {
     let o: Value = serde_json::from_str(include_str!("data/geo_run_pit_link_oracle.json")).unwrap_or(Value::Null);
-    let pts: Vec<ZPt> = list(&o["pts"]).iter().map(|p| ZPt { x: p["x"].as_f64().unwrap_or(f64::NAN), y: p["y"].as_f64().unwrap_or(f64::NAN), z: p["z"].as_f64() }).collect();
+    let pts: Vec<ZPt> = list(&o["pts"])
+        .iter()
+        .map(|p| ZPt { x: p["x"].as_f64().unwrap_or(f64::NAN), y: p["y"].as_f64().unwrap_or(f64::NAN), z: p["z"].as_f64() })
+        .collect();
     let Some(surface) = build_surface(&pts, &[], None, 0.0).surface else { panic!("no surface") };
     (o, surface)
 }
@@ -48,7 +51,14 @@ fn pits_match_the_javascript() {
         let m = &got["model"];
         let sz = nums(&m["size"]);
         let og = nums(&m["origin"]);
-        let mut model = Model::new(m["nx"].as_u64().unwrap_or(0) as usize, m["ny"].as_u64().unwrap_or(0) as usize, m["nz"].as_u64().unwrap_or(0) as usize, [sz[0], sz[1], sz[2]], [og[0], og[1], og[2]], 1.0);
+        let mut model = Model::new(
+            m["nx"].as_u64().unwrap_or(0) as usize,
+            m["ny"].as_u64().unwrap_or(0) as usize,
+            m["nz"].as_u64().unwrap_or(0) as usize,
+            [sz[0], sz[1], sz[2]],
+            [og[0], og[1], og[2]],
+            1.0,
+        );
         model.density = nums(&m["density"]);
         let mined: Vec<u8> = nums(&got["result"]["mined"]).iter().map(|v| *v as u8).collect();
         assert_same(&c["loops"], &plain(Value::Array(pit_loops(&model, &mined))), &format!("loops {n}"));

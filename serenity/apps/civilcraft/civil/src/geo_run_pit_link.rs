@@ -81,7 +81,12 @@ pub fn run_pit(p: &Value, units: &str) -> Result<Value, String> {
         let factors: Vec<f64> = (0..n).map(|i| if n == 1 { 1.0 } else { 0.4 + (0.6 * i as f64) / (n as f64 - 1.0) }).collect();
         let params = Params { price, recovery, process_cost, mining_cost, waste_cost: None };
         let phases = mining::nested_pits(&model, &params, &factors, slope_rad);
-        phases_v = Value::Array(phases.iter().map(|ph| json!({ "factor": jnum(ph.factor), "values": nums(&ph.values), "result": ph.result.to_json() })).collect());
+        phases_v = Value::Array(
+            phases
+                .iter()
+                .map(|ph| json!({ "factor": jnum(ph.factor), "values": nums(&ph.values), "result": ph.result.to_json() }))
+                .collect(),
+        );
         if f(p, "oreCapacity") > 0.0 || f(p, "moveCapacity") > 0.0 {
             let cap = |key: &str| if f(p, key) > 0.0 { f(p, key) } else { f64::INFINITY };
             let discount = num_or(p.get("discount"), 0.1);
@@ -98,7 +103,11 @@ pub fn run_pit(p: &Value, units: &str) -> Result<Value, String> {
     let bench_h = vec3(p.get("size"), 1.0)[2] * k;
     let (per, total) = mining::ramp_length(bench_h, grade_rate, jmax(0.0, benches.len() as f64));
     let ramp = json!({ "perBench": jnum(per), "total": jnum(total) });
-    let road = if ramp_w > 0.0 { Some(pit_geom::ramp_route(&model, &result.mined, grade_rate, ramp_w, None).map_err(str::to_string)?) } else { None };
+    let road = if ramp_w > 0.0 {
+        Some(pit_geom::ramp_route(&model, &result.mined, grade_rate, ramp_w, None).map_err(str::to_string)?)
+    } else {
+        None
+    };
     let id = if truthy(p.get("name")) { string_of(p.get("name")) } else { string_of(p.get("id")) };
     let problems: Vec<Value> = road
         .as_ref()
@@ -111,9 +120,11 @@ pub fn run_pit(p: &Value, units: &str) -> Result<Value, String> {
         .iter()
         .map(|(c, t, g)| json!({ "cutoff": jnum(*c), "tonnes": jnum(*t), "grade": jnum(*g) }))
         .collect();
-    Ok(json!({ "model": model_json(&model), "values": nums(&values), "result": result.to_json(), "phases": phases_v, "plan": plan_v, "ramp": ramp,
+    Ok(
+        json!({ "model": model_json(&model), "values": nums(&values), "result": result.to_json(), "phases": phases_v, "plan": plan_v, "ramp": ramp,
         "road": road.as_ref().map_or(Value::Null, ramp_json), "problems": problems, "slopeUsed": jnum(slope_rad / D2R), "summary": summary,
-        "gradeTonnage": gt }))
+        "gradeTonnage": gt }),
+    )
 }
 
 /// `pitLoops(r)`: each bench's outline (metres) of a finished pit run (`r` as [`run_pit`] built it, with the model and the mined flags

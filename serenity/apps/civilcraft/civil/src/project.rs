@@ -1377,9 +1377,7 @@ impl Project {
                         let pts = pts.clone();
                         Item::Patch(Box::new(move |_s: &Surface| featureline::outline_patch(&name, &pts)))
                     }
-                    SpecItem::Terrain(t, b) => {
-                        crate::terrains::terrain_item(t, (**b).clone())
-                    }
+                    SpecItem::Terrain(t, b) => crate::terrains::terrain_item(t, (**b).clone()),
                     SpecItem::Corridor(al, prof, asm) => {
                         let lo = &lines_out;
                         Item::Patch(Box::new(move |surf: &Surface| {

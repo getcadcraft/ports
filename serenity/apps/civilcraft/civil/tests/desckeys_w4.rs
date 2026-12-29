@@ -49,7 +49,11 @@ fn keys_and_line_codes_are_cleaned_as_the_javascript_does() {
 #[test]
 fn descriptions_parse_with_curve_codes() {
     let o = oracle();
-    let lcs = [clean_line_codes(Some(&json!({ "pc": ["PC"], "pt": ["PT"] }))), clean_line_codes(Some(&json!({ "on": false, "pc": ["PC"], "pt": ["PT"] }))), default_line_codes()];
+    let lcs = [
+        clean_line_codes(Some(&json!({ "pc": ["PC"], "pt": ["PT"] }))),
+        clean_line_codes(Some(&json!({ "on": false, "pc": ["PC"], "pt": ["PT"] }))),
+        default_line_codes(),
+    ];
     assert!(list(&o["parse"]).len() > 50);
     for w in list(&o["parse"]) {
         let lc = &lcs[w["lc"].as_u64().unwrap_or(0) as usize];
@@ -79,8 +83,19 @@ fn figures_carry_their_curves_and_figure_line_draws_them() {
         }
     }
     for w in list(&o["line"]) {
-        let pts: Vec<Pt> = list(&w["f"]["pts"]).iter().map(|p| Pt { n: String::new(), x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0), z: p["z"].as_f64(), d: String::new(), blk: None }).collect();
-        let curves: Vec<(usize, usize)> = list(&w["f"]["curves"]).iter().map(|c| (c[0].as_u64().unwrap_or(0) as usize, c[1].as_u64().unwrap_or(0) as usize)).collect();
+        let pts: Vec<Pt> = list(&w["f"]["pts"])
+            .iter()
+            .map(|p| Pt {
+                n: String::new(),
+                x: p["x"].as_f64().unwrap_or(0.0),
+                y: p["y"].as_f64().unwrap_or(0.0),
+                z: p["z"].as_f64(),
+                d: String::new(),
+                blk: None,
+            })
+            .collect();
+        let curves: Vec<(usize, usize)> =
+            list(&w["f"]["curves"]).iter().map(|c| (c[0].as_u64().unwrap_or(0) as usize, c[1].as_u64().unwrap_or(0) as usize)).collect();
         let f = Figure { code: String::new(), group: String::new(), pts, closed: false, coded: false, curves };
         let got: Vec<Value> = figure_line(&f).iter().map(xyz).collect();
         assert_same(&w["r"], &json!(got), &format!("figureLine {}", w["f"]));
@@ -95,7 +110,10 @@ fn point_styler_styles_the_points_of_styled_keys() {
         let f = point_styler(&keys);
         assert_eq!(f.is_some(), w["hasFn"] == json!(true), "pointStyler has a function {}", w["keys"]);
         let Some(f) = f else { continue };
-        let pts: Vec<Pt> = list(&w["pts"]).iter().map(|p| Pt { n: String::new(), x: 0.0, y: 0.0, z: None, d: p["d"].as_str().unwrap_or("").to_string(), blk: None }).collect();
+        let pts: Vec<Pt> = list(&w["pts"])
+            .iter()
+            .map(|p| Pt { n: String::new(), x: 0.0, y: 0.0, z: None, d: p["d"].as_str().unwrap_or("").to_string(), blk: None })
+            .collect();
         let got: Vec<Value> = pts.iter().map(|p| f(p).map_or(Value::Null, |s| s.j())).collect();
         assert_same(&w["r"], &json!(got), &format!("pointStyler {}", w["keys"]));
     }

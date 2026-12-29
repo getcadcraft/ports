@@ -281,7 +281,8 @@ pub fn build_terrain(tn: &Value, features: &[Value], points: &[Pt], units: &str)
         .map(|b| Breakline {
             name: b.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
             pts: pts_from_values(b.get("pts")),
-            from_group: false, terrain_support: false,
+            from_group: false,
+            terrain_support: false,
         })
         .collect();
     let bnd: Option<Vec<P2>> = outer.as_ref().map(|o| o.iter().map(|p| P2 { x: p.x, y: p.y }).collect());
@@ -651,7 +652,9 @@ fn piece_patch(tn: &Value, b: &TerrainBuild) -> Option<crate::grading::Patch> {
     let points: Vec<P3> = fp
         .iter()
         .copied()
-        .filter(|p| (in_outer(p.x, p.y) || near_ring(p, outer, 1e-6)) && (!in_hole(p.x, p.y) || holes.iter().any(|h| near_ring(p, h, 1e-6))))
+        .filter(|p| {
+            (in_outer(p.x, p.y) || near_ring(p, outer, 1e-6)) && (!in_hole(p.x, p.y) || holes.iter().any(|h| near_ring(p, h, 1e-6)))
+        })
         .collect();
     let name = tn.get("name").and_then(Value::as_str).unwrap_or("");
     let mut bls: Vec<Breakline> = face_creases(bs, &fp, &ff, name);
@@ -671,7 +674,12 @@ fn piece_patch(tn: &Value, b: &TerrainBuild) -> Option<crate::grading::Patch> {
         }
         let pts = crate::geo::read_p3s(b0.get("pts"));
         for r in clip_runs(&pts, &rings, &keep_t, 0.0) {
-            bls.push(Breakline { name: b0.get("name").and_then(Value::as_str).unwrap_or("").to_string(), pts: r, from_group: false, terrain_support: false });
+            bls.push(Breakline {
+                name: b0.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+                pts: r,
+                from_group: false,
+                terrain_support: false,
+            });
         }
     }
     let rings_br = rings.clone();
@@ -745,7 +753,15 @@ pub fn one_deps(tn: &Value, state: &Value, points_version: u64) -> String {
         .map(|f| json!([f.get("id"), f.get("pts"), f.get("closed"), f.get("name"), f.get("stroke")]))
         .collect();
     let pv = if arr(tn.get("points")).is_empty() { json!(0) } else { crate::js::jnum(points_version as f64) };
-    crate::project::js_stringify(&json!([tn.get("features"), tn.get("points"), tn.get("boundary"), tn.get("holes"), feats, state.get("units"), pv]))
+    crate::project::js_stringify(&json!([
+        tn.get("features"),
+        tn.get("points"),
+        tn.get("boundary"),
+        tn.get("holes"),
+        feats,
+        state.get("units"),
+        pv
+    ]))
 }
 
 /// `terrainDeps(state, pointsVersion)`: what the terrains depend on (for the project's memo keys).

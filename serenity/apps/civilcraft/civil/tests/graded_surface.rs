@@ -99,7 +99,11 @@ fn graded_surface_matches_the_javascript() {
             } else if kind == "fail" {
                 items.push((
                     "Failing".into(),
-                    Item::Patch(Box::new(|_s: &Surface| Patch { problems: vec!["it failed".into()], info: json!({ "x": 1 }), ..Patch::default() })),
+                    Item::Patch(Box::new(|_s: &Surface| Patch {
+                        problems: vec!["it failed".into()],
+                        info: json!({ "x": 1 }),
+                        ..Patch::default()
+                    })),
                 ));
             } else if kind == "poly" {
                 let region: Vec<P3> = list(&it["region"]).iter().map(p3).collect();

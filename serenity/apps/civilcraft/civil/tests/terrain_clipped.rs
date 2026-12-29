@@ -30,7 +30,12 @@ fn patch(v: &Value) -> Patch {
         points: ring(&v["points"]),
         breaklines: list(&v["breaklines"])
             .iter()
-            .map(|b| Breakline { name: b["name"].as_str().unwrap_or("").to_string(), pts: ring(&b["pts"]), from_group: false, terrain_support: false })
+            .map(|b| Breakline {
+                name: b["name"].as_str().unwrap_or("").to_string(),
+                pts: ring(&b["pts"]),
+                from_group: false,
+                terrain_support: false,
+            })
             .collect(),
         more: list(&v["more"]).iter().map(patch).collect(),
         clip_rings: v.get("rings").filter(|r| r.is_array()).map(|r| list(r).iter().map(ring).collect()),

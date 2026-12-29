@@ -1,14 +1,14 @@
 //! grading.js — pads daylighted to a surface, the graded (proposed) surface, and cut/fill volumes by the grid method.
 
 use crate::geo::{P2, P3, PZ, p2};
+use crate::grading_runs::{keep_terrain_support, near_line, outside_runs};
 use crate::i18n::t;
 use crate::js::{J, JsMath, Obj, hypot, log10, max, min, pow, sign};
 use crate::tin::{Breakline, Built, Surface, ZPt, ccw, point_in_poly, poly_area};
 use crate::tr;
-use crate::grading_runs::{keep_terrain_support, near_line, outside_runs};
 use serde_json::Value;
-use std::rc::Rc;
 use std::f64::consts::PI;
+use std::rc::Rc;
 
 /// One slope line's result (`castSlope`).
 #[derive(Clone, Copy, Debug)]
@@ -557,7 +557,8 @@ pub fn graded_surface(
             bl2.extend(pt.breaklines.iter().cloned());
             let built = build(&pts2, &bl2);
             let Some(s) = built.surface else {
-                let add: Vec<String> = if built.report.errors.is_empty() { vec![t("grade.none", &[])] } else { built.report.errors.clone() };
+                let add: Vec<String> =
+                    if built.report.errors.is_empty() { vec![t("grade.none", &[])] } else { built.report.errors.clone() };
                 if let Some(r) = out.items_report.last_mut() {
                     r.1.extend(add);
                 }
@@ -570,9 +571,7 @@ pub fn graded_surface(
             let region = crate::grading_runs::star_region(&s, &pt.breaklines);
             if let Some(o) = out.infos.get_mut(item_ix).and_then(Value::as_object_mut) {
                 let inside = region.as_ref().is_some_and(|reg| {
-                    out.regions.iter().flatten().any(|r| {
-                        reg.iter().all(|p| point_in_poly(p.x, p.y, r) || near_poly(p.x, p.y, r, 1e-6))
-                    })
+                    out.regions.iter().flatten().any(|r| reg.iter().all(|p| point_in_poly(p.x, p.y, r) || near_poly(p.x, p.y, r, 1e-6)))
                 });
                 o.insert("inside".into(), Value::Bool(inside));
             }
@@ -671,7 +670,8 @@ pub fn pad_patch(surf: &Surface, pad: &Pad) -> Patch {
             bl.push(Breakline {
                 name: "slope".into(),
                 pts: vec![P3 { x: r.x0, y: r.y0, z: r.z0.unwrap_or(pad_z) }, P3 { x: r.x, y: r.y, z: r.z }],
-                from_group: false, terrain_support: false,
+                from_group: false,
+                terrain_support: false,
             });
         }
     }

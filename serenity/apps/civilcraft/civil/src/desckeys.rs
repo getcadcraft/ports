@@ -23,7 +23,8 @@ pub struct DescKey {
 }
 impl J for DescKey {
     fn j(&self) -> Value {
-        let mut o = crate::js::Obj::new().set("code", &self.code).set("group", &self.group).set("use", &self.use_).set("label", &self.label);
+        let mut o =
+            crate::js::Obj::new().set("code", &self.code).set("group", &self.group).set("use", &self.use_).set("label", &self.label);
         if !self.layer.is_empty() {
             o = o.set("layer", &self.layer);
         }
@@ -158,7 +159,14 @@ pub fn clean_line_codes(o: Option<&Value>) -> LineCodes {
 pub fn read_line_codes(o: &Value) -> LineCodes {
     let l = |k: &str| arr(o.get(k)).iter().map(|x| crate::js::string_or_empty(Some(x))).collect();
     let opt = |k: &str| o.get(k).filter(|v| v.is_array()).map(|_| l(k));
-    LineCodes { on: o.get("on") != Some(&Value::Bool(false)), begin: l("begin"), end: l("end"), close: l("close"), pc: opt("pc"), pt: opt("pt") }
+    LineCodes {
+        on: o.get("on") != Some(&Value::Bool(false)),
+        begin: l("begin"),
+        end: l("end"),
+        close: l("close"),
+        pc: opt("pc"),
+        pt: opt("pt"),
+    }
 }
 
 /// `parseDesc(desc, lc)` in full: { code, ctrl, curve, rest }.

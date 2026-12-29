@@ -37,7 +37,10 @@ fn summary(p: &Value) -> Value {
 #[test]
 fn grade_items_match_the_javascript() {
     let o: Value = serde_json::from_str(include_str!("data/landscape_grade_items_oracle.json")).unwrap_or(Value::Null);
-    let pts: Vec<ZPt> = list(&o["pts"]).iter().map(|p| ZPt { x: p["x"].as_f64().unwrap_or(f64::NAN), y: p["y"].as_f64().unwrap_or(f64::NAN), z: p["z"].as_f64() }).collect();
+    let pts: Vec<ZPt> = list(&o["pts"])
+        .iter()
+        .map(|p| ZPt { x: p["x"].as_f64().unwrap_or(f64::NAN), y: p["y"].as_f64().unwrap_or(f64::NAN), z: p["z"].as_f64() })
+        .collect();
     let Some(surface) = build_surface(&pts, &[], None, 0.0).surface else { panic!("no surface") };
     let cases = list(&o["cases"]);
     assert!(cases.len() >= 10);

@@ -40,7 +40,9 @@ fn ranges_and_no_end_sides_match_the_javascript() {
         let sections: Vec<Value> = list(&info["sections"]).iter().map(|s| json!({ "sta": s["sta"], "L": s["L"], "R": s["R"] })).collect();
         let want = &c["r"];
         assert_eq!(want["problems"].as_array().map_or(0, Vec::len), cp.patch.problems.len(), "{name}: problems");
-        { assert_eq!(want["breaklines"].as_u64(), Some(cp.patch.breaklines.len() as u64), "{name}: breaklines"); }
+        {
+            assert_eq!(want["breaklines"].as_u64(), Some(cp.patch.breaklines.len() as u64), "{name}: breaklines");
+        }
         assert_same(&want["sections"], &json!(sections), name);
         assert_eq!(want["points"].as_u64(), Some(cp.patch.points.len() as u64), "{name}: points");
         let lines: Vec<Value> = cp
