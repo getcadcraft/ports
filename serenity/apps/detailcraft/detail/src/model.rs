@@ -1412,6 +1412,27 @@ impl Tx<'_> {
         }
         Ok(())
     }
+    /// `setLocked(ids, on)` (lock.js): locks members (and the parts welded to them) against every change, or unlocks them. → how many changed.
+    pub fn set_locked(&mut self, ids: Option<&Value>, on: Option<&Value>) -> f64 {
+        let on = truthy(on);
+        let mut n = 0.0;
+        let ids: Vec<Value> = arr(ids).to_vec();
+        for id in &ids {
+            let Some(list) = self.st().held_mut("members") else { break };
+            let Some(m) = list.iter_mut().find(|x| strict_eq(x.get("id"), Some(id))) else { continue };
+            let now = m.get("locked").is_some_and(|v| v.as_bool() == Some(true));
+            if now == on {
+                continue;
+            }
+            if on {
+                jm_of(m).insert("locked", JVal::from(true));
+            } else {
+                jm_of(m).remove("locked");
+            }
+            n += 1.0;
+        }
+        n
+    }
     pub fn set_phase_of(&mut self, refs: Option<&Value>, ph: Option<&Value>) -> Res<()> {
         let p = clean_phase(ph).ok_or_else(|| t("phase.err.number", &[("max", F::N(MAX_PHASE))]))?;
         self.ensure_phase(p);
@@ -2604,6 +2625,7 @@ impl Tx<'_> {
                 self.set_phase_of(g(0), g(1))?;
                 None
             }
+            "setLocked" => Some(Value::from(self.set_locked(g(0), g(1)))),
             "addMember" => Some(self.add_member(g(0))?),
             "updateMember" => {
                 self.update_member(g(0), g(1))?;
