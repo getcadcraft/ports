@@ -252,6 +252,7 @@ pub mod shelf_egg;
 pub mod shelf_head;
 pub mod shelf_place;
 pub mod shelf_recent;
+pub mod shelf_resize;
 pub mod shelf_stair;
 pub mod similar_solids;
 pub mod size_map;
