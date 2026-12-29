@@ -1,0 +1,56 @@
+// Oracle for readDesign (design-features.js, 0.17.0) as part.js reads a part: the 0.17 fields of extrude (taper2, taperEdges, dir normal /
+// points, thin wall, start), hole (screw, nut, insert, rivet nut, corners, print shape, start from a face), chamfer (corner, cornerCut),
+// fillet (width, full round), sweep (curve items, twist, helix, taper, profile), and readPart's revolve (start, thin, end, keepRemoved).
+//   node tests/read_design_oracle.mjs <app dir> tests/data/read_design_oracle.json
+import { setup, withExports } from './fp19b/common.mjs';
+const S = await setup(process.argv);
+const { run, appDir } = S;
+const D = await S.imp('design-features.js');
+const P = await S.imp('part.js');
+const PX = await withExports(appDir, 'part.js', ['readDir']);
+const ids = new Set(['sk1', 'p1', 'f1', 'f2', 'h1', 'pl1', 'ax1']);
+const types = new Map([['sk1', 'sketch'], ['p1', 'point'], ['f1', 'extrude'], ['f2', 'extrude'], ['h1', 'helix'], ['pl1', 'plane'], ['ax1', 'axis']]);
+const NAME_RE = /^f\d{1,16}\.[a-z]+(:[A-Za-z0-9_:-]{1,40})?([@~]f\d{1,16}(#(\d{1,4}|m))?){0,24}$/;
+const goodName = (n) => typeof n === 'string' && n.length <= 400 && NAME_RE.test(n);
+const nameFeatures = (name) => { const set = new Set(); const m = /^(f\d+)\./.exec(name || ''); if (m) set.add(m[1]); for (const k of String(name || '').matchAll(/[@~](f\d+)/g)) set.add(k[1]); return [...set]; };
+const dc = { ids, types, goodName, nameFeatures, readPlane: P.readPlane, readDir: PX.readDir };
+const ctxDef = { ids: [...ids], types: [...types] };
+const face = { name: 'f1.top' }, plane = { kind: 'base', name: 'top' }, pt = { kind: 'fixed', p: [1, 2, 3] };
+const base = { extrude: { id: 'f5', type: 'extrude', name: 'F', sketch: 'sk1', op: 'add', end: 'blind', depth: 5, reverse: false }, hole: { id: 'f5', type: 'hole', name: 'F', kind: 'simple' }, chamfer: { id: 'f5', type: 'chamfer', name: 'F', d: 2 }, fillet: { id: 'f5', type: 'fillet', name: 'F', r: 2 }, sweep: { id: 'f5', type: 'sweep', name: 'F' } };
+const cases = [];
+const C = (type, f, g = {}) => cases.push({ type, f: { type, ...f }, g: { ...base[type], ...g } });
+// extrude
+for (const f of [{}, { taper: 5 }, { taper: 90 }, { taper2: 4 }, { taper2: null }, { taper2: 100 }, { taper2: 'x' }, { twist: 30 }, { twist: 4000 }, { taperEdges: ['a', 'b', 'a'] }, { taperEdges: [] }, { taperEdges: 'ab' }, { taperEdges: [''] }, { taperEdges: [5] }, { taperEdges: ['x'.repeat(64)] }, { taperEdges: ['x'.repeat(65)] },
+  { dir: { kind: 'normal' } }, { dir: { kind: 'normal', face } }, { dir: { kind: 'normal', face: { name: 'bad' } } }, { dir: { kind: 'points', a: pt, b: pt } }, { dir: { kind: 'points', a: pt } }, { dir: { kind: 'points' } }, { dir: { kind: 'points', a: { kind: 'nope' } } },
+  { dir: { kind: 'world', axis: 'x' } }, { dir: { kind: 'bogus' } }, { dir: null }, { dir: 5 }, { dir: { kind: 'normal' }, depthSq: true }, { depthSq: true }, { dir: { kind: 'world', axis: 'y' }, depthSq: 'x' }, { upto: plane }, { upto: { kind: 'x' } }, { vertex: pt }, { vertex: { kind: 'x' } }, { offset: 5, two: true, depth2: 3 }, { offset: 'a' }, { depth2: 0 }, { regions: [[1, 2], [3, 4]] }, { regions: [[1]] }, { regions: 'x' },
+  { thin: { t: 1.5, side: 'in' } }, { thin: { t: 0, side: 'in' } }, { thin: { t: 1, side: 'mid' } }, { thin: { t: 1, side: 'x' } }, { thin: null }, { thin: 5 },
+  { start: 'offset', startOffset: 3 }, { start: 'offset' }, { start: 'face', startFace: plane }, { start: 'face' }, { start: 'face', startFace: { kind: 'bad' } }, { start: 'sketch' }, { start: 'x' }, { start: 'offset', startOffset: 'a' }, { start: 'offset', startOffset: 1e7 },
+  { taper: 3, taper2: -3, twist: 10, taperEdges: ['e1'], dir: { kind: 'normal', face }, thin: { t: 2, side: 'out' }, start: 'offset', startOffset: 1 }]) C('extrude', f);
+// hole
+for (const f of [{}, { kind: 'csink', csinkD: 10 }, { kind: 'tapped', size: 'M8' }, { size: 'M99' }, { size: '1/4-20' }, { size: '1/4' }, { size: '#10' }, { size: 'G1/4' }, { csinkD: 0 }, { csinkAngle: 82 }, { csinkAngle: 100 }, { threadDepth: 5, size: 'M6' }, { threadDepth: 0, size: 'M6' },
+  { kind: 'nut', screw: 'M6' }, { kind: 'nut', screw: 'M6', nutThin: true, nutSink: 2 }, { kind: 'nut', screw: 'M6', nutThin: 'x' }, { kind: 'nut', screw: 'M6', nutSink: -1 }, { kind: 'nut', screw: 'M6', nutSlot: plane }, { kind: 'nut', screw: 'M6', nutSlot: { kind: 'bad' } }, { kind: 'nut', screw: 'M6', corners: true, cornerU: 4, cornerV: 5 }, { kind: 'nut', screw: 'M6', corners: true }, { kind: 'nut', corners: 'y' },
+  { kind: 'nut', screw: 'M99' }, { kind: 'nut', screw: 'M6', fit: 'close' }, { kind: 'nut', screw: 'M6', fit: 'bogus' }, { kind: 'nut', screw: 'M6', typed: ['d'] }, { kind: 'nut', screw: 'M6', typed: ['zz'] }, { kind: 'nut', screw: 'M6', typed: 'd' }, { kind: 'nut', screw: 'M6', gap: 1, turn: 30, nutAF: 10, nutDepth: 5 }, { kind: 'nut', screw: 'M6', gap: 9 }, { kind: 'nut', screw: 'M6', turn: 500 }, { kind: 'nut', screw: 'M6', nutAF: 0 }, { kind: 'nut', screw: 'M6', nutDepth: 0 },
+  { kind: 'insert', screw: 'M6' }, { kind: 'rivetnut', screw: 'M6', grip: 1 }, { kind: 'rivetnut', screw: 'M6', grip: 2 }, { kind: 'rivetnut', screw: 'M6' }, { kind: 'simple', taper: 5 }, { kind: 'tapped', size: 'M6', taper: -5 }, { kind: 'csink', taper: 5 }, { kind: 'simple', taper: 50 }, { kind: 'simple', taper: 0 },
+  { printShape: 'teardrop' }, { printShape: 'flatroof', roofTip: 90, roundUpTo: 10 }, { printShape: 'auto' }, { printShape: 'round', roofTip: 90 }, { printShape: 'bogus' }, { roofTip: 50 }, { printShape: 'teardrop', roofTip: 130 }, { roundUpTo: 0 }, { printShape: null },
+  { start: 'face' }, { start: 'face', startFace: plane }, { start: 'face', startFace: { kind: 'x' } }, { start: 'offset', startOffset: 2 }, { start: 'x' }]) { C('hole', f); C('hole', { ...f, kind: f.kind ?? 'nut', screw: f.screw ?? 'M5' }); }
+// chamfer
+for (const f of [{}, { mode: 'equal' }, { mode: 'two', d2: 3 }, { mode: 'two' }, { mode: 'angle', angle: 30 }, { mode: 'angle' }, { mode: 'angle', angle: 90 }, { mode: 'bogus' }, { mode: 'corner' }, { mode: 'corner', three: true, d2: 2, d3: 3 }, { mode: 'corner', three: true, d2: 2 }, { mode: 'corner', three: true }, { mode: 'corner', three: 'x' }, { mode: 'corner', three: false, d2: 2 }, { mode: 'corner', cornerCut: 'flat' },
+  { cornerCut: 'flat' }, { cornerCut: 'miter' }, { cornerCut: 'bogus' }, { cornerCut: '' }, { cornerCut: null }, { mode: 'two', d2: 3, cornerCut: 'miter', flip: true }, { d2: 0 }, { d2: 'x' }, { angle: 0 }, { angle: 45, mode: 'angle', flip: true }]) C('chamfer', f);
+// fillet
+for (const f of [{}, { r2: 3 }, { r2: 3, flip: true }, { r2: null }, { r2: 0 }, { r2: 'x' }, { by: 'width', w: 4 }, { by: 'width' }, { by: 'width', w: 4, r2: 2 }, { by: 'width', w: 0 }, { by: 'radius' }, { by: null, r2: 2 }, { by: 'width', w: 5, full: null },
+  { full: [face] }, { full: [] }, { full: [face, { name: 'f2.side' }] }, { full: [{ name: 'bad' }] }, { full: 'x' }, { full: [face], by: 'width', w: 3 }, { full: [face], r2: 2 }, { full: [face], r2: null }, { full: [face], by: null }, { full: null, r2: 2 }]) C('fillet', f);
+// sweep
+const path = [{ sketch: 'sk1' }];
+for (const f of [{ sketch: 'sk1', op: 'add', orient: 'frenet', path }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, twist: 45 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, twist: 0 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, twist: 5000 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, helix: 'h1' }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, helix: 'sk1' }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, helix: 5 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, helix: '' },
+  { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 'c1' }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 'c1', key: 'k', name: 'N' }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: '' }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 'c1', key: '' }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 'c1', name: 'n'.repeat(201) }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 'c'.repeat(65) }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 5 }] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [null] }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: [{ curve: 'c1' }, { sketch: 'sk1' }] },
+  { sketch: 'sk1', op: 'add', orient: 'fixed', path, taper: 5 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, taper: 95 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, taper: 0 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, profileAt: 'start' }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, profileAt: 'start', profileTurn: 30 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, profileAt: 'drawn', profileTurn: 30 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, profileAt: 'x' }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, profileTurn: 400 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, profileAt: 'start', profileTurn: 0 },
+  { sketch: 'f1', op: 'add', orient: 'fixed', path }, { sketch: 'sk1', op: 'x', orient: 'fixed', path }, { sketch: 'sk1', op: 'add', orient: 'x', path }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, scale: 0 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, scale: 2 }, { sketch: 'sk1', op: 'add', orient: 'fixed', path: 'x' }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, binormal: { kind: 'world', axis: 'z' } }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, binormal: { kind: 'x' } }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, guide: path }, { sketch: 'sk1', op: 'add', orient: 'fixed', path, guide: 'x' }]) C('sweep', f);
+for (const c of cases) run('readDesign', { ...c, ctx: ctxDef }, () => {
+  const g = JSON.parse(JSON.stringify(c.g));
+  try { const handled = D.readDesign(c.f, g, dc); return { handled, g }; } catch (e) { return { error: e.message }; }
+});
+// readPart: a revolve (and an extrude) read as part.js reads a part
+const doc = (feat) => ({ format: 'partcraft', version: 1, name: 'P', features: [{ id: 'f1', type: 'sketch', name: 'S', plane: { kind: 'base', name: 'front' }, sketch: { entities: [], constraints: [], dims: [] } }, { id: 'f2', type: 'revolve', name: 'R', sketch: 'f1', op: 'add', angle: 360, axis: null, ...feat }] });
+const rv = [{}, { keepRemoved: true }, { op: 'cut', keepRemoved: true }, { op: 'cut', keepRemoved: false }, { start: 'offset', startOffset: 2 }, { start: 'face', startFace: plane }, { start: 'face' }, { start: 'x' }, { thin: { t: 1, side: 'in' } }, { thin: { t: -1, side: 'in' } }, { reverse: true }, { end: 'angle' }, { end: 'face', upto: plane }, { end: 'plane', upto: { kind: 'ref', feature: 'f1' } }, { end: 'point', vertex: pt }, { end: 'point', vertex: { kind: 'x' } }, { end: 'point' }, { end: 'face' }, { end: 'bogus' }, { end: 'face', upto: { kind: 'bad' } }, { reverse: true, end: 'point', vertex: pt, thin: { t: 2, side: 'mid' }, start: 'offset' }];
+for (const f of rv) { const d = doc(f); run('readPart', d, () => { try { const r = P.readPart(JSON.parse(JSON.stringify(d))); return { features: r.features.map((x) => ({ ...x, sketch: x.type === 'sketch' ? 'sk' : x.sketch })) }; } catch (e) { return { error: e.message }; } }); }
+S.save();

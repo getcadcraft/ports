@@ -3,12 +3,16 @@
 //! and threads.js's `threadTool` / `boltSolid` (the helical solids). Same calls in the same order as the JS.
 
 #[allow(unused_imports)]
+use crate::corner_far::{
+    CornerBody, Exit, RayMesh, Shape, corner_distances, corner_points, corner_shape, corner_tool, far_exit, find_corner_point, sink_depth,
+};
 use crate::i18n::{F, t};
 use crate::js;
 use crate::jv;
 use crate::kernel::{self as k, Ctx, FR, H, Out, Tool, tk};
 use crate::meshfaces::FaceRec;
 use crate::threads;
+use crate::vec::Frame;
 use crate::vec::{self as v, V3};
 use cc_manifold::{CrossSection, FillRule, Manifold};
 use core::cell::RefCell;
@@ -87,11 +91,138 @@ fn union_of(ctx: &mut Ctx, list: &[H]) -> H {
     }
 }
 
+/// `cornerTools(f, ctx)` (MW.769): the Corner chamfer: each picked corner (corner-cut.js) is cut off by a flat face through a point
+/// back along each of its three edges, all measured on the body before this feature. Faces are `<feature>.bevel:<k>`.
+/// The `corners` answer (`{ k, p, edges: [{ u, d }] }` per cut corner) is `Out::corners`; the error's `{ code, ratio }` is `ctx.fail_info`.
+fn corner_tools(f: &Value, ctx: &mut Ctx) -> FR<Out> {
+    let dist = corner_distances(f);
+    if !dist.iter().all(|&d| d > 0.0) {
+        return Err(tk("model.brep.distance_positive"));
+    }
+    let picks = jv::arr(f.get("corners"));
+    if picks.is_empty() {
+        return Err(tk("model.corner.pick"));
+    }
+    let Some(b) = k::body_faces(ctx) else { return Err(tk("model.brep.no_body_chamfer")) };
+    let points = corner_points(&b.named.edges);
+    let body = CornerBody { faces: &b.named.faces, mesh: Some((&b.mesh, b.named.tri_face.as_slice())) };
+    let fid = js::str_of(f.get("id"));
+    let mm = |x: f64| js::num_str(js::fixed_num(x, 3));
+    let mut tools: Vec<H> = Vec::new();
+    let mut out: Vec<Value> = Vec::new();
+    let mut used: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
+    let mut done: Vec<usize> = Vec::new();
+    for (kk, r) in picks.iter().enumerate() {
+        let num = F::N((kk + 1) as f64);
+        let want: Vec<String> = jv::arr(r.get("faces")).iter().map(|x| js::string_of(Some(x))).collect();
+        let at = r.get("at").filter(|a| !a.is_null()).map(|a| p3(Some(a)));
+        let Some(c) = find_corner_point(&points, &want, at) else { return Err(t("model.corner.gone", &[("n", num)])) };
+        let ci = points.iter().position(|q| std::ptr::eq(q, c)).unwrap_or(usize::MAX);
+        if done.contains(&ci) {
+            continue;
+        }
+        done.push(ci);
+        let (p, edges) = match corner_shape(&body, c) {
+            Shape::Error(e) => return Err(t(&format!("model.corner.{e}"), &[("n", num)])),
+            Shape::Ok { p, edges } => (p, edges),
+        };
+        for (i, x) in edges.iter().enumerate() {
+            let before = used.get(&x.ei).copied().unwrap_or(0.0);
+            if dist[i] + before > x.len * (1.0 + 1e-9) {
+                let key = if before != 0.0 { "model.corner.too_long_two" } else { "model.corner.too_long" };
+                ctx.fail_info = Some(jv::obj(vec![("code", "chamfer_no_fit".into()), ("ratio", jv::num(x.len / (dist[i] + before)))]));
+                return Err(t(key, &[("n", num), ("d", F::S(mm(dist[i]))), ("edge", F::N((i + 1) as f64)), ("len", F::S(mm(x.len)))]));
+            }
+            used.insert(x.ei, before + dist[i]);
+        }
+        let (q, hull) = corner_tool(p, &edges, &dist);
+        ctx.edge_surfs.push(k::surf_plane(&format!("{fid}.bevel:{kk}"), v::cross(v::sub(q[1], q[0]), v::sub(q[2], q[0])), q[0]));
+        let m = ctx.t(Manifold::hull_points(&hull));
+        tools.push(m);
+        out.push(jv::obj(vec![
+            ("k", jv::unum(kk)),
+            ("p", jv::pt3(p)),
+            (
+                "edges",
+                Value::Array(edges.iter().enumerate().map(|(i, x)| jv::obj(vec![("u", jv::pt3(x.u)), ("d", jv::num(dist[i]))])).collect()),
+            ),
+        ]));
+    }
+    let m = union_of(ctx, &tools);
+    Ok(Out { tools: Some(vec![Tool { m, op: "cut".into(), surfs: None }]), corners: Some(Value::Array(out)), ..Out::default() })
+}
+
+/// kernel.js `farPlan(f, ctx, frame, sign, pts, hd, depth)` (0.14 MW.189): where each hole point's far side is cut: point id →
+/// `farExit`'s answer, none where the hole stays blind. `pts` are `(id, x, y)` in the sketch frame. Refused in words when the far
+/// feature is not wider than the hole or reaches the near side's.
+pub fn far_plan(
+    f: &Value,
+    ctx: &Ctx,
+    frame: &Frame,
+    sign: f64,
+    pts: &[(String, f64, f64)],
+    hd: f64,
+    depth: f64,
+) -> FR<Vec<(String, Exit)>> {
+    let mut plan: Vec<(String, Exit)> = Vec::new();
+    let Some(body) = ctx.body.as_ref() else { return Ok(plan) };
+    let mesh = body.get_mesh();
+    let din = v::mul(frame.n, sign);
+    let ey = v::cross(din, frame.x);
+    let rg = k::body_range(ctx, frame).unwrap_or((f64::NAN, f64::NAN));
+    let boxd = if sign < 0.0 { -rg.0 } else { rg.1 };
+    let rm = RayMesh {
+        vert_properties: &mesh.vert_properties,
+        num_prop: usize::try_from(mesh.num_prop).unwrap_or(3),
+        tri_verts: &mesh.tri_verts,
+    };
+    let far_d = n(f, "farD");
+    for (id, x, y) in pts {
+        let at = far_exit(&rm, v::to_world(frame, *x, *y), frame.x, ey, din, &[hd / 2.0, far_d / 2.0], Some(boxd));
+        if let Some(at) = at
+            && (jv::truthy(f.get("through")) || depth >= at.axis.unwrap_or(at.reference) - 1e-6)
+        {
+            plan.retain(|(k, _)| k != id);
+            plan.push((id.clone(), at));
+        }
+    }
+    if plan.is_empty() {
+        return Ok(plan);
+    }
+    if !(far_d > hd) {
+        return Err(tk("model.kernel.far_wider"));
+    }
+    let far = if jv::is_str(f.get("far"), "cbore") { n(f, "farDepth") } else { sink_depth(far_d, hd, n(f, "farAngle")) };
+    let kind = js::str_of(f.get("kind"));
+    let near = match kind.as_str() {
+        "cbore" => n(f, "cboreDepth"),
+        "csink" => sink_depth(n(f, "csinkD"), hd, n(f, "csinkAngle")),
+        "nut" => jv::as_num(f.get("nutSink")).filter(|x| *x != 0.0).unwrap_or(0.0) + n(f, "nutDepth"),
+        _ => 0.0,
+    };
+    let n3 = |x: f64| js::num_str(js::fixed_num(x, 3));
+    for (_, at) in &plan {
+        if js::max(near, at.entry) + far < at.reference - 1e-6 {
+            continue;
+        }
+        let thick = n3(at.reference - at.entry);
+        return Err(if near > 0.0 {
+            t("model.kernel.far_meets_near", &[("near", F::S(n3(near))), ("far", F::S(n3(far))), ("t", F::S(thick))])
+        } else {
+            t("model.kernel.far_too_deep", &[("far", F::S(n3(far))), ("t", F::S(thick))])
+        });
+    }
+    Ok(plan)
+}
+
 /// `edgeTools(f, ctx, kind)`: fillets and chamfers on straight edges between two flat faces.
 pub fn edge_tools(f: &Value, ctx: &mut Ctx, kind: &str) -> FR<Out> {
     let fillet = kind == "fillet";
     if ctx.body.is_none() {
         return Err(tk(if fillet { "model.brep.no_body_round" } else { "model.brep.no_body_chamfer" }));
+    }
+    if !fillet && jv::is_str(f.get("mode"), "corner") {
+        return corner_tools(f, ctx);
     }
     let size = if fillet { n(f, "r") } else { n(f, "d") };
     if !(size > 0.0) {

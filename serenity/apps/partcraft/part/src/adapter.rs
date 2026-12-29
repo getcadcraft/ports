@@ -274,12 +274,19 @@ fn flat_pair(v: &Value) -> bool {
 }
 
 const KEYS: [&str; 6] = ["A0", "B0", "Aw", "Bw", "Ak", "Bk"];
-struct Skins {
-    n: usize,
-    top: f64,
-    typed: Vec<Vec<P3>>,
-    other: Vec<Vec<P3>>,
-    inside: bool,
+/// The rings and the two skins of a piece (the JS `skins` result, kept as the build's `shape`).
+#[derive(Clone, Debug)]
+pub struct Skins {
+    pub n: usize,
+    pub top: f64,
+    /// Where the first collar ends, and where the slope starts and ends on the skin.
+    pub z_a: f64,
+    pub in_a: f64,
+    pub in_b: f64,
+    pub flat: bool,
+    pub typed: Vec<Vec<P3>>,
+    pub other: Vec<Vec<P3>>,
+    pub inside: bool,
     ring_bad: bool,
 }
 /// `skins(f, res, k)`: the rings and the two skins for a wall factor k; `None` where the rings do not match up (the JS then reads past a ring).
@@ -398,14 +405,24 @@ fn skins(v: &Value, res: usize, k: f64) -> Option<Skins> {
         other.push((0.0, "Aw"));
         other.push((top, "Aw"));
     }
-    let _ = (in_a, in_b);
     let n = ring("A0").len();
     let ring_bad = rings.iter().any(|r| r.len() < 3 || r.iter().any(|p| !p[0].is_finite() || !p[1].is_finite()));
     if rings.iter().any(|r| r.len() != n) {
         return None;
     }
     let level = |(z, key): &(f64, &str)| -> Vec<P3> { ring(key).iter().map(|[x, y]| [*x, *y, *z]).collect() };
-    Some(Skins { n, top, typed: typed.iter().map(level).collect(), other: other.iter().map(level).collect(), inside: sign > 0.0, ring_bad })
+    Some(Skins {
+        n,
+        top,
+        z_a,
+        in_a,
+        in_b,
+        flat,
+        typed: typed.iter().map(level).collect(),
+        other: other.iter().map(level).collect(),
+        inside: sign > 0.0,
+        ring_bad,
+    })
 }
 
 /// The triangles of a skin, band by band: `(ray index, triangle)`.
@@ -569,9 +586,11 @@ pub struct AdapterBuild {
     pub positions: Vec<f64>,
     pub indices: Vec<usize>,
     pub facts: Value,
+    /// The levels and sizes `adapterSurfs` reads (`shape`); none for a refusal.
+    pub shape: Option<Skins>,
 }
 fn refused(k: &'static str, vars: Value) -> AdapterBuild {
-    AdapterBuild { problem: Some((k, vars)), positions: Vec::new(), indices: Vec::new(), facts: Value::Null }
+    AdapterBuild { problem: Some((k, vars)), positions: Vec::new(), indices: Vec::new(), facts: Value::Null, shape: None }
 }
 /// `adapterBuild(f, res)`.
 pub fn adapter_build(v: &Value, res: f64) -> AdapterBuild {
@@ -678,7 +697,7 @@ pub fn adapter_build(v: &Value, res: f64) -> AdapterBuild {
         ("b", inside('B')),
         ("top", jv::num(s.top)),
     ]);
-    AdapterBuild { problem: None, positions, indices, facts }
+    AdapterBuild { problem: None, positions, indices, facts, shape: Some(s) }
 }
 /// `adapterProblem(f)`: the message key and its values when the adapter cannot be made, else none.
 pub fn adapter_problem(v: &Value) -> Option<(&'static str, Value)> {

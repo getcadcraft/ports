@@ -604,6 +604,101 @@ impl Hex {
     }
 }
 
+/// The element of a [`Mesh`]: the voxel hexahedron or the quadratic tetrahedron (tet-elements.js `TET10`, in
+/// [`crate::tet_elements`]). The methods are thermal.js's ELEMENT INTERFACE.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Elem {
+    Hex(Hex),
+    Tet10,
+}
+impl From<Hex> for Elem {
+    fn from(h: Hex) -> Elem {
+        Elem::Hex(h)
+    }
+}
+impl Elem {
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Elem::Hex(h) => h.type_name(),
+            Elem::Tet10 => "tet10",
+        }
+    }
+    /// nodes per element
+    pub fn npe(&self) -> usize {
+        match self {
+            Elem::Hex(_) => NPE,
+            Elem::Tet10 => 10,
+        }
+    }
+    /// integration points for stresses and the geometric stiffness
+    pub fn nip(&self) -> usize {
+        match self {
+            Elem::Hex(_) => NIP,
+            Elem::Tet10 => 4,
+        }
+    }
+    pub fn conductivity(&self, x: &[f64], k: f64, out: &mut [f64]) {
+        match self {
+            Elem::Hex(h) => h.conductivity(x, k, out),
+            Elem::Tet10 => crate::tet_elements::Tet10.conductivity(x, k, out),
+        }
+    }
+    pub fn capacity(&self, x: &[f64], rc: f64, out: &mut [f64], lumped: bool) {
+        match self {
+            Elem::Hex(h) => h.capacity(x, rc, out, lumped),
+            Elem::Tet10 => crate::tet_elements::Tet10.capacity(x, rc, out, lumped),
+        }
+    }
+    pub fn heat_load(&self, x: &[f64], q: f64, out: &mut [f64]) {
+        match self {
+            Elem::Hex(h) => h.heat_load(x, q, out),
+            Elem::Tet10 => crate::tet_elements::Tet10.heat_load(x, q, out),
+        }
+    }
+    pub fn gradient(&self, x: &[f64], te: &[f64], out: &mut [f64]) {
+        match self {
+            Elem::Hex(h) => h.gradient(x, te, out),
+            Elem::Tet10 => crate::tet_elements::Tet10.gradient(x, te, out),
+        }
+    }
+    pub fn thermal_load(&self, x: &[f64], e: f64, nu: f64, alpha: f64, dt: &[f64], out: &mut [f64]) -> FR<()> {
+        match self {
+            Elem::Hex(h) => h.thermal_load(x, e, nu, alpha, dt, out),
+            Elem::Tet10 => {
+                crate::tet_elements::Tet10.thermal_load(x, e, nu, alpha, dt, out);
+                Ok(())
+            }
+        }
+    }
+    pub fn stress_points(&self, x: &[f64], e: f64, nu: f64, ue: &[f64], out: &mut [f64], th: Option<&ThermalTerm>) -> FR<()> {
+        match self {
+            Elem::Hex(h) => h.stress_points(x, e, nu, ue, out, th),
+            Elem::Tet10 => {
+                crate::tet_elements::Tet10.stress_points(x, e, nu, ue, out, th);
+                Ok(())
+            }
+        }
+    }
+    pub fn geometric_stiffness(&self, x: &[f64], sig: &[f64], out: &mut [f64]) {
+        match self {
+            Elem::Hex(h) => h.geometric_stiffness(x, sig, out),
+            Elem::Tet10 => crate::tet_elements::Tet10.geometric_stiffness(x, sig, out),
+        }
+    }
+    pub fn face_mass(&self, xf: &[f64], out: &mut [f64]) {
+        match self {
+            Elem::Hex(h) => h.face_mass(xf, out),
+            Elem::Tet10 => crate::tet_elements::Tet10.face_mass(xf, out),
+        }
+    }
+    pub fn face_load(&self, xf: &[f64], out: &mut [f64]) {
+        match self {
+            Elem::Hex(h) => h.face_load(xf, out),
+            Elem::Tet10 => crate::tet_elements::Tet10.face_load(xf, out),
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------- the voxel mesh adapter
 
 /// The voxel surface map of a grid (`grid.surf`): quads (4 node ids each), the surface nodes and the faces of each.
@@ -667,7 +762,7 @@ pub struct Facets {
 /// The MESH INTERFACE for the voxel mesh.
 #[derive(Clone, Debug)]
 pub struct Mesh {
-    pub element: Hex,
+    pub element: Elem,
     pub elems: Vec<usize>,
     pub nn: usize,
     pub xyz: Vec<f64>,
@@ -678,6 +773,8 @@ pub struct Mesh {
     pub volume: f64,
     pub facets: Facets,
     surf: Option<Surf>,
+    /// the B-rep face of each facet (a tet mesh's `bface`); None for the voxel mesh, whose facets come from `surf`
+    bface: Option<Vec<i32>>,
 }
 /// `voxelMesh(grid, { type, isSolid })` — `solid_at` None = `grid.solid[e] === 1`.
 pub fn voxel_mesh(grid: &Grid, kind: &str, solid_at: Option<&dyn Fn(usize) -> bool>) -> Mesh {
@@ -712,7 +809,7 @@ pub fn voxel_mesh(grid: &Grid, kind: &str, solid_at: Option<&dyn Fn(usize) -> bo
     let quads = grid.surf.as_ref().map(|s| s.quads.clone()).unwrap_or_default();
     let nq = quads.len() / 4;
     Mesh {
-        element: hex_for(kind),
+        element: Elem::Hex(hex_for(kind)),
         elems: ids,
         nn,
         xyz,
@@ -723,11 +820,15 @@ pub fn voxel_mesh(grid: &Grid, kind: &str, solid_at: Option<&dyn Fn(usize) -> bo
         volume: ne as f64 * grid.h.powi(3),
         facets: Facets { npf: 4, nodes: quads, area: vec![grid.h * grid.h; nq] },
         surf: grid.surf.clone(),
+        bface: None,
     }
 }
 impl Mesh {
     /// Facets whose four corners all lie on the faces (the rule voxel.js `faceNodes` uses).
     pub fn facets_on(&self, face_idx: &[f64]) -> Vec<usize> {
+        if let Some(bf) = &self.bface {
+            return (0..bf.len()).filter(|&f| face_idx.contains(&f64::from(bf[f]))).collect();
+        }
         let Some(surf) = &self.surf else { return Vec::new() };
         let mut on = vec![false; self.nn];
         for (m, &n) in surf.nodes.iter().enumerate() {
@@ -741,11 +842,33 @@ impl Mesh {
         (0..q.len() / 4).filter(|&k| (0..4).all(|c| on.get(q[4 * k + c]).copied().unwrap_or(false))).collect()
     }
     pub fn elem_x(&self, e: usize, x: &mut [f64]) {
-        for c in 0..8 {
-            let n = self.conn[8 * e + c];
+        for c in 0..self.npe {
+            let n = self.conn[self.npe * e + c];
             x[3 * c] = self.xyz[3 * n];
             x[3 * c + 1] = self.xyz[3 * n + 1];
             x[3 * c + 2] = self.xyz[3 * n + 2];
+        }
+    }
+}
+
+impl Mesh {
+    /// A mesh of another element type (tet-elements.js `tetMeshAdapter`): every node active, the facets' B-rep faces in `bface`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn custom(element: Elem, xyz: Vec<f64>, ne: usize, conn: Vec<usize>, volume: f64, facets: Facets, bface: Vec<i32>) -> Mesh {
+        let nn = xyz.len() / 3;
+        Mesh {
+            element,
+            elems: Vec::new(),
+            nn,
+            xyz,
+            active: vec![1; nn],
+            ne,
+            npe: element.npe(),
+            conn,
+            volume,
+            facets,
+            surf: None,
+            bface: Some(bface),
         }
     }
 }

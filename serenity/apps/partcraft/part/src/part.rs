@@ -508,6 +508,13 @@ pub fn add_feature(part: &mut Value, ty: &str, props: &Value) -> Result<Value, S
             jv::set(&mut f, k, v.clone());
         }
     }
+    // 0.17: a body from a mesh carries no STEP text (D7.49); a moveface by a vector is the vector (MW.1672)
+    if ty == "import" && (jv::truthy(f.get("mesh")) || jv::truthy(f.get("lref"))) && !jv::truthy(f.get("step")) {
+        jv::del(&mut f, "step");
+    }
+    if ty == "moveface" && f.get("dir").and_then(|d| d.get("v")).is_some_and(|v| jv::truthy(Some(v))) {
+        jv::del(&mut f, "distance");
+    }
     let at = built_count(part);
     let len = features(part).len();
     let pos = splice_at(at, len);
@@ -1272,6 +1279,9 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                     &mut g,
                     vec![("op", fv("op")), ("end", fv("end")), ("depth", fv("depth")), ("reverse", jv::is_true(f.get("reverse")).into())],
                 );
+                if jv::is_true(f.get("keepRemoved")) && jv::is_str(f.get("op"), "cut") {
+                    jv::set(&mut g, "keepRemoved", true.into());
+                }
                 rd::read_design(f, &mut g, &c)?;
             }
             "revolve" => {
@@ -1289,6 +1299,12 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                     _ => Value::Null,
                 };
                 set_all(&mut g, vec![("op", fv("op")), ("angle", fv("angle")), ("axis", axis)]);
+                if jv::is_true(f.get("keepRemoved")) && jv::is_str(f.get("op"), "cut") {
+                    jv::set(&mut g, "keepRemoved", true.into());
+                }
+                rd::read_start(f, &mut g, &c, &fname, true, false)?;
+                crate::design_features::read_thin(f, &mut g)?;
+                crate::design_features::read_revolve_end(f, &mut g, &c)?;
             }
             "hole" => {
                 let sk = sketch_ref(&out_feats)?;

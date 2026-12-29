@@ -42,6 +42,12 @@ pub fn weld_defaults_member() -> Value {
     ])
 }
 
+/// `cornerKey` on the two lines' names (`sketch:line`).
+pub fn corner_key_names(a: &str, b: &str) -> String {
+    let mut k = [a.to_string(), b.to_string()];
+    k.sort_by(|x, y| js::cmp16(x, y));
+    k.join("|")
+}
 /// A corner's name: the two sketch lines that meet there, in sorted order.
 pub fn corner_key(a: &Value, b: &Value) -> String {
     let mut k = [seg_name(a), seg_name(b)];
@@ -693,4 +699,90 @@ pub fn member_frame(d: v::V3, rotate: f64) -> (v::V3, v::V3) {
         vv = v::apply_dir(&r, vv);
     }
     (v::norm(u), v::norm(vv))
+}
+
+// ---- the section a member names (0.17.0): a steel / EN / UK section (shapes/sections.js), a slotted aluminium size (slotted.js)
+// or the person's own profile kept in the feature (own-section.js, ORS4.39).
+
+/// `OWN_FAMILY`.
+pub const OWN_FAMILY: &str = "OWN";
+
+/// A member's section: the JS record of `memberSection(name)` / `sectionOf(f)`.
+#[derive(Clone, Debug)]
+pub enum MemberSection {
+    Slot(&'static crate::slotted::SlotRow),
+    Steel(&'static crate::weld_sections::Shape),
+    /// `{ ...f.own, family: 'OWN' }`: the name and the loops of the profile.
+    Own {
+        name: String,
+        loops: Vec<Vec<[f64; 2]>>,
+    },
+}
+impl MemberSection {
+    pub fn name(&self) -> &str {
+        match self {
+            MemberSection::Slot(r) => &r.name,
+            MemberSection::Steel(p) => &p.name,
+            MemberSection::Own { name, .. } => name,
+        }
+    }
+    pub fn family(&self) -> &str {
+        match self {
+            MemberSection::Slot(_) => crate::slotted::SLOT_FAMILY,
+            MemberSection::Steel(p) => &p.family,
+            MemberSection::Own { .. } => OWN_FAMILY,
+        }
+    }
+}
+
+/// `memberSection(name)`: a section by name: a slotted size, else a steel/EN/UK section.
+pub fn member_section(name: &str) -> Option<MemberSection> {
+    crate::slotted::find_slot(name).map(MemberSection::Slot).or_else(|| crate::weld_sections::find_section(name).map(MemberSection::Steel))
+}
+/// `sectionOf(f)`: the section of a member feature: the person's own profile kept in it, else the one its name stands for.
+pub fn section_of(f: &Value) -> Option<MemberSection> {
+    match f.get("own") {
+        Some(o) if jv::truthy(Some(o)) => {
+            let loops = o
+                .get("loops")
+                .and_then(Value::as_array)
+                .map(|ls| {
+                    ls.iter()
+                        .map(|l| {
+                            l.as_array()
+                                .map(|pts| {
+                                    pts.iter()
+                                        .map(|q| [jv::as_num(q.get(0)).unwrap_or(f64::NAN), jv::as_num(q.get(1)).unwrap_or(f64::NAN)])
+                                        .collect()
+                                })
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(MemberSection::Own { name: js::str_of(o.get("name")), loops })
+        }
+        _ => member_section(&js::str_of(f.get("section"))),
+    }
+}
+/// `memberFamilies()`: the picker's families, then the slotted one.
+pub fn member_families() -> Vec<String> {
+    let mut v: Vec<String> = crate::weld_sections::FAMILIES.iter().map(|x| x.id.to_string()).collect();
+    v.push(crate::slotted::SLOT_FAMILY.to_string());
+    v
+}
+/// `memberFamilyRows(id)`: the sizes of one family.
+pub fn member_family_rows(id: &str) -> Vec<MemberSection> {
+    if id == crate::slotted::SLOT_FAMILY {
+        crate::slotted::slot_sizes().iter().map(MemberSection::Slot).collect()
+    } else {
+        crate::weld_sections::family_rows(id).into_iter().map(MemberSection::Steel).collect()
+    }
+}
+/// `memberDisplay(name)`: how a size is written ("30x60", "W12x26").
+pub fn member_display(name: &str) -> String {
+    match crate::slotted::find_slot(name) {
+        Some(r) => crate::slotted::slot_size_text(r),
+        None => crate::weld_sections::display_name(name),
+    }
 }

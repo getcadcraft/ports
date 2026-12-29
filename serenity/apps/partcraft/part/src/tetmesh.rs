@@ -516,6 +516,20 @@ pub fn bisect_refine(
     rounds: usize,
     max_tets: usize,
 ) -> Result<Vec<usize>, String> {
+    bisect_refine_tagged(pts, tets, &mut |e, t, p, _g| want(e, t, p), rounds, max_tets, None)
+}
+
+/// `bisectRefine` with `tags: { a }` (0.17, used by tetadapt.js): one value per tet, carried to both halves of a split tet and
+/// replaced in `tags` at the end. `want(tetIndex, tets, pts, tags)` is asked with the tags as they are in that round.
+pub fn bisect_refine_tagged(
+    pts: &mut Pts,
+    tets: Vec<usize>,
+    want: &mut dyn FnMut(usize, &[usize], &Pts, Option<&[usize]>) -> bool,
+    rounds: usize,
+    max_tets: usize,
+    tags: Option<&mut Vec<usize>>,
+) -> Result<Vec<usize>, String> {
+    let mut g: Option<Vec<usize>> = tags.as_ref().map(|t| (*t).clone());
     let mut mid: HashMap<u64, usize> = HashMap::new();
     let mut unit = 0.0_f64;
     for e in 0..(tets.len() / 4).min(50) {
@@ -529,7 +543,7 @@ pub fn bisect_refine(
         let mut marked: HashSet<u64> = HashSet::new();
         let m0 = tt.len() / 4;
         for e in 0..m0 {
-            if want(e, &tt, pts) {
+            if want(e, &tt, pts, g.as_deref()) {
                 let p = longest(pts, &tt, e, unit)?;
                 marked.insert(ekey(tt[4 * e + PAIRS[p][0]], tt[4 * e + PAIRS[p][1]]));
             }
@@ -556,6 +570,7 @@ pub fn bisect_refine(
                 }
             }
             let mut nn: Vec<usize> = Vec::new();
+            let mut ng: Vec<usize> = Vec::new();
             let mut split = 0;
             for e in 0..tt.len() / 4 {
                 let p = longest(pts, &tt, e, unit)?;
@@ -564,6 +579,9 @@ pub fn bisect_refine(
                 let k = ekey(a, b);
                 if !marked.contains(&k) {
                     nn.extend_from_slice(&tt[4 * e..4 * e + 4]);
+                    if let Some(gg) = &g {
+                        ng.push(gg.get(e).copied().unwrap_or(0));
+                    }
                     continue;
                 }
                 let m = match mid.get(&k) {
@@ -586,12 +604,23 @@ pub fn bisect_refine(
                 nn.extend_from_slice(&c1);
                 nn.extend_from_slice(&c2);
                 split += 1;
+                if let Some(gg) = &g {
+                    let v = gg.get(e).copied().unwrap_or(0);
+                    ng.push(v);
+                    ng.push(v);
+                }
             }
             tt = nn;
+            if g.is_some() {
+                g = Some(ng);
+            }
             if split == 0 {
                 break;
             }
         }
+    }
+    if let (Some(t), Some(gg)) = (tags, g) {
+        *t = gg;
     }
     Ok(tt)
 }
@@ -623,6 +652,11 @@ pub struct Stats {
     pub nodes10: Option<usize>,
     pub curved_edges: Option<usize>,
     pub straight_kept: Option<usize>,
+    /// Refinement only (tetadapt.js).
+    pub refine_rounds: Option<usize>,
+    pub refined_new: Option<usize>,
+    pub projected_new: Option<usize>,
+    pub kept_on_chord: Option<usize>,
 }
 
 /// A linear tet mesh.
