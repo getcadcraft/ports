@@ -261,6 +261,7 @@ pub mod plate_read;
 pub mod plate_read_build;
 pub mod print_lists;
 pub mod pulley;
+pub mod pulley_mesh;
 pub mod re;
 pub mod readers;
 pub mod refgeom;
