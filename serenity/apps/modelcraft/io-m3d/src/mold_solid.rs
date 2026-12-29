@@ -1017,9 +1017,8 @@ pub fn keep_solid(model: &mut Model, tris: &[Tri], name: &str, sharp_deg: f64) -
 
 // ---------------------------------------------------------------- a stamp and its die (0.16 MW.1172): the pure half
 //
-// `stampAndDie` itself builds the two blocks with the app's manifold kernel; manifold-3d is not available under node here, so there is no oracle for it
-// and it is not ported (see the ledger). What stands alone is here: the sampling step, the grid a step gives, the faces a press cannot reach, the
-// height field, the ball rolled over it and the closed block under it.
+// The sampling step, the grid a step gives, the faces a press cannot reach, the height field, the ball rolled over it and the closed block under it;
+// `stamp_and_die` (the end of this file) builds the two blocks with the manifold kernel.
 
 /// `STAMP_DEFAULTS`: the options of a stamp and its die (metres).
 #[derive(Clone, Debug, PartialEq)]
@@ -1370,4 +1369,286 @@ pub fn field_block(f: &[f64], nx: usize, ny: usize, x0: f64, y0: f64, dx: f64, d
         add(mid, bk(qi.0, qi.1), bk(pi.0, pi.1));
     }
     out
+}
+
+/// The options of [`stamp_and_die`]: `STAMP_DEFAULTS` with what the caller typed over it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampOpts {
+    pub dir: P3,
+    pub sheet: f64,
+    pub wall: f64,
+    pub base: f64,
+    pub step: f64,
+    pub key: String,
+    pub key_r: f64,
+    pub key_h: f64,
+    pub gap: f64,
+    pub grip: String,
+    pub layout: String,
+    pub max_tris: f64,
+}
+impl Default for StampOpts {
+    fn default() -> Self {
+        let d = STAMP_DEFAULTS;
+        StampOpts {
+            dir: d.dir,
+            sheet: d.sheet,
+            wall: d.wall,
+            base: d.base,
+            step: d.step,
+            key: d.key.into(),
+            key_r: d.key_r,
+            key_h: d.key_h,
+            gap: d.gap,
+            grip: d.grip.into(),
+            layout: d.layout.into(),
+            max_tris: d.max_tris,
+        }
+    }
+}
+
+/// `stampAndDie`'s numbers (`stats`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampStats {
+    pub step: f64,
+    pub nx: usize,
+    pub ny: usize,
+    pub triangles: usize,
+    pub undercut_share: f64,
+    pub gap: f64,
+    pub keys: usize,
+    pub keys_wanted: usize,
+    pub die_back: f64,
+    pub stamp_back: f64,
+    pub size: [f64; 2],
+}
+/// The height fields (`field`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampField {
+    pub h: Vec<f64>,
+    pub s: Vec<f64>,
+    pub nx: usize,
+    pub ny: usize,
+    pub x0: f64,
+    pub y0: f64,
+    pub dx: f64,
+    pub dy: f64,
+}
+/// A stamp and its die.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampMade {
+    pub die: Vec<Tri>,
+    pub stamp: Vec<Tri>,
+    pub die_frame: Vec<Tri>,
+    pub stamp_frame: Vec<Tri>,
+    pub notes: Vec<&'static str>,
+    pub frame: Frame,
+    pub stats: StampStats,
+    pub field: StampField,
+}
+/// `stampAndDie`'s result: the two blocks, or `{ok: false, code, step?, triangles?}` (`bad`, `detail`, `open`, `pegs`, `failed`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StampResult {
+    Ok(Box<StampMade>),
+    Err { code: &'static str, step: Option<f64>, triangles: Option<f64> },
+}
+fn stamp_err(code: &'static str) -> StampResult {
+    StampResult::Err { code, step: None, triangles: None }
+}
+
+/// The 1 µm weld of the mold's last step: through the kernel once more, back to the model's frame.
+fn tidy_tris(m: &Manifold) -> Vec<Tri> {
+    tris_of(&m.simplify(1.5e-6))
+}
+
+/// `stampAndDie(M, tris, o)`: a stamp and its die: two blocks that press a sheet `sheet` thick into the top of the solid, seen from +dir.
+/// Pegs on the die's rim and sockets in the stamp at the corners where both faces are the flat rim; `grip: 'bar'` adds a bar across the stamp's back.
+pub fn stamp_and_die(tris_in: &[Tri], o: &StampOpts) -> StampResult {
+    let src: &[Tri] = tris_in;
+    if src.is_empty()
+        || !(o.sheet >= 0.0)
+        || !(o.wall > 0.0)
+        || !(o.base > 0.0)
+        || !(o.step >= 0.0)
+        || !(o.gap >= 0.0)
+        || (o.key != "none" && !(o.key_r > 0.0 && o.key_h > 0.0))
+    {
+        return stamp_err("bad");
+    }
+    let w = unit(o.dir);
+    let b0 = bounds(src);
+    let c0 = mid(b0.lo, b0.hi);
+    let f = pull_frame(w, c0);
+    let q: Vec<Tri> = src.iter().map(|t| t.map(|p| to_f(&f, p))).collect();
+    let b = bounds(&q);
+    let step = if o.step != 0.0 { o.step } else { stamp_step(src) };
+    let count = stamp_grid(src, w, o.wall, step, o.max_tris);
+    if let Some(fit) = count.fit {
+        return StampResult::Err { code: "detail", step: Some(fit), triangles: Some(count.triangles) };
+    }
+    if to_manifold(&q).is_none() {
+        return stamp_err("open");
+    }
+    let (nx, ny) = (count.nx as usize, count.ny as usize);
+    let wd = nx + 1;
+    let (x0, y0, x1, y1) = (b.lo[0] - o.wall, b.lo[1] - o.wall, b.hi[0] + o.wall, b.hi[1] + o.wall);
+    let (dx, dy) = ((x1 - x0) / nx as f64, (y1 - y0) / ny as f64);
+    let rim = b.lo[2];
+    let die_back = rim - o.base;
+    let h = height_field(&q, nx, ny, x0, y0, dx, dy, rim);
+    let s = roll_ball(&h, nx, ny, dx, dy, o.sheet);
+    let mut s_top = f64::NEG_INFINITY;
+    for v in &s {
+        if *v > s_top {
+            s_top = *v;
+        }
+    }
+    let stamp_back = s_top + o.base;
+    let at = |a: &[f64], i: usize, j: usize| a.get(j * wd + i).copied().unwrap_or(f64::NAN);
+    // each cell split along the diagonal that climbs less, the same in both blocks, so the faces never cross
+    let mut diag = vec![false; nx * ny];
+    for j in 0..ny {
+        for i in 0..nx {
+            if let Some(d) = diag.get_mut(j * nx + i) {
+                *d = (at(&h, i, j) - at(&h, i + 1, j + 1)).abs() <= (at(&h, i + 1, j) - at(&h, i, j + 1)).abs();
+            }
+        }
+    }
+    let mut die = field_block(&h, nx, ny, x0, y0, dx, dy, die_back, &diag, false);
+    let mut stamp = field_block(&s, nx, ny, x0, y0, dx, dy, stamp_back, &diag, true);
+    let mut notes: Vec<&'static str> = Vec::new();
+    let (mut keys, mut wanted) = (0usize, 0usize);
+    let (mut die_m, mut stamp_m): (Option<Manifold>, Option<Manifold>) = (None, None);
+    // ---- pegs on the die's rim, sockets in the stamp, at the corners where both faces are the flat rim
+    if o.key != "none" {
+        let (kr, gap, kh, z1) = (o.key_r, o.gap, o.key_h, rim + o.sheet);
+        let reach = kr + gap;
+        let inset = reach + js::min(0.0005, o.wall * 0.1);
+        let flat = |x: f64, y: f64| -> bool {
+            if x - reach < x0 || x + reach > x1 || y - reach < y0 || y + reach > y1 || z1 + kh + gap > stamp_back - 1e-4 {
+                return false;
+            }
+            let far = reach + (dx).hypot(dy);
+            let j0 = js::max(0.0, ((y - far - y0) / dy).floor()) as usize;
+            let j1 = js::min(ny as f64, ((y + far - y0) / dy).ceil());
+            let i0 = js::max(0.0, ((x - far - x0) / dx).floor()) as usize;
+            let i1 = js::min(nx as f64, ((x + far - x0) / dx).ceil());
+            let mut j = j0;
+            while (j as f64) <= j1 {
+                let mut i = i0;
+                while (i as f64) <= i1 {
+                    if (x0 + i as f64 * dx - x).hypot(y0 + j as f64 * dy - y) <= far
+                        && (at(&h, i, j) > rim + 1e-9 || at(&s, i, j) > z1 + 1e-9)
+                    {
+                        return false;
+                    }
+                    i += 1;
+                }
+                j += 1;
+            }
+            true
+        };
+        let taper = |r: f64, hh: f64| {
+            if o.key == "round" { cyl_z(r, r, z1, z1 + hh, 24) } else { cyl_z(r, r * 0.5 + (r - kr) * 0.5, z1, z1 + hh, 24) }
+        };
+        let root = js::min(kr, o.base * 0.8); // a peg's root stays inside the die's base
+        let peg = |r: f64, hh: f64, x: f64, y: f64| {
+            Manifold::union(&[cyl_z(r, r, rim - root, z1 + 1e-6, 24), taper(r, hh)]).translate([x, y, 0.0])
+        };
+        let (mut pegs, mut socks) = (Vec::new(), Vec::new());
+        for sx in [-1.0, 1.0] {
+            for sy in [-1.0, 1.0] {
+                wanted += 1;
+                let x = if sx < 0.0 { x0 + inset } else { x1 - inset };
+                let y = if sy < 0.0 { y0 + inset } else { y1 - inset };
+                if !flat(x, y) {
+                    continue;
+                }
+                // evaluated here, as the JS wrapper's pegs are when the die is unioned: a peg still deferred is folded into the union differently
+                let (pg, sk) = (peg(kr, kh, x, y), peg(reach, kh + gap, x, y));
+                let _ = (pg.num_tri(), sk.num_tri());
+                pegs.push(pg);
+                socks.push(sk);
+                keys += 1;
+            }
+        }
+        if keys < 2 {
+            return stamp_err("pegs");
+        }
+        if keys < wanted {
+            notes.push("keys-fewer");
+        }
+        let Some(dm) = to_manifold(&die) else { return stamp_err("failed") };
+        let Some(sm) = to_manifold(&stamp) else { return stamp_err("failed") };
+        let mut all = vec![dm];
+        all.extend(pegs);
+        die_m = Some(Manifold::union(&all));
+        stamp_m = Some(sm.subtract(&Manifold::union(&socks)));
+    }
+    // ---- a bar across the stamp's back, out past two sides, flush with the back so it still lies flat on the bed
+    let mut bar = 0.0;
+    if o.grip == "bar" {
+        bar = 0.012;
+        let t = js::min(o.base, 0.008);
+        let half = js::min(0.02, (y1 - y0) * 0.4) / 2.0;
+        let cy = (y0 + y1) / 2.0;
+        let base = match stamp_m.take() {
+            Some(m) => m,
+            None => match to_manifold(&stamp) {
+                Some(m) => m,
+                None => return stamp_err("failed"),
+            },
+        };
+        stamp_m = Some(Manifold::union(&[base, boxm([x0 - bar, cy - half, stamp_back - t], [x1 + bar, cy + half, stamp_back])]));
+    }
+    // the booleans can leave slivers thinner than the 1 µm grid, which rounding would fold: collapse them first
+    if let Some(m) = &die_m {
+        die = tidy_tris(m);
+    }
+    if let Some(m) = &stamp_m {
+        stamp = tidy_tris(m);
+    }
+    // lay open: the stamp turned over about a line along v, beside the die, its back at the level of the die's
+    if o.layout == "open" {
+        let shift = x1 - x0 + 2.0 * bar + 0.005;
+        let (mx, mz) = (x0 + x1, die_back + stamp_back);
+        stamp = stamp.iter().map(|t| t.map(|p| [mx - p[0] + shift, p[1], mz - p[2]])).collect();
+    }
+    let c = f.c.map(grid);
+    let back = |tris: &[Tri]| -> Vec<Tri> { tris.iter().map(|t| t.map(|p| from_f(&f, p).map(grid))).collect() };
+    // the booleans' result is welded once more on the 1 µm grid, as the mold does it
+    let clean = |tris: &[Tri], boolean: bool| -> Vec<Tri> {
+        let world = back(tris);
+        if !boolean {
+            return world;
+        }
+        let local: Vec<Tri> = world.iter().map(|t| t.map(|p| [p[0] - c[0], p[1] - c[1], p[2] - c[2]])).collect();
+        let Some(man) = to_manifold(&local) else { return world };
+        let out: Vec<Tri> = tris_of(&man).iter().map(|t| t.map(|p| [grid(p[0] + c[0]), grid(p[1] + c[1]), grid(p[2] + c[2])])).collect();
+        if out.is_empty() { world } else { out }
+    };
+    let uc = stamp_undercuts(src, w);
+    let made = StampMade {
+        die: clean(&die, die_m.is_some()),
+        stamp: clean(&stamp, stamp_m.is_some()),
+        die_frame: die.clone(),
+        stamp_frame: stamp.clone(),
+        notes,
+        frame: f,
+        stats: StampStats {
+            step,
+            nx,
+            ny,
+            triangles: die.len() + stamp.len(),
+            undercut_share: uc.share,
+            gap: o.sheet,
+            keys,
+            keys_wanted: if o.key == "none" { 0 } else { wanted },
+            die_back,
+            stamp_back,
+            size: [x1 - x0, y1 - y0],
+        },
+        field: StampField { h, s, nx, ny, x0, y0, dx, dy },
+    };
+    StampResult::Ok(Box::new(made))
 }

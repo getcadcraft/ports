@@ -435,6 +435,33 @@ impl Manifold {
         }
     }
 
+    /// `Simplify(tolerance)`: collinear and short edges collapsed (`SimplifyTopology`), coplanar faces regrouped at a
+    /// larger `tolerance` first; the manifold's own tolerance is kept (`0` means it).
+    pub fn simplify(&self, tolerance: f64) -> Manifold {
+        let old = self.leaf_impl();
+        if old.status != Status::NoError {
+            return Manifold::with_status(old.status);
+        }
+        let mut imp = (*old).clone();
+        let old_tol = imp.tolerance;
+        let tol = if tolerance == 0.0 { old_tol } else { tolerance };
+        let run = |imp: &mut crate::imp::Impl| -> crate::util::R<()> {
+            if tol > old_tol {
+                imp.tolerance = tol;
+                imp.set_normals_and_coplanar()?;
+            }
+            imp.simplify_topology(0)?;
+            imp.sort_geometry()
+        };
+        match run(&mut imp) {
+            Ok(()) => {
+                imp.tolerance = old_tol;
+                Manifold::from_impl(imp)
+            }
+            Err(f) => Manifold::with_status(f.status()),
+        }
+    }
+
     /// The number of `Decompose()` pieces: the vertex-connected components that have at least one triangle (the
     /// C++ builds a Manifold per piece; no mesh IDs are used, so counting gives the same answer).
     pub fn decompose_count(&self) -> usize {

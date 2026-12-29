@@ -6,9 +6,7 @@
 use crate::gridbin_bool::{origin, to_manifold, tris_of_raw};
 use cc_m3d::error::{Error, Res};
 use cc_m3d::gridbin::{GRID, MAX_BIN_UNITS, P2, clean_fit, extent, foot_height, foot_levels, hole_skin, loft, ring_pts, volume};
-use cc_m3d::tool_tray::{
-    EDGE, Item, MAX_TOOLS, Settings, body_of, clean_settings, depth_of, holes_of, recess_points, transform,
-};
+use cc_m3d::tool_tray::{EDGE, Item, MAX_TOOLS, Settings, body_of, clean_settings, depth_of, holes_of, recess_points, transform};
 use cc_manifold::{CrossSection, FillRule, JoinType, Manifold};
 use serde_json::{Value, json};
 
@@ -39,7 +37,7 @@ impl Problem {
 /// `traySolid`'s refusals: `.code` (`none`, `many`, or a [`Problem`]'s code) with the problem's numbers, or the kernel's own failure.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TrayError {
-    Refused { code: &'static str, problem: Option<Problem> },
+    Refused { code: &'static str, problem: Option<Box<Problem>> },
     Kernel(String),
 }
 
@@ -236,12 +234,15 @@ pub fn tray_solid(settings: &Value, items: &[Value]) -> Result<(Vec<Tri>, TraySt
         return Err(refuse("none"));
     }
     if items.len() > MAX_TOOLS {
-        return Err(TrayError::Refused { code: "many", problem: Some(Problem { max: Some(MAX_TOOLS as f64), ..Problem::new("many") }) });
+        return Err(TrayError::Refused {
+            code: "many",
+            problem: Some(Box::new(Problem { max: Some(MAX_TOOLS as f64), ..Problem::new("many") })),
+        });
     }
     let b = body_of(&s);
     let problems = check_tray(&s, &items);
     if let Some(p) = problems.into_iter().next() {
-        return Err(TrayError::Refused { code: p.code, problem: Some(p) });
+        return Err(TrayError::Refused { code: p.code, problem: Some(Box::new(p)) });
     }
     let ring = ring_pts(0.0, 0.0, b.w / 2.0, b.d / 2.0, [b.r; 4]);
     let mut tris: Vec<Tri>;
@@ -371,9 +372,7 @@ pub fn arrange(s: &Settings, items: &[Item]) -> Arranged {
                 let score = [f.y + d, f.x];
                 let better = match &best {
                     None => true,
-                    Some(bb) => {
-                        score[0] < bb.score[0] - 1e-6 || ((score[0] - bb.score[0]).abs() <= 1e-6 && score[1] < bb.score[1])
-                    }
+                    Some(bb) => score[0] < bb.score[0] - 1e-6 || ((score[0] - bb.score[0]).abs() <= 1e-6 && score[1] < bb.score[1]),
                 };
                 if better {
                     best = Some(Best { t: *t, x: f.x, y: f.y, w, d, score });
