@@ -225,6 +225,7 @@ pub mod kernel_more;
 pub mod kernel_section;
 pub mod knurl;
 pub mod laser;
+pub mod laser_geom;
 pub mod laser_image;
 pub mod laser_register;
 pub mod laser_rotary;
