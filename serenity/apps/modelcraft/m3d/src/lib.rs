@@ -164,6 +164,7 @@ pub mod nurbs_fit;
 pub mod nurbs_formula;
 pub mod nurbs_freeform;
 pub mod nurbs_heal;
+pub mod nurbs_iges;
 pub mod nurbs_json;
 pub mod nurbs_loftcenter;
 pub mod nurbs_loftends;
