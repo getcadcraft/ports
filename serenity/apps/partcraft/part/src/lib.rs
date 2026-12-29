@@ -330,6 +330,7 @@ pub mod surfaces;
 pub mod swmacro_rows;
 pub mod taper_mesh;
 pub mod tet_elements;
+pub mod tet_worker;
 pub mod tet_fea;
 pub mod tetmesh;
 pub mod tetmesh_bvh;
