@@ -38,6 +38,7 @@ pub mod qty_rules;
 pub mod res;
 pub mod res_roofcurved;
 pub mod res_roofshape;
+pub mod res_roofshape_geo;
 pub mod rescounter;
 pub mod reselec;
 pub mod resfound;
