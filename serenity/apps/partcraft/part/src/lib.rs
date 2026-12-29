@@ -133,6 +133,7 @@ pub mod cam_posts_builtin;
 pub mod cam_probe_ops;
 pub mod cam_program;
 pub mod cam_radial;
+pub mod cam_templates;
 pub mod cam_radial_ops;
 pub mod cam_relief;
 pub mod cam_rotary_drop;
