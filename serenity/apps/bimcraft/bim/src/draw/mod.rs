@@ -63,6 +63,7 @@ pub mod space_boundaries;
 pub mod struct_types;
 pub mod sunshade;
 pub mod sweeps_model;
+pub mod tempdims_elev;
 pub mod tools;
 pub mod tr;
 pub mod type_pack;
