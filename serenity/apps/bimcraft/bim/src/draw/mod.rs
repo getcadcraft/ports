@@ -32,6 +32,7 @@ pub mod model_columns;
 pub mod model_floor_ops;
 pub mod model_footings;
 pub mod model_grids;
+pub mod model_site_mass;
 pub mod model_workplane;
 pub mod newmodel;
 pub mod niche_recess;
