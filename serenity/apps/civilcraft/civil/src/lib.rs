@@ -101,6 +101,7 @@ pub mod parking_apply;
 pub mod parking_regions;
 pub mod paving_patterns;
 pub mod pipes;
+pub mod pipes_edit;
 pub mod pit_geom;
 pub mod plant_labels;
 pub mod platform;
