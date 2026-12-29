@@ -22,6 +22,7 @@ pub mod crs;
 pub mod crs_ops;
 pub mod crs_pick;
 pub mod dbf;
+pub mod dem_read;
 pub mod dwg_write;
 pub mod dxf;
 pub mod escl;
