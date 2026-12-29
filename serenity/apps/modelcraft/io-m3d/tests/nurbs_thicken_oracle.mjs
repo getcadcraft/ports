@@ -1,0 +1,42 @@
+// Oracle for cc-m3d nurbs_thicken: ModelCraft 0.17.0 nurbs/blend.js thicken, thickenSheet (snapEdge, refineSurface inside).
+//   node nurbs_thicken_oracle.mjs <modelcraft-0.17.0 app folder> > data/nurbs_thicken_oracle.json
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const APP = path.resolve(process.argv[2] || './app');
+const load = (rel) => import(pathToFileURL(path.join(APP, rel)).href);
+await load('nurbs/step.js');
+const D = await load('nurbs/doc.js'), B = await load('nurbs/solid.js'), BL = await load('nurbs/blend.js'), K = await load('nurbs/construct.js'), C = await load('nurbs/curve.js');
+const grab = (f) => { try { return { ok: f() }; } catch (e) { return { err: e.code || String(e.message), vars: e.vars || {} }; } };
+const digest = (r) => {
+  const s = B.sew(B.facesOf(r.doc, r.id), { tol: 0.05 }), rp = r.report;
+  return { faces: B.solid(r.doc, r.id).faces.length, items: r.doc.items.length, sew: { closed: s.closed, volume: s.volume, area: s.area, tris: s.triangles }, report: Object.fromEntries(Object.entries(rp).filter(([, v]) => v !== undefined)) };
+};
+const cases = [];
+const flat = (x0, x1) => K.planarPatch([[x0, 0, 0], [x1, 0, 0], [x1, 10, 0], [x0, 10, 0]]);
+const pipe = (a0, a1) => K.extrude(C.arc([0, 0, 0], [1, 0, 0], [0, 1, 0], 10, a0, a1), [0, 0, 8]).surface;
+let doc = D.newDoc();
+const put = (s, name) => { const r = D.add(doc, 'surface', s.surface || s, { name }); doc = r.doc; return r.id; };
+const f1 = put(flat(0, 10), 'flat'), f2 = put(flat(10, 20), 'flat2');
+const p1 = put(pipe(0, Math.PI / 2), 'pipeA'), p2 = put(pipe(Math.PI / 2, Math.PI), 'pipeB');
+const c1 = put(K.planarPatch([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]), 'crease1'), c2 = put(K.planarPatch([[10, 0, 0], [10, 0, 10], [10, 10, 10], [10, 10, 0]]), 'crease2');
+const one = (name, id, o) => cases.push({ name, id, o, r: grab(() => digest(BL.thicken(doc, id, o))) });
+one('flat', f1, { thickness: 2 });
+one('flat-back', f1, { thickness: 2, side: -1 });
+one('flat-sym', f1, { thickness: 3, symmetric: true });
+one('flat-two', f1, { thickness: 2, second: 1 });
+one('pipe-out', p1, { thickness: 2, side: 1 });
+one('pipe-in', p1, { thickness: 2, side: -1 });
+one('pipe-fold', p1, { thickness: 12, side: -1 });
+one('pipe-sym', p1, { thickness: 4, symmetric: true });
+one('bad-size', f1, { thickness: -1 });
+one('bad-second', f1, { thickness: 1, second: -1 });
+one('no-item', 'zzz', { thickness: 1 });
+const sheet = (name, ids, o) => cases.push({ name, ids, o, r: grab(() => digest(BL.thickenSheet(doc, ids, o))) });
+sheet('sheet-flat', [f1, f2], { thickness: 2 });
+sheet('sheet-pipe', [p1, p2], { thickness: 2, side: -1 });
+sheet('sheet-pipe-sym', [p1, p2], { thickness: 2, symmetric: true });
+sheet('sheet-crease', [c1, c2], { thickness: 1 });
+sheet('sheet-one', [f1], { thickness: 2 });
+sheet('sheet-bad', [f1, f2], { thickness: 0 });
+sheet('sheet-none', [f1, 'zzz'], { thickness: 1 });
+console.log(JSON.stringify({ ids: doc.items.map((i) => i.id), cases }));

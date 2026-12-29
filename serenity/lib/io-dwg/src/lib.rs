@@ -40,6 +40,7 @@ pub mod objects;
 pub mod passthrough;
 pub mod r2007;
 pub mod read;
+pub mod read_r12;
 pub mod solid_read;
 pub mod surface_read;
 pub mod table_read;

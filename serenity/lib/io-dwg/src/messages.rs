@@ -11,7 +11,9 @@ fn text(key: &str) -> Option<Text> {
     Some(match key {
         "ccdwg.open.failed" => Text::One("Could not open the file: {reason}"),
         "ccdwg.open.too_short" => Text::Plural("too short to be a DWG file ({n} byte)", "too short to be a DWG file ({n} bytes)"),
-        "ccdwg.open.version" => Text::One("DWG version {version} is not supported (only R13 to R2018: AC1012–AC1032)"),
+        "ccdwg.open.version" => {
+            Text::One("DWG version {version} is not supported (only R10 and R12, and R13 to R2018: AC1006, AC1009, AC1012–AC1032)")
+        }
         "ccdwg.open.not_dwg" => Text::One("not a DWG file (it starts \"{start}\")"),
         "ccdwg.open.r13_header" => Text::One("damaged R13–R15 file header ({n} section locators)"),
         "ccdwg.open.r13_locators" => Text::One("damaged R13–R15 file: section locators point outside the file"),
@@ -52,6 +54,10 @@ fn text(key: &str) -> Option<Text> {
         "ccdwg.read.classes_crc" => Text::One("Classes section CRC does not match."),
         "ccdwg.read.class_number" => Text::One("Class list stops at an unexpected class number {num}."),
         "ccdwg.read.map_failed" => Text::One("Object map could not be read: {reason}"),
+        "ccdwg.open.r12_header" => Text::One("damaged R10 / R12 file header (the entity areas point outside the file)"),
+        "ccdwg.read.r12_anomaly" => {
+            Text::Plural("{n} R10 / R12 record could not be placed: {what}", "{n} R10 / R12 records could not be placed: {what}")
+        }
         "ccdwg.read.map_short" => Text::One("Object map is cut short."),
         "ccdwg.read.map_crc" => Text::Plural("{n} object map page failed the CRC check.", "{n} object map pages failed the CRC check."),
         "ccdwg.read.map_entry" => Text::One("Object map entry {handle} points at object {other}."),

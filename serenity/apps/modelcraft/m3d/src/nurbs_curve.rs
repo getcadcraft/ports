@@ -882,6 +882,11 @@ fn assemble(p: usize, pieces: &[Vec<[f64; 4]>], breaks: &[f64]) -> Curve {
 /// `elevate(c, t)`: the same curve of degree p + t (Bézier pieces raised with eq. 5.36 and assembled). Open: the knot
 /// removal the JS does afterwards.
 pub fn elevate(c: &Curve, t: usize) -> Result<Curve, &'static str> {
+    elevate_with(c, t, true)
+}
+
+/// `elevate(c, t, {removeKnots})`: with `remove_knots` false the curve keeps the extra knots raising each piece leaves.
+pub fn elevate_with(c: &Curve, t: usize, remove_knots: bool) -> Result<Curve, &'static str> {
     if t == 0 {
         let (a, b) = domain(c);
         return Ok(reparam(c, a, b));
@@ -915,6 +920,9 @@ pub fn elevate(c: &Curve, t: usize) -> Result<Curve, &'static str> {
         raised.push(q);
     }
     let mut out = assemble(ph, &raised, &breaks);
+    if !remove_knots {
+        return Ok(out);
+    }
     let tol = 1e-10 * curve_size(c);
     for (u, m) in orig.iter().skip(1).take(orig.len().saturating_sub(2)) {
         out = remove_knot(&out, *u, p - *m, tol).curve;
