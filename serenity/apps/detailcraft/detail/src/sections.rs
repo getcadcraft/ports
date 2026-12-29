@@ -453,7 +453,7 @@ mod tests {
     use super::*;
     #[test]
     fn table() {
-        let rows = section_rows();
+        assert_eq!(rows.len(), 1335 + 976); // the 0.16 table and the UK Blue Book families of 0.17.0
         assert_eq!(rows.len(), 1335);
         assert_eq!(display_name("HSS4X4X1/4"), "HSS4x4x1/4");
         assert_eq!(display_name("L12X12X1-3/8"), "L12x12x1-3/8");

@@ -72,6 +72,8 @@ pub mod sweeps_model;
 pub mod tools;
 pub mod tr;
 pub mod type_pack;
+pub mod type_pack_read;
+pub mod type_values;
 pub mod units;
 pub mod wall_adopt;
 pub mod wall_adopt_shape;

@@ -18,6 +18,7 @@
   "struct.err.strip.short": "Una zapata corrida debe tener al menos la misma longitud que ancho.",
   "sweep.strip.matname": "Tira de luz",
   "sweep.used.sweep": "Trim {name}",
+  "typepack.v.values": "no es una lista de valores de tipo que la aplicación pueda leer",
   "wall.taper.err.arc": "Un muro curvo tiene un solo espesor. Hágalo recto, o divídalo en muros rectos, para darle dos.",
   "wall.taper.err.layers": "Los acabados de este tipo de muro, por sí solos, son más gruesos que eso. Escriba un espesor mayor para el extremo delgado, o elija un tipo con acabados más delgados.",
   "wall.taper.err.locked": "Los muros de este tipo no pueden variar de espesor. Active primero «Los muros de este tipo pueden variar de espesor» en el tipo de muro."

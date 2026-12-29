@@ -20,6 +20,7 @@
   "struct.err.strip.short": "A strip footing must be at least as long as it is wide.",
   "sweep.strip.matname": "Light strip",
   "sweep.used.sweep": "Trim {name}",
+  "typepack.v.values": "is not a type's list of values the app can read",
   "wall.taper.err.arc": "A curved wall has one thickness. Make it straight, or split it into straight walls, to give it two.",
   "wall.taper.err.layers": "The finishes of this wall type alone are thicker than that. Enter a larger thickness for the thin end, or choose a type with thinner finishes.",
   "wall.taper.err.locked": "Walls of this type may not vary in thickness. Turn on \"Walls of this type may vary in thickness\" in the wall type first."

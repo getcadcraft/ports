@@ -1,7 +1,7 @@
 //! The section table of 0.17.0 (shapes/sections.js, with the UK Blue Book families) against the JS run under node:
 //! every row (name, family, kind, source, dimensions, published area and mass, published values), `findSection` spellings,
 //! `exactArea` and `outline` on every seventh row, and the family counts. Oracle: tests/data/fp21b5_sections_oracle.json, made with
-//! `node sections_oracle.mjs <detailcraft-0.17.0 app dir>` (imports shapes/sections.js and dumps `sectionRows()`).
+//! `node tests/fp21b5_sections_oracle.mjs <detailcraft-0.17.0 app dir>` (imports shapes/sections.js and dumps `sectionRows()`).
 
 use cc_detail::sections::{exact_area, outline, section_rows};
 use serde_json::Value;
