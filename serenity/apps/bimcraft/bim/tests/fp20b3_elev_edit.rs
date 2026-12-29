@@ -78,7 +78,9 @@ fn run(name: &str, a: &[J], doc_frames: &dyn Fn(&str) -> Option<e::Frame>) -> Op
         "moveLevelInView" => res(e::move_level_in_view(&a[0], s(&a[1]), f(&a[2]))),
         "levelInView" => res(e::level_in_view(&fr(&a[0])?, &a[1], f(&a[2]), a[3].as_str())),
         "wallInView" => res(e::wall_in_view(&fr(&a[0])?, &a[1], f(&a[2]), f(&a[3]), f(&a[4]), a[5].as_str())),
-        "openingInView" => res(e::opening_in_view(&fr(&a[0])?, &a[1], s(&a[2]), f(&a[3]), f(&a[4]), s(&a[5]), a.get(6).and_then(opt).unwrap_or(900.0))),
+        "openingInView" => {
+            res(e::opening_in_view(&fr(&a[0])?, &a[1], s(&a[2]), f(&a[3]), f(&a[4]), s(&a[5]), a.get(6).and_then(opt).unwrap_or(900.0)))
+        }
         "removeKindInView" => e::remove_kind_in_view(s(&a[0]), s(&a[1])),
         _ => return None,
     })
@@ -104,10 +106,13 @@ fn fp20b3_elev_edit() {
     let dr = oracle_rows(&doc, "readViewDims");
     for (i, c) in doc["cases"].as_array().expect("cases").iter().enumerate() {
         let name = s(&c["fn"]);
-        let a: Vec<J> = arr(&c["args"]).iter().map(|x| match x.get("$ref").and_then(J::as_str) {
-            Some(r) => refs[r].clone(),
-            None => x.clone(),
-        }).collect();
+        let a: Vec<J> = arr(&c["args"])
+            .iter()
+            .map(|x| match x.get("$ref").and_then(J::as_str) {
+                Some(r) => refs[r].clone(),
+                None => x.clone(),
+            })
+            .collect();
         // frames: levels are LV (LV2 for the second snapshot) as in the oracle's own `frame(k)`
         let frames = |k: &str| e::frame_of(k, &lv, &sec, &cal);
         let got = match name {
@@ -177,10 +182,12 @@ fn fp20b3_elev_edit() {
                 Ok((id, v)) => json!({"r": {"id": 1, "ids": [], "note": id}, "rows": written("CadCraft_ViewNotes", vec![(id, v)])}),
                 Err(k) => fail(k),
             }),
-            "changeViewNote" => Some(match e::change_view_note_row(&nr, s(&a[0]), opt(&a[1]["x"]), opt(&a[1]["y"]), a[1]["text"].as_str()) {
-                Ok(r) => json!({"r": {"id": 1, "ids": []}, "rows": written("CadCraft_ViewNotes", vec![r])}),
-                Err(k) => fail(k),
-            }),
+            "changeViewNote" => {
+                Some(match e::change_view_note_row(&nr, s(&a[0]), opt(&a[1]["x"]), opt(&a[1]["y"]), a[1]["text"].as_str()) {
+                    Ok(r) => json!({"r": {"id": 1, "ids": []}, "rows": written("CadCraft_ViewNotes", vec![r])}),
+                    Err(k) => fail(k),
+                })
+            }
             "removeViewNote" => Some(match e::remove_view_note_row(&nr, s(&a[0])) {
                 Ok(r) => json!({"r": {"id": null, "ids": []}, "rows": written("CadCraft_ViewNotes", vec![r])}),
                 Err(k) => fail(k),
@@ -258,14 +265,15 @@ fn oracle_rows(_doc: &J, which: &str) -> Vec<(String, String)> {
 /// The last addViewDim case of the oracle ran over its own three rows.
 fn dim_rows_for(i: usize, doc: &J, dr: &[(String, String)]) -> Vec<(String, String)> {
     let last = doc["cases"].as_array().and_then(|c| c.iter().rposition(|x| s(&x["fn"]) == "addViewDim")).unwrap_or(usize::MAX);
-    if i == last {
-        vec![("dim-1".into(), "x".into()), ("dim-2".into(), "y".into()), ("dim-4".into(), "z".into())]
-    } else {
-        dr.to_vec()
-    }
+    if i == last { vec![("dim-1".into(), "x".into()), ("dim-2".into(), "y".into()), ("dim-4".into(), "z".into())] } else { dr.to_vec() }
 }
 /// The two oracle cases that give a column a top level: the first has L2, the second L3 (in the order of the cases).
 fn cmp_top(i: usize, doc: &J) -> String {
-    let at: Vec<usize> = doc["cases"].as_array().map(|c| c.iter().enumerate().filter(|(_, x)| arr(&x["args"]).len() > 3 && s(&x["fn"]) == "columnEndsInView").map(|(k, _)| k).collect()).unwrap_or_default();
+    let at: Vec<usize> = doc["cases"]
+        .as_array()
+        .map(|c| {
+            c.iter().enumerate().filter(|(_, x)| arr(&x["args"]).len() > 3 && s(&x["fn"]) == "columnEndsInView").map(|(k, _)| k).collect()
+        })
+        .unwrap_or_default();
     if at.first() == Some(&i) { "L2".into() } else { "L3".into() }
 }

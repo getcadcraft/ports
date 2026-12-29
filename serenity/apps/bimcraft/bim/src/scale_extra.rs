@@ -63,7 +63,10 @@ fn count(v: Option<&J>) -> usize {
 /// `extraCount(extra)`: how many things Scale would change besides the elements.
 pub fn extra_count(extra: Option<&J>) -> usize {
     let Some(x) = extra.filter(|x| truthy(Some(x))) else { return 0 };
-    ["annos", "drafting", "tags", "pictures", "bounds", "refplanes", "lines", "grids", "curtains", "underlays"].iter().map(|k| count(get(x, k))).sum()
+    ["annos", "drafting", "tags", "pictures", "bounds", "refplanes", "lines", "grids", "curtains", "underlays"]
+        .iter()
+        .map(|k| count(get(x, k)))
+        .sum()
 }
 /// `leftWords(list)`: "curtain wall (2), Duct": the names of what stays, counted (in the order first met).
 pub fn left_words(items: &[String]) -> String {
@@ -90,7 +93,9 @@ pub fn bounded(poly: &[Pt], lines: &[(Vec<Pt>, f64)]) -> bool {
     }
     poly.iter().enumerate().all(|(i, p)| {
         let q = poly[(i + 1) % poly.len()];
-        [*p, [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]].iter().all(|s| lines.iter().any(|(pts, t)| pts.iter().enumerate().any(|(k, a)| k > 0 && near_seg(*s, pts[k - 1], *a) <= t * 0.75 + 30.0)))
+        [*p, [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]].iter().all(|s| {
+            lines.iter().any(|(pts, t)| pts.iter().enumerate().any(|(k, a)| k > 0 && near_seg(*s, pts[k - 1], *a) <= t * 0.75 + 30.0))
+        })
     })
 }
 fn t1(v: f64) -> f64 {
@@ -175,7 +180,13 @@ pub fn anno_after(a: &J, f: &Scale, ctx: &AnnoCtx<'_>, plan_ctx: &J) -> Option<J
         }
         let r = get(a, "ref")?;
         let rk = get(r, "k").and_then(J::as_str).unwrap_or("");
-        let to = if rk == "o" { copy_of(get(r, "open")).map(|t| ("open", t)) } else if rk == "w" { copy_of(get(r, "wall")).map(|t| ("wall", t)) } else { None };
+        let to = if rk == "o" {
+            copy_of(get(r, "open")).map(|t| ("open", t))
+        } else if rk == "w" {
+            copy_of(get(r, "wall")).map(|t| ("wall", t))
+        } else {
+            None
+        };
         let (key, t) = to?;
         let mut m: Map<String, J> = r.as_object().cloned().unwrap_or_default();
         m.insert(key.into(), json!(t));
@@ -260,7 +271,9 @@ pub fn lines_at_spacing(lo: f64, hi: f64, spacing: f64) -> Vec<f64> {
 pub fn scale_top(line: Option<&J>, k: f64) -> J {
     let r3 = |v: f64| js::round(v * 1000.0) / 1000.0;
     match line.filter(|l| truthy(Some(l))) {
-        Some(J::Array(a)) => J::Array(a.iter().map(|p| json!([jnum(r3(num(p.get(0)) * k)), p.get(1).cloned().unwrap_or(J::Null)])).collect()),
+        Some(J::Array(a)) => {
+            J::Array(a.iter().map(|p| json!([jnum(r3(num(p.get(0)) * k)), p.get(1).cloned().unwrap_or(J::Null)])).collect())
+        }
         _ => J::Null,
     }
 }

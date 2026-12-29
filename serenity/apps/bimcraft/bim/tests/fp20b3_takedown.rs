@@ -13,9 +13,13 @@ fn run(name: &str, a: &[J]) -> Option<J> {
     let r = takedown(&TakedownInput::from_json(a.first()?));
     let mut sup = Map::new();
     for (id, o) in &r.supports {
-        sup.insert(id.clone(), json!({"area": o.area, "dead": o.dead, "live": o.live, "totalDead": o.total_dead, "totalLive": o.total_live}));
+        sup.insert(
+            id.clone(),
+            json!({"area": o.area, "dead": o.dead, "live": o.live, "totalDead": o.total_dead, "totalLive": o.total_live}),
+        );
     }
-    let foots: Vec<J> = r.footings.iter().map(|f| json!({"id": f.id, "dead": f.dead, "live": f.live, "total": f.total, "pressure": f.pressure})).collect();
+    let foots: Vec<J> =
+        r.footings.iter().map(|f| json!({"id": f.id, "dead": f.dead, "live": f.live, "total": f.total, "pressure": f.pressure})).collect();
     let finds: Vec<J> = r
         .findings
         .iter()

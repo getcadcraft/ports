@@ -62,7 +62,12 @@ fn mark_text(mark: &J, fr: &J) -> String {
     format!("{}|{}|{}|{}|{}", s(&fr["of"]), s(&mark["src"]), w, svc, fr["names"].as_object().map_or(0, |o| o.len()))
 }
 fn step_text(el: &J, mk: &J) -> String {
-    format!("S{}{}{}mm", el["k"], if mk["going"].as_bool().unwrap_or(false) { "g" } else { "" }, if mk["rise"].as_bool().unwrap_or(false) { "r" } else { "" })
+    format!(
+        "S{}{}{}mm",
+        el["k"],
+        if mk["going"].as_bool().unwrap_or(false) { "g" } else { "" },
+        if mk["rise"].as_bool().unwrap_or(false) { "r" } else { "" }
+    )
 }
 fn head_fields(e: &J) -> Option<J> {
     if s(&e["of"]) != "door" {
@@ -134,7 +139,11 @@ fn run(name: &str, a: &[J], refs: &J, w: &m::Words<'_>) -> Option<J> {
             let ei = a[1].as_u64()? as usize;
             let pi = a[2].as_u64()? as usize;
             let marks_all = arr(&refs["MARKS"]);
-            let marks: Vec<J> = if k == "elevation:north" { marks_all.iter().filter(|x| s(&x["view"]) == k).cloned().collect() } else { arr(&refs["PLACE_IN"]) };
+            let marks: Vec<J> = if k == "elevation:north" {
+                marks_all.iter().filter(|x| s(&x["view"]) == k).cloned().collect()
+            } else {
+                arr(&refs["PLACE_IN"])
+            };
             let north = arr(&refs["NORTH"]);
             let example: J = match ei {
                 0 => north[0].clone(),
@@ -157,7 +166,13 @@ fn run(name: &str, a: &[J], refs: &J, w: &m::Words<'_>) -> Option<J> {
             };
             let scope = if pi >= 2 { "type" } else { "view" };
             let replace = pi == 1 || pi == 3;
-            let ratio = if name == "nudgeLike" { 1000.0 } else if pi == 1 { 50.0 } else { 100.0 };
+            let ratio = if name == "nudgeLike" {
+                1000.0
+            } else if pi == 1 {
+                50.0
+            } else {
+                100.0
+            };
             let plan = m::mark_like(w, &seen_of(&a[0]), &marks, Some(&refs["CTX"]), &example, parts, scope, replace, ratio, k);
             if name == "markLike" {
                 plan
@@ -171,19 +186,34 @@ fn run(name: &str, a: &[J], refs: &J, w: &m::Words<'_>) -> Option<J> {
         "stepSpec" => {
             let o = &a[1];
             let b = |k: &str| o[k].as_bool().unwrap_or(false);
-            m::step_spec(w, &a[0], "section:AAAAAAAAAAAAAAAAAAAAAA", b("going"), b("rise"), b("num"), b("leader"), o["shape"].as_str().unwrap_or("none"), o["ratio"].as_f64().unwrap_or(100.0))
+            m::step_spec(
+                w,
+                &a[0],
+                "section:AAAAAAAAAAAAAAAAAAAAAA",
+                b("going"),
+                b("rise"),
+                b("num"),
+                b("leader"),
+                o["shape"].as_str().unwrap_or("none"),
+                o["ratio"].as_f64().unwrap_or(100.0),
+            )
         }
         "viewMarkNotes" => json!(m::view_mark_notes(&arr(&a[0]))),
         "boxOfMark" => json!(arr(&a[0]).iter().map(m::box_of_mark).collect::<Vec<_>>()),
         "saveViewMarks" | "applyViewMarks" => {
-            let (list, gone): (Vec<J>, Vec<String>) = if name == "saveViewMarks" { (arr(&a[0]), vec![]) } else { (arr(&a[0]), arr(&a[1]).iter().map(|x| s(x).to_string()).collect()) };
+            let (list, gone): (Vec<J>, Vec<String>) = if name == "saveViewMarks" {
+                (arr(&a[0]), vec![])
+            } else {
+                (arr(&a[0]), arr(&a[1]).iter().map(|x| s(x).to_string()).collect())
+            };
             match m::apply_view_marks_rows(&rows_of(&refs["ROWS"]), &list, &gone) {
                 Ok(r) => json!({"r": {"id": 1, "ids": []}, "rows": written(r)}),
                 Err(k) => fail(k),
             }
         }
         "moveViewMarks" => {
-            let mv: Vec<(String, [f64; 2])> = arr(&a[0]).iter().map(|x| (s(&x["id"]).to_string(), [f(&x["by"][0]), f(&x["by"][1])])).collect();
+            let mv: Vec<(String, [f64; 2])> =
+                arr(&a[0]).iter().map(|x| (s(&x["id"]).to_string(), [f(&x["by"][0]), f(&x["by"][1])])).collect();
             match m::move_view_marks_rows(&rows_of(&refs["ROWS"]), &mv) {
                 Ok(r) => json!({"r": {"id": 1, "ids": []}, "rows": written(r)}),
                 Err(k) => fail(k),
@@ -213,10 +243,13 @@ fn fp20b3_elev_marks() {
     let mut ran = 0;
     for (i, c) in doc["cases"].as_array().expect("cases").iter().enumerate() {
         let name = s(&c["fn"]);
-        let a: Vec<J> = arr(&c["args"]).iter().map(|x| match x.get("$ref").and_then(J::as_str) {
-            Some(r) => refs[r].clone(),
-            None => x.clone(),
-        }).collect();
+        let a: Vec<J> = arr(&c["args"])
+            .iter()
+            .map(|x| match x.get("$ref").and_then(J::as_str) {
+                Some(r) => refs[r].clone(),
+                None => x.clone(),
+            })
+            .collect();
         match run(name, &a, &refs, &words) {
             None => bad.push(format!("case {i}: no Rust answer for {name}")),
             Some(got) => {

@@ -324,9 +324,9 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
         })
         .collect();
     let live_at = |p: Pt, level: &str| -> f64 {
-        let r = boxed
-            .iter()
-            .find(|(x, x0, x1, y0, y1)| x.level == level && p[0] >= *x0 && p[0] <= *x1 && p[1] >= *y0 && p[1] <= *y1 && in_area(p, &x.outline, &x.holes));
+        let r = boxed.iter().find(|(x, x0, x1, y0, y1)| {
+            x.level == level && p[0] >= *x0 && p[0] <= *x1 && p[1] >= *y0 && p[1] <= *y1 && in_area(p, &x.outline, &x.holes)
+        });
         match r {
             Some((x, ..)) if !x.use_name.is_empty() && input.uses.iter().any(|(k, _)| *k == x.use_name) => {
                 input.uses.iter().rev().find(|(k, _)| *k == x.use_name).map_or(0.0, |u| u.1)
@@ -337,7 +337,9 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
     let live_over = |p: Pt, level: &str, w: f64, h: f64| -> f64 {
         let mid = live_at(p, level);
         if boxed.is_empty()
-            || [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].iter().all(|ij: &[f64; 2]| live_at([p[0] + ij[0] * w * 0.4999, p[1] + ij[1] * h * 0.4999], level) == mid)
+            || [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+                .iter()
+                .all(|ij: &[f64; 2]| live_at([p[0] + ij[0] * w * 0.4999, p[1] + ij[1] * h * 0.4999], level) == mid)
         {
             return mid;
         }
@@ -419,7 +421,12 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
             let n = if n.is_finite() { n.min(1e6) as usize } else { 1 };
             for i in 0..n {
                 let t = (i as f64 + 0.5) / n as f64;
-                inbox[sl].push(Load { at: 0.0, p: [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t], d: w / n as f64, l: 0.0 });
+                inbox[sl].push(Load {
+                    at: 0.0,
+                    p: [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t],
+                    d: w / n as f64,
+                    l: 0.0,
+                });
             }
         } else {
             inbox[sl].push(Load { at: 0.0, p: s.a, d: w, l: 0.0 });
@@ -642,7 +649,13 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
                         feet_ref[*ft].0 += sum.0;
                         feet_ref[*ft].1 += sum.1;
                     } else if s.z0 > lowest + 500.0 {
-                        findings.push(Finding { code: "no-support", id: s.id.clone(), level: s.level.clone(), kn: Some(sum.0 + sum.1), at: None });
+                        findings.push(Finding {
+                            code: "no-support",
+                            id: s.id.clone(),
+                            level: s.level.clone(),
+                            kn: Some(sum.0 + sum.1),
+                            at: None,
+                        });
                     }
                 }
                 Plan::Wall { pieces, held } => {
@@ -662,7 +675,13 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
                         }
                     }
                     if s.z0 > lowest + 500.0 && lost > 1e-9 {
-                        findings.push(Finding { code: if *held { "wall-part" } else { "no-support" }, id: s.id.clone(), level: s.level.clone(), kn: Some(lost), at: None });
+                        findings.push(Finding {
+                            code: if *held { "wall-part" } else { "no-support" },
+                            id: s.id.clone(),
+                            level: s.level.clone(),
+                            kn: Some(lost),
+                            at: None,
+                        });
                     }
                 }
                 Plan::Beam { under, ends, len } => {
@@ -698,7 +717,13 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
                     }
                     for k in 0..2 {
                         if !ends[k] {
-                            findings.push(Finding { code: "beam-end", id: s.id.clone(), level: s.level.clone(), kn: Some(missing[k]), at: Some(if k == 0 { s.a } else { s.b }) });
+                            findings.push(Finding {
+                                code: "beam-end",
+                                id: s.id.clone(),
+                                level: s.level.clone(),
+                                kn: Some(missing[k]),
+                                at: Some(if k == 0 { s.a } else { s.b }),
+                            });
                         }
                     }
                 }
@@ -729,11 +754,22 @@ pub fn takedown(input: &TakedownInput) -> TakedownResult {
             let (dead, live) = feet_ref.get(k).copied().unwrap_or((0.0, 0.0));
             let total = dead + live;
             let m2 = f.width * f.length / 1e6;
-            FootingOut { id: f.id.clone(), dead, live, total, pressure: if f.kind == "pilecap" || !(m2 > 0.0) { None } else { Some(total / m2) } }
+            FootingOut {
+                id: f.id.clone(),
+                dead,
+                live,
+                total,
+                pressure: if f.kind == "pilecap" || !(m2 > 0.0) { None } else { Some(total / m2) },
+            }
         })
         .collect();
     let _ = &mut feet;
-    TakedownResult { supports: ids.iter().zip(out).map(|(i, o)| (i.to_string(), o)).collect(), footings: feet_out, floors: floor_out, findings }
+    TakedownResult {
+        supports: ids.iter().zip(out).map(|(i, o)| (i.to_string(), o)).collect(),
+        footings: feet_out,
+        floors: floor_out,
+        findings,
+    }
 }
 
 fn pts(v: Option<&J>) -> Vec<Pt> {
@@ -793,7 +829,12 @@ impl TakedownInput {
                 .collect(),
             rooms: list("rooms")
                 .iter()
-                .map(|r| Room { level: sval(get(r, "level")), outline: pts(get(r, "outline")), holes: holes(get(r, "holes")), use_name: sval(get(r, "use")) })
+                .map(|r| Room {
+                    level: sval(get(r, "level")),
+                    outline: pts(get(r, "outline")),
+                    holes: holes(get(r, "holes")),
+                    use_name: sval(get(r, "use")),
+                })
                 .collect(),
             uses: match get(v, "uses") {
                 Some(J::Object(m)) => m.iter().map(|(k, x)| (k.clone(), num(Some(x)))).collect(),

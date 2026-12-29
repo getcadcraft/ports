@@ -15,7 +15,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value as J;
 
 use crate::arch_floor_falls::{
-    FALL_RANGE, LEAST_RANGE, ON, Ring, SAME, area2, bridge, corners, cross, dist, ear_clip, edges_of, in_ring, on_floor, seg_cross, seg_point, to_ring, turned,
+    FALL_RANGE, LEAST_RANGE, ON, Ring, SAME, area2, bridge, corners, cross, dist, ear_clip, edges_of, in_ring, on_floor, seg_cross,
+    seg_point, to_ring, turned,
 };
 use crate::js::{max, min, round};
 use crate::jsv::{get, num, truthy};
@@ -107,11 +108,7 @@ fn at_index<T: Copy>(v: &[T], i: f64) -> Option<T> {
 /// Where a reference sits.
 pub fn ref_point(points: &[HPoint], outline: &[Pt], r: &str) -> Option<Pt> {
     let (c, i) = ref_index(r)?;
-    if c == 'p' {
-        points.get(if i < points.len() as f64 { i as usize } else { return None }).map(|q| q.p)
-    } else {
-        at_index(outline, i)
-    }
+    if c == 'p' { points.get(if i < points.len() as f64 { i as usize } else { return None }).map(|q| q.p) } else { at_index(outline, i) }
 }
 fn line_cross(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
     let (o1, o2, o3, o4) = (cross(a, b, c), cross(a, b, d), cross(c, d, a), cross(c, d, b));
@@ -252,7 +249,8 @@ pub fn check_heights(f: &J, outline: Option<&[Pt]>, openings: &[Vec<Pt>], range:
     if let Some(o) = outline {
         for i in 0..lines.len() {
             for j in 0..i {
-                let refs: HashSet<&str> = [lines[i].a.as_str(), lines[i].b.as_str(), lines[j].a.as_str(), lines[j].b.as_str()].into_iter().collect();
+                let refs: HashSet<&str> =
+                    [lines[i].a.as_str(), lines[i].b.as_str(), lines[j].a.as_str(), lines[j].b.as_str()].into_iter().collect();
                 if refs.len() < 4 {
                     continue;
                 }
@@ -646,8 +644,11 @@ fn heights_build_in(outline: &[Pt], openings: &[Vec<Pt>], falls: &HeightsClean, 
     let out = turned(&outline.iter().map(|q| loc(*q)).collect::<Vec<_>>(), true);
     let holes: Vec<Vec<Pt>> = holes_in.iter().map(|h| turned(&h.iter().map(|q| loc(*q)).collect::<Vec<_>>(), false)).collect();
     let edge_h = falls.edge;
-    let corner_list: Vec<(Pt, f64, String)> =
-        outline.iter().enumerate().map(|(i, q)| (loc(*q), falls.corners.get(i).copied().flatten().unwrap_or(edge_h), format!("c{i}"))).collect();
+    let corner_list: Vec<(Pt, f64, String)> = outline
+        .iter()
+        .enumerate()
+        .map(|(i, q)| (loc(*q), falls.corners.get(i).copied().flatten().unwrap_or(edge_h), format!("c{i}")))
+        .collect();
     let outer = if holes.is_empty() { None } else { heights_build_in(outline, &[], falls, true) };
     let mut p: Vec<Pt> = Vec::new();
     let add = |p: &mut Vec<Pt>, r: Vec<Pt>| -> Ring {
@@ -874,7 +875,12 @@ pub fn heights_mesh(outline: &[Pt], openings: &[Vec<Pt>], falls: &HeightsClean) 
         let m = gx.hypot(gy);
         let mm = if m != 0.0 { m } else { 1.0 };
         if m > 1.0 / 400.0 && aa / 2.0 > 0.02 * area {
-            arrows.push(A { a: aa, m, at: [(p[a][0] + p[bb][0] + p[c][0]) / 3.0, (p[a][1] + p[bb][1] + p[c][1]) / 3.0], dir: [-gx / mm, -gy / mm] });
+            arrows.push(A {
+                a: aa,
+                m,
+                at: [(p[a][0] + p[bb][0] + p[c][0]) / 3.0, (p[a][1] + p[bb][1] + p[c][1]) / 3.0],
+                dir: [-gx / mm, -gy / mm],
+            });
         }
     }
     arrows.sort_by(|x, y| y.a.partial_cmp(&x.a).unwrap_or(std::cmp::Ordering::Equal));

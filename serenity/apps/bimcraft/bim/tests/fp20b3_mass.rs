@@ -29,15 +29,19 @@ fn fp20b3_mass_link() {
     let doc: J = serde_json::from_str(DOC).expect("the oracle file is JSON");
     let refs = doc["refs"].clone();
     let loops = refs["LOOPS"].clone();
-    let loops_at = |z: f64| -> Vec<Vec<[f64; 2]>> { loops.get(format!("{z}")).map(|l| arr(l).iter().map(ring).collect()).unwrap_or_default() };
+    let loops_at =
+        |z: f64| -> Vec<Vec<[f64; 2]>> { loops.get(format!("{z}")).map(|l| arr(l).iter().map(ring).collect()).unwrap_or_default() };
     let mut bad = Vec::new();
     let mut ran = 0;
     for (i, c) in doc["cases"].as_array().expect("cases").iter().enumerate() {
         let name = c["fn"].as_str().unwrap_or("");
-        let a: Vec<J> = arr(&c["args"]).iter().map(|x| match x.get("$ref").and_then(J::as_str) {
-            Some(r) => refs[r].clone(),
-            None => x.clone(),
-        }).collect();
+        let a: Vec<J> = arr(&c["args"])
+            .iter()
+            .map(|x| match x.get("$ref").and_then(J::as_str) {
+                Some(r) => refs[r].clone(),
+                None => x.clone(),
+            })
+            .collect();
         let got: J = match name {
             "compassOf" => json!(m::compass_of(p(&a[0]))),
             "rightOf" => pj(m::right_of(p(&a[0]), p(&a[1]))),

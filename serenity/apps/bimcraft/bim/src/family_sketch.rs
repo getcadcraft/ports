@@ -16,7 +16,20 @@ use serde_json::{Map, Value as J, json};
 use crate::js;
 use crate::jsv::{get, jnum, num, sval, truthy};
 
-pub const CON_TYPES: [&str; 12] = ["dist", "radius", "angle", "align", "eqspace", "equal", "horizontal", "vertical", "parallel", "perpendicular", "coincident", "tangent"];
+pub const CON_TYPES: [&str; 12] = [
+    "dist",
+    "radius",
+    "angle",
+    "align",
+    "eqspace",
+    "equal",
+    "horizontal",
+    "vertical",
+    "parallel",
+    "perpendicular",
+    "coincident",
+    "tangent",
+];
 pub const VALUED: [&str; 3] = ["dist", "radius", "angle"];
 pub const SK_CONS: usize = 200;
 pub const SK_GUIDES: usize = 40;
@@ -58,7 +71,9 @@ fn ref_ok(q: &str) -> bool {
     }
     if let Some(n) = q.strip_prefix("pl:") {
         let mut ch = n.chars();
-        return n.chars().count() <= 40 && ch.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && ch.all(|c| c.is_ascii_alphanumeric() || c == '_');
+        return n.chars().count() <= 40
+            && ch.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && ch.all(|c| c.is_ascii_alphanumeric() || c == '_');
     }
     false
 }
@@ -126,10 +141,14 @@ pub fn read_sketch(sk: &J) -> J {
         if let Some(sg) = get(c, "sign").and_then(J::as_f64).filter(|v| *v == 1.0 || *v == -1.0) {
             k.insert("sign".into(), jnum(sg));
         }
-        if let Some(d) = get(c, "dirs").filter(|d| matches!(d, J::Array(a) if a.len() == 2 && a.iter().all(|x| x.as_f64().is_some_and(|v| v == 1.0 || v == -1.0)))) {
+        if let Some(d) = get(c, "dirs")
+            .filter(|d| matches!(d, J::Array(a) if a.len() == 2 && a.iter().all(|x| x.as_f64().is_some_and(|v| v == 1.0 || v == -1.0))))
+        {
             k.insert("dirs".into(), d.clone());
         }
-        if let Some(d) = get(c, "dir").filter(|d| matches!(d, J::Array(a) if a.len() == 2 && a.iter().all(|x| x.as_f64().is_some_and(f64::is_finite)))) {
+        if let Some(d) =
+            get(c, "dir").filter(|d| matches!(d, J::Array(a) if a.len() == 2 && a.iter().all(|x| x.as_f64().is_some_and(f64::is_finite))))
+        {
             k.insert("dir".into(), d.clone());
         }
         cons.push(J::Object(k));
@@ -183,7 +202,16 @@ pub fn fix(q: &str) -> (String, String) {
     let body = q.strip_prefix('g').unwrap_or("");
     let digits: String = body.chars().take_while(char::is_ascii_digit).collect();
     let tail = &body[digits.len()..];
-    (format!("g{digits}"), if tail == "a" { "p1".into() } else if tail == "b" { "p2".into() } else { "L".into() })
+    (
+        format!("g{digits}"),
+        if tail == "a" {
+            "p1".into()
+        } else if tail == "b" {
+            "p2".into()
+        } else {
+            "L".into()
+        },
+    )
 }
 
 /// The sketch's entities by id, in the order the JavaScript made them: the profile `p`, the guides `g<i>`, the origin lines `au`,
@@ -212,7 +240,10 @@ pub fn ents(solid: &J, state: &J) -> Vec<(String, J)> {
     }
     map.push(("p".into(), p));
     for (i, g) in list(get(solid, "guides")).iter().enumerate() {
-        map.push((format!("g{i}"), json!({"id": format!("g{i}"), "type": "line", "x1": g.get(0), "y1": g.get(1), "x2": g.get(2), "y2": g.get(3)})));
+        map.push((
+            format!("g{i}"),
+            json!({"id": format!("g{i}"), "type": "line", "x1": g.get(0), "y1": g.get(1), "x2": g.get(2), "y2": g.get(3)}),
+        ));
     }
     let span = 1000.0;
     let mut line = |id: String, axis: &str, at: f64| {
@@ -326,7 +357,13 @@ fn rf_of(q: &str) -> J {
 }
 /// One stored relation → the solver's constraint. `value_of(c)` = valueOf of a number or formula (Err = a formula that does not
 /// read: the JavaScript throws); `over` = values to use in place of the relations' own (a walk in steps).
-pub fn to_solver(c: &J, map: &[(String, J)], state: &J, over: Option<&[(String, f64)]>, value_of: &dyn Fn(&J) -> Result<f64, String>) -> Result<Solved, String> {
+pub fn to_solver(
+    c: &J,
+    map: &[(String, J)],
+    state: &J,
+    over: Option<&[(String, f64)]>,
+    value_of: &dyn Fn(&J) -> Result<f64, String>,
+) -> Result<Solved, String> {
     let r: Vec<&str> = list(get(c, "r")).iter().map(|q| s(Some(q))).collect();
     let kinds: Vec<Option<char>> = r.iter().map(|q| map_kind(map, q)).collect();
     if kinds.iter().any(Option::is_none) {
@@ -533,7 +570,11 @@ pub fn measure(solid: &J, state: &J, c: &J) -> Option<f64> {
     if t == "angle" {
         let (At::L(l0, _), At::L(l1, _)) = (g.first()?, g.get(1)?) else { return None };
         let dirs = f64s(get(c, "dirs"));
-        let (s1, s2) = if truthy(get(c, "dirs")) { (dirs.first().copied().unwrap_or(f64::NAN), dirs.get(1).copied().unwrap_or(f64::NAN)) } else { (1.0, 1.0) };
+        let (s1, s2) = if truthy(get(c, "dirs")) {
+            (dirs.first().copied().unwrap_or(f64::NAN), dirs.get(1).copied().unwrap_or(f64::NAN))
+        } else {
+            (1.0, 1.0)
+        };
         let u = [(l0[1][0] - l0[0][0]) * s1, (l0[1][1] - l0[0][1]) * s1];
         let v = [(l1[1][0] - l1[0][0]) * s2, (l1[1][1] - l1[0][1]) * s2];
         return Some((u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]).abs() * 180.0 / std::f64::consts::PI);
@@ -561,7 +602,10 @@ fn seg_of(map: &[(String, J)], q: &str) -> [Pt; 2] {
     let i: usize = k[1..].parse().unwrap_or(0);
     let ps = list(get(en, "pts"));
     let (a, b) = (ps.get(i), ps.get((i + 1) % ps.len().max(1)));
-    [[num(a.and_then(|p| get(p, "x"))), num(a.and_then(|p| get(p, "y")))], [num(b.and_then(|p| get(p, "x"))), num(b.and_then(|p| get(p, "y")))]]
+    [
+        [num(a.and_then(|p| get(p, "x"))), num(a.and_then(|p| get(p, "y")))],
+        [num(b.and_then(|p| get(p, "x"))), num(b.and_then(|p| get(p, "y")))],
+    ]
 }
 fn point_of(map: &[(String, J)], q: &str) -> Pt {
     let (e, k) = fix(q);
@@ -699,14 +743,21 @@ pub fn make_con(solid: &J, state: &J, t: &str, refs: &[String]) -> Option<J> {
             }
             None => {
                 let a = point_of(&map, &r[0]);
-                let far = r.iter().map(|q| point_of(&map, q)).fold(a, |m, p| if (p[0] - a[0]).hypot(p[1] - a[1]) > (m[0] - a[0]).hypot(m[1] - a[1]) { p } else { m });
+                let far = r
+                    .iter()
+                    .map(|q| point_of(&map, q))
+                    .fold(a, |m, p| if (p[0] - a[0]).hypot(p[1] - a[1]) > (m[0] - a[0]).hypot(m[1] - a[1]) { p } else { m });
                 [far[0] - a[0], far[1] - a[1]]
             }
         };
         let l = d[0].hypot(d[1]);
         let l = if l != 0.0 && !l.is_nan() { l } else { 1.0 };
         let (sx, sy) = (sign_or1(d[0]), sign_or1(d[1]));
-        let dir = if d[0].abs() >= d[1].abs() { [clean(d[0] / l * sx), clean(d[1] / l * sx)] } else { [clean(d[0] / l * sy), clean(d[1] / l * sy)] };
+        let dir = if d[0].abs() >= d[1].abs() {
+            [clean(d[0] / l * sx), clean(d[1] / l * sx)]
+        } else {
+            [clean(d[0] / l * sy), clean(d[1] / l * sy)]
+        };
         let pos = |q: &str| {
             let k = map_kind(&map, q).unwrap_or('P');
             let m = mid(q, k);
@@ -771,7 +822,13 @@ pub fn remap_remove(cons: &[J], i: i64, n: i64, open: bool) -> (Vec<J>, Vec<J>) 
                     .map(|q| {
                         let q = s(Some(q));
                         let (v, sg) = (vindex(q), sindex(q));
-                        json!(if v > i { vref(v - 1) } else if sg > i { format!("s{}", sg - 1) } else { q.to_string() })
+                        json!(if v > i {
+                            vref(v - 1)
+                        } else if sg > i {
+                            format!("s{}", sg - 1)
+                        } else {
+                            q.to_string()
+                        })
                     })
                     .collect(),
             ),
@@ -834,6 +891,16 @@ pub fn con_name(c: &J, has_env: bool, tr: &dyn Fn(&str) -> String, value_of: &dy
     format!("{ty} {}{}", sval(get(c, "val")), now.map_or(String::new(), |v| format!(" ({}{unit})", js::num_str(v))))
 }
 /// `conNames(cons, ids, env)`: the named relations in words, joined by ", ".
-pub fn con_names(cons: &[J], ids: &[String], has_env: bool, tr: &dyn Fn(&str) -> String, value_of: &dyn Fn(&J) -> Result<f64, String>) -> String {
-    ids.iter().filter_map(|id| cons.iter().find(|c| s(get(c, "id")) == id)).map(|c| con_name(c, has_env, tr, value_of)).collect::<Vec<_>>().join(", ")
+pub fn con_names(
+    cons: &[J],
+    ids: &[String],
+    has_env: bool,
+    tr: &dyn Fn(&str) -> String,
+    value_of: &dyn Fn(&J) -> Result<f64, String>,
+) -> String {
+    ids.iter()
+        .filter_map(|id| cons.iter().find(|c| s(get(c, "id")) == id))
+        .map(|c| con_name(c, has_env, tr, value_of))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

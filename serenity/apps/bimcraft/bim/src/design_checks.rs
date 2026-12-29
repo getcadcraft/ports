@@ -25,8 +25,16 @@ use crate::jsv::{get, num, sstr, sval, truthy};
 type Pt = [f64; 2];
 
 // ------------------------------------------------------------------------------------------------ living-checks.js (part)
-pub const LIVING_START: [(&str, f64); 8] =
-    [("people", 0.0), ("legShort", 1200.0), ("legLong", 2700.0), ("sumMax", 6600.0), ("turnDia", 1500.0), ("walkMin", 900.0), ("perBath", 4.0), ("perWc", 4.0)];
+pub const LIVING_START: [(&str, f64); 8] = [
+    ("people", 0.0),
+    ("legShort", 1200.0),
+    ("legLong", 2700.0),
+    ("sumMax", 6600.0),
+    ("turnDia", 1500.0),
+    ("walkMin", 900.0),
+    ("perBath", 4.0),
+    ("perWc", 4.0),
+];
 pub const LIVING_RANGE: [(&str, [f64; 2]); 8] = [
     ("people", [0.0, 200.0]),
     ("legShort", [300.0, 3000.0]),
@@ -62,13 +70,18 @@ pub const ROLE_WORDS: [(&str, &[&str]); 8] = [
     ("basin", &["basin", "washbasin", "lavatory"]),
 ];
 /// Plumbing fixtures no role of the Living checks names (read only by the fixture count; phrases are matched whole).
-pub const FIXTURE_WORDS: [(&str, &[&str]); 2] = [("urinal", &["urinal", "urinals"]), ("fountain", &["drinking fountain", "drinking fountains", "bubbler"])];
+pub const FIXTURE_WORDS: [(&str, &[&str]); 2] =
+    [("urinal", &["urinal", "urinals"]), ("fountain", &["drinking fountain", "drinking fountains", "bubbler"])];
 
 /// `wordsOf(...texts)`: the lower-case words of the texts, then the halves of the hyphenated ones.
 pub fn words_of(texts: &[&str]) -> Vec<String> {
     let joined: Vec<&str> = texts.iter().copied().filter(|t| !t.is_empty()).collect();
     let low = js::lower(&joined.join(" "));
-    let ws: Vec<String> = low.split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')).filter(|w| !w.is_empty()).map(str::to_string).collect();
+    let ws: Vec<String> = low
+        .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
     let mut out = ws.clone();
     for w in &ws {
         if w.contains('-') {
@@ -80,7 +93,11 @@ pub fn words_of(texts: &[&str]) -> Vec<String> {
 /// `roleOf(piece, marks)`: piece = { guid, family, name, label, w, d }, marks = { guid: role }.
 pub fn role_of(piece: &J, marks: &J) -> Option<String> {
     let guid = sval(get(piece, "guid"));
-    let m = if truthy(get(marks, &guid)) && truthy(get(piece, "guid")) { get(marks, &guid).and_then(J::as_str).map(str::to_string) } else { None };
+    let m = if truthy(get(marks, &guid)) && truthy(get(piece, "guid")) {
+        get(marks, &guid).and_then(J::as_str).map(str::to_string)
+    } else {
+        None
+    };
     let mut role: Option<String> = None;
     if m.as_deref() == Some("none") {
         return None;
@@ -422,7 +439,16 @@ pub fn corner_at(wall: &Wall, walls: &[Wall], end_a: bool) -> f64 {
 
 // ------------------------------------------------------------------------------------------------ the checks
 /// A finding as the JavaScript's `mk` makes it.
-fn mk(group: &str, kind: &str, level: &str, id: &str, vars: Map<String, J>, figures: Vec<J>, guids: &[Option<&str>], storey: Option<&J>) -> J {
+fn mk(
+    group: &str,
+    kind: &str,
+    level: &str,
+    id: &str,
+    vars: Map<String, J>,
+    figures: Vec<J>,
+    guids: &[Option<&str>],
+    storey: Option<&J>,
+) -> J {
     let mut m = Map::new();
     m.insert("id".into(), json!(format!("{kind}:{id}")));
     m.insert("group".into(), json!(group));
@@ -469,16 +495,43 @@ pub fn opening_checks(input: &J, v: &CleanLimits) -> Vec<J> {
         let g = [Some(guid.as_str()), Some(w.guid.as_str())];
         let st = w.storey.as_ref();
         if worst < -0.5 {
-            out.push(mk("openings", "pastend", "act", &guid, vs.clone(), vec![mm("over", -worst), mm("width", width), mm("wallLength", w.len)], &g, st));
+            out.push(mk(
+                "openings",
+                "pastend",
+                "act",
+                &guid,
+                vs.clone(),
+                vec![mm("over", -worst), mm("width", width), mm("wallLength", w.len)],
+                &g,
+                st,
+            ));
         } else if worst < v.v("endRoom") - 0.5 {
-            out.push(mk("openings", "nearend", "look", &guid, vs.clone(), vec![mm("left", max(0.0, worst)), mm("limit", v.v("endRoom"))], &g, st));
+            out.push(mk(
+                "openings",
+                "nearend",
+                "look",
+                &guid,
+                vs.clone(),
+                vec![mm("left", max(0.0, worst)), mm("limit", v.v("endRoom"))],
+                &g,
+                st,
+            ));
         }
         if w.shaped {
             continue;
         }
         let over = w.height - num(get(o, "top"));
         if over < -0.5 {
-            out.push(mk("openings", "tall", "act", &guid, vs.clone(), vec![mm("over", -over), mm("head", num(get(o, "top"))), mm("wallHeight", w.height)], &g, st));
+            out.push(mk(
+                "openings",
+                "tall",
+                "act",
+                &guid,
+                vs.clone(),
+                vec![mm("over", -over), mm("head", num(get(o, "top"))), mm("wallHeight", w.height)],
+                &g,
+                st,
+            ));
         } else if over < v.v("topRoom") - 0.5 {
             out.push(mk("openings", "nearhead", "look", &guid, vs, vec![mm("left", max(0.0, over)), mm("limit", v.v("topRoom"))], &g, st));
         }
@@ -543,9 +596,71 @@ pub fn room_has_way_in(room: &J, input: &J) -> bool {
 
 /// Names of rooms that are small on purpose (a bath, a closet, a hall); English, Spanish and French words.
 pub const SMALL_ROOM_WORDS: &[&str] = &[
-    "bath", "bathroom", "baths", "bathrooms", "wc", "wcs", "toilet", "toilets", "closet", "closets", "wardrobe", "store", "storage", "pantry", "hall", "halls", "hallway", "corridor", "corridors", "landing", "utility", "laundry", "garage", "plant",
-    "bano", "baño", "aseo", "servicio", "vestidor", "armario", "ropero", "trastero", "almacen", "almacén", "despensa", "pasillo", "vestibulo", "vestíbulo", "recibidor", "rellano", "lavadero", "lavanderia", "lavandería", "cochera", "sala de maquinas", "sala de máquinas",
-    "salle de bain", "salle de bains", "sdb", "toilettes", "cabinet de toilette", "placard", "dressing", "penderie", "debarras", "débarras", "rangement", "cellier", "garde-manger", "couloir", "entree", "entrée", "palier", "buanderie", "local technique",
+    "bath",
+    "bathroom",
+    "baths",
+    "bathrooms",
+    "wc",
+    "wcs",
+    "toilet",
+    "toilets",
+    "closet",
+    "closets",
+    "wardrobe",
+    "store",
+    "storage",
+    "pantry",
+    "hall",
+    "halls",
+    "hallway",
+    "corridor",
+    "corridors",
+    "landing",
+    "utility",
+    "laundry",
+    "garage",
+    "plant",
+    "bano",
+    "baño",
+    "aseo",
+    "servicio",
+    "vestidor",
+    "armario",
+    "ropero",
+    "trastero",
+    "almacen",
+    "almacén",
+    "despensa",
+    "pasillo",
+    "vestibulo",
+    "vestíbulo",
+    "recibidor",
+    "rellano",
+    "lavadero",
+    "lavanderia",
+    "lavandería",
+    "cochera",
+    "sala de maquinas",
+    "sala de máquinas",
+    "salle de bain",
+    "salle de bains",
+    "sdb",
+    "toilettes",
+    "cabinet de toilette",
+    "placard",
+    "dressing",
+    "penderie",
+    "debarras",
+    "débarras",
+    "rangement",
+    "cellier",
+    "garde-manger",
+    "couloir",
+    "entree",
+    "entrée",
+    "palier",
+    "buanderie",
+    "local technique",
 ];
 fn small_re() -> Option<&'static Regex> {
     static R: OnceLock<Option<Regex>> = OnceLock::new();
@@ -597,14 +712,27 @@ pub fn room_checks(input: &J, v: &CleanLimits) -> (Vec<J>, usize) {
                 "roomsmall",
                 "look",
                 &format!("{}:small", room_id(r)),
-                vars(vec![("name", jopt(get(r, "name"))), ("min", crate::jsv::jnum(v.v("roomLive"))), ("area", json!(room_area_text(area / 1e6, false)))]),
+                vars(vec![
+                    ("name", jopt(get(r, "name"))),
+                    ("min", crate::jsv::jnum(v.v("roomLive"))),
+                    ("area", json!(room_area_text(area / 1e6, false))),
+                ]),
                 vec![fig("area", area / 1e6, "m2"), fig("limit", v.v("roomLive"), "m2")],
                 &room_guids(r),
                 get(r, "storey"),
             ));
         }
         if !room_has_way_in(r, input) {
-            out.push(mk("rooms", "nodoor", "act", &room_id(r), vars(vec![("name", jopt(get(r, "name")))]), vec![fig("area", area / 1e6, "m2")], &room_guids(r), get(r, "storey")));
+            out.push(mk(
+                "rooms",
+                "nodoor",
+                "act",
+                &room_id(r),
+                vars(vec![("name", jopt(get(r, "name")))]),
+                vec![fig("area", area / 1e6, "m2")],
+                &room_guids(r),
+                get(r, "storey"),
+            ));
         }
     }
     (out, n)
@@ -651,27 +779,81 @@ pub fn stair_checks(input: &J, v: &CleanLimits) -> Vec<J> {
         let g = [Some(guid.as_str())];
         let (width, riser, tread) = (num(get(s, "width")), num(get(s, "riser")), num(get(s, "tread")));
         if width < v.v("stairWidth") - 0.5 && !has_cov(&covered, &guid, "width") {
-            out.push(mk("stairs", "stairnarrow", "look", &guid, vs.clone(), vec![mm("width", width), mm("limit", v.v("stairWidth"))], &g, None));
+            out.push(mk(
+                "stairs",
+                "stairnarrow",
+                "look",
+                &guid,
+                vs.clone(),
+                vec![mm("width", width), mm("limit", v.v("stairWidth"))],
+                &g,
+                None,
+            ));
         }
         if get(s, "kind").and_then(J::as_str) != Some("spiral") {
             if riser > v.v("stairRiser") + 0.5 && !has_cov(&covered, &guid, "riser") {
-                out.push(mk("stairs", "riserhigh", "look", &guid, vs.clone(), vec![mm("riser", riser), mm("limit", v.v("stairRiser"))], &g, None));
+                out.push(mk(
+                    "stairs",
+                    "riserhigh",
+                    "look",
+                    &guid,
+                    vs.clone(),
+                    vec![mm("riser", riser), mm("limit", v.v("stairRiser"))],
+                    &g,
+                    None,
+                ));
             }
             if tread < v.v("stairTread") - 0.5 && !has_cov(&covered, &guid, "tread") {
-                out.push(mk("stairs", "treadshort", "look", &guid, vs.clone(), vec![mm("tread", tread), mm("limit", v.v("stairTread"))], &g, None));
+                out.push(mk(
+                    "stairs",
+                    "treadshort",
+                    "look",
+                    &guid,
+                    vs.clone(),
+                    vec![mm("tread", tread), mm("limit", v.v("stairTread"))],
+                    &g,
+                    None,
+                ));
             }
         }
         let present = |k: &str| !matches!(get(s, k), None | Some(J::Null));
         if present("narrow") && num(get(s, "narrow")) < num(get(s, "narrowMin")) - 0.5 {
-            out.push(mk("stairs", "treadnarrow", "look", &guid, vs.clone(), vec![mm("tread", num(get(s, "narrow"))), mm("limit", num(get(s, "narrowMin")))], &g, None));
+            out.push(mk(
+                "stairs",
+                "treadnarrow",
+                "look",
+                &guid,
+                vs.clone(),
+                vec![mm("tread", num(get(s, "narrow"))), mm("limit", num(get(s, "narrowMin")))],
+                &g,
+                None,
+            ));
         }
         if let Some(wd) = get(s, "winders").filter(|x| truthy(Some(x))) {
             let gm = get(wd, "goingMin");
             if !matches!(gm, None | Some(J::Null)) && num(get(wd, "going")) < num(gm) - 0.5 {
-                out.push(mk("stairs", "windergoing", "look", &guid, vs.clone(), vec![mm("tread", num(get(wd, "going"))), mm("limit", num(gm))], &g, None));
+                out.push(mk(
+                    "stairs",
+                    "windergoing",
+                    "look",
+                    &guid,
+                    vs.clone(),
+                    vec![mm("tread", num(get(wd, "going"))), mm("limit", num(gm))],
+                    &g,
+                    None,
+                ));
             }
             if num(get(wd, "narrow")) < num(get(wd, "narrowMin")) - 0.5 {
-                out.push(mk("stairs", "windernarrow", "look", &guid, vs.clone(), vec![mm("tread", num(get(wd, "narrow"))), mm("limit", num(get(wd, "narrowMin")))], &g, None));
+                out.push(mk(
+                    "stairs",
+                    "windernarrow",
+                    "look",
+                    &guid,
+                    vs.clone(),
+                    vec![mm("tread", num(get(wd, "narrow"))), mm("limit", num(get(wd, "narrowMin")))],
+                    &g,
+                    None,
+                ));
             }
         }
         if let Some(c) = get(s, "cant").filter(|x| truthy(Some(x))) {
@@ -689,7 +871,16 @@ pub fn stair_checks(input: &J, v: &CleanLimits) -> Vec<J> {
                 let mut vv = vs.clone();
                 vv.insert("over".into(), jopt(get(slab, "name")));
                 let sg = get(slab, "guid").and_then(J::as_str);
-                out.push(mk("stairs", "stairhead", "act", &guid, vv, vec![mm("clear", h), mm("limit", v.v("headroom"))], &[Some(guid.as_str()), sg], None));
+                out.push(mk(
+                    "stairs",
+                    "stairhead",
+                    "act",
+                    &guid,
+                    vv,
+                    vec![mm("clear", h), mm("limit", v.v("headroom"))],
+                    &[Some(guid.as_str()), sg],
+                    None,
+                ));
             }
         }
     }
@@ -718,17 +909,44 @@ pub fn stair_checks(input: &J, v: &CleanLimits) -> Vec<J> {
         } else if rule_set.is_some() {
             // passes its rule set
         } else if num(get(r, "slope")) < v.v("rampSlope") - 1e-6 {
-            out.push(mk("stairs", "rampsteep", "look", &guid, vs.clone(), vec![fig("slope", num(get(r, "slope")), "ratio"), fig("limit", v.v("rampSlope"), "ratio")], &g, None));
+            out.push(mk(
+                "stairs",
+                "rampsteep",
+                "look",
+                &guid,
+                vs.clone(),
+                vec![fig("slope", num(get(r, "slope")), "ratio"), fig("limit", v.v("rampSlope"), "ratio")],
+                &g,
+                None,
+            ));
         }
         if rule_set.is_none() && num(get(r, "width")) < v.v("rampWidth") - 0.5 {
-            out.push(mk("stairs", "rampnarrow", "look", &guid, vs.clone(), vec![mm("width", num(get(r, "width"))), mm("limit", v.v("rampWidth"))], &g, None));
+            out.push(mk(
+                "stairs",
+                "rampnarrow",
+                "look",
+                &guid,
+                vs.clone(),
+                vec![mm("width", num(get(r, "width"))), mm("limit", v.v("rampWidth"))],
+                &g,
+                None,
+            ));
         }
         if let Some((h, si, _)) = headroom_of(r, &slabs) {
             if h < v.v("headroom") - 0.5 {
                 let slab = &slabs[si];
                 let mut vv = vs.clone();
                 vv.insert("over".into(), jopt(get(slab, "name")));
-                out.push(mk("stairs", "ramphead", "act", &guid, vv, vec![mm("clear", h), mm("limit", v.v("headroom"))], &[Some(guid.as_str()), get(slab, "guid").and_then(J::as_str)], None));
+                out.push(mk(
+                    "stairs",
+                    "ramphead",
+                    "act",
+                    &guid,
+                    vv,
+                    vec![mm("clear", h), mm("limit", v.v("headroom"))],
+                    &[Some(guid.as_str()), get(slab, "guid").and_then(J::as_str)],
+                    None,
+                ));
             }
         }
     }
@@ -792,7 +1010,16 @@ pub fn stair_level_checks(input: &J) -> Vec<J> {
         ls.sort_by(|a, b| num(get(a, "elev")).partial_cmp(&num(get(b, "elev"))).unwrap_or(std::cmp::Ordering::Equal));
         for l in ls.iter().skip(1) {
             if !reached.contains(&key(get(l, "storey"))) {
-                out.push(mk("stairs", "nostairlevel", "look", &format!("lvl:{}", sstr(get(l, "storey"))), vars(vec![("name", jopt(get(l, "name")))]), vec![], &[], get(l, "storey")));
+                out.push(mk(
+                    "stairs",
+                    "nostairlevel",
+                    "look",
+                    &format!("lvl:{}", sstr(get(l, "storey"))),
+                    vars(vec![("name", jopt(get(l, "name")))]),
+                    vec![],
+                    &[],
+                    get(l, "storey"),
+                ));
             }
         }
     }
@@ -814,7 +1041,8 @@ pub fn edge_checks(input: &J, v: &CleanLimits) -> Vec<J> {
         access.iter().any(|s| {
             list(get(s, "ends")).iter().any(|e| {
                 (num(get(e, "z")) - z).abs() <= 60.0
-                    && (num(get(e, "x")) - p[0]).hypot(num(get(e, "y")) - p[1]) <= (if truthy(get(s, "width")) { num(get(s, "width")) } else { 900.0 }) / 2.0 + 150.0
+                    && (num(get(e, "x")) - p[0]).hypot(num(get(e, "y")) - p[1])
+                        <= (if truthy(get(s, "width")) { num(get(s, "width")) } else { 900.0 }) / 2.0 + 150.0
             })
         })
     };
@@ -822,7 +1050,10 @@ pub fn edge_checks(input: &J, v: &CleanLimits) -> Vec<J> {
     let guards: Vec<&J> = list(get(input, "guards")).iter().collect();
     let guarded = |p: Pt, top: f64| {
         for w in &solids {
-            if seg_dist(p, pt(get(w, "a")), pt(get(w, "b"))) <= num(get(w, "t")) / 2.0 + 150.0 && num(get(w, "z0")) <= top + 100.0 && num(get(w, "z1")) >= top + v.v("guardHeight") - 1.0 {
+            if seg_dist(p, pt(get(w, "a")), pt(get(w, "b"))) <= num(get(w, "t")) / 2.0 + 150.0
+                && num(get(w, "z0")) <= top + 100.0
+                && num(get(w, "z1")) >= top + v.v("guardHeight") - 1.0
+            {
                 return true;
             }
         }
@@ -979,7 +1210,9 @@ fn inside_by_rooms(w: &Wall, rooms: Option<&Vec<RoomRef>>, walls: &[Wall]) -> bo
     let in_wall = |p: Pt| {
         others.iter().any(|o| {
             let n = if o.bulge != 0.0 { 24 } else { 1 };
-            (0..n).any(|i| seg_dist(p, wall_point(o, o.len * i as f64 / n as f64), wall_point(o, o.len * (i + 1) as f64 / n as f64)) <= o.t / 2.0 + 1.0)
+            (0..n).any(|i| {
+                seg_dist(p, wall_point(o, o.len * i as f64 / n as f64), wall_point(o, o.len * (i + 1) as f64 / n as f64)) <= o.t / 2.0 + 1.0
+            })
         })
     };
     let reach = w.t / 2.0 + 60.0;
@@ -1084,7 +1317,16 @@ pub fn entry_checks(input: &J) -> Vec<J> {
             continue;
         }
         let g: Vec<Option<&str>> = mine.iter().take(12).map(|w| Some(w.guid.as_str())).collect();
-        out.push(mk("openings", "nodoorin", "act", &format!("b{b}"), vars(vec![("name", json!(lst[0].building_name))]), vec![fig("outsideWalls", mine.len() as f64, "count")], &g, mine[0].storey.as_ref()));
+        out.push(mk(
+            "openings",
+            "nodoorin",
+            "act",
+            &format!("b{b}"),
+            vars(vec![("name", json!(lst[0].building_name))]),
+            vec![fig("outsideWalls", mine.len() as f64, "count")],
+            &g,
+            mine[0].storey.as_ref(),
+        ));
     }
     out
 }
@@ -1135,7 +1377,16 @@ pub fn bedroom_checks(input: &J) -> (Vec<J>, usize) {
             [0.25, 0.5, 0.75].iter().any(|f| near(wall_point(w, offset + width * f), w.t / 2.0 + 40.0))
         });
         if !ok {
-            out.push(mk("rooms", "bedwindow", "act", &room_id(r), vars(vec![("name", jopt(get(r, "name")))]), vec![fig("area", num(get(r, "area")) / 1e6, "m2")], &room_guids(r), get(r, "storey")));
+            out.push(mk(
+                "rooms",
+                "bedwindow",
+                "act",
+                &room_id(r),
+                vars(vec![("name", jopt(get(r, "name")))]),
+                vec![fig("area", num(get(r, "area")) / 1e6, "m2")],
+                &room_guids(r),
+                get(r, "storey"),
+            ));
         }
     }
     (out, n)
@@ -1207,9 +1458,13 @@ pub fn run_design_checks(input: &J, limits: &J, extra: &Extra) -> J {
         Some("act") => 0,
         _ => 1,
     });
-    let shaped: HashSet<String> = list(get(input, "walls")).iter().filter(|w| truthy(get(w, "shaped"))).map(|w| sval(get(w, "guid"))).collect();
+    let shaped: HashSet<String> =
+        list(get(input, "walls")).iter().filter(|w| truthy(get(w, "shaped"))).map(|w| sval(get(w, "guid"))).collect();
     let n_open = list(get(input, "openings")).iter().filter(|o| get(o, "kind").and_then(J::as_str) != Some("gap")).count();
-    let n_shaped = list(get(input, "openings")).iter().filter(|o| shaped.contains(&sval(get(o, "wall"))) && get(o, "kind").and_then(J::as_str) != Some("gap")).count();
+    let n_shaped = list(get(input, "openings"))
+        .iter()
+        .filter(|o| shaped.contains(&sval(get(o, "wall"))) && get(o, "kind").and_then(J::as_str) != Some("gap"))
+        .count();
     let skipped: Vec<J> = if n_shaped > 0 { vec![json!({"kind": "shapedwall", "n": n_shaped})] } else { vec![] };
     let mut counted = extra.counted.clone();
     for (k, v) in [
@@ -1382,7 +1637,8 @@ pub fn fixture_compare(rows: &[J], found: &[J], levels: &[J]) -> J {
     let mut lines = Vec::new();
     for r in rows {
         let (kind, level, wanted) = (sval(get(r, "kind")), sval(get(r, "level")), num(get(r, "wanted")));
-        let mine: Vec<&J> = found.iter().filter(|f| sval(get(f, "kind")) == kind && (level.is_empty() || same(&sval(get(f, "level")), &level))).collect();
+        let mine: Vec<&J> =
+            found.iter().filter(|f| sval(get(f, "kind")) == kind && (level.is_empty() || same(&sval(get(f, "level")), &level))).collect();
         let lv = if level.is_empty() { None } else { levels.iter().find(|l| same(&sval(get(l, "name")), &level)) };
         let mut m = r.as_object().cloned().unwrap_or_default();
         m.insert("found".into(), json!(mine.len()));

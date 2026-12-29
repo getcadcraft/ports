@@ -32,10 +32,13 @@ fn fp20b3_family_sketch() {
     let mut ran = 0;
     for (i, c) in doc["cases"].as_array().expect("cases").iter().enumerate() {
         let name = s(&c["fn"]);
-        let a: Vec<J> = arr(&c["args"]).iter().map(|x| match x.get("$ref").and_then(J::as_str) {
-            Some(r) => refs[r].clone(),
-            None => x.clone(),
-        }).collect();
+        let a: Vec<J> = arr(&c["args"])
+            .iter()
+            .map(|x| match x.get("$ref").and_then(J::as_str) {
+                Some(r) => refs[r].clone(),
+                None => x.clone(),
+            })
+            .collect();
         let got: J = match name {
             "hasSketch" => json!(k::has_sketch(&a[0])),
             "readSketch" => k::read_sketch(&a[0]),
@@ -67,9 +70,12 @@ fn fp20b3_family_sketch() {
             "system" => k::system(&a[0], &a[1], ov(&a[2]).as_deref(), &k::number_value),
             "makeCon" => k::make_con(&a[0], &a[1], s(&a[2]), &strs(&a[3])).unwrap_or(J::Null),
             "measure" => k::measure(&a[0], &a[1], &a[2]).map_or(J::Null, |v| json!(v)),
-            "remapInsert" => json!(k::remap_insert(&arr(&a[0]), a[1].as_i64().unwrap_or(0), a[2].as_i64().unwrap_or(0), a[3].as_bool().unwrap_or(false))),
+            "remapInsert" => {
+                json!(k::remap_insert(&arr(&a[0]), a[1].as_i64().unwrap_or(0), a[2].as_i64().unwrap_or(0), a[3].as_bool().unwrap_or(false)))
+            }
             "remapRemove" => {
-                let (cons, gone) = k::remap_remove(&arr(&a[0]), a[1].as_i64().unwrap_or(0), a[2].as_i64().unwrap_or(0), a[3].as_bool().unwrap_or(false));
+                let (cons, gone) =
+                    k::remap_remove(&arr(&a[0]), a[1].as_i64().unwrap_or(0), a[2].as_i64().unwrap_or(0), a[3].as_bool().unwrap_or(false));
                 json!({"cons": cons, "gone": gone})
             }
             "removeGuide" => k::remove_guide(&a[0], a[1].as_i64().unwrap_or(0)),

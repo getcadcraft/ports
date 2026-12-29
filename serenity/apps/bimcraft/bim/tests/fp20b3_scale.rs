@@ -45,7 +45,8 @@ fn fp20b3_scale_extra() {
             "nearSeg" => json!(x::near_seg(p(&a[0]), p(&a[1]), p(&a[2]))),
             "bounded" => {
                 let poly: Vec<[f64; 2]> = arr(&a[0]["poly"]).iter().map(p).collect();
-                let lines: Vec<(Vec<[f64; 2]>, f64)> = arr(&a[1]).iter().map(|l| (arr(&l["pts"]).iter().map(p).collect(), f(&l["t"]))).collect();
+                let lines: Vec<(Vec<[f64; 2]>, f64)> =
+                    arr(&a[1]).iter().map(|l| (arr(&l["pts"]).iter().map(p).collect(), f(&l["t"]))).collect();
                 json!(x::bounded(&poly, &lines))
             }
             "sizedOpening" => {
@@ -68,7 +69,8 @@ fn fp20b3_scale_extra() {
                         _ => None,
                     }
                 };
-                let ctx = x::AnnoCtx { copy: a[1].as_bool().unwrap_or(false), text_height: a[2].as_bool().unwrap_or(false), copy_of: &copy_of };
+                let ctx =
+                    x::AnnoCtx { copy: a[1].as_bool().unwrap_or(false), text_height: a[2].as_bool().unwrap_or(false), copy_of: &copy_of };
                 x::anno_after(&a[0], &sc, &ctx, &plan_ctx()).unwrap_or(J::Null)
             }
             "scaledCurtain" => {

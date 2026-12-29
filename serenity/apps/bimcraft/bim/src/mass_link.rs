@@ -108,7 +108,10 @@ pub fn to_world(world: &M4, p: Pt) -> Pt {
 }
 /// `findMass(masses, l)`: the link's mass, by GlobalId or else by its mass id.
 pub fn find_mass<'a>(masses: &'a [J], l: &J) -> Option<&'a J> {
-    masses.iter().find(|m| get(m, "guid") == get(l, "mass")).or_else(|| if truthy(get(l, "massId")) { masses.iter().find(|m| get(m, "massId") == get(l, "massId")) } else { None })
+    masses
+        .iter()
+        .find(|m| get(m, "guid") == get(l, "mass"))
+        .or_else(|| if truthy(get(l, "massId")) { masses.iter().find(|m| get(m, "massId") == get(l, "massId")) } else { None })
 }
 /// `current(w, l)`: what the element is now, world mm (the same words Made uses). `l` = { kind, face, el }; `world` = the storey's
 /// world matrix.
@@ -144,7 +147,10 @@ pub fn outer(v: &J) -> [Pt; 2] {
 }
 /// `wallEdited(c, made)`: has a person changed the wall since it was made?
 pub fn wall_edited(c: &J, made: &J) -> bool {
-    if get(c, "ext").and_then(J::as_str) != Some("right") || !near(num(get(c, "z")), num(get(made, "z"))) || !near(num(get(c, "h")), num(get(made, "h"))) {
+    if get(c, "ext").and_then(J::as_str) != Some("right")
+        || !near(num(get(c, "z")), num(get(made, "z")))
+        || !near(num(get(c, "h")), num(get(made, "h")))
+    {
         return true;
     }
     if near(num(get(c, "t")), num(get(made, "t"))) {
@@ -170,8 +176,10 @@ pub fn side_match(l: &J, p: &[Pt]) -> Option<usize> {
         return if same.iter().any(|f| num(get(f, "i")) == idx) { Some(idx as usize) } else { None };
     }
     let along = |q: Pt| (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1];
-    let over: Vec<&J> = same.iter().copied().filter(|f| min(along(pt(get(f, "b"))), len) - max(along(pt(get(f, "a"))), 0.0) > TOL).collect();
-    let on: Vec<&J> = over.iter().copied().filter(|f| ((pt(get(f, "a"))[0] - a[0]) * e[0] + (pt(get(f, "a"))[1] - a[1]) * e[1]).abs() < TOL).collect();
+    let over: Vec<&J> =
+        same.iter().copied().filter(|f| min(along(pt(get(f, "b"))), len) - max(along(pt(get(f, "a"))), 0.0) > TOL).collect();
+    let on: Vec<&J> =
+        over.iter().copied().filter(|f| ((pt(get(f, "a"))[0] - a[0]) * e[0] + (pt(get(f, "a"))[1] - a[1]) * e[1]).abs() < TOL).collect();
     if !on.is_empty() {
         return if on.len() == 1 { Some(fidx(on[0])) } else { None };
     }
@@ -185,7 +193,8 @@ pub fn free_line(sides: &[J], f: &J, t: f64) -> (Pt, Pt) {
         ([a[0] - n[0] * t / 2.0, a[1] - n[1] * t / 2.0], [b[0] - n[0] * t / 2.0, b[1] - n[1] * t / 2.0], [b[0] - a[0], b[1] - a[1]])
     };
     let me = line(f);
-    let over = |g: &J| get(g, "i") != get(f, "i") && min(num(get(f, "z1")), num(get(g, "z1"))) - max(num(get(f, "z0")), num(get(g, "z0"))) > TOL;
+    let over =
+        |g: &J| get(g, "i") != get(f, "i") && min(num(get(f, "z1")), num(get(g, "z1"))) - max(num(get(f, "z0")), num(get(g, "z0"))) > TOL;
     let meet = |g: Option<&J>, fallback: Pt| -> Pt {
         let Some(g) = g else { return fallback };
         let q = line(g);
@@ -198,7 +207,10 @@ pub fn free_line(sides: &[J], f: &J, t: f64) -> (Pt, Pt) {
     };
     let fa = pt(get(f, "a"));
     let fb = pt(get(f, "b"));
-    (meet(sides.iter().find(|g| over(g) && dist(pt(get(g, "b")), fa) < TOL), me.0), meet(sides.iter().find(|g| over(g) && dist(pt(get(g, "a")), fb) < TOL), me.1))
+    (
+        meet(sides.iter().find(|g| over(g) && dist(pt(get(g, "b")), fa) < TOL), me.0),
+        meet(sides.iter().find(|g| over(g) && dist(pt(get(g, "a")), fb) < TOL), me.1),
+    )
 }
 /// Which upright face of a freeform mass a wall was made on, or None. `l` = { edge, made { z, h } }.
 pub fn free_match<'a>(l: &J, sides: &'a [J]) -> Option<&'a J> {
@@ -208,9 +220,11 @@ pub fn free_match<'a>(l: &J, sides: &'a [J]) -> Option<&'a J> {
     let made = get(l, "made");
     let cands: Vec<&J> = sides.iter().filter(|f| dot(pt(get(f, "n")), e) > 0.99996).collect();
     nearest(&cands, |f| {
-        dist(mid, middle_of(&[pt(get(f, "a")), pt(get(f, "b"))])) + (num(get(f, "z0")) - num(get_o(made, "z"))).abs() + (num(get(f, "z1")) - num(get(f, "z0")) - num(get_o(made, "h"))).abs() / 2.0
+        dist(mid, middle_of(&[pt(get(f, "a")), pt(get(f, "b"))]))
+            + (num(get(f, "z0")) - num(get_o(made, "z"))).abs()
+            + (num(get(f, "z1")) - num(get(f, "z0")) - num(get_o(made, "h"))).abs() / 2.0
     })
-    .map(|f| *f)
+    .copied()
 }
 fn get_o<'a>(v: Option<&'a J>, k: &str) -> Option<&'a J> {
     v.and_then(|x| get(x, k))
@@ -226,11 +240,18 @@ pub fn judge(c: &J, l: &J, s: &J, levels: &[J]) -> J {
         let (la, lb) = (centre_line(&sp, i, num(get(c, "t"))).0, centre_line(&sp, i, num(get(c, "t"))).1);
         let edge = [sp[i], sp[(i + 1) % sp.len()]];
         let to = json!({"a": pj(la), "b": pj(lb), "z": jnum(z0), "h": jnum(z1 - z0), "index": i, "edge": [pj(edge[0]), pj(edge[1])], "count": sp.len()});
-        if dist(pt(get(c, "a")), la) < TOL && dist(pt(get(c, "b")), lb) < TOL && near(num(get(c, "z")), z0) && near(num(get(c, "h")), z1 - z0) {
+        if dist(pt(get(c, "a")), la) < TOL
+            && dist(pt(get(c, "b")), lb) < TOL
+            && near(num(get(c, "z")), z0)
+            && near(num(get(c, "h")), z1 - z0)
+        {
             return json!({"status": "same", "to": to});
         }
         let le = pts(get(l, "edge"));
-        let moved = dist(edge[0], le[0]) >= TOL || dist(edge[1], le[1]) >= TOL || !near(z0, num(get_o(made, "z"))) || !near(z1 - z0, num(get_o(made, "h")));
+        let moved = dist(edge[0], le[0]) >= TOL
+            || dist(edge[1], le[1]) >= TOL
+            || !near(z0, num(get_o(made, "z")))
+            || !near(z1 - z0, num(get_o(made, "h")));
         if !moved {
             return json!({"status": "same"});
         }
@@ -266,12 +287,23 @@ pub fn judge_free(c: &J, l: &J, s: &J, loops_at: &dyn Fn(f64) -> Vec<Vec<Pt>>, l
         let edge = [pt(get(f, "a")), pt(get(f, "b"))];
         let (fz0, fz1) = (num(get(f, "z0")), num(get(f, "z1")));
         let to = json!({"a": pj(la), "b": pj(lb), "z": jnum(fz0), "h": jnum(fz1 - fz0), "index": get(f, "i"), "edge": [pj(edge[0]), pj(edge[1])], "count": sides.len()});
-        if dist(pt(get(c, "a")), la) < TOL && dist(pt(get(c, "b")), lb) < TOL && near(num(get(c, "z")), fz0) && near(num(get(c, "h")), fz1 - fz0) {
+        if dist(pt(get(c, "a")), la) < TOL
+            && dist(pt(get(c, "b")), lb) < TOL
+            && near(num(get(c, "z")), fz0)
+            && near(num(get(c, "h")), fz1 - fz0)
+        {
             return json!({"status": "same", "to": to});
         }
         let le = pts(get(l, "edge"));
-        let moved = dist(edge[0], le[0]) >= TOL || dist(edge[1], le[1]) >= TOL || !near(fz0, num(get_o(made, "z"))) || !near(fz1 - fz0, num(get_o(made, "h")));
-        return if moved { json!({"status": if wall_edited(c, made.unwrap_or(&J::Null)) { "edited" } else { "update" }, "to": to}) } else { json!({"status": "same"}) };
+        let moved = dist(edge[0], le[0]) >= TOL
+            || dist(edge[1], le[1]) >= TOL
+            || !near(fz0, num(get_o(made, "z")))
+            || !near(fz1 - fz0, num(get_o(made, "h")));
+        return if moved {
+            json!({"status": if wall_edited(c, made.unwrap_or(&J::Null)) { "edited" } else { "update" }, "to": to})
+        } else {
+            json!({"status": "same"})
+        };
     }
     let mp = pts(get_o(made, "pts"));
     let was = middle_of(&mp);

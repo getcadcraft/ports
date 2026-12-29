@@ -308,7 +308,8 @@ impl Dxf {
                 self.w(2, enc_v(get(e, "block")));
                 self.p(10, get(e, "defPoint"));
                 self.p(11, get(e, "textMid"));
-                let fl = if get(e, "flags").is_none() || matches!(get(e, "flags"), Some(J::Null)) { get(e, "dimType") } else { get(e, "flags") };
+                let fl =
+                    if get(e, "flags").is_none() || matches!(get(e, "flags"), Some(J::Null)) { get(e, "dimType") } else { get(e, "flags") };
                 self.wj(70, fl);
                 if truthy(get(e, "attach")) {
                     self.wj(71, get(e, "attach"));
@@ -414,8 +415,30 @@ pub fn model_dxf(model: &J) -> R<(String, J)> {
     let blocks = arr(get(model, "blocks"), "model.blocks")?;
     let mut hh = |d: &mut Dxf| d.h();
     let hs: Vec<String> = (0..22).map(|_| hh(&mut d)).collect();
-    let [vport_t, ltype_t, layer_t, style_t, view_t, ucs_t, appid_t, dim_t, br_t, vport, by_block, by_layer, cont, app, dim, nod, groups, layouts_d, mls_d, mls, ps_d, ps_n]: [String; 22] =
-        hs.try_into().map_err(|_| "handles".to_string())?;
+    let [
+        vport_t,
+        ltype_t,
+        layer_t,
+        style_t,
+        view_t,
+        ucs_t,
+        appid_t,
+        dim_t,
+        br_t,
+        vport,
+        by_block,
+        by_layer,
+        cont,
+        app,
+        dim,
+        nod,
+        groups,
+        layouts_d,
+        mls_d,
+        mls,
+        ps_d,
+        ps_n,
+    ]: [String; 22] = hs.try_into().map_err(|_| "handles".to_string())?;
     let default_ms = J::Object(Map::from_iter([("name".to_string(), J::from("*Model_Space")), ("entities".to_string(), J::Array(vec![]))]));
     let default_ps = J::Object(Map::from_iter([("name".to_string(), J::from("*Paper_Space")), ("entities".to_string(), J::Array(vec![]))]));
     let ms_i = blocks.iter().position(|b| get(b, "name") == Some(&J::from("*Model_Space")));
@@ -503,7 +526,9 @@ pub fn model_dxf(model: &J) -> R<(String, J)> {
     d.w(0, "ENDSEC");
     d.w(0, "SECTION");
     d.w(2, "CLASSES");
-    for (dxf, cpp) in [("ACDBDICTIONARYWDFLT", "AcDbDictionaryWithDefault"), ("ACDBPLACEHOLDER", "AcDbPlaceHolder"), ("LAYOUT", "AcDbLayout")] {
+    for (dxf, cpp) in
+        [("ACDBDICTIONARYWDFLT", "AcDbDictionaryWithDefault"), ("ACDBPLACEHOLDER", "AcDbPlaceHolder"), ("LAYOUT", "AcDbLayout")]
+    {
         d.w(0, "CLASS");
         d.w(1, dxf);
         d.w(2, cpp);
@@ -530,7 +555,20 @@ pub fn model_dxf(model: &J) -> R<(String, J)> {
     }
     d.w(12, f((e0x + e1x) / 2.0));
     d.w(22, f((e0y + e1y) / 2.0));
-    for (c, v) in [(13, "0.0"), (23, "0.0"), (14, "1.0"), (24, "1.0"), (15, "1.0"), (25, "1.0"), (16, "0.0"), (26, "0.0"), (36, "1.0"), (17, "0.0"), (27, "0.0"), (37, "0.0")] {
+    for (c, v) in [
+        (13, "0.0"),
+        (23, "0.0"),
+        (14, "1.0"),
+        (24, "1.0"),
+        (15, "1.0"),
+        (25, "1.0"),
+        (16, "0.0"),
+        (26, "0.0"),
+        (36, "1.0"),
+        (17, "0.0"),
+        (27, "0.0"),
+        (37, "0.0"),
+    ] {
         d.w(c, v);
     }
     d.w(40, f(js::max(js::max(e1y - e0y, (e1x - e0x) / 1.5), 1.0) * 1.05));
@@ -757,7 +795,12 @@ pub fn model_dxf(model: &J) -> R<(String, J)> {
             d.w(350, v);
         }
     }
-    dict(&mut d, &nod, "0", &[("ACAD_GROUP", &groups), ("ACAD_LAYOUT", &layouts_d), ("ACAD_MLINESTYLE", &mls_d), ("ACAD_PLOTSTYLENAME", &ps_d)]);
+    dict(
+        &mut d,
+        &nod,
+        "0",
+        &[("ACAD_GROUP", &groups), ("ACAD_LAYOUT", &layouts_d), ("ACAD_MLINESTYLE", &mls_d), ("ACAD_PLOTSTYLENAME", &ps_d)],
+    );
     d.w(0, "ACDBDICTIONARYWDFLT");
     d.w(5, &ps_d);
     d.w(330, &nod);
@@ -806,7 +849,22 @@ pub fn model_dxf(model: &J) -> R<(String, J)> {
         d.w(2, "none_device");
         d.w(4, "");
         d.w(6, "");
-        for (c, v) in [(40, "0.0"), (41, "0.0"), (42, "0.0"), (43, "0.0"), (44, "420.0"), (45, "297.0"), (46, "0.0"), (47, "0.0"), (48, "0.0"), (49, "0.0"), (140, "0.0"), (141, "0.0"), (142, "1.0"), (143, "1.0")] {
+        for (c, v) in [
+            (40, "0.0"),
+            (41, "0.0"),
+            (42, "0.0"),
+            (43, "0.0"),
+            (44, "420.0"),
+            (45, "297.0"),
+            (46, "0.0"),
+            (47, "0.0"),
+            (48, "0.0"),
+            (49, "0.0"),
+            (140, "0.0"),
+            (141, "0.0"),
+            (142, "1.0"),
+            (143, "1.0"),
+        ] {
             d.w(c, v);
         }
         d.wi(70, if paper { 688 } else { 1712 });
@@ -822,7 +880,31 @@ pub fn model_dxf(model: &J) -> R<(String, J)> {
         d.w(1, *name);
         d.wi(70, 1);
         d.wi(71, *tab);
-        for (c, v) in [(10, "0.0"), (20, "0.0"), (11, "420.0"), (21, "297.0"), (12, "0.0"), (22, "0.0"), (32, "0.0"), (14, "0.0"), (24, "0.0"), (34, "0.0"), (15, "0.0"), (25, "0.0"), (35, "0.0"), (146, "0.0"), (13, "0.0"), (23, "0.0"), (33, "0.0"), (16, "1.0"), (26, "0.0"), (36, "0.0"), (17, "0.0"), (27, "1.0"), (37, "0.0")] {
+        for (c, v) in [
+            (10, "0.0"),
+            (20, "0.0"),
+            (11, "420.0"),
+            (21, "297.0"),
+            (12, "0.0"),
+            (22, "0.0"),
+            (32, "0.0"),
+            (14, "0.0"),
+            (24, "0.0"),
+            (34, "0.0"),
+            (15, "0.0"),
+            (25, "0.0"),
+            (35, "0.0"),
+            (146, "0.0"),
+            (13, "0.0"),
+            (23, "0.0"),
+            (33, "0.0"),
+            (16, "1.0"),
+            (26, "0.0"),
+            (36, "0.0"),
+            (17, "0.0"),
+            (27, "1.0"),
+            (37, "0.0"),
+        ] {
             d.w(c, v);
         }
         d.wi(76, 0);

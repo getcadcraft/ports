@@ -47,7 +47,8 @@ fn run(name: &str, a: &[J]) -> Option<J> {
         "checkHeights" => {
             let outline = pts(a.get(1));
             let holes = rings(a.get(2));
-            let range = a.get(3).filter(|r| r.is_object()).map(|r| (r["lo"].as_f64().unwrap_or(f64::NAN), r["hi"].as_f64().unwrap_or(f64::NAN)));
+            let range =
+                a.get(3).filter(|r| r.is_object()).map(|r| (r["lo"].as_f64().unwrap_or(f64::NAN), r["hi"].as_f64().unwrap_or(f64::NAN)));
             match h::check_heights(a0?, outline.as_deref(), &holes, range) {
                 Ok(c) => json!({"clean": clean_json(&c)}),
                 Err(e) => json!({"err": {"key": e.key, "what": e.what, "n": e.n}}),

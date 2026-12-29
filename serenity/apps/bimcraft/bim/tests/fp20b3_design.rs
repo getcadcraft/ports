@@ -90,7 +90,9 @@ fn run(name: &str, a: &[J]) -> Option<J> {
                 t
             }
         }
-        "fixtureCompare" => d::fixture_compare(a0.as_array()?, a.get(1)?.as_array()?, a.get(2).and_then(J::as_array).map_or(&[], Vec::as_slice)),
+        "fixtureCompare" => {
+            d::fixture_compare(a0.as_array()?, a.get(1)?.as_array()?, a.get(2).and_then(J::as_array).map_or(&[], Vec::as_slice))
+        }
         _ => return None,
     })
 }
@@ -103,10 +105,16 @@ fn fp20b3_design_checks() {
     let mut ran = 0;
     for (i, c) in doc["cases"].as_array().expect("cases").iter().enumerate() {
         let f = c["fn"].as_str().unwrap_or("");
-        let args: Vec<J> = c["args"].as_array().cloned().unwrap_or_default().iter().map(|x| match x.get("$ref").and_then(J::as_str) {
-            Some(r) => objs(&inputs[r]),
-            None => x.clone(),
-        }).collect();
+        let args: Vec<J> = c["args"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|x| match x.get("$ref").and_then(J::as_str) {
+                Some(r) => objs(&inputs[r]),
+                None => x.clone(),
+            })
+            .collect();
         if f == "fixtureTable" && args.first().is_some_and(J::is_null) {
             // the JavaScript's String(null || '') is ''
         }

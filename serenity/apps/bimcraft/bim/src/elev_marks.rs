@@ -258,7 +258,9 @@ fn occluders(f: &Frame, snap: &J) -> Vec<Occ> {
     out
 }
 fn hidden(occ: &[Occ], x: f64, y: f64, near: f64, own: Option<&str>) -> bool {
-    occ.iter().any(|o| Some(o.guid.as_str()) != own && o.near < near - 1.0 && x > o.x0 + 1.0 && x < o.x1 - 1.0 && y > o.y0 + 1.0 && y < o.y1 - 1.0)
+    occ.iter().any(|o| {
+        Some(o.guid.as_str()) != own && o.near < near - 1.0 && x > o.x0 + 1.0 && x < o.x1 - 1.0 && y > o.y0 + 1.0 && y < o.y1 - 1.0
+    })
 }
 /// The first of the sample points that no nearer wall covers.
 fn first_seen(occ: &[Occ], samples: &[Pt], near: f64, own: Option<&str>, bounds: Option<[f64; 4]>) -> Option<Pt> {
@@ -294,7 +296,15 @@ pub fn step_in_view(step: &J, f: &Frame, level_elevation: f64) -> StepView {
     let depth_of = |p: Pt| dot([p[0] - f.o[0], p[1] - f.o[1]], f.dir);
     let mut ds = vec![depth_of(a), depth_of(b)];
     ds.extend(poly.iter().map(|p| depth_of(*p)));
-    StepView { x, y: (y0 + y1) / 2.0, side, depth: fold_min(&ds), far: fold_max(&ds), mid: (xa + xb) / 2.0, bx: [fold_min(&xs), y0, fold_max(&xs), y1] }
+    StepView {
+        x,
+        y: (y0 + y1) / 2.0,
+        side,
+        depth: fold_min(&ds),
+        far: fold_max(&ds),
+        mid: (xa + xb) / 2.0,
+        bx: [fold_min(&xs), y0, fold_max(&xs), y1],
+    }
 }
 
 /// `seenElements(F, snap, ctx, { bounds })` → [{ guid, of, el, x, y, w, h, … }]. `bounds` = [x0, x1, y0, y1].
@@ -421,7 +431,8 @@ pub fn good_mark(o: &J) -> bool {
     }
     let view = sval(get(o, "view"));
     let of = sval(get(o, "of"));
-    let view_ok = (get(o, "view").is_some_and(J::is_string) && is_edit_view(&view)) || (get(o, "view").is_some_and(J::is_string) && is_3d_view(&view) && of != "step");
+    let view_ok = (get(o, "view").is_some_and(J::is_string) && is_edit_view(&view))
+        || (get(o, "view").is_some_and(J::is_string) && is_3d_view(&view) && of != "step");
     let kind_ok = if of == "step" {
         let st = get(o, "step").and_then(J::as_f64);
         st.is_some_and(|s| s == s.trunc() && s >= 1.0) && is_pt(get(o, "at"))
@@ -553,7 +564,15 @@ pub fn place_marks(words: &Words<'_>, marks: &[J], seen: &[J], ctx: Option<&J>, 
             let (at, off) = (pt(get(m, "at")), pt(get(m, "offset")));
             out.push(merge(
                 m,
-                vec![("leader", json!(false)), ("gone", json!(true)), ("x", jnum(at[0] + off[0])), ("y", jnum(at[1] + off[1])), ("to", pj(at)), ("text", json!("?")), ("size", size_json("?", get(m, "shape")))],
+                vec![
+                    ("leader", json!(false)),
+                    ("gone", json!(true)),
+                    ("x", jnum(at[0] + off[0])),
+                    ("y", jnum(at[1] + off[1])),
+                    ("to", pj(at)),
+                    ("text", json!("?")),
+                    ("size", size_json("?", get(m, "shape"))),
+                ],
             ));
             continue;
         }
@@ -569,7 +588,13 @@ pub fn place_marks(words: &Words<'_>, marks: &[J], seen: &[J], ctx: Option<&J>, 
         let fields = if of == "door" || of == "window" { (words.head_fields)(e) } else { None };
         let off = pt(get(m, "offset"));
         let (ex, ey) = (num(get(e, "x")), num(get(e, "y")));
-        let mut extra = vec![("x", jnum(ex + off[0])), ("y", jnum(ey + off[1])), ("to", pj([ex, ey])), ("text", json!(text)), ("size", size_json(&text, get(m, "shape")))];
+        let mut extra = vec![
+            ("x", jnum(ex + off[0])),
+            ("y", jnum(ey + off[1])),
+            ("to", pj([ex, ey])),
+            ("text", json!(text)),
+            ("size", size_json(&text, get(m, "shape"))),
+        ];
         if let Some(fl) = fields {
             extra.push(("fields", fl));
         }
@@ -579,7 +604,17 @@ pub fn place_marks(words: &Words<'_>, marks: &[J], seen: &[J], ctx: Option<&J>, 
 }
 /// `stepsChosen(n, choice)`: 'all' | 'fifth' | 'ends'.
 pub fn steps_chosen(n: u64, choice: &str) -> Vec<u64> {
-    (1..=n).filter(|k| if choice == "fifth" { k % 5 == 0 } else if choice == "ends" { *k == 1 || *k == n } else { true }).collect()
+    (1..=n)
+        .filter(|k| {
+            if choice == "fifth" {
+                k % 5 == 0
+            } else if choice == "ends" {
+                *k == 1 || *k == n
+            } else {
+                true
+            }
+        })
+        .collect()
 }
 /// `stepSpec(e, { key, going, rise, num, leader, shape, ratio })`: a new mark of a seen step.
 pub fn step_spec(words: &Words<'_>, e: &J, key: &str, going: bool, rise: bool, num_only: bool, leader: bool, shape: &str, ratio: f64) -> J {
@@ -597,13 +632,23 @@ pub fn step_spec(words: &Words<'_>, e: &J, key: &str, going: bool, rise: bool, n
 }
 /// `numberPlan({ marks, seen, key, stair, choice, ratio })` → { specs, remove, n }.
 pub fn number_plan(words: &Words<'_>, marks: &[J], seen: &[J], key: &str, stair: &str, choice: &str, ratio: f64) -> J {
-    let mut steps: Vec<&J> = seen.iter().filter(|e| get(e, "of").and_then(J::as_str) == Some("step") && get(e, "guid").and_then(J::as_str) == Some(stair)).collect();
+    let mut steps: Vec<&J> = seen
+        .iter()
+        .filter(|e| get(e, "of").and_then(J::as_str) == Some("step") && get(e, "guid").and_then(J::as_str) == Some(stair))
+        .collect();
     steps.sort_by(|a, b| num(get(a, "step")).partial_cmp(&num(get(b, "step"))).unwrap_or(std::cmp::Ordering::Equal));
     let Some(first) = steps.first() else { return json!({"specs": [], "remove": [], "n": 0}) };
     let want: HashSet<u64> = steps_chosen(num(get_o(get(first, "el"), "n")) as u64, choice).into_iter().collect();
-    let mine: Vec<&J> = marks.iter().filter(|m| get(m, "of").and_then(J::as_str) == Some("step") && get(m, "el").and_then(J::as_str) == Some(stair)).collect();
+    let mine: Vec<&J> = marks
+        .iter()
+        .filter(|m| get(m, "of").and_then(J::as_str) == Some("step") && get(m, "el").and_then(J::as_str) == Some(stair))
+        .collect();
     let have: HashSet<u64> = mine.iter().map(|m| num(get(m, "step")) as u64).collect();
-    let remove: Vec<J> = mine.iter().filter(|m| truthy(get(m, "num")) && !want.contains(&(num(get(m, "step")) as u64))).map(|m| get(m, "id").cloned().unwrap_or(J::Null)).collect();
+    let remove: Vec<J> = mine
+        .iter()
+        .filter(|m| truthy(get(m, "num")) && !want.contains(&(num(get(m, "step")) as u64)))
+        .map(|m| get(m, "id").cloned().unwrap_or(J::Null))
+        .collect();
     let specs: Vec<J> = steps
         .iter()
         .filter(|e| {
@@ -672,7 +717,9 @@ fn clashes(items: &[Item], others: &[[f64; 4]]) -> Vec<String> {
     let boxes: Vec<[f64; 4]> = items.iter().map(box_of).collect();
     let mut bad: Vec<String> = Vec::new();
     for (i, it) in items.iter().enumerate() {
-        if (others.iter().any(|o| overlap(&boxes[i], o)) || boxes.iter().enumerate().any(|(j, b)| j != i && overlap(&boxes[i], b))) && !bad.contains(&it.target) {
+        if (others.iter().any(|o| overlap(&boxes[i], o)) || boxes.iter().enumerate().any(|(j, b)| j != i && overlap(&boxes[i], b)))
+            && !bad.contains(&it.target)
+        {
             bad.push(it.target.clone());
         }
     }
@@ -720,7 +767,15 @@ fn boxes_of(v: &[J]) -> Vec<[f64; 4]> {
 fn item_of(words: &Words<'_>, spec: &J, e: &J, ctx: Option<&J>, ratio: f64) -> Item {
     let text = text_of(words, spec, Some(e), ctx);
     let s = size_of(&text, &sval(get(spec, "shape")), ratio);
-    Item { target: sval(get(e, "guid")), seed: [num(get(e, "x")), num(get(e, "y"))], offset: pt(get(spec, "offset")), w: s.0, h: s.1, gap: s.1 * 1.15, lines: vec![text] }
+    Item {
+        target: sval(get(e, "guid")),
+        seed: [num(get(e, "x")), num(get(e, "y"))],
+        offset: pt(get(spec, "offset")),
+        w: s.0,
+        h: s.1,
+        gap: s.1 * 1.15,
+        lines: vec![text],
+    }
 }
 fn with_offset(spec: &J, it: &Item) -> J {
     merge(spec, vec![("offset", pj([js::round(it.offset[0]), js::round(it.offset[1])]))])
@@ -742,7 +797,19 @@ pub struct MarkAll<'a> {
 }
 impl<'a> MarkAll<'a> {
     pub fn new(seen: &'a [J], marks: &'a [J], ctx: Option<&'a J>, key: &'a str) -> Self {
-        MarkAll { seen, marks, ctx, key, kinds: vec!["door".into(), "window".into(), "wall".into()], shape: "auto", wall_src: "mark", leader: true, ratio: 100.0, taken: Vec::new(), min_run: 600.0 }
+        MarkAll {
+            seen,
+            marks,
+            ctx,
+            key,
+            kinds: vec!["door".into(), "window".into(), "wall".into()],
+            shape: "auto",
+            wall_src: "mark",
+            leader: true,
+            ratio: 100.0,
+            taken: Vec::new(),
+            min_run: 600.0,
+        }
     }
 }
 /// "Tag all untagged" for the view: a new mark for every seen element of the ticked kinds that has none here.
@@ -816,13 +883,30 @@ impl Default for Parts {
 }
 /// `markLike({ seen, marks, ctx, example, parts, scope, replace, ratio, key })` → { specs, items, fixed, left, bad } (the plan of
 /// the JavaScript; `bad` the targets whose boxes meet).
-pub fn mark_like(words: &Words<'_>, seen: &[J], marks: &[J], ctx: Option<&J>, example: &J, parts: Parts, scope: &str, replace: bool, ratio: f64, key: &str) -> J {
+pub fn mark_like(
+    words: &Words<'_>,
+    seen: &[J],
+    marks: &[J],
+    ctx: Option<&J>,
+    example: &J,
+    parts: Parts,
+    scope: &str,
+    replace: bool,
+    ratio: f64,
+    key: &str,
+) -> J {
     let empty = || json!({"specs": [], "items": [], "left": 0, "bad": []});
     // tagExample: needs a point offset
     if !example.is_object() || !is_pt_loose(get(example, "offset")) {
         return empty();
     }
-    let ex_of = if truthy(get(example, "of")) { sval(get(example, "of")) } else if get(example, "kind").and_then(J::as_str) == Some("area") { "area".into() } else { "room".into() };
+    let ex_of = if truthy(get(example, "of")) {
+        sval(get(example, "of"))
+    } else if get(example, "kind").and_then(J::as_str) == Some("area") {
+        "area".into()
+    } else {
+        "room".into()
+    };
     if sval(get(example, "of")) == "step" {
         return empty();
     }
@@ -886,8 +970,14 @@ pub fn mark_like(words: &Words<'_>, seen: &[J], marks: &[J], ctx: Option<&J>, ex
         spec.insert("view".into(), json!(key));
         spec.insert("of".into(), json!(e_of));
         spec.insert("el".into(), get(e, "guid").cloned().unwrap_or(J::Null));
-        spec.insert("shape".into(), if parts.shape { get(example, "shape").cloned().unwrap_or(J::Null) } else { json!(default_shape(&e_of)) });
-        spec.insert("src".into(), json!(src_for(&e_of, if parts.text { get(example, "src").and_then(J::as_str).unwrap_or("") } else { "mark" })));
+        spec.insert(
+            "shape".into(),
+            if parts.shape { get(example, "shape").cloned().unwrap_or(J::Null) } else { json!(default_shape(&e_of)) },
+        );
+        spec.insert(
+            "src".into(),
+            json!(src_for(&e_of, if parts.text { get(example, "src").and_then(J::as_str).unwrap_or("") } else { "mark" })),
+        );
         spec.insert("leader".into(), if parts.leader { get(example, "leader").cloned().unwrap_or(J::Null) } else { json!(false) });
         spec.insert("offset".into(), pj(offset));
         let mut spec = J::Object(spec);

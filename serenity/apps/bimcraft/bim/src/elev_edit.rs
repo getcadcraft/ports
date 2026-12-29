@@ -208,7 +208,13 @@ pub fn view_items_of(f: &Frame, snap: &J) -> J {
         let lv = level_of(snap, get(w, "storey"));
         let z0 = lv.map_or(0.0, |l| or0(get(l, "elevation"))) + or0(get(w, "baseOffset"));
         let (xa, xb) = (to_view(f, a, 0.0)[0], to_view(f, b, 0.0)[0]);
-        let h = if truthy(get(w, "height")) { num(get(w, "height")) } else if truthy(lv.and_then(|l| get(l, "height"))) { num(lv.and_then(|l| get(l, "height"))) } else { 3000.0 };
+        let h = if truthy(get(w, "height")) {
+            num(get(w, "height"))
+        } else if truthy(lv.and_then(|l| get(l, "height"))) {
+            num(lv.and_then(|l| get(l, "height")))
+        } else {
+            3000.0
+        };
         let al = sign(dot(u, f.right));
         let along = if al == 0.0 || al.is_nan() { 1.0 } else { al };
         seen.insert(key(get(w, "id")), (xa, along));
@@ -325,7 +331,13 @@ pub fn kind_items(f: &Frame, snap: &J) -> J {
         let th = or0(get(c, "angle")) * std::f64::consts::PI / 180.0 - f.right[1].atan2(f.right[0]);
         let hw = or0(get(c, "width")) / 2.0;
         let round = get(c, "shape").and_then(J::as_str) == Some("round");
-        let hd = (if round { num(get(c, "width")) } else if truthy(get(c, "depth")) { num(get(c, "depth")) } else { num(get(c, "width")) }) / 2.0;
+        let hd = (if round {
+            num(get(c, "width"))
+        } else if truthy(get(c, "depth")) {
+            num(get(c, "depth"))
+        } else {
+            num(get(c, "width"))
+        }) / 2.0;
         let half = if round { hw } else { hw * th.cos().abs() + hd * th.sin().abs() };
         let x = dot(at, f.right);
         let el = num(get(l, "elevation"));
@@ -452,7 +464,10 @@ fn edit(op: &str, guid: &str, change: J) -> J {
 }
 /// `moveWallInView(F, snap, guid, dx)` → the changeWall edit.
 pub fn move_wall_in_view(f: &Frame, snap: &J, guid: &str, dx: f64) -> R<J> {
-    let w = list(get(snap, "walls")).iter().find(|x| get(x, "guid").and_then(J::as_str) == Some(guid)).ok_or_else(|| refuse("model.err.gone"))?;
+    let w = list(get(snap, "walls"))
+        .iter()
+        .find(|x| get(x, "guid").and_then(J::as_str) == Some(guid))
+        .ok_or_else(|| refuse("model.err.gone"))?;
     if !dx.is_finite() {
         return Err(refuse("model.err.length"));
     }
@@ -461,7 +476,10 @@ pub fn move_wall_in_view(f: &Frame, snap: &J, guid: &str, dx: f64) -> R<J> {
 }
 /// `moveOpeningInView(F, snap, guid, dx, dy)` → the changeOpening edit.
 pub fn move_opening_in_view(f: &Frame, snap: &J, guid: &str, dx: f64, dy: f64) -> R<J> {
-    let o = list(get(snap, "openings")).iter().find(|x| get(x, "guid").and_then(J::as_str) == Some(guid)).ok_or_else(|| refuse("model.err.gone"))?;
+    let o = list(get(snap, "openings"))
+        .iter()
+        .find(|x| get(x, "guid").and_then(J::as_str) == Some(guid))
+        .ok_or_else(|| refuse("model.err.gone"))?;
     let w = list(get(snap, "walls")).iter().find(|x| key_eq(get(x, "id"), get(o, "wall"))).ok_or("no wall")?;
     let (a, b) = (pt(get(w, "a")), pt(get(w, "b")));
     let l = hyp(b[0] - a[0], b[1] - a[1]);
@@ -478,7 +496,10 @@ pub fn move_opening_in_view(f: &Frame, snap: &J, guid: &str, dx: f64, dy: f64) -
 }
 /// `moveLevelInView(snap, guid, dz)` → the changeLevel edit.
 pub fn move_level_in_view(snap: &J, guid: &str, dz: f64) -> R<J> {
-    let l = list(get(snap, "levels")).iter().find(|x| get(x, "guid").and_then(J::as_str) == Some(guid)).ok_or_else(|| refuse("model.err.nolevel"))?;
+    let l = list(get(snap, "levels"))
+        .iter()
+        .find(|x| get(x, "guid").and_then(J::as_str) == Some(guid))
+        .ok_or_else(|| refuse("model.err.nolevel"))?;
     if !dz.is_finite() {
         return Err(refuse("model.err.length"));
     }
@@ -520,7 +541,10 @@ pub fn wall_in_view(f: &Frame, snap: &J, x0: f64, x1: f64, y: f64, type_key: Opt
 /// `openingInView(F, snap, { wall, x, y, typeKey, width })` → the placeOpening edit.
 pub fn opening_in_view(f: &Frame, snap: &J, wall: &str, x: f64, y: f64, type_key: &str, width: f64) -> R<J> {
     let items = view_items_of(f, snap);
-    let it = list(get(&items, "walls")).iter().find(|w| get(w, "guid").and_then(J::as_str) == Some(wall)).ok_or_else(|| refuse("model.err.ev.wall"))?;
+    let it = list(get(&items, "walls"))
+        .iter()
+        .find(|w| get(w, "guid").and_then(J::as_str) == Some(wall))
+        .ok_or_else(|| refuse("model.err.ev.wall"))?;
     let w = list(get(snap, "walls")).iter().find(|q| get(q, "guid").and_then(J::as_str) == Some(wall)).ok_or("no wall")?;
     let (a, b) = (pt(get(w, "a")), pt(get(w, "b")));
     let l = hyp(b[0] - a[0], b[1] - a[1]);
@@ -594,7 +618,11 @@ pub fn column_ends_in_view(col: &J, levels: &[J], base: Option<f64>, top: Option
     if let Some(t) = top.filter(|t| t.is_finite()) {
         let hit = by_level(levels, t);
         let tl = sval(get(col, "topLevel"));
-        let cur = if truthy(get(col, "topLevel")) { levels.iter().find(|l| get(l, "guid").and_then(J::as_str) == Some(tl.as_str())) } else { None };
+        let cur = if truthy(get(col, "topLevel")) {
+            levels.iter().find(|l| get(l, "guid").and_then(J::as_str) == Some(tl.as_str()))
+        } else {
+            None
+        };
         if let Some(h) = hit.filter(|h| num(get(h, "elevation")) > me_el) {
             ch.insert("topLevel".into(), jopt(get(h, "guid")));
             ch.insert("topOffset".into(), json!(0));
@@ -641,7 +669,8 @@ pub fn remove_kind_in_view(kind: &str, guid: &str) -> J {
 // ------------------------------------------------------------------------------------------------ notes and dimensions
 /// `cleanText(s)`: control characters but a tab-less set made spaces, trimmed, at most 400 UTF-16 units.
 pub fn clean_text(s: &str) -> String {
-    let t: String = s.chars().map(|c| if (c as u32) <= 9 || (11..=31).contains(&(c as u32)) || c as u32 == 127 { ' ' } else { c }).collect();
+    let t: String =
+        s.chars().map(|c| if (c as u32) <= 9 || (11..=31).contains(&(c as u32)) || c as u32 == 127 { ' ' } else { c }).collect();
     js::slice16(js::trim(&t), 400)
 }
 fn finite(v: Option<&J>) -> Option<f64> {
@@ -732,7 +761,14 @@ fn next_id(rows: &[(String, String)], prefix: &str) -> String {
     format!("{prefix}{n}")
 }
 /// `addViewNote({ view, x, y, text, id })`: the id and the text to put in the Pset row, or the refusal.
-pub fn add_view_note_rows(existing: &[(String, String)], view: &str, x: f64, y: f64, text: &str, fixed: Option<&str>) -> R<(String, String)> {
+pub fn add_view_note_rows(
+    existing: &[(String, String)],
+    view: &str,
+    x: f64,
+    y: f64,
+    text: &str,
+    fixed: Option<&str>,
+) -> R<(String, String)> {
     if !holds_notes(view) {
         return Err(refuse("model.err.ev.view"));
     }
@@ -747,8 +783,17 @@ pub fn add_view_note_rows(existing: &[(String, String)], view: &str, x: f64, y: 
     Ok((id, serde_json::to_string(&v).map_err(|e| e.to_string())?))
 }
 /// `changeViewNote(id, ch)`: the row to write. `existing` = the rows of the Pset.
-pub fn change_view_note_row(existing: &[(String, String)], id: &str, x: Option<f64>, y: Option<f64>, text: Option<&str>) -> R<(String, String)> {
-    let n = view_notes_of(existing, None).into_iter().find(|n| get(n, "id").and_then(J::as_str) == Some(id)).ok_or_else(|| refuse("model.err.gone"))?;
+pub fn change_view_note_row(
+    existing: &[(String, String)],
+    id: &str,
+    x: Option<f64>,
+    y: Option<f64>,
+    text: Option<&str>,
+) -> R<(String, String)> {
+    let n = view_notes_of(existing, None)
+        .into_iter()
+        .find(|n| get(n, "id").and_then(J::as_str) == Some(id))
+        .ok_or_else(|| refuse("model.err.gone"))?;
     let nx = x.filter(|v| v.is_finite()).unwrap_or_else(|| num(get(&n, "x")));
     let ny = y.filter(|v| v.is_finite()).unwrap_or_else(|| num(get(&n, "y")));
     let nt = text.map_or_else(|| sval(get(&n, "text")), clean_text);
@@ -792,7 +837,12 @@ pub fn remove_view_dim_row(existing: &[(String, String)], id: &str) -> R<(String
     Ok((id.to_string(), String::new()))
 }
 /// `removeViewItems({ dims, notes })`: the rows to write in the dimension Pset and in the note Pset.
-pub fn remove_view_items_rows(dims_rows: &[(String, String)], notes_rows: &[(String, String)], dims: &[String], notes: &[String]) -> R<(Vec<(String, String)>, Vec<(String, String)>)> {
+pub fn remove_view_items_rows(
+    dims_rows: &[(String, String)],
+    notes_rows: &[(String, String)],
+    dims: &[String],
+    notes: &[String],
+) -> R<(Vec<(String, String)>, Vec<(String, String)>)> {
     let have_d: Vec<String> = view_dims_of(dims_rows, None).iter().map(|x| sval(get(x, "id"))).collect();
     let have_n: Vec<String> = view_notes_of(notes_rows, None).iter().map(|x| sval(get(x, "id"))).collect();
     if !dims.iter().all(|i| have_d.contains(i)) || !notes.iter().all(|i| have_n.contains(i)) || dims.len() + notes.len() == 0 {
