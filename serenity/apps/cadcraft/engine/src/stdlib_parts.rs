@@ -3,9 +3,8 @@
 //! Every block reference that carries `CC-PART-*` attributes (library parts and steel sections) is one line of the list; equal
 //! parts are grouped, their quantities added and their item numbers gathered.
 //!
-//! Not here: the section and part cards (`standardCards`, `cardItem`, `cardDefaults`, `placeMember`, `memberPolys`) read the
-//! shared shape tables (`shapes/sections.js`, `parts.js`, `items.js`), which live in other apps' crates that `cc-engine` does not
-//! depend on.
+//! The section and part cards (`standardCards`, `cardItem`, `cardDefaults`, `placeMember`, `memberPolys`) are in `stdlib_cards`, the
+//! library items they make (shapes/items.js) in `stdlib_items`.
 //!
 //! Spec gap: JavaScript's `localeCompare` (the browser's collation) is `compare::locale_compare_numeric` here, a rough copy.
 
