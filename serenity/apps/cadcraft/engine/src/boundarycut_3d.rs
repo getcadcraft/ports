@@ -292,9 +292,17 @@ fn drop_inst(m3: &mut Model, iid: f64) {
         Ok(())
     });
 }
+/// The catalog's words: a key and its `{name}` values → the text (`t`).
+pub type Tv<'a> = dyn Fn(&str, &[(&str, String)]) -> String + 'a;
+/// The ACIS reader of `planKept`: a solid's `acis` → its bodies (None: unreadable).
+pub type KeptReader<'a> = dyn Fn(&Value) -> Option<KeptReading> + 'a;
+/// `cc.notDrawnText`: what a reader could not draw → the words.
+pub type NotDrawnText<'a> = dyn Fn(&[(String, f64)]) -> String + 'a;
+
 /// `cutSolid(c, lib, ring, d, keep, iid, count)`: the boundary's prism through one solid (INTERSECT / SUBTRACT) → what became of
 /// it. `volume` gets the new solid's volume added (`count.volume`), `made` the new solid's instance (the `done` callback); `tv` gives the catalog's words (the booleans' refusals are
 /// told from the text they carry, as the JavaScript does). The new solid takes the old one's own settings.
+#[allow(clippy::too_many_arguments)]
 pub fn cut_solid(
     m3: &mut Model,
     ring: &[V3],
@@ -303,7 +311,7 @@ pub fn cut_solid(
     iid: f64,
     volume: &mut f64,
     made: &mut Option<f64>,
-    tv: &dyn Fn(&str, &[(&str, String)]) -> String,
+    tv: &Tv<'_>,
 ) -> Cutted {
     use crate::cmd::solid3d::bool3d::boolean_solids_full;
     let Some(first) = ring.first().copied() else { return Cutted::Failed };
@@ -477,8 +485,8 @@ pub fn plan_kept(
     d: V3,
     keep: &str,
     everything: bool,
-    reader: Option<&dyn Fn(&Value) -> Option<KeptReading>>,
-    not_drawn_text: &dyn Fn(&[(String, f64)]) -> String,
+    reader: Option<&KeptReader<'_>>,
+    not_drawn_text: &NotDrawnText<'_>,
 ) -> KeptPlan {
     use cc_cad_geom::acis_plan::{MESH_TYPES, SURFACE_TYPES};
     let mut out = KeptPlan::default();
@@ -582,16 +590,15 @@ fn smooth(def: &mut Def) {
         let l = js::hypot3(n[0], n[1], n[2]);
         let l = if l == 0.0 || l.is_nan() { 1.0 } else { l };
         for lp in &f.loops {
-            for i in 0..lp.len() {
-                let (a, b) = (lp[i], lp[(i + 1) % lp.len()]);
+            for (i, &a) in lp.iter().enumerate() {
+                let b = lp.get((i + 1) % lp.len()).copied().unwrap_or(a);
                 at.entry(key(a, b)).or_default().push([n[0] / l, n[1] / l, n[2] / l]);
             }
         }
     }
     for e in def.edges.values_mut() {
-        if let Some(v) = at.get(&key(e.a, e.b))
-            && v.len() == 2
-            && v[0][0] * v[1][0] + v[0][1] * v[1][1] + v[0][2] * v[1][2] > (std::f64::consts::PI / 9.0).cos()
+        if let Some([p, q]) = at.get(&key(e.a, e.b)).map(Vec::as_slice)
+            && p[0] * q[0] + p[1] * q[1] + p[2] * q[2] > (std::f64::consts::PI / 9.0).cos()
         {
             e.soft = true;
         }
@@ -610,7 +617,7 @@ pub fn run_kept(
     keep: &str,
     count: &mut KeptCount,
     yes: bool,
-    tv: &dyn Fn(&str, &[(&str, String)]) -> String,
+    tv: &Tv<'_>,
 ) -> Result<(), cc_cad::doc::DocError> {
     use cc_cad_geom::acis_plan::{MESH_TYPES, SURFACE_TYPES};
     let solids = doc.solids.clone();

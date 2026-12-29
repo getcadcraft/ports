@@ -1,6 +1,6 @@
 //! boundarycut_3d.rs `cut_solid` (cutSolid of boundarycut-cmd.js; CadCraft 0.17.0) against the JavaScript.
-//! `tests/data/boundarycut_cut_oracle.json` was made by `node boundarycut_cut_oracle.mjs <0.17.0 app dir> <manifold-3d dir>
-//! > data/boundarycut_cut_oracle.json`: a boundary's prism through a cylinder (circles tagged) and boxes, keeping the inside or
+//! `tests/data/boundarycut_cut_oracle.json` was made by `node boundarycut_cut_oracle.mjs <0.17.0 app dir> <manifold-3d dir>`
+//! (its output is `data/boundarycut_cut_oracle.json`): a boundary's prism through a cylinder (circles tagged) and boxes, keeping the inside or
 //! the outside, with the solid cut, gone or untouched; the count's volume and the model after are compared.
 
 use cc_engine::boundarycut_3d::{Cutted, cut_solid};

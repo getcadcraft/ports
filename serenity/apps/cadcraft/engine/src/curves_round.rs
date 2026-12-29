@@ -265,7 +265,7 @@ pub fn exact_solid(verts: &IdMap<P3>, faces: &IdMap<Face>, edges: &IdMap<Edge>, 
 
 /// `exactDef(d)` for a definition that is not a mesh (a group with placements inside gives `None`).
 pub fn exact_def(d: &Def, cut: Option<&ExactCut>) -> Option<Exact> {
-    if d.insts.len() > 0 || d.mesh.is_some() {
+    if !d.insts.is_empty() || d.mesh.is_some() {
         return None;
     }
     exact_solid(&d.verts, &d.faces, &d.edges, cut)
@@ -275,12 +275,12 @@ pub fn exact_def(d: &Def, cut: Option<&ExactCut>) -> Option<Exact> {
 pub fn shape_sig(verts: &IdMap<P3>, faces: &IdMap<Face>) -> String {
     let mut h: i32 = 0;
     for p in verts.values() {
-        for k in 0..3 {
-            let t = f64::from(h.wrapping_mul(31)) + (p[k] * 1e6 + 0.5).floor();
+        for c in p {
+            let t = f64::from(h.wrapping_mul(31)) + (c * 1e6 + 0.5).floor();
             h = to_int32(t);
         }
     }
-    format!("{}:{}:{}", verts.len(), faces.len(), radix36(h as u32))
+    format!("{}:{}:{}", verts.len(), faces.len(), radix36(h.cast_unsigned()))
 }
 /// `x | 0`
 fn to_int32(x: f64) -> i32 {
@@ -288,7 +288,9 @@ fn to_int32(x: f64) -> i32 {
         return 0;
     }
     let m = x.trunc().rem_euclid(4_294_967_296.0);
-    (m as u32) as i32
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let u = m as u32;
+    u.cast_signed()
 }
 fn radix36(mut n: u32) -> String {
     if n == 0 {
@@ -343,7 +345,7 @@ pub fn refine_round(tris: &[[P3; 3]], circles: &[Circle], levels: u32) -> Vec<[P
             .map(|q| {
                 let u = unit(cross(if q.axis[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }, q.axis));
                 let w = cross(q.axis, u);
-                At { q: q.clone(), u, w, step: (2.0 * PI) / q.n / 2f64.powi(level as i32) }
+                At { q: q.clone(), u, w, step: (2.0 * PI) / q.n / 2f64.powi(i32::try_from(level).unwrap_or(i32::MAX)) }
             })
             .collect();
         let mid = |a: P3, b: P3| -> Option<P3> {
@@ -577,9 +579,7 @@ fn from_curves(verts: &IdMap<P3>, drawn: &IdMap<Face>, edges: &IdMap<Edge>) -> O
                     let other = if v == a { b } else { a };
                     if q[(idx(v) + 1) % 4] == other { q[(idx(v) + 3) % 4] } else { q[(idx(v) + 1) % 4] }
                 };
-                if at.is_none() {
-                    return None;
-                }
+                at?;
                 let (a2, b2) = (beside(a), beside(b));
                 let va = sub(v3(verts, a2), v3(verts, a));
                 let vb = sub(v3(verts, b2), v3(verts, b));

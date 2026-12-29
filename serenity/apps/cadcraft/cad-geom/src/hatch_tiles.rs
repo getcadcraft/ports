@@ -215,13 +215,10 @@ fn chamfer(x: f64, y: f64, w: f64, h: f64, c: f64) -> Vec<[f64; 2]> {
 
 /// Seeded scatter of shapes on a periodic N × N cell: each shape's bounding circle keeps `gap` from the others (also across the
 /// cell's seam). `make` gets the generator and returns (the shape's points, its radius).
-fn scatter(
-    seed: f64,
-    n: f64,
-    count: usize,
-    make: &mut dyn FnMut(&mut SeededRandom) -> (Vec<[f64; 2]>, f64),
-    gap: f64,
-) -> Vec<Vec<[f64; 2]>> {
+/// One tile piece's maker: its points and its width, drawn with the pattern's random numbers.
+type TileMaker<'a> = dyn FnMut(&mut SeededRandom) -> (Vec<[f64; 2]>, f64) + 'a;
+
+fn scatter(seed: f64, n: f64, count: usize, make: &mut TileMaker<'_>, gap: f64) -> Vec<Vec<[f64; 2]>> {
     let mut rnd = seeded_random(seed);
     let mut put: Vec<(f64, f64, f64)> = Vec::new();
     let mut out = Vec::new();

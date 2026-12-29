@@ -103,7 +103,7 @@ pub fn session_edits_of(doc: &Doc) -> Option<SessionEdits> {
         .items
         .iter()
         .map(|it| SessionItem {
-            id: it.id as i64,
+            id: it.id.cast_signed(),
             orig: it.orig.clone(),
             now: match doc.get_in(re.map, it.id) {
                 None => None,
@@ -112,7 +112,8 @@ pub fn session_edits_of(doc: &Doc) -> Option<SessionEdits> {
             },
         })
         .collect();
-    let others: Vec<(i64, Option<Value>)> = re.ids.iter().map(|id| (id as i64, doc.get_in(re.map, id).map(Entity::to_value))).collect();
+    let others: Vec<(i64, Option<Value>)> =
+        re.ids.iter().map(|id| (id.cast_signed(), doc.get_in(re.map, id).map(Entity::to_value))).collect();
     Some(session_edits(&re.name, &inv, &items, &others))
 }
 
@@ -180,7 +181,7 @@ pub fn follow(doc: &mut Doc, ops: &[EntOp]) -> Result<(), DocError> {
         let Some(mut e) = doc.get_in(map, id).cloned() else { continue };
         let layer = link_layer_doc(doc, &root, e.layer.as_deref().filter(|l| !l.is_empty()))?;
         let block = match cc_cad::doc::block_ref(&e) {
-            Some(b) => Some(link_block_doc(doc, &root, &b.to_string(), &mut HashSet::new())?),
+            Some(b) => Some(link_block_doc(doc, &root, b, &mut HashSet::new())?),
             None => None,
         };
         let block_changed = block.as_deref() != cc_cad::doc::block_ref(&e);

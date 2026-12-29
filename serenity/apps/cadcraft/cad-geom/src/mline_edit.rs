@@ -45,7 +45,7 @@ pub fn marks_of(e: &Entity) -> Vec<Mark> {
             _ => continue,
         };
         let n = match rows.get(i + 1).and_then(Value::as_array) {
-            Some(nx) if nx.first().and_then(Value::as_f64) == Some(1070.0) => nx.get(1).map_or(0, |v| to_i32(v)),
+            Some(nx) if nx.first().and_then(Value::as_f64) == Some(1070.0) => nx.get(1).map_or(0, to_i32),
             _ => 0,
         };
         if !out.iter().any(|m| m.id == id) {

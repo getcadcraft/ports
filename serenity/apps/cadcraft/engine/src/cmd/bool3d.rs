@@ -159,11 +159,12 @@ struct Leaf {
 
 /// `circlesOf(model, iid)`: the true circles one operand still knows, in world meters; `None` when it has a curve they do not
 /// account for (or is stretched).
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 fn circles_of(model: &Model, iid: f64) -> Option<Vec<Circle>> {
     let inst = model.root()?.insts.get(iid)?;
     let def = model.def(&inst.def)?;
     let m = inst.m;
-    if def.insts.len() > 0 {
+    if !def.insts.is_empty() {
         return None;
     }
     let q0 = exact_solid(&def.verts, &def.faces, &def.edges, None);
@@ -189,6 +190,7 @@ fn circles_of(model: &Model, iid: f64) -> Option<Vec<Circle>> {
 
 /// `keepCircles(def, circles, o)`: mark the rims that came through a boolean whole as circles again (a boolean makes new
 /// edges). A rim cut into is left unmarked.
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 fn keep_circles(def: &mut cc_m3d::def::Def, circles: &[Circle], o: P3) {
     for q in circles {
         let c = [q.c[0] - o[0], q.c[1] - o[1], q.c[2] - o[2]];
@@ -372,7 +374,7 @@ pub fn boolean_solids_full(model: &mut Model, op: &str, a: &[f64], b: &[f64], tv
                 keep_circles(def, &all_circles, o);
                 // a circle cut into leaves no whole rim: the true volume is worked out now and kept with the shape
                 let closed = cc_m3d::def::with_plain_face_tris(|| cc_m3d::solids::solid_info(def)).closed;
-                if def.insts.len() == 0
+                if def.insts.is_empty()
                     && exact_solid(&def.verts, &def.faces, &def.edges, None).is_none()
                     && closed
                     && let (Some(la), Some(lb)) = (&leaves_a, &leaves_b)

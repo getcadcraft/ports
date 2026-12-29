@@ -277,7 +277,7 @@ pub fn solids_volume(m: &Model, iids: &[f64]) -> (f64, bool) {
         }
         let g = |i: usize| inst.m.get(i).copied().unwrap_or(f64::NAN);
         let det = (g(0) * (g(5) * g(10) - g(9) * g(6)) - g(4) * (g(1) * g(10) - g(9) * g(2)) + g(8) * (g(1) * g(6) - g(5) * g(2))).abs();
-        let exact = if d.insts.len() == 0 { crate::curves_round::exact_solid(&d.verts, &d.faces, &d.edges, None) } else { None };
+        let exact = if d.insts.is_empty() { crate::curves_round::exact_solid(&d.verts, &d.faces, &d.edges, None) } else { None };
         curve |= exact.is_some();
         sum += exact.map_or_else(|| info.volume.unwrap_or(f64::NAN).abs(), |e| e.volume) * det;
     }

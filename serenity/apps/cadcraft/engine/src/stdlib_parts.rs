@@ -9,6 +9,8 @@
 //!
 //! Spec gap: JavaScript's `localeCompare` (the browser's collation) is `compare::locale_compare_numeric` here, a rough copy.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 use crate::compare::locale_compare_numeric;
 use cc_cad::Doc;
 use cc_cad::entity::{Entity, Geo, Text};

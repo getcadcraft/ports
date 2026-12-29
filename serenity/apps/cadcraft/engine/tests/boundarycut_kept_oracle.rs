@@ -1,6 +1,6 @@
 //! boundarycut_3d.rs `plan_kept` / `run_kept` (planKept, runKept of boundarycut-cmd.js; CadCraft 0.17.0) against the JavaScript.
-//! `tests/data/boundarycut_kept_oracle.json` was made by `node boundarycut_kept_oracle.mjs <0.17.0 app dir> <manifold-3d dir>
-//! > data/boundarycut_kept_oracle.json`: meshes, a surface, closed and part-read bodies on plain, locked and frozen layers, with a
+//! `tests/data/boundarycut_kept_oracle.json` was made by `node boundarycut_kept_oracle.mjs <0.17.0 app dir> <manifold-3d dir>`
+//! (its output is `data/boundarycut_kept_oracle.json`): meshes, a surface, closed and part-read bodies on plain, locked and frozen layers, with a
 //! stand-in ACIS reader that reads `acis.data` as JSON (the same stand-in is used here); the boundary, direction, side kept,
 //! "everything" and "yes" vary. The plan, the counts, `doc.solids` after and the 3D model after are compared.
 
