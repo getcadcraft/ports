@@ -56,6 +56,7 @@ pub mod dims;
 pub mod dimspace;
 pub mod dimstyle;
 pub mod display;
+pub mod drawing_content;
 pub mod draft_small;
 pub mod dyn_eval;
 pub mod earcut;
