@@ -4,6 +4,22 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-29 — function-level port wave 5 (REPO.27)
+
+- `FP21.101`–`FP21.3099`: thirty follow-up runs over all eight apps, each module tested against the 0.17.0 JavaScript run
+  under node (solids on the real manifold-3d build): PartCraft hardware, solvers (including tetrahedral and adaptive), print
+  warp, kernel corner and far-side holes, the part-links stack and PLY and 3MF colour; BimCraft walls, columns, beams, floors,
+  family, roofs, terrain, fence, the UK section tables, classification, solids, sleeves and railings; the shared NURBS blend,
+  setback and thicken, IGES, EXR, JPEG-in-TIFF, EPS, the laser planner, the Revit and R12 DWG readers; CadCraft dimension ties,
+  reactors, exact cut volumes, hatch trim, groups and hidden objects; CivilCraft grading, corridors, site 3D builders,
+  intersection corridors and the networks IFC writer; DetailCraft sheets, reinforced concrete and joint recognition.
+  Rows in `docs/missing-functions/ledger-wave4.csv`; by name matching the lists went from 14,840 to 12,776 functions.
+- Fixed in existing code: three 0.17 anchorage rules; a purlin cleat dropped on file read; drawing-set kept marks; undo of an
+  erase restores the draw order; `Doc::visible` class, floor and annotative clauses; `pdf_out` arrays; solid-tie links;
+  the CivilCraft corridor tolerance; and a PNG whose palette is not whole colours no longer crashes `cad_raster`
+  (a `png` 0.18.1 panic).
+- 4 catalog keys and the earlier ones in the 0.17.0 overlays; `ASSETS.md` counts refreshed. Remote CI not run.
+
 ## 2026-12-29 — function-level port wave 4 (REPO.26)
 
 - `FP20.101`–`FP20.1299`: twelve parallel slices over PartCraft (weld, design features, plate reading, hypoid gears,

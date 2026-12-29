@@ -26,4 +26,18 @@ decided against the 0.17.0 releases: 1,338 `ported`, 54 `exists`, 52 `ui`, 357 `
 PartCraft, `b1` to `b3` BimCraft, `s1` and `s2` shared, `c1` and `c2` CadCraft, `v1` CivilCraft. The lists above were regenerated
 afterwards: 16,450 functions before, 14,840 after, by name matching (so the same caveats as for wave 3 hold). Four expected values
 in the CadCraft `walk` and `drawing-content` oracles (`checkNoLoop`, `mm2`, `pdfOut`, `tooSmall`) were reasoned from the JavaScript
-and not run under node; treat those four rows as unverified.
+and not run under node; wave 5 ran all four under node against the 0.17.0 JavaScript (they matched, except that `pdfOut` turned an array `layers` value into `{}`, now fixed).
+
+## Port wave 5 (2026-12-29)
+
+`ledger-wave4.csv` (3,005 rows: module, function, status, path or reason, slice; a function two slices touched appears once with
+the better status) records what the 30 slices of wave 5 decided against the 0.17.0 releases: 2,384 `ported`, 165 `exists`,
+70 `ui`, 386 `blocked` on a named piece. Slice names: `p1` to `p7` PartCraft, `b1` to `b6` BimCraft, `s1` to `s6` shared, `c1` to
+`c4` CadCraft, `v1` to `v4` CivilCraft, `d1` to `d3` DetailCraft and ModelCraft. The lists above were regenerated afterwards:
+14,840 functions before, 12,776 after, by name matching (the same caveats as for waves 3 and 4: a name match proves no behaviour,
+and a miss proves no gap). Each ported module has a test against the 0.17.0 JavaScript run under node (the solids on the real
+manifold-3d 3.5.4 build). The blocked rows still name their missing piece; the largest are the PartCraft kernel (`Ctx` with the
+part-links and names tracking, the 0.17 shell, draft and up-to-curved paths, `readPart`), the DetailCraft shop and drawing
+sheet builders (`drawPart`, `cornerBlock`, `saddleSheets`, `bentPrims`, `view3d`), the BimCraft 0.17 family reader and views,
+the CivilCraft IFC native reader and `landXmlOf`, CadCraft `GRREAD` (it needs a new prompt kind in the studio crates) and
+about 250 unledgered ModelCraft rows.
