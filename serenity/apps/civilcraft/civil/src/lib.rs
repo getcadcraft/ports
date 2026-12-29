@@ -194,6 +194,7 @@ pub mod target_lines;
 pub mod team_lines;
 pub mod telecom;
 pub mod templates;
+pub mod terrain_clipped;
 pub mod terrain_filters;
 pub mod terrain_objects;
 pub mod terrain_regions;
