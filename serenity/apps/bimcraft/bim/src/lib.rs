@@ -188,6 +188,9 @@ pub mod wind_seismic_asce7;
 pub mod xml;
 
 // FP19 slice f: views, sheets, plans (JavaScript 0.17.0)
+pub mod anno_heads;
+pub mod anno_symbols;
+pub mod anno_symbols_ready;
 pub mod cost5d;
 pub mod coves_shape;
 pub mod curves_ifc;

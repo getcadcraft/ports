@@ -931,6 +931,15 @@ fn merge(mut m: Map<String, J>, level: &Map<String, J>) -> J {
 /// `annoGeometry(rec, ctx, o)`: the drawing of one annotation in plan mm (see the JS header). `mark` and `symbol` kinds
 /// are drawn only through `o.mark` (marks); a symbol gives None.
 pub fn anno_geometry(rec: &J, ctx: &J, o: &GeoOpts) -> Option<J> {
+    anno_geometry_sym(rec, ctx, o, None)
+}
+
+/// The geometry of a symbol family in paper mm for a family key and the placed symbol's own words (`ctx.symbolGeom` of the JS).
+pub type SymbolGeom<'a> = &'a dyn Fn(&str, Option<&str>) -> Option<Vec<crate::family_symbol::SymItem>>;
+
+/// `annoGeometry` with the symbol families given: a `symbol` annotation is a `paper` primitive of its family's drawing (MW.748), upright on
+/// the page and turned by its own angle.
+pub fn anno_geometry_sym(rec: &J, ctx: &J, o: &GeoOpts, sym: Option<SymbolGeom>) -> Option<J> {
     let ru = get(rec, "units");
     let own: Option<&str> = ru.and_then(J::as_str).filter(|u| UNITS.contains(u) && *u != o.units);
     let storey = get(rec, "storey");
@@ -1137,6 +1146,37 @@ pub fn anno_geometry(rec: &J, ctx: &J, o: &GeoOpts) -> Option<J> {
             ];
             Some(json!({ "dims": [], "prims": prims, "pick": pick, "value": jnum(v), "text": text, "P": jp(p), "ph": jnum(ph) }))
         }
+        "symbol" => {
+            let family = sval(get(rec, "family"));
+            let words = get(rec, "text").filter(|v| truthy(Some(*v))).map(|v| sval(Some(v)));
+            let base = sym?(&family, words.as_deref())?;
+            let geom = crate::anno_symbols::turn_geometry(&base, nz(get(rec, "rot")) - if t.is_nan() { 0.0 } else { t });
+            let [bx0, by0, bx1, by1] = crate::anno_symbols::geometry_bounds(&geom);
+            let p = pt_num(get(rec, "p"));
+            let at = |x: f64, y: f64| -> P2 { [p[0] + x * ratio, p[1] + y * ratio] };
+            let bx = [at(bx0, by0), at(bx1, by0), at(bx1, by1), at(bx0, by1)];
+            let row = |a: P2, b: P2| json!([jnum(a[0]), jnum(a[1]), jnum(b[0]), jnum(b[1])]);
+            let mut pick: Vec<J> = (0..4).map(|i| row(bx[i], bx[(i + 1) % 4])).collect();
+            pick.push(row(at(bx0, (by0 + by1) / 2.0), at(bx1, (by0 + by1) / 2.0)));
+            pick.push(row(at((bx0 + bx1) / 2.0, by0), at((bx0 + bx1) / 2.0, by1)));
+            for it in geom.iter().filter(|it| it.kind != "text") {
+                for i in 0..it.pts.len().saturating_sub(1) {
+                    pick.push(row(at(it.pts[i][0], it.pts[i][1]), at(it.pts[i + 1][0], it.pts[i + 1][1])));
+                }
+            }
+            let mut signature = p[0] + 3.0 * p[1];
+            for it in &geom {
+                signature += if it.kind == "text" {
+                    it.at[0] + it.at[1] + it.h + it.text.encode_utf16().count() as f64
+                } else {
+                    it.pts.iter().enumerate().fold(0.0, |v, (i, q)| v + (i as f64 + 1.0) * (q[0] + 2.0 * q[1]))
+                };
+            }
+            Some(
+                json!({ "dims": [], "prims": [{ "t": "paper", "at": jp(p), "geom": crate::anno_symbols::geometry_json(&geom) }], "pick": pick,
+                "value": jnum(js::round(signature * 100.0) / 100.0), "box": bx.iter().map(|q| jp(*q)).collect::<Vec<_>>() }),
+            )
+        }
         "mark" => {
             let hook = o.mark?;
             let mut r = rec.clone();
@@ -1234,14 +1274,58 @@ pub fn anno_geometry(rec: &J, ctx: &J, o: &GeoOpts) -> Option<J> {
 }
 
 // ------------------------------------------------------------------------------------------------ the sheet items
-/// plan-annos-items.js `annoItems(prims, P, k, o)` with the project's dimension ends at their default (a tick): the sheet
-/// items of the primitives. `paper` (a symbol or tag head, in paper mm) is `o.paper`'s scale; `paper` primitives are not drawn.
+/// plan-annos-items.js `annoItems(prims, P, k, o)` with the project's dimension ends at their default (a tick) and no paper scale.
 pub fn anno_items(prims: &[J], p: &dyn Fn(P2) -> P2) -> Vec<J> {
+    anno_items_with(prims, p, &ItemOpts::default())
+}
+
+/// What `annoItems` is asked with besides the primitives and the mapping: `o.paper` (P-space units per paper mm: 1 on a sheet) and the
+/// project's dimension ends in force (`activeEnds()` of dim-ends.js).
+pub struct ItemOpts {
+    pub paper: Option<f64>,
+    pub ends: crate::dim_ends::Ends,
+}
+impl Default for ItemOpts {
+    fn default() -> Self {
+        ItemOpts { paper: None, ends: crate::dim_ends::DEFAULT_ENDS }
+    }
+}
+
+/// plan-annos-items.js `annoItems(prims, P, k, o)`: the sheet items of the primitives (paper mm, y up). A `paper` primitive (a symbol or a tag
+/// head) is its geometry in paper mm round a plan point; an angle dimension's `sym` with a `tan` draws the project's end.
+pub fn anno_items_with(prims: &[J], p: &dyn Fn(P2) -> P2, o: &ItemOpts) -> Vec<J> {
     let mut out: Vec<J> = Vec::new();
     for pr in prims {
         let t = s_of(get(pr, "t"));
         let w = if truthy(get(pr, "w")) { num(get(pr, "w")) } else { 0.13 };
         match t {
+            "paper" => {
+                let geom = crate::anno_symbols::geometry_of(get(pr, "geom"));
+                let geom = match o.paper {
+                    Some(k) if k != 0.0 && !k.is_nan() => crate::anno_symbols::scale_geometry(&geom, k),
+                    _ => geom,
+                };
+                out.extend(crate::anno_heads::head_items(&geom, p(pt_num(get(pr, "at"))), [0.0, 1.0], &json!({}), true, ""));
+            }
+            "sym" if truthy(get(pr, "tan")) && o.ends.kind != "tick" => {
+                let tan = pt_num(get(pr, "tan"));
+                let sh = crate::dim_ends::end_shape(
+                    o.ends.kind,
+                    o.ends.size,
+                    p(pt_num(get(pr, "at"))),
+                    tan,
+                    [-tan[1], tan[0]],
+                    1.0,
+                    o.paper.filter(|k| *k != 0.0 && !k.is_nan()).unwrap_or(1.0),
+                );
+                for l in &sh.lines {
+                    out.push(json!({ "t": "line", "pts": [jp(l[0]), jp(l[1])], "w": jnum(w), "g": 0 }));
+                }
+                if !sh.fills.is_empty() {
+                    let polys: Vec<J> = sh.fills.iter().map(|f| J::Array(f.iter().map(|q| jp(*q)).collect())).collect();
+                    out.push(json!({ "t": "fill", "polys": polys, "g": 0 }));
+                }
+            }
             "poly" => {
                 let pts: Vec<J> = arr(get(pr, "pts")).iter().map(|q| jp(p(pt_strict(Some(q))))).collect();
                 let mut m = mk(vec![("t", jstr("line")), ("pts", J::Array(pts)), ("w", jnum(w)), ("g", json!(0))]);
@@ -1265,10 +1349,12 @@ pub fn anno_items(prims: &[J], p: &dyn Fn(P2) -> P2) -> Vec<J> {
                 let c = p(pt_num(get(pr, "at")));
                 let rot = if truthy(get(pr, "rot")) { num(get(pr, "rot")) } else { 0.0 };
                 let (ca, sa) = (rot.cos(), rot.sin());
+                // MW.1687: a tick of the project's size
+                let z = if truthy(get(pr, "tan")) { o.ends.size } else { 1.0 };
                 let mut pts: Vec<P2> = arr(get(pr, "off"))
                     .iter()
                     .map(|d| pt_num(Some(d)))
-                    .map(|[dx, dy]| [c[0] + (dx * ca - dy * sa), c[1] + (dx * sa + dy * ca)])
+                    .map(|[dx, dy]| [c[0] + (dx * ca - dy * sa) * z, c[1] + (dx * sa + dy * ca) * z])
                     .collect();
                 if truthy(get(pr, "closed"))
                     && let Some(f) = pts.first().copied()
@@ -1301,6 +1387,14 @@ pub fn anno_items(prims: &[J], p: &dyn Fn(P2) -> P2) -> Vec<J> {
 }
 /// `annoCurves(g, ratio)`: the primitives as lines in plan mm for the IFC curves.
 pub fn anno_curves(g: &J) -> Vec<Vec<P2>> {
+    anno_curves_at(g, 50.0)
+}
+/// `annoCurves(g, ratio)`: the primitives as lines in plan mm for the IFC curves, the paper-sized marks (a symbol or tag head) at `ratio`.
+pub fn anno_curves_at(g: &J, ratio: f64) -> Vec<Vec<P2>> {
+    anno_curves_with(g, ratio, &crate::dim_ends::DEFAULT_ENDS)
+}
+/// `annoCurves` with the project's dimension ends in force (an angle dimension's arrow or dot is drawn with them).
+pub fn anno_curves_with(g: &J, ratio: f64, ends: &crate::dim_ends::Ends) -> Vec<Vec<P2>> {
     let mut out: Vec<Vec<P2>> = Vec::new();
     for d in arr(get(g, "dims")) {
         let (a, b) = (pt_num(get(d, "a")), pt_num(get(d, "b")));
@@ -1321,7 +1415,16 @@ pub fn anno_curves(g: &J) -> Vec<Vec<P2>> {
         }
     }
     let flat: Vec<J> = arr(get(g, "prims")).iter().filter(|p| !is_str(get(p, "t"), "paper")).cloned().collect();
-    for it in anno_items(&flat, &|q| q) {
+    let flat_opts = ItemOpts { paper: None, ends: ends.clone() };
+    for it in anno_items_with(&flat, &|q| q, &flat_opts) {
+        if is_str(get(&it, "t"), "line") && arr(get(&it, "pts")).len() > 1 {
+            out.push(arr(get(&it, "pts")).iter().map(|q| pt_strict(Some(q))).collect());
+        }
+    }
+    // MW.748: a symbol's (or tag head's) paper drawing in the file, sized for the curves' scale
+    let paper: Vec<J> = arr(get(g, "prims")).iter().filter(|p| is_str(get(p, "t"), "paper")).cloned().collect();
+    let o = ItemOpts { paper: Some(ratio), ends: ends.clone() };
+    for it in anno_items_with(&paper, &|q| q, &o) {
         if is_str(get(&it, "t"), "line") && arr(get(&it, "pts")).len() > 1 {
             out.push(arr(get(&it, "pts")).iter().map(|q| pt_strict(Some(q))).collect());
         }
