@@ -139,7 +139,14 @@ fn check_no_loop_matches_the_javascript() {
     add("D", vec![ins("C"), ins("Missing")]);
     add("S", vec![ins("S")]);
     add("T", vec![ins("U"), ins("U")]);
-    add("U", vec![ins("V"), Entity::from_value(&json!({"type": "insert"})), Entity::from_value(&json!({"type": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 1}))]);
+    add(
+        "U",
+        vec![
+            ins("V"),
+            Entity::from_value(&json!({"type": "insert"})),
+            Entity::from_value(&json!({"type": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 1})),
+        ],
+    );
     add("V", vec![]);
     for c in o["loop"].as_array().unwrap() {
         let n = c["n"].as_str().unwrap();
