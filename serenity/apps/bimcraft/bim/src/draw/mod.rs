@@ -94,4 +94,6 @@ pub mod walls_curve_fit;
 pub mod walls_cut;
 pub mod walls_draw;
 pub mod walls_hold;
+pub mod walls_layerjoin;
+pub mod walls_lod;
 pub mod writer;
