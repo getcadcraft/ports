@@ -20,7 +20,8 @@ fn diff(path: &str, got: &Value, want: &Value, out: &mut Vec<String>) {
     match (got, want) {
         (Value::Number(a), Value::Number(b)) => {
             let (a, b) = (a.as_f64().unwrap_or(f64::NAN), b.as_f64().unwrap_or(f64::NAN));
-            if !((a - b).abs() <= 1e-9 * b.abs().max(1.0)) {
+            if !matches!((a - b).abs().partial_cmp(&(1e-9 * b.abs().max(1.0))), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal))
+            {
                 out.push(format!("{path}: {a} != {b}"));
             }
         }
@@ -66,10 +67,13 @@ fn opt(x: Option<f64>) -> Value {
 fn err_json(e: &Fail) -> Value {
     let mut vars = serde_json::Map::new();
     for (k, v) in &e.vars {
-        vars.insert((*k).to_string(), match v {
-            FailVar::Num(n) => jnum(*n),
-            FailVar::Text(t) => json!(t),
-        });
+        vars.insert(
+            (*k).to_string(),
+            match v {
+                FailVar::Num(n) => jnum(*n),
+                FailVar::Text(t) => json!(t),
+            },
+        );
     }
     json!({ "err": e.code, "vars": Value::Object(vars) })
 }
@@ -78,7 +82,11 @@ fn sew_of(doc: &Doc, id: &str) -> Value {
     let faces = so::faces_of(doc, id).unwrap();
     let fs: Vec<so::SewFace> = faces
         .iter()
-        .map(|i| so::SewFace { item: cc_m3d::nurbs_brep::Item { surface: i.surface().unwrap().clone(), trim: i.trim.clone() }, id: i.id.clone(), open_at: None })
+        .map(|i| so::SewFace {
+            item: cc_m3d::nurbs_brep::Item { surface: i.surface().unwrap().clone(), trim: i.trim.clone() },
+            id: i.id.clone(),
+            open_at: None,
+        })
         .collect();
     let s = so::sew(&fs, &so::SewOpts { tol: 0.05, ..so::SewOpts::default() }).unwrap();
     json!({ "closed": s.closed, "volume": s.volume, "area": s.area, "tris": s.triangles })
@@ -92,7 +100,10 @@ fn law_json(l: &Option<bp::LawInfo>) -> Value {
         m.insert("taper".into(), jnum(t));
     }
     if let Some(p) = &l.points {
-        m.insert("points".into(), Value::Array(p.iter().map(|x| json!({ "t": jnum(x.0), "radius": jnum(x.1), "measured": jnum(x.2) })).collect()));
+        m.insert(
+            "points".into(),
+            Value::Array(p.iter().map(|x| json!({ "t": jnum(x.0), "radius": jnum(x.1), "measured": jnum(x.2) })).collect()),
+        );
     }
     if let Some(w) = l.width {
         m.insert("width".into(), jnum(w));
@@ -177,7 +188,15 @@ fn opts_of(o: &Value) -> bp::FilletOpts {
     x.distance2 = g("distance2");
     x.width = g("width");
     if let Some(p) = o.get("points").and_then(|v| v.as_array()) {
-        x.points = Some(p.iter().map(|q| RadiusPoint { t: q["t"].as_f64().unwrap_or(f64::NAN), radius: q["radius"].as_f64().unwrap_or(f64::NAN), slope: None }).collect());
+        x.points = Some(
+            p.iter()
+                .map(|q| RadiusPoint {
+                    t: q["t"].as_f64().unwrap_or(f64::NAN),
+                    radius: q["radius"].as_f64().unwrap_or(f64::NAN),
+                    slope: None,
+                })
+                .collect(),
+        );
     }
     x
 }
@@ -234,7 +253,11 @@ fn edge_marks_and_chains_match_the_js() {
     let get = |name: &str| o["cases"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap()["r"]["ok"].clone();
     let pts = |v: Option<Vec<[f64; 3]>>| v.map_or(Value::Null, |l| json!(l));
     let em = |a: &str, b: &str, ts: &[f64]| pts(bp::edge_marks(&doc, &sid, a, b, ts, 0.05));
-    check("edgeMarks", &json!([em(&f[1], &f[5], &[0.0, 0.25, 0.5, 1.0]), em(&f[1], &f[1], &[0.0]), em(&f[0], &f[1], &[0.0])]), &get("edgeMarks"));
+    check(
+        "edgeMarks",
+        &json!([em(&f[1], &f[5], &[0.0, 0.25, 0.5, 1.0]), em(&f[1], &f[1], &[0.0]), em(&f[0], &f[1], &[0.0])]),
+        &get("edgeMarks"),
+    );
     let e = |a: usize, b: usize| (f[a].clone(), f[b].clone());
     let cc = |list: &[(String, String)]| {
         let r = bp::chain_check(&doc, &sid, list, 0.05);
@@ -251,7 +274,10 @@ fn edge_marks_and_chains_match_the_js() {
     );
     check(
         "chainMarks",
-        &json!([pts(bp::chain_marks(&doc, &sid, &[e(1, 5), e(1, 3)], &[0.0, 0.3, 0.5, 1.0], 0.05)), pts(bp::chain_marks(&doc, &sid, &[e(1, 5), e(0, 4)], &[0.5], 0.05))]),
+        &json!([
+            pts(bp::chain_marks(&doc, &sid, &[e(1, 5), e(1, 3)], &[0.0, 0.3, 0.5, 1.0], 0.05)),
+            pts(bp::chain_marks(&doc, &sid, &[e(1, 5), e(0, 4)], &[0.5], 0.05))
+        ]),
         &get("chainMarks"),
     );
 }

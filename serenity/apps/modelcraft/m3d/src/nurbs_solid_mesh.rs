@@ -87,7 +87,16 @@ pub struct BooleanOpts {
 }
 impl Default for BooleanOpts {
     fn default() -> Self {
-        BooleanOpts { tol: so::TOL, keep: false, name: String::new(), tangent: Vec::new(), method: None, verify: true, topology: true, edge_tol: None }
+        BooleanOpts {
+            tol: so::TOL,
+            keep: false,
+            name: String::new(),
+            tangent: Vec::new(),
+            method: None,
+            verify: true,
+            topology: true,
+            edge_tol: None,
+        }
     }
 }
 
@@ -193,7 +202,7 @@ impl<K: std::hash::Hash + Eq + Clone, V> OrdMap<K, V> {
 
 fn bbox_of(p: &[f64]) -> (P3, P3, f64) {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for ch in p.chunks_exact(3) {
+    for ch in p.as_chunks::<3>().0.iter() {
         for k in 0..3 {
             lo[k] = js::min(lo[k], ch[k]);
             hi[k] = js::max(hi[k], ch[k]);
@@ -334,7 +343,11 @@ fn sew_faces(items: &[&DocItem]) -> Vec<SewFace> {
     items
         .iter()
         .filter_map(|i| {
-            i.surface().map(|sf| SewFace { item: crate::nurbs_brep::Item { surface: sf.clone(), trim: i.trim.clone() }, id: i.id.clone(), open_at: None })
+            i.surface().map(|sf| SewFace {
+                item: crate::nurbs_brep::Item { surface: sf.clone(), trim: i.trim.clone() },
+                id: i.id.clone(),
+                open_at: None,
+            })
         })
         .collect()
 }
@@ -362,7 +375,11 @@ pub fn boolean(engine: Option<&dyn MeshEngine>, doc: &Doc, a: &str, b: &str, op:
     let method = o.method.as_deref();
     if method != Some("mesh") {
         let bo = BoolOpts { tol, keep: o.keep, name: o.name.clone(), verify: o.verify, edge_tol: o.edge_tol, exact_why: None };
-        let x = if method == Some("surface") { ExactBool::Why { why: "forced_surface".into(), vars: vec![] } } else { so::exact_boolean(doc, a, b, op, &bo)? };
+        let x = if method == Some("surface") {
+            ExactBool::Why { why: "forced_surface".into(), vars: vec![] }
+        } else {
+            so::exact_boolean(doc, a, b, op, &bo)?
+        };
         match x {
             ExactBool::Done { doc, id, report } => return Ok(BoolRes { doc, id, report: BoolReport::Exact(report) }),
             ExactBool::Why { why: w, .. } => why = w,
@@ -434,7 +451,7 @@ fn mesh_result(
     let tv = &out.tri_verts;
     let fid = &out.face_id;
     let nt = tv.len() / 3;
-    let npv = if np == 0 { 0 } else { vp.len() / np };
+    let npv = vp.len().checked_div(np).unwrap_or(0);
     if nt == 0 {
         return Err(Fail::with("nurbs.err.bool_empty", vec![("op", vtext(op))]));
     }
@@ -447,7 +464,8 @@ fn mesh_result(
     }
     let canon_of = |pv: u32| canon.get(pv as usize).copied().unwrap_or(pv);
     let fid_of = |tt: usize| -> u32 { if fid.is_empty() { 0 } else { fid.get(tt).copied().unwrap_or(0) } };
-    let side = |x: f64, x0: f64, lo: f64, hi: f64| -> f64 { if (x - x0).abs() > (hi - lo) / 2.0 { x + js::sign(x0 - x) * (hi - lo) } else { x } };
+    let side =
+        |x: f64, x0: f64, lo: f64, hi: f64| -> f64 { if (x - x0).abs() > (hi - lo) / 2.0 { x + js::sign(x0 - x) * (hi - lo) } else { x } };
     // canonical point -> face -> property vertices
     let mut at: OrdMap<u32, OrdMap<u32, Vec<u32>>> = OrdMap::new();
     for tt in 0..nt {
@@ -583,7 +601,8 @@ fn mesh_result(
         let (ua, ub) = s::domain_u(sf);
         let (va, vb) = s::domain_v(sf);
         let (du, dv) = (ub - ua, vb - va);
-        let uv_of = |tt: usize, j: usize| -> [f64; 2] { refined.get(&tv.get(tt * 3 + j).copied().unwrap_or(0)).copied().unwrap_or([0.0, 0.0]) };
+        let uv_of =
+            |tt: usize, j: usize| -> [f64; 2] { refined.get(&tv.get(tt * 3 + j).copied().unwrap_or(0)).copied().unwrap_or([0.0, 0.0]) };
         let mut signed = 0.0f64;
         let mut dir: HashMap<(u32, u32), (usize, usize)> = HashMap::new();
         for &tt in &list {
@@ -651,7 +670,9 @@ fn mesh_result(
                 while guard < 1_000_000 {
                     guard += 1;
                     if next.get(&cur).is_none_or(|l| l.is_empty()) {
-                        let alt = same_at.get(&cur.0).and_then(|l| l.iter().copied().find(|k| *k != cur && next.get(k).is_some_and(|x| !x.is_empty())));
+                        let alt = same_at
+                            .get(&cur.0)
+                            .and_then(|l| l.iter().copied().find(|k| *k != cur && next.get(k).is_some_and(|x| !x.is_empty())));
                         let Some(alt) = alt else { break };
                         if alt == start {
                             closed = true;
@@ -747,7 +768,8 @@ fn mesh_result(
                 go = None;
             }
             if go.is_some() || !gh.is_empty() {
-                let bad = |e: Fail| Fail::with("nurbs.err.bool_trim", vec![("name", vtext(&nm_of(&src.name, &src.id))), ("why", vtext(e.code))]);
+                let bad =
+                    |e: Fail| Fail::with("nurbs.err.bool_trim", vec![("name", vtext(&nm_of(&src.name, &src.id))), ("why", vtext(e.code))]);
                 if let Some(x) = &go {
                     tr = Some(t::add_loop(sf, None, x, false).map_err(bad)?);
                 }
@@ -782,7 +804,13 @@ fn mesh_result(
     let nm = so::clean_name(&serde_json::json!(if o.name.is_empty() { a_rec.name.as_str() } else { o.name.as_str() }));
     d.items.extend(new_items.iter().cloned());
     let mut list: Vec<SolidRec> = so::solids(&d).to_vec();
-    list.push(SolidRec { id: sid.clone(), name: nm.clone(), faces: new_items.iter().map(|i| i.id.clone()).collect(), brep: None, brep_json: None });
+    list.push(SolidRec {
+        id: sid.clone(),
+        name: nm.clone(),
+        faces: new_items.iter().map(|i| i.id.clone()).collect(),
+        brep: None,
+        brep_json: None,
+    });
     d = so::with_solids(&d, list);
 
     let mut v_engine = 0.0f64;

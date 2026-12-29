@@ -663,14 +663,22 @@ pub(crate) fn sew_faces_of(items: &[&DocItem]) -> Vec<SewFace> {
     items
         .iter()
         .filter_map(|i| {
-            i.surface().map(|sf| SewFace { item: crate::nurbs_brep::Item { surface: sf.clone(), trim: i.trim.clone() }, id: i.id.clone(), open_at: None })
+            i.surface().map(|sf| SewFace {
+                item: crate::nurbs_brep::Item { surface: sf.clone(), trim: i.trim.clone() },
+                id: i.id.clone(),
+                open_at: None,
+            })
         })
         .collect()
 }
 
 fn pos_of(sw: &Sew, vi: u32) -> P3 {
     let i = vi as usize * 3;
-    [sw.positions.get(i).copied().unwrap_or(0.0), sw.positions.get(i + 1).copied().unwrap_or(0.0), sw.positions.get(i + 2).copied().unwrap_or(0.0)]
+    [
+        sw.positions.get(i).copied().unwrap_or(0.0),
+        sw.positions.get(i + 1).copied().unwrap_or(0.0),
+        sw.positions.get(i + 2).copied().unwrap_or(0.0),
+    ]
 }
 
 /// The sewn solid of `solid_id`, refused when it does not close (the opening of `prepare` and `chainPlan`).
@@ -700,7 +708,7 @@ fn max_of(xs: impl Iterator<Item = f64>) -> f64 {
 
 fn bbox_size(p: &[f64]) -> f64 {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for ch in p.chunks_exact(3) {
+    for ch in p.as_chunks::<3>().0.iter() {
         for kk in 0..3 {
             lo[kk] = js::min(lo[kk], ch[kk]);
             hi[kk] = js::max(hi[kk], ch[kk]);
@@ -737,7 +745,10 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
         return fail("nurbs.err.fillet_rho", vec![("rho", txt(&js::num_str(o.rho))), ("min", num(nb::RHO_MIN)), ("max", num(nb::RHO_MAX))]);
     }
     if kind == "tangent" && !(o.weight.is_finite() && o.weight >= nb::WEIGHT_MIN && o.weight <= nb::WEIGHT_MAX) {
-        return fail("nurbs.err.fillet_weight", vec![("weight", txt(&js::num_str(o.weight))), ("min", num(nb::WEIGHT_MIN)), ("max", num(nb::WEIGHT_MAX))]);
+        return fail(
+            "nurbs.err.fillet_weight",
+            vec![("weight", txt(&js::num_str(o.weight))), ("min", num(nb::WEIGHT_MIN)), ("max", num(nb::WEIGHT_MAX))],
+        );
     }
     let chain = o.chain.as_ref();
     let law_given = o.points.is_some() || chain.is_some_and(|c| c.joints.as_ref().is_some_and(|j| !j.is_empty()));
@@ -749,7 +760,9 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
             match nb::norm_points(points, r0, r1, &o.law) {
                 Ok(l) => law_pts = Some(l),
                 Err(e) => {
-                    if e.code == "nurbs.err.fillet_points" && e.vars.iter().any(|(k2, v2)| *k2 == "why" && *v2 == FailVar::Text("zero".into())) {
+                    if e.code == "nurbs.err.fillet_points"
+                        && e.vars.iter().any(|(k2, v2)| *k2 == "why" && *v2 == FailVar::Text("zero".into()))
+                    {
                         zero_err = Some(e);
                     } else {
                         return Err(e);
@@ -789,7 +802,9 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
             _ => return fail("nurbs.err.fillet_face", vec![("id", txt(b)), ("solid", txt(&sol_nm))]),
         };
         let (fa, fb) = (faces[ia], faces[ib]);
-        let (Some(sa), Some(sb)) = (fa.surface(), fb.surface()) else { return fail("nurbs.err.fillet_face", vec![("id", txt(a)), ("solid", txt(&sol_nm))]) };
+        let (Some(sa), Some(sb)) = (fa.surface(), fb.surface()) else {
+            return fail("nurbs.err.fillet_face", vec![("id", txt(a)), ("solid", txt(&sol_nm))]);
+        };
         parts.push(Part {
             ia,
             ib,
@@ -828,7 +843,8 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
         None => parts[0].cl,
     };
     let name_a = parts[0].name_a.clone();
-    let name_b = if chain.is_some() { parts.iter().map(|x| x.name_b.clone()).collect::<Vec<_>>().join(", ") } else { parts[0].name_b.clone() };
+    let name_b =
+        if chain.is_some() { parts.iter().map(|x| x.name_b.clone()).collect::<Vec<_>>().join(", ") } else { parts[0].name_b.clone() };
     let size = bbox_size(&sw.positions);
     let pos = |vi: u32| pos_of(&sw, vi);
 
@@ -1011,7 +1027,12 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
                     vec![("a", txt(&a)), ("b", txt(&b)), ("angle", num(js::round(ang * 100.0) / 100.0)), ("max", num(nb::CHAIN_DEGREES))],
                 );
             }
-            joint_info.push(JointInfo { at: q, t: if kk + 1 == m && closed { 0.0 } else { offs[kk + 1] / l_total }, faces: [a, b], angle: ang });
+            joint_info.push(JointInfo {
+                at: q,
+                t: if kk + 1 == m && closed { 0.0 } else { offs[kk + 1] / l_total },
+                faces: [a, b],
+                angle: ang,
+            });
         }
         if law_given || (r1 - r0).abs() > 1e-12 {
             let mut list: Vec<(f64, f64, bool)> = match &o.points {
@@ -1048,7 +1069,9 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
         let e = cx0.at(s0, None);
         let ends = pts[kk].ends.clone().unwrap_or_default();
         let flat = ends.iter().any(|fi| {
-            faces[*fi].surface().is_some_and(|sf| sf.cvs.iter().all(|row| row.iter().all(|p| dot(sub(*p, pts[kk].p), e.t).abs() <= 1e-7 * size)))
+            faces[*fi]
+                .surface()
+                .is_some_and(|sf| sf.cvs.iter().all(|row| row.iter().all(|p| dot(sub(*p, pts[kk].p), e.t).abs() <= 1e-7 * size)))
         });
         if !flat {
             let nm = match ends.first() {
@@ -1173,7 +1196,9 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
         }
         let st = b.station();
         if kind == "tangent" {
-            let Some(sec) = nb::tangent_section(&st, o.weight, sharp) else { return fail("nurbs.err.fillet_tangent", vec![("name", txt(&nm_ab))]) };
+            let Some(sec) = nb::tangent_section(&st, o.weight, sharp) else {
+                return fail("nurbs.err.fillet_tangent", vec![("name", txt(&nm_ab))]);
+            };
             sharp = Some(sec.sharp);
             if o.weight > sec.max_weight + 1e-9 {
                 weight_held = Some(js::min(weight_held.unwrap_or(f64::INFINITY), sec.max_weight));
@@ -1221,7 +1246,8 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
     let n0 = js::max(4.0, js::min(64.0, ((if uniform { l_total } else { lr }) / js::max(tol * 40.0, r_min)).ceil())) as usize;
     let mut m0 = n0;
     let grid_of = |m: usize| -> Vec<f64> {
-        let mut g: Vec<f64> = (0..=m).map(|i| if uniform { l_total * i as f64 / m as f64 } else { s0 + lr * i as f64 / m as f64 }).collect();
+        let mut g: Vec<f64> =
+            (0..=m).map(|i| if uniform { l_total * i as f64 / m as f64 } else { s0 + lr * i as f64 / m as f64 }).collect();
         let Some(lp) = lp else { return g };
         let sp = js::max(1e-300, lr / m as f64);
         for t2 in &lp.t {
@@ -1275,9 +1301,9 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
                 let x = 1.5 * b.r;
                 let sec = &secs[i];
                 let (d0, d1) = c::domain(sec);
-                let all = [0.1, 0.3, 0.5, 0.7, 0.9].iter().all(|u| {
-                    [0.5, 1.0].iter().all(|f| inside(add(c::point(sec, d0 + (d1 - d0) * u), mul(b.t, sg * x * f))))
-                });
+                let all = [0.1, 0.3, 0.5, 0.7, 0.9]
+                    .iter()
+                    .all(|u| [0.5, 1.0].iter().all(|f| inside(add(c::point(sec, d0 + (d1 - d0) * u), mul(b.t, sg * x * f)))));
                 if all {
                     if end == 1 {
                         into1 = x;
@@ -1289,8 +1315,20 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
         }
         let jt0 = o.joint.is_some_and(|j| j[0]);
         let jt1 = o.joint.is_some_and(|j| j[1]);
-        ext0 = if jt0 { js::min(ext, JOINT_OVERLAP * js::max(tol, 1e-3 * size)) } else if into0 != 0.0 { into0 } else { ext };
-        ext1 = if jt1 { js::min(ext, JOINT_OVERLAP * js::max(tol, 1e-3 * size)) } else if into1 != 0.0 { into1 } else { ext };
+        ext0 = if jt0 {
+            js::min(ext, JOINT_OVERLAP * js::max(tol, 1e-3 * size))
+        } else if into0 != 0.0 {
+            into0
+        } else {
+            ext
+        };
+        ext1 = if jt1 {
+            js::min(ext, JOINT_OVERLAP * js::max(tol, 1e-3 * size))
+        } else if into1 != 0.0 {
+            into1
+        } else {
+            ext
+        };
         let mut tt: Vec<f64> = balls.iter().enumerate().map(|(i, b)| if closed && i == n { 1.0 } else { (b.s - s0) / lr }).collect();
         let mut d0: Option<Vec<[f64; 4]>> = None;
         let mut d1: Option<Vec<[f64; 4]>> = None;
@@ -1434,7 +1472,9 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
     }
     let mut chain_info: Option<ChainInfo> = None;
     if chain.is_some() {
-        let wrap = |x: f64| if closed { ((x % l_total) + l_total) % l_total } else { js::min(l_total - 1e-9 * l_total, js::max(1e-9 * l_total, x)) };
+        let wrap = |x: f64| {
+            if closed { ((x % l_total) + l_total) % l_total } else { js::min(l_total - 1e-9 * l_total, js::max(1e-9 * l_total, x)) }
+        };
         let v_s = |sx: f64| if closed { sx / l_total } else { (sx - s0 + ext0) / (lr + ext0 + ext1) };
         let ds = 0.004 * l_total;
         let mut joints = Vec::new();
@@ -1476,8 +1516,11 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
         let cc = js::max(0.2, dot(w, norm(out)));
         1.4 * reach / cc + 0.1 * js::min(b.d1, b.d2)
     };
-    let deep: Option<(f64, f64)> =
-        if curved_faces { Some((max_of(balls.iter().map(|b| depth_of(b, true))), max_of(balls.iter().map(|b| depth_of(b, false))))) } else { None };
+    let deep: Option<(f64, f64)> = if curved_faces {
+        Some((max_of(balls.iter().map(|b| depth_of(b, true))), max_of(balls.iter().map(|b| depth_of(b, false)))))
+    } else {
+        None
+    };
     let lean_dir = [0.267, 0.535, 0.802];
     let vs = |ka: bool| -> Vec<P3> {
         let mut all: Vec<&BallS> = Vec::new();
@@ -1497,7 +1540,11 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
             .enumerate()
             .map(|(i, b)| {
                 let p = if ka { b.p_a } else { b.p_b };
-                let mut dir = if b.w_a.is_some() { if ka { b.w_a.unwrap_or([0.0; 3]) } else { b.w_b.unwrap_or([0.0; 3]) } } else { norm(sub(p, b.c)) };
+                let mut dir = if b.w_a.is_some() {
+                    if ka { b.w_a.unwrap_or([0.0; 3]) } else { b.w_b.unwrap_or([0.0; 3]) }
+                } else {
+                    norm(sub(p, b.c))
+                };
                 if kind == "chamfer" || into0 != 0.0 || into1 != 0.0 {
                     let lean = 0.02 + 0.09 * dot(balls[0].t, lean_dir).abs();
                     dir = norm(add(dir, mul(norm(sub(p, b.e)), lean)));
@@ -1563,7 +1610,8 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
     };
     let (made_doc, made_id, _) = made;
     let tool_face_id = so::solid(&made_doc, &made_id).and_then(|b| b.faces.first().cloned()).unwrap_or_default();
-    let fsurf = made_doc.items.iter().find(|i| i.id == tool_face_id).and_then(|i| i.surface().cloned()).ok_or_else(|| kf("nurbs.err.no_item"))?;
+    let fsurf =
+        made_doc.items.iter().find(|i| i.id == tool_face_id).and_then(|i| i.surface().cloned()).ok_or_else(|| kf("nurbs.err.no_item"))?;
     let mut tangent_to: Vec<Tangent> = Vec::new();
     let mut seen: Vec<Surface> = Vec::new();
     for pt in &parts {
@@ -1634,16 +1682,16 @@ pub fn prepare(doc: &Doc, solid_id: &str, face_a: &str, face_b: &str, o: &Fillet
 
 // ------------------------------------------------------------------------------------------------ finish, fillet
 
-/// `painted(before, solidId, r)`: the faces a round adds take the body's colour, and its layer unless that layer is off.
-pub fn painted(before: &Doc, solid_id: &str, mut r: FilletOut) -> R<FilletOut> {
+/// The faces a round adds take the body's colour, and its layer unless that layer is off (from its first face that has either).
+pub(crate) fn paint_doc(before: &Doc, solid_id: &str, doc: &mut Doc, id: &str) -> R<()> {
     let faces = so::faces_of(before, solid_id)?;
     let first = faces.iter().find(|f| f.color.is_some() || f.layer.is_some()).copied();
     let (layer, color) = so::look_from(before, first);
     if color.is_none() && layer.is_none() {
-        return Ok(r);
+        return Ok(());
     }
-    let set: Vec<String> = so::solid(&r.doc, &r.id).map(|b| b.faces.clone()).unwrap_or_default();
-    for it in r.doc.items.iter_mut() {
+    let set: Vec<String> = so::solid(doc, id).map(|b| b.faces.clone()).unwrap_or_default();
+    for it in doc.items.iter_mut() {
         if set.contains(&it.id) && it.layer.is_none() && it.color.is_none() {
             if layer.is_some() {
                 it.layer = layer;
@@ -1653,6 +1701,13 @@ pub fn painted(before: &Doc, solid_id: &str, mut r: FilletOut) -> R<FilletOut> {
             }
         }
     }
+    Ok(())
+}
+
+/// `painted(before, solidId, r)`: the faces a round adds take the body's colour, and its layer unless that layer is off.
+pub fn painted(before: &Doc, solid_id: &str, mut r: FilletOut) -> R<FilletOut> {
+    let id = r.id.clone();
+    paint_doc(before, solid_id, &mut r.doc, &id)?;
     Ok(r)
 }
 
@@ -1947,7 +2002,16 @@ pub fn chain_plan(doc: &Doc, solid_id: &str, edges: &[(String, String)], tol: f6
         order.push(if forward {
             RunEdge { a: x.a.clone(), b: x.b.clone(), from: x.v0, to: x.v1, length: x.len, pts: x.pts.clone(), ia: x.ia, ib: x.ib }
         } else {
-            RunEdge { a: x.b.clone(), b: x.a.clone(), from: x.v1, to: x.v0, length: x.len, pts: x.pts.iter().rev().copied().collect(), ia: x.ib, ib: x.ia }
+            RunEdge {
+                a: x.b.clone(),
+                b: x.a.clone(),
+                from: x.v1,
+                to: x.v0,
+                length: x.len,
+                pts: x.pts.iter().rev().copied().collect(),
+                ia: x.ib,
+                ib: x.ia,
+            }
         });
         vtx = order[order.len() - 1].to;
         let next = at.iter().find(|e| e.0 == vtx).and_then(|e| e.1.iter().find(|q| q.0 != i).map(|q| q.0));
