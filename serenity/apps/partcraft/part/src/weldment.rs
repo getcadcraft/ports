@@ -42,6 +42,12 @@ pub fn weld_defaults_member() -> Value {
     ])
 }
 
+/// `cornerKey` on the two lines' names (`sketch:line`).
+pub fn corner_key_names(a: &str, b: &str) -> String {
+    let mut k = [a.to_string(), b.to_string()];
+    k.sort_by(|x, y| js::cmp16(x, y));
+    k.join("|")
+}
 /// A corner's name: the two sketch lines that meet there, in sorted order.
 pub fn corner_key(a: &Value, b: &Value) -> String {
     let mut k = [seg_name(a), seg_name(b)];
