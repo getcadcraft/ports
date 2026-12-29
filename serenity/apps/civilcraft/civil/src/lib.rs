@@ -47,6 +47,7 @@ pub mod extra_surfaces;
 pub mod feature_groups;
 pub mod feature_templates;
 pub mod featureline;
+pub mod featureline_pi;
 pub mod geo;
 pub mod geotech;
 pub mod gis_analysis;
