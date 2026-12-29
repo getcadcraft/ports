@@ -290,10 +290,10 @@ pub fn least_steel(dir: &str, bar: &str, s: f64, h: f64) -> Option<Value> {
     ))
 }
 fn r1f(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
+    crate::js::round(v * 10.0) / 10.0
 }
 fn r2f(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
+    crate::js::round(v * 100.0) / 100.0
 }
 fn corner_settlement(b: f64, l: f64, q: f64, e: f64, nu: f64) -> f64 {
     let m = l.max(b) / l.min(b);
@@ -795,7 +795,7 @@ fn punching(k: &Value, n: usize, pq: &dyn Fn(f64, f64) -> f64, l: f64, b: f64, d
         vu,
         0.75 * vc,
         "MPa",
-        json!({ "n": n, "where": where_, "Vu": r1f(vu_k), "vu": r2f(vu), "phivc": r2f(0.75 * vc), "bo": (bo * 1000.0).round(), "d": d_avg.round() }),
+        json!({ "n": n, "where": where_, "Vu": r1f(vu_k), "vu": r2f(vu), "phivc": r2f(0.75 * vc), "bo": crate::js::round(bo * 1000.0), "d": crate::js::round(d_avg) }),
         json!({}),
     )]
 }
@@ -934,7 +934,7 @@ pub fn check_footing(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&
         ));
     }
     if partial {
-        checks.push(note("liftoff", "ACI 318-19 13.2.6.1", json!({ "pct": (100.0 * (1.0 - contact_share(&field))).round() })));
+        checks.push(note("liftoff", "ACI 318-19 13.2.6.1", json!({ "pct": crate::js::round(100.0 * (1.0 - contact_share(&field))) })));
     }
     if field_ok && n > 0.0 {
         if sg("Es") > 0.0 {
@@ -1044,13 +1044,13 @@ pub fn check_footing(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&
             checks.push(json!({
                 "id": format!("flexure-{axis}"), "clause": "ACI 318-19 13.3.3, 22.3", "status": "fail", "unit": "mm²/m",
                 "demand": f64::INFINITY, "capacity": as_prov, "ratio": f64::INFINITY,
-                "vars": { "dir": axis, "Mu": r1f(sc_m.abs() / (width / 1000.0)), "d": d.round(), "reason": "depth" }
+                "vars": { "dir": axis, "Mu": r1f(sc_m.abs() / (width / 1000.0)), "d": crate::js::round(d), "reason": "depth" }
             }));
         } else {
             let req = as_req.as_f64().unwrap_or(0.0);
             checks.push(mk(
                 &format!("flexure-{axis}"), "ACI 318-19 13.3.3, 22.3", req.max(as_min), as_prov, "mm²/m",
-                json!({ "dir": axis, "bar": name, "s": s_bar, "req": req.round(), "min": as_min.round(), "prov": as_prov.round(), "Mu": r1f(sc_m.abs() / (width / 1000.0)), "at": r2f(sc_at) }),
+                json!({ "dir": axis, "bar": name, "s": s_bar, "req": crate::js::round(req), "min": crate::js::round(as_min), "prov": crate::js::round(as_prov), "Mu": r1f(sc_m.abs() / (width / 1000.0)), "at": r2f(sc_at) }),
                 json!({}),
             ));
             // one-way shear at d from every column face
@@ -1085,7 +1085,7 @@ pub fn check_footing(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&
                     v_max,
                     0.75 * vc / 1000.0,
                     "kN",
-                    json!({ "dir": axis, "Vu": r1f(v_max), "phiVc": r1f(0.75 * vc / 1000.0), "d": d.round() }),
+                    json!({ "dir": axis, "Vu": r1f(v_max), "phiVc": r1f(0.75 * vc / 1000.0), "d": crate::js::round(d) }),
                     json!({}),
                 ));
             }
@@ -1106,7 +1106,7 @@ pub fn check_footing(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&
                     need,
                     avail,
                     "mm",
-                    json!({ "dir": axis, "ld": need.round(), "avail": avail.round(), "by": "straight" }),
+                    json!({ "dir": axis, "ld": crate::js::round(need), "avail": crate::js::round(avail), "by": "straight" }),
                     json!({}),
                 ));
             } else if f.mat.hooks && avail >= ldh {
@@ -1116,20 +1116,20 @@ pub fn check_footing(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&
                     ldh,
                     avail,
                     "mm",
-                    json!({ "dir": axis, "ld": ldh.round(), "avail": avail.round(), "by": "hook" }),
+                    json!({ "dir": axis, "ld": crate::js::round(ldh), "avail": crate::js::round(avail), "by": "hook" }),
                     json!({}),
                 ));
             } else {
                 checks.push(mk(
                     &format!("development-{axis}"), "ACI 318-19 25.4.2.3", need, avail, "mm",
-                    json!({ "dir": axis, "ld": need.round(), "avail": avail.round(), "by": if f.mat.hooks { "hook-too" } else { "straight" }, "asRatio": r2f(as_ratio) }),
+                    json!({ "dir": axis, "ld": crate::js::round(need), "avail": crate::js::round(avail), "by": if f.mat.hooks { "hook-too" } else { "straight" }, "asRatio": r2f(as_ratio) }),
                     json!({}),
                 ));
             }
         }
     }
     let above = hh - c - bx.db - by.db;
-    checks.push(mk("depth", "ACI 318-19 13.3.1.2", 150.0, above, "mm", json!({ "above": above.round() }), json!({})));
+    checks.push(mk("depth", "ACI 318-19 13.3.1.2", 150.0, above, "mm", json!({ "above": crate::js::round(above) }), json!({})));
     for (i, k) in cols.iter().enumerate() {
         let kv = json!({ "x": k.0, "y": k.1, "cx": k.2, "cy": k.3, "P": k.4, "Mx": k.5, "My": k.6 });
         checks.extend(punching(&kv, i + 1, &|x, y| pressure_at(&fu, x, y), l, b, d_avg, fcr, lam));
@@ -1221,7 +1221,7 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
         ));
     }
     if partial {
-        checks.push(note("liftoff", "ACI 318-19 13.2.6.1", json!({ "pct": (100.0 * (1.0 - contact_share(&field))).round() })));
+        checks.push(note("liftoff", "ACI 318-19 13.2.6.1", json!({ "pct": crate::js::round(100.0 * (1.0 - contact_share(&field))) })));
     }
     if field_ok && n > 0.0 {
         if sg("Es") > 0.0 {
@@ -1334,7 +1334,7 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
         checks.push(json!({
             "id": "flexure-y", "clause": fx, "status": "fail", "unit": "mm²/m", "demand": f64::INFINITY,
             "capacity": as_prov, "ratio": f64::INFINITY,
-            "vars": { "dir": "y", "Mu": to_fixed(r1f(mu), 1), "d": d_y.round(), "reason": "depth", "wall": wall_word }
+            "vars": { "dir": "y", "Mu": to_fixed(r1f(mu), 1), "d": crate::js::round(d_y), "reason": "depth", "wall": wall_word }
         }));
     } else {
         let req = as_req.as_f64().unwrap_or(0.0);
@@ -1345,8 +1345,8 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
             as_prov,
             "mm²/m",
             json!({
-                "dir": "y", "bar": f.mat.bar_y.as_str(), "s": f.mat.s_y, "req": req.round(), "min": as_min.round(),
-                "prov": as_prov.round(), "Mu": to_fixed(r1f(mu), 1), "at": r2f(gov.0 * s / 1000.0 + yw / 1000.0), "wall": wall_word
+                "dir": "y", "bar": f.mat.bar_y.as_str(), "s": f.mat.s_y, "req": crate::js::round(req), "min": crate::js::round(as_min),
+                "prov": crate::js::round(as_prov), "Mu": to_fixed(r1f(mu), 1), "at": r2f(gov.0 * s / 1000.0 + yw / 1000.0), "wall": wall_word
             }),
             json!({}),
         ));
@@ -1364,7 +1364,7 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
         vu,
         0.75 * vc / 1000.0,
         "kN/m",
-        json!({ "dir": "y", "Vu": r1f(vu), "phiVc": r1f(0.75 * vc / 1000.0), "d": d_y.round(), "wall": wall_word }),
+        json!({ "dir": "y", "Vu": r1f(vu), "phiVc": r1f(0.75 * vc / 1000.0), "d": crate::js::round(d_y), "wall": wall_word }),
         json!({}),
     ));
     // the bars along the wall: least shrinkage and temperature steel
@@ -1375,7 +1375,7 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
         as_min,
         as_along,
         "mm²/m",
-        json!({ "bar": f.mat.bar_x.as_str(), "s": f.mat.s_x, "min": as_min.round(), "prov": as_along.round() }),
+        json!({ "bar": f.mat.bar_x.as_str(), "s": f.mat.s_x, "min": crate::js::round(as_min), "prov": crate::js::round(as_along) }),
         json!({}),
     ));
     // development of the cross bars past the moment section, on the shorter overhang
@@ -1395,7 +1395,7 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
             ld,
             avail,
             "mm",
-            json!({ "dir": "y", "ld": ld.round(), "avail": avail.round(), "by": "straight" }),
+            json!({ "dir": "y", "ld": crate::js::round(ld), "avail": crate::js::round(avail), "by": "straight" }),
             json!({}),
         ));
     } else if f.mat.hooks && avail >= ldh {
@@ -1405,7 +1405,7 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
             ldh,
             avail,
             "mm",
-            json!({ "dir": "y", "ld": ldh.round(), "avail": avail.round(), "by": "hook" }),
+            json!({ "dir": "y", "ld": crate::js::round(ldh), "avail": crate::js::round(avail), "by": "hook" }),
             json!({}),
         ));
     } else {
@@ -1416,14 +1416,14 @@ pub fn check_wall_footing(f: &crate::rebar::Footing, load: &Value, soil_in: Opti
             avail,
             "mm",
             json!({
-                "dir": "y", "ld": ld.round(), "avail": avail.round(), "by": if f.mat.hooks { "hook-too" } else { "straight" },
+                "dir": "y", "ld": crate::js::round(ld), "avail": crate::js::round(avail), "by": if f.mat.hooks { "hook-too" } else { "straight" },
                 "asRatio": r2f(as_ratio)
             }),
             json!({}),
         ));
     }
     let above = hh - c - bx.db - by.db;
-    checks.push(mk("depth", "ACI 318-19 13.3.1.2", 150.0, above, "mm", json!({ "above": above.round() }), json!({})));
+    checks.push(mk("depth", "ACI 318-19 13.3.1.2", 150.0, above, "mm", json!({ "above": crate::js::round(above) }), json!({})));
     checks.push(note("punching", "ACI 318-19 22.6", json!({ "n": 1, "why": "wall" })));
     json!({ "checks": checks, "pressure": if field_ok { field } else { Value::Null }, "strength": fu, "info": info, "soil": soil })
 }
@@ -1823,8 +1823,8 @@ pub fn flexible_mat(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&V
                     as_prov,
                     "mm²/m",
                     json!({
-                        "dir": axis, "bar": name, "s": s_bar, "req": req.round(), "min": as_min.round(),
-                        "prov": as_prov.round(), "Mu": r1f(pos)
+                        "dir": axis, "bar": name, "s": s_bar, "req": crate::js::round(req), "min": crate::js::round(as_min),
+                        "prov": crate::js::round(as_prov), "Mu": r1f(pos)
                     }),
                     json!({}),
                 ));
@@ -1853,7 +1853,7 @@ pub fn flexible_mat(f: &crate::rebar::Footing, loads: &Value, soil_in: Option<&V
             qv,
             vcap,
             "kN/m",
-            json!({ "Vu": r1f(qv), "phiVc": r1f(vcap), "d": d_avg.round() }),
+            json!({ "Vu": r1f(qv), "phiVc": r1f(vcap), "d": crate::js::round(d_avg) }),
             json!({}),
         ));
         // punching: the strength pressure is the springs' own
@@ -2158,5 +2158,17 @@ mod tests {
             let got = flexible_mat(&f, &c["loads"], Some(&c["soil"]), Some(&c["opts"]));
             close(&got, &c["out"], 1e-6, 1e-4, &format!("flexible_mat/{}", c["name"]));
         }
+    }
+
+    /// `Math.round` takes a half toward +infinity, not away from zero: a Node run of `r1` and `r2` of foundation.js (`const r1 = (v) => Math.round(v * 10) / 10`)
+    /// on -0.05, -0.25, 0.05, -1.25 and -0.005, -2.675, 0.005 gives -0, -0.2, 0.1, -1.2 and -0, -2.67, 0.01.
+    #[test]
+    fn rounds_as_math_round() {
+        let a = [r1f(-0.05), r1f(-0.25), r1f(0.05), r1f(-1.25), r2f(-0.005), r2f(-2.675), r2f(0.005)];
+        let want = [-0.0, -0.2, 0.1, -1.2, -0.0, -2.67, 0.01];
+        for (g, w) in a.iter().zip(want) {
+            assert!((g - w).abs() < 1e-9, "{g} vs {w}");
+        }
+        assert!(a[0] == 0.0 && a[0].is_sign_negative() && a[4].is_sign_negative());
     }
 }
