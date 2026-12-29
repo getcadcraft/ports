@@ -83,6 +83,8 @@ pub mod text;
 pub mod vault_facts;
 pub mod viewstate;
 pub mod vports;
+pub mod vstyle_cmd;
+pub mod vstyle_view;
 pub mod xlink_file;
 pub mod xmlnode;
 pub mod xref_inplace;
