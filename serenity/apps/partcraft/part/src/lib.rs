@@ -299,6 +299,7 @@ pub mod swmacro_rows;
 pub mod taper_mesh;
 pub mod text_font;
 pub mod thin_region;
+pub mod thermal;
 pub mod threads;
 pub mod threads_inch;
 pub mod tool_sweep;
