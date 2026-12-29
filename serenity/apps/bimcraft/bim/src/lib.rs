@@ -260,6 +260,7 @@ pub mod family_thin;
 pub mod family_tables;
 pub mod draw_advice;
 pub mod ground_followers;
+pub mod res_seat;
 pub mod res_terrain_brush;
 pub mod res_terrain_cut;
 pub mod res_terrain_shape;
