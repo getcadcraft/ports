@@ -6,6 +6,10 @@
   "bom.total": "Total",
   "bom.varies": "varies",
   "bom.zone.stem": "Zone {n}",
+  "cmd3d.volume.curve": {
+    "one": "{v} cubic drawing unit, from the true curves",
+    "other": "{v} cubic drawing units, from the true curves"
+  },
   "gradient.name.curved": "Curved",
   "gradient.name.cylinder": "Cylindrical",
   "gradient.name.hemispherical": "Hemispherical",

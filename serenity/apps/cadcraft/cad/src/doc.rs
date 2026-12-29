@@ -436,11 +436,6 @@ pub enum Op {
         before: Option<std::sync::Arc<str>>,
         after: Option<std::sync::Arc<str>>,
     },
-    /// `setSolids`: the kept solids, surfaces and meshes of model space (acis-cad.js), replaced as a whole
-    Solids {
-        before: Vec<Value>,
-        after: Vec<Value>,
-    },
     /// `setParametric`: the constraints and the parameter table, replaced together
     Parametric {
         before: (std::sync::Arc<Vec<crate::constraint::Con>>, Value),
@@ -504,6 +499,9 @@ pub struct Step {
     pub ops: Vec<Op>,
     /// a step Undo does not pass, with the note it gives (`step.wall`: a linked drawing edited in place and written)
     pub wall: Option<String>,
+    /// `setSolids` in this step: the kept solids before the first call and after the last (carried beside the ops, not as one:
+    /// the live-session code matches every [`Op`])
+    pub solids: Option<(Vec<Value>, Vec<Value>)>,
 }
 
 /// What doc.js emits to its listeners.
@@ -1086,7 +1084,7 @@ impl Doc {
         if self.pending.is_some() {
             return f(self);
         }
-        self.pending = Some(Step { label: label.into(), ops: Vec::new(), wall: None });
+        self.pending = Some(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None });
         let mut result = f(self);
         if result.is_ok()
             && let Err(e) = self.view_label_hook()
@@ -1128,8 +1126,8 @@ impl Doc {
                 match h(self, &before) {
                     Err(e) => result = Err(e),
                     Ok(Some(msg)) => {
-                        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None });
-                        self.rollback(&step.ops);
+                        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None });
+                        self.rollback_step(&step);
                         self.note(&msg);
                         return result;
                     }
@@ -1152,14 +1150,14 @@ impl Doc {
         {
             result = Err(e);
         }
-        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None });
+        let step = self.pending.take().unwrap_or(Step { label: label.into(), ops: Vec::new(), wall: None, solids: None });
         match result {
             Err(e) => {
-                self.rollback(&step.ops);
+                self.rollback_step(&step);
                 Err(e)
             }
             Ok(r) => {
-                if !step.ops.is_empty() {
+                if !step.ops.is_empty() || step.solids.is_some() {
                     self.undo_stack.push(step);
                     self.trim_undo();
                     self.redo_stack.clear();
@@ -1513,7 +1511,12 @@ impl Doc {
     pub fn set_solids(&mut self, list: Vec<Value>) -> Result<(), DocError> {
         self.must_be_in_change()?;
         let before = core::mem::replace(&mut self.solids, list.clone());
-        self.push(Op::Solids { before, after: list })
+        let p = self.pending.as_mut().ok_or(DocError::NotInChange)?;
+        match &mut p.solids {
+            Some((_, after)) => *after = list,
+            None => p.solids = Some((before, list)),
+        }
+        Ok(())
     }
     /// `setParametric({ constraints, params })` inside a change: one undo step with the geometry.
     pub fn set_parametric(&mut self, constraints: Vec<crate::constraint::Con>, params: Value) -> Result<(), DocError> {
@@ -1587,7 +1590,6 @@ impl Doc {
                 }
             }
             Op::Views { before, after } => self.views = if forward { after.clone() } else { before.clone() },
-            Op::Solids { before, after } => self.solids = if forward { after.clone() } else { before.clone() },
             Op::M3d { before, after } => {
                 self.m3d = if forward { after.clone() } else { before.clone() };
             }
@@ -1624,6 +1626,13 @@ impl Doc {
                     }
                 }
             }
+        }
+    }
+    /// [`Doc::rollback`] of a whole step: its ops, then the kept solids it replaced.
+    fn rollback_step(&mut self, step: &Step) {
+        self.rollback(&step.ops);
+        if let Some((before, _)) = &step.solids {
+            self.solids = before.clone();
         }
     }
     fn rollback(&mut self, ops: &[Op]) {
@@ -1678,6 +1687,11 @@ impl Doc {
         // appended to the first, not collected anew: a script folds step after step into one
         let rest = self.undo_stack.split_off(at.saturating_add(1));
         if let Some(first) = self.undo_stack.last_mut() {
+            for s in &rest {
+                if let Some((b, a)) = &s.solids {
+                    first.solids = Some((first.solids.take().map_or_else(|| b.clone(), |x| x.0), a.clone()));
+                }
+            }
             first.ops.extend(rest.into_iter().flat_map(|s| s.ops));
             first.label = label.into();
         }
@@ -1715,6 +1729,9 @@ impl Doc {
         for op in step.ops.iter_mut().rev() {
             self.apply_moving(op, false);
         }
+        if let Some((before, _)) = &step.solids {
+            self.solids = before.clone();
+        }
         let label = step.label.clone();
         self.redo_stack.push(step);
         self.after_history();
@@ -1724,6 +1741,9 @@ impl Doc {
         let mut step = self.redo_stack.pop()?;
         for op in &mut step.ops {
             self.apply_moving(op, true);
+        }
+        if let Some((_, after)) = &step.solids {
+            self.solids = after.clone();
         }
         let label = step.label.clone();
         self.undo_stack.push(step);
