@@ -90,30 +90,89 @@ fn as_text(v: Option<&J>) -> String {
 
 fn fold_char(c: char) -> char {
     match c {
-        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
-        'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
-        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'ĭ' | 'į' | 'ı' => 'i',
-        'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
-        'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ŭ' | 'ů' | 'ű' => 'u',
-        'ý' | 'ÿ' => 'y',
-        'ñ' | 'ń' | 'ň' => 'n',
-        'ç' | 'ć' | 'č' => 'c',
-        'š' | 'ś' | 'ş' => 's',
+        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' | 'ǎ' | 'ȧ' => 'a',
+        'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' | 'ẽ' => 'e',
+        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'ĭ' | 'į' | 'ĩ' | 'ǐ' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ō' | 'ŏ' | 'ő' | 'ǒ' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ũ' | 'ų' | 'ǔ' => 'u',
+        'ý' | 'ÿ' | 'ŷ' => 'y',
+        'ñ' | 'ń' | 'ň' | 'ņ' => 'n',
+        'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => 'c',
+        'š' | 'ś' | 'ş' | 'ŝ' | 'ș' => 's',
         'ž' | 'ź' | 'ż' => 'z',
-        'ť' | 'ţ' => 't',
-        'ď' | 'đ' => 'd',
-        'ř' => 'r',
-        'ł' => 'l',
-        'æ' => 'a',
-        'œ' => 'o',
-        'ß' => 's',
+        'ť' | 'ţ' | 'ț' => 't',
+        'ď' => 'd',
+        'ř' | 'ŕ' | 'ŗ' => 'r',
+        'ğ' | 'ĝ' | 'ġ' | 'ģ' => 'g',
+        'ĥ' => 'h',
+        'ĵ' => 'j',
+        'ķ' => 'k',
+        'ĺ' | 'ļ' | 'ľ' => 'l',
+        'ŵ' => 'w',
         _ => c,
     }
 }
 
-/// `norm(s)`: lowercase, accents folded, anything not a–z/0–9 becomes a space, trimmed.
+/// The compatibility decomposition (NFKD) of the characters that decompose into letters or digits of a-z, 0-9: the
+/// ligatures, the fullwidth forms, the super- and subscript digits, the Roman numerals and the vulgar fractions.
+fn compat(c: char) -> Option<String> {
+    let u = c as u32;
+    Some(match c {
+        'ﬀ' => "ff".into(),
+        'ﬁ' => "fi".into(),
+        'ﬂ' => "fl".into(),
+        'ﬃ' => "ffi".into(),
+        'ﬄ' => "ffl".into(),
+        'ﬅ' | 'ﬆ' => "st".into(),
+        'ª' => "a".into(),
+        'º' => "o".into(),
+        '¹' => "1".into(),
+        '²' => "2".into(),
+        '³' => "3".into(),
+        '¼' => "1 4".into(),
+        '½' => "1 2".into(),
+        '¾' => "3 4".into(),
+        'ǆ' | 'ǅ' => "dz".into(),
+        'ǉ' | 'ǈ' => "lj".into(),
+        'ǌ' | 'ǋ' => "nj".into(),
+        'ĳ' => "ij".into(),
+        'ŉ' => " n".into(),
+        'ſ' => "s".into(),
+        '⁰' => "0".into(),
+        '⁴'..='⁹' => char::from_u32(u - 0x2074 + '4' as u32)?.to_string(),
+        '₀'..='₉' => char::from_u32(u - 0x2080 + '0' as u32)?.to_string(),
+        '①'..='⑨' => char::from_u32(u - 0x2460 + '1' as u32)?.to_string(),
+        '\u{ff01}'..='\u{ff5e}' => {
+            let a = char::from_u32(u - 0xff01 + 0x21)?;
+            a.to_lowercase().to_string()
+        }
+        'ⅰ'..='ⅿ' | 'Ⅰ'..='Ⅿ' => {
+            const R: [&str; 12] = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
+            let k = if u >= 0x2170 { u - 0x2170 } else { u - 0x2160 };
+            match k {
+                0..=11 => R[k as usize].to_string(),
+                12 => "l".into(),
+                13 => "c".into(),
+                14 => "d".into(),
+                _ => "m".into(),
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// `norm(s)`: lowercase, accents folded (NFKD, combining marks dropped), anything not a-z/0-9 becomes a space, trimmed.
 pub fn norm(s: &str) -> String {
-    let low: String = s.chars().flat_map(|c| c.to_lowercase()).map(fold_char).collect();
+    let mut low = String::new();
+    for c in s.chars().flat_map(|c| c.to_lowercase()) {
+        if ('\u{0300}'..='\u{036f}').contains(&c) {
+            continue;
+        }
+        match compat(c) {
+            Some(e) => low.push_str(&e),
+            None => low.push(fold_char(c)),
+        }
+    }
     let mut out = String::new();
     let mut sep = false;
     for c in low.chars() {

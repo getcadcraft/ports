@@ -396,7 +396,7 @@ pub fn pipe_size(mat: &str, cls: &str, size: &str, reg: Option<&SpecRegistry>) -
 /// US rule (ASME B16.9 long radius for steel, one OD for the rest).
 pub fn bend_radius(p: &MepSize, reg: Option<&SpecRegistry>) -> f64 {
     if let Some(id) = &p.spec {
-        return reg.map(|r| r.spec_bend_radius(id, p.od)).unwrap_or(1.5 * p.od);
+        return reg.map(|r| r.spec_bend_radius_of(id, &p.size, p.od)).unwrap_or(1.5 * p.od);
     }
     if p.metric {
         return p.od;

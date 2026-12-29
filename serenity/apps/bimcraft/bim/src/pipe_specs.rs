@@ -116,7 +116,35 @@ pub struct PipeSize {
     pub id: f64,
     pub pn: String,
     pub weight: Option<f64>,
+    /// the fittings table (0.15): the 90 degree elbow's centre-to-end and the equal tee's centre-to-end on the run and on the branch
+    pub e90: Option<f64>,
+    pub tee_run: Option<f64>,
+    pub tee_branch: Option<f64>,
 }
+
+/// The keys of a size row's fittings table, in the order they are written.
+pub const FIT_KEYS: [&str; 3] = ["e90", "teeRun", "teeBranch"];
+impl PipeSize {
+    /// The fittings cell for a key of [`FIT_KEYS`].
+    pub fn fit(&self, k: &str) -> Option<f64> {
+        match k {
+            "e90" => self.e90,
+            "teeRun" => self.tee_run,
+            "teeBranch" => self.tee_branch,
+            _ => None,
+        }
+    }
+}
+/// One size pair of the fittings table: the reducer's length and the reducing tee's centre-to-ends, from the larger size to the smaller.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PipePair {
+    pub from: String,
+    pub to: String,
+    pub length: Option<f64>,
+    pub run: Option<f64>,
+    pub branch: Option<f64>,
+}
+pub const LIMIT_PAIRS: usize = 240;
 
 fn clean_size(raw: &J, i: usize) -> Result<PipeSize, SpecError> {
     let Some(o) = raw.as_object() else {
@@ -144,7 +172,26 @@ fn clean_size(raw: &J, i: usize) -> Result<PipeSize, SpecError> {
     }
     let dn = num_or(o.get("dn"), f64::NAN);
     let weight = num_or(o.get("weight"), f64::NAN);
+    let mut fit: [Option<f64>; 3] = [None; 3];
+    for (j, k) in FIT_KEYS.iter().enumerate() {
+        let v = o.get(*k);
+        if matches!(v, None | Some(J::Null)) || matches!(v, Some(J::String(t)) if t.is_empty()) {
+            continue;
+        }
+        let n = num_or(v, f64::NAN);
+        if n.is_nan() && matches!(v, Some(J::Number(_))) {
+            continue;
+        }
+        let low = if *k == "e90" { od / 2.0 } else { 0.0 };
+        if !(n > low && n <= 20000.0) {
+            return Err(err("mep.spec.err.fit", &[("row", (i + 1).to_string()), ("size", name.clone())]));
+        }
+        fit[j] = Some(r4(n));
+    }
     Ok(PipeSize {
+        e90: fit[0],
+        tee_run: fit[1],
+        tee_branch: fit[2],
         name,
         dn: if dn > 0.0 && dn <= 5000.0 { Some(r4(dn)) } else { None },
         od: r4(od),
@@ -186,6 +233,96 @@ pub struct PipeSpec {
     pub builtin: String,
     pub template: bool,
     pub sizes: Vec<PipeSize>,
+    /// the fittings table's size pairs (empty when the spec has none)
+    pub pairs: Vec<PipePair>,
+}
+
+/// The size pairs: reducer length and reducing-tee centre-to-ends from a larger size to a smaller one.
+fn clean_pairs(rows: &[J], sizes: &[PipeSize]) -> Result<Vec<PipePair>, SpecError> {
+    let mut out: Vec<PipePair> = Vec::new();
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for (i, raw) in rows.iter().enumerate() {
+        let row = (i + 1).to_string();
+        let empty = Map::new();
+        let o = match raw {
+            J::Object(o) => o,
+            J::Array(_) => &empty,
+            _ => return Err(err("mep.spec.err.pair", &[("row", row)])),
+        };
+        let (mut from, mut to) = (spec_text(o.get("from"), LIMIT_SIZE), spec_text(o.get("to"), LIMIT_SIZE));
+        let find = |n: &str| sizes.iter().rev().find(|x| x.name == n);
+        let (Some(a), Some(b)) = (find(&from), find(&to)) else {
+            return Err(err("mep.spec.err.pairsize", &[("row", row), ("from", from), ("to", to)]));
+        };
+        if from == to {
+            return Err(err("mep.spec.err.pairsize", &[("row", row), ("from", from), ("to", to)]));
+        }
+        if b.od > a.od {
+            std::mem::swap(&mut from, &mut to);
+        }
+        let mut p = PipePair { from: from.clone(), to: to.clone(), length: None, run: None, branch: None };
+        for (k, slot) in [("length", 0), ("run", 1), ("branch", 2)] {
+            let v = o.get(k);
+            if matches!(v, None | Some(J::Null)) || matches!(v, Some(J::String(t)) if t.is_empty()) {
+                continue;
+            }
+            let n = num_or(v, f64::NAN);
+            if !(n > 0.0 && n <= 20000.0) {
+                return Err(err("mep.spec.err.pair", &[("row", row)]));
+            }
+            match slot {
+                0 => p.length = Some(r4(n)),
+                1 => p.run = Some(r4(n)),
+                _ => p.branch = Some(r4(n)),
+            }
+        }
+        if seen.iter().any(|(f, t)| *f == from && *t == to) {
+            return Err(err("mep.spec.err.pairdup", &[("row", row), ("from", from), ("to", to)]));
+        }
+        seen.push((from, to));
+        if p.length.is_some() || p.run.is_some() || p.branch.is_some() {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+
+/// `hasFittings(spec)`: whether the spec has a fittings table at all (a spec without one marks nothing and draws as before).
+pub fn has_fittings(spec: &PipeSpec) -> bool {
+    !spec.pairs.is_empty() || spec.sizes.iter().any(|s| FIT_KEYS.iter().any(|k| s.fit(k).is_some()))
+}
+fn size_of<'a>(spec: &'a PipeSpec, name: &str) -> Option<&'a PipeSize> {
+    spec.sizes.iter().find(|s| s.name == name)
+}
+fn pair_of<'a>(spec: &'a PipeSpec, a: &str, b: &str) -> Option<&'a PipePair> {
+    spec.pairs.iter().find(|p| (p.from == a && p.to == b) || (p.from == b && p.to == a))
+}
+/// `specElbow(spec, size)`: the 90 degree elbow's centre-to-end (mm), or None.
+pub fn spec_elbow(spec: &PipeSpec, size: &str) -> Option<f64> {
+    size_of(spec, size)?.e90
+}
+/// `specTee(spec, host, branch)`: a tee on a run of `host` with a branch of `branch`: `(run, branch)` centre-to-ends (mm), or None. Both
+/// numbers are needed.
+pub fn spec_tee(spec: &PipeSpec, host: &str, branch: &str) -> Option<(f64, f64)> {
+    if host == branch {
+        let s = size_of(spec, host)?;
+        return match (s.tee_run, s.tee_branch) {
+            (Some(r), Some(b)) if r > 0.0 && b > 0.0 => Some((r, b)),
+            _ => None,
+        };
+    }
+    let p = pair_of(spec, host, branch);
+    let (h, b) = (size_of(spec, host), size_of(spec, branch));
+    match (p, h, b) {
+        (Some(PipePair { run: Some(r), branch: Some(br), .. }), Some(h), Some(b)) if *r > 0.0 && *br > 0.0 && b.od <= h.od => {
+            Some((*r, *br))
+        }
+        _ => None,
+    }
+}
+/// `specReducer(spec, a, b)`: the reducer's length (mm) between two sizes, or None.
+pub fn spec_reducer(spec: &PipeSpec, a: &str, b: &str) -> Option<f64> {
+    pair_of(spec, a, b)?.length
 }
 
 /// `cleanSpec(raw)`: a spec from untrusted data, or the reason it cannot be used.
@@ -226,6 +363,11 @@ pub fn clean_spec(raw: &J) -> Result<PipeSpec, SpecError> {
             if w != 0.0 && !w.is_nan() { w.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal) } else { std::cmp::Ordering::Equal }
         }
     });
+    let pair_rows: &[J] = o.get("pairs").and_then(J::as_array).map_or(&[], Vec::as_slice);
+    if pair_rows.len() > LIMIT_PAIRS {
+        return Err(err("mep.spec.err.pairs", &[("n", LIMIT_PAIRS.to_string())]));
+    }
+    let pairs = clean_pairs(pair_rows, &sizes)?;
     let rough = match o.get("roughness") {
         None | Some(J::Null) => None,
         Some(J::String(s)) if s.is_empty() => None,
@@ -279,6 +421,7 @@ pub fn clean_spec(raw: &J) -> Result<PipeSpec, SpecError> {
         builtin: spec_text(o.get("builtin"), 40),
         template: o.get("template") == Some(&J::Bool(true)) && sizes.is_empty(),
         sizes,
+        pairs,
     })
 }
 
@@ -297,16 +440,39 @@ pub fn spec_value(spec: &PipeSpec) -> J {
         .sizes
         .iter()
         .map(|s| {
-            json!({
+            let mut row = json!({
                 "name": s.name,
                 "dn": s.dn.map_or(J::Null, json_num),
                 "od": json_num(s.od), "wall": json_num(s.wall), "id": json_num(s.id),
                 "pn": s.pn,
                 "weight": s.weight.map_or(J::Null, json_num),
-            })
+            });
+            if let Some(o) = row.as_object_mut() {
+                for k in FIT_KEYS {
+                    if let Some(v) = s.fit(k) {
+                        o.insert(k.into(), json_num(v));
+                    }
+                }
+            }
+            row
         })
         .collect();
-    json!({
+    let pairs: Vec<J> = spec
+        .pairs
+        .iter()
+        .map(|p| {
+            let mut o = Map::new();
+            o.insert("from".into(), J::String(p.from.clone()));
+            o.insert("to".into(), J::String(p.to.clone()));
+            for (k, v) in [("length", p.length), ("run", p.run), ("branch", p.branch)] {
+                if let Some(v) = v {
+                    o.insert(k.into(), json_num(v));
+                }
+            }
+            J::Object(o)
+        })
+        .collect();
+    let mut value = json!({
         "format": spec.format, "version": spec.version, "id": spec.id, "name": spec.name,
         "standard": spec.standard, "material": spec.material, "joint": spec.joint, "service": spec.service,
         "colour": spec.colour, "roughness": spec.roughness.map_or(J::Null, json_num),
@@ -314,7 +480,13 @@ pub fn spec_value(spec: &PipeSpec) -> J {
         "tees": spec.tees, "reducers": spec.reducers, "note": spec.note,
         "source": { "url": spec.source.url, "edition": spec.source.edition, "fetched": spec.source.fetched, "url2": spec.source.url2 },
         "check": spec.check, "builtin": spec.builtin, "template": spec.template, "sizes": sizes,
-    })
+    });
+    if !pairs.is_empty() {
+        if let Some(o) = value.as_object_mut() {
+            o.insert("pairs".into(), J::Array(pairs));
+        }
+    }
+    value
 }
 
 /// `specToJson(spec)` text.
@@ -388,6 +560,7 @@ pub fn new_spec(name: &str, taken: &[String]) -> PipeSpec {
         builtin: String::new(),
         template: false,
         sizes: Vec::new(),
+        pairs: Vec::new(),
     });
     let base = s.id.clone();
     s.id = free_id(&base, taken);
@@ -452,12 +625,19 @@ pub fn spec_to_csv(spec: &PipeSpec) -> String {
     push(&mut meta, "reducers", if spec.reducers { "yes" } else { "no" }.into());
     push(&mut meta, "note", spec.note.clone());
     push(&mut meta, "source", spec.source.url.clone());
+    push(&mut meta, "second source", spec.source.url2.clone());
     push(&mut meta, "edition", spec.source.edition.clone());
     push(&mut meta, "fetched", spec.source.fetched.clone());
     let mut lines: Vec<String> = meta.iter().map(|(k, v)| format!("# {}: {}", k, v.replace(['\r', '\n'], " "))).collect();
-    lines.push(["Size", "DN", "OD (mm)", "Wall (mm)", "ID (mm)", "Pressure", "Weight (kg/m)"].join(","));
+    // the fittings columns only when the spec has a table (a spec without one is written as before)
+    let fits = spec.sizes.iter().any(|s| FIT_KEYS.iter().any(|k| s.fit(k).is_some()));
+    let mut head: Vec<&str> = vec!["Size", "DN", "OD (mm)", "Wall (mm)", "ID (mm)", "Pressure", "Weight (kg/m)"];
+    if fits {
+        head.extend(["Elbow (mm)", "Tee run (mm)", "Tee branch (mm)"]);
+    }
+    lines.push(head.join(","));
     for s in &spec.sizes {
-        let cells = [
+        let mut cells = vec![
             csv_cell(&s.name),
             csv_cell(&s.dn.map(num_cell).unwrap_or_default()),
             csv_cell(&num_cell(s.od)),
@@ -466,7 +646,19 @@ pub fn spec_to_csv(spec: &PipeSpec) -> String {
             csv_cell(&s.pn),
             csv_cell(&s.weight.map(num_cell).unwrap_or_default()),
         ];
+        if fits {
+            for k in FIT_KEYS {
+                cells.push(csv_cell(&s.fit(k).map(num_cell).unwrap_or_default()));
+            }
+        }
         lines.push(cells.join(","));
+    }
+    if !spec.pairs.is_empty() {
+        lines.push(["From", "To", "Reducer (mm)", "Tee run (mm)", "Tee branch (mm)"].join(","));
+        for p in &spec.pairs {
+            let c = |v: Option<f64>| csv_cell(&v.map(num_cell).unwrap_or_default());
+            lines.push([csv_cell(&p.from), csv_cell(&p.to), c(p.length), c(p.run), c(p.branch)].join(","));
+        }
     }
     format!("\u{feff}{}\r\n", lines.join("\r\n"))
 }
@@ -582,9 +774,12 @@ fn csv_rows(src: &str) -> Vec<CsvRow> {
     out
 }
 
-const COL_NAMES: [(&str, &[&str]); 7] = [
+const COL_NAMES: [(&str, &[&str]); 10] = [
     ("name", &["size", "name", "nominal", "nominal size", "nps", "tube size"]),
     ("dn", &["dn", "nominal diameter"]),
+    ("e90", &["elbow", "elbow 90", "90\u{b0} elbow", "e90"]),
+    ("teeRun", &["tee run", "run"]),
+    ("teeBranch", &["tee branch", "branch"]),
     ("od", &["od", "outside diameter", "outer diameter", "o.d.", "da", "d"]),
     ("wall", &["wall", "wall thickness", "wt", "t", "s", "thickness"]),
     ("id", &["id", "inside diameter", "inner diameter", "i.d.", "di"]),
@@ -611,11 +806,21 @@ fn meta_key(k: &str) -> Option<&'static str> {
         "reducers" => "reducers",
         "note" => "note",
         "source" => "source.url",
+        "second source" => "source.url2",
         "edition" => "source.edition",
         "fetched" => "source.fetched",
         "id" => "id",
         _ => return None,
     })
+}
+
+struct PairCols {
+    from: Option<usize>,
+    to: Option<usize>,
+    length: Option<usize>,
+    run: Option<usize>,
+    branch: Option<usize>,
+    units: Vec<Option<ColUnit>>,
 }
 
 #[derive(Clone, Copy)]
@@ -637,6 +842,8 @@ pub fn spec_from_csv(src: &str, unit: &str, name: &str) -> Result<(PipeSpec, Vec
     raw.insert("source".into(), J::Object(Map::new()));
     let mut notes: Vec<SpecError> = Vec::new();
     let mut cols: Option<HashMap<&'static str, (usize, ColUnit)>> = None;
+    let mut pair_cols: Option<PairCols> = None;
+    let mut pair_count = 0usize;
     let meta_rx = regex::Regex::new(r"^([A-Za-z ]+?)\s*[:=]\s*(.*)$").ok();
     let false_rx = regex::Regex::new(r"^(no|false|0|n)$").ok();
     let hdr_rx = regex::Regex::new(r"\s*[\[(].*$").ok();
@@ -670,6 +877,72 @@ pub fn spec_from_csv(src: &str, unit: &str, name: &str) -> Result<(PipeSpec, Vec
                 }
             }
             CsvRow::Cells(cells) => {
+                // a second header row "From, To, ..." starts the size pairs (reducers and reducing tees)
+                let lower: Vec<String> = cells
+                    .iter()
+                    .map(|c| {
+                        let l = c.to_lowercase();
+                        hdr_rx.as_ref().map(|rx| rx.replace(&l, "").to_string()).unwrap_or(l).trim().to_string()
+                    })
+                    .collect();
+                if cols.is_some() && lower.iter().any(|h| h == "from") && lower.iter().any(|h| h == "to") {
+                    let find = |words: &[&str]| lower.iter().position(|h| words.contains(&h.as_str()));
+                    let unit_of = |c: &String| -> Option<ColUnit> {
+                        if regex::Regex::new(r"(?i)mm").is_ok_and(|rx| rx.is_match(c)) {
+                            Some(ColUnit::Mm)
+                        } else if regex::Regex::new(r#"(?i)\b(in|inch|inches)\b|""#).is_ok_and(|rx| rx.is_match(c)) {
+                            Some(ColUnit::In)
+                        } else {
+                            None
+                        }
+                    };
+                    pair_cols = Some(PairCols {
+                        from: find(&["from"]),
+                        to: find(&["to"]),
+                        length: find(&["reducer", "length", "reducer length"]),
+                        run: find(&["tee run", "run"]),
+                        branch: find(&["tee branch", "branch"]),
+                        units: cells.iter().map(unit_of).collect(),
+                    });
+                    continue;
+                }
+                if let Some(pc) = &pair_cols {
+                    let c = |k: Option<usize>| -> String { k.and_then(|i| cells.get(i)).cloned().unwrap_or_default() };
+                    let len = |k: Option<usize>| -> Option<f64> {
+                        let t = c(k);
+                        if t.is_empty() {
+                            return None;
+                        }
+                        let u = match k.and_then(|i| pc.units.get(i)).copied().flatten() {
+                            Some(ColUnit::Mm) => "mm",
+                            Some(ColUnit::In) => "in",
+                            _ => unit,
+                        };
+                        Some(length_mm(&t, u))
+                    };
+                    let (from, to) = (c(pc.from), c(pc.to));
+                    if from.is_empty() && to.is_empty() {
+                        continue;
+                    }
+                    let (l, r, b) = (len(pc.length), len(pc.run), len(pc.branch));
+                    if [l, r, b].iter().flatten().any(|v| v.is_nan()) {
+                        return Err(err("mep.spec.err.pair", &[("row", (pair_count + 1).to_string())]));
+                    }
+                    let mut o = Map::new();
+                    o.insert("from".into(), J::String(from));
+                    o.insert("to".into(), J::String(to));
+                    for (k, v) in [("length", l), ("run", r), ("branch", b)] {
+                        if let Some(v) = v {
+                            o.insert(k.into(), crate::js::jn(v));
+                        }
+                    }
+                    let arr = raw.entry("pairs").or_insert_with(|| J::Array(Vec::new()));
+                    if let Some(a) = arr.as_array_mut() {
+                        a.push(J::Object(o));
+                    }
+                    pair_count += 1;
+                    continue;
+                }
                 if cols.is_none() {
                     let mut map: HashMap<&'static str, (usize, ColUnit)> = HashMap::new();
                     for (i, cell) in cells.iter().enumerate() {
@@ -727,7 +1000,18 @@ pub fn spec_from_csv(src: &str, unit: &str, name: &str) -> Result<(PipeSpec, Vec
                 let dn_clean = dn_rx.as_ref().map(|rx| rx.replace(&dn_s, "").to_string()).unwrap_or(dn_s);
                 let dn = str_num(&dn_clean.replacen(',', ".", 1));
                 let weight = str_num(&cell("weight").replacen(',', ".", 1));
-                let row = json!({
+                let mut fit = Map::new();
+                for k in FIT_KEYS {
+                    if !cell(k).is_empty() {
+                        let v = len(k);
+                        if v.is_nan() {
+                            let n = raw.get("sizes").and_then(J::as_array).map_or(0, Vec::len) + 1;
+                            return Err(err("mep.spec.err.fit", &[("row", n.to_string()), ("size", cell("name"))]));
+                        }
+                        fit.insert(k.into(), crate::js::jn(v));
+                    }
+                }
+                let mut row = json!({
                     "name": cell("name"),
                     "dn": crate::js::jn(dn),
                     "od": crate::js::jn(len("od")),
@@ -736,6 +1020,9 @@ pub fn spec_from_csv(src: &str, unit: &str, name: &str) -> Result<(PipeSpec, Vec
                     "pn": cell("pn"),
                     "weight": crate::js::jn(weight),
                 });
+                if let Some(o) = row.as_object_mut() {
+                    o.extend(fit);
+                }
                 if let Some(a) = raw.get_mut("sizes").and_then(J::as_array_mut) {
                     a.push(row);
                 }
@@ -859,12 +1146,29 @@ impl SpecRegistry {
     pub fn spec_bend_radius(&self, spec_id: &str, od_inches: f64) -> f64 {
         self.spec_by_id(spec_id).map_or(1.5, |s| s.elbow) * od_inches
     }
+    /// `specBendRadius(p)`: the table's centre-to-end for that size (a 90 degree elbow's radius), else the spec's factor times OD (inches).
+    pub fn spec_bend_radius_of(&self, spec_id: &str, size: &str, od_inches: f64) -> f64 {
+        let spec = self.spec_by_id(spec_id);
+        match spec.and_then(|s| spec_elbow(s, size)).filter(|a| *a != 0.0) {
+            Some(a) => a / IN,
+            None => spec.map_or(1.5, |s| s.elbow) * od_inches,
+        }
+    }
     pub fn spec_stamp(&self, id: &str) -> String {
         match self.spec_by_id(id) {
             Some(s) => {
                 let mut parts = vec![num_str(s.elbow), s.material.clone(), s.name.clone(), s.colour.clone()];
                 for x in &s.sizes {
                     parts.push(format!("{}={}/{}", x.name, num_str(x.od), num_str(x.wall)));
+                }
+                if has_fittings(s) {
+                    let c = |v: Option<f64>| v.map(num_str).unwrap_or_default();
+                    for x in &s.sizes {
+                        parts.push(FIT_KEYS.iter().map(|k| c(x.fit(k))).collect::<Vec<_>>().join(","));
+                    }
+                    for p in &s.pairs {
+                        parts.push([p.from.clone(), p.to.clone(), c(p.length), c(p.run), c(p.branch)].join(","));
+                    }
                 }
                 parts.join(";")
             }

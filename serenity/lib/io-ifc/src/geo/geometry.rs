@@ -108,7 +108,7 @@ impl<'f> Geometry<'f> {
     }
 
     /// The body representations of a product (IfcShapeRepresentation ids).
-    fn body_reps(&self, pid: Option<Id>) -> GR<Vec<Id>> {
+    pub fn body_reps(&self, pid: Option<Id>) -> GR<Vec<Id>> {
         let g = &self.g;
         let pds = g.ra(pid, "Representation")?;
         if pds.is_none() {

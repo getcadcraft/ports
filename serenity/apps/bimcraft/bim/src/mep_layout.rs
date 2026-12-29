@@ -13,12 +13,17 @@
     clippy::collapsible_if
 )]
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use serde_json::{Value as J, json};
 
 use crate::mep_inline::{inline_length, inline_of};
-use crate::mep_model::{OEM_KIND, Run, RunValve, Section, section_of};
+use crate::mep_model::{OEM_KIND, Run, RunValve, Section, section_of_fit, system_drain};
+use crate::mep_model_pure::{has_fittings, reducer_fit, tee_fit};
 use crate::mep_oem::{OemRegistry, inline_frame};
+use crate::mep_pipes::pipe_size;
 use crate::pipe_specs::SpecRegistry;
+use crate::pipe_specs::spec_value;
 
 const D2R: f64 = std::f64::consts::PI / 180.0;
 
@@ -170,11 +175,25 @@ pub enum LayoutPart {
     Bend {
         b: BendGeom,
         wd: [f64; 3],
+        /// 0.17: `{ by: 'spec' | 'run' | 'catalogue', run: T }` for a pipe in a spec with a fittings table, or a catalogue steel run
+        fit: Option<J>,
         ports: Vec<PortPoint>,
     },
     Tee {
+        /// `wye`, or `fixture` (MW.1162: a double fixture fitting)
         form: Option<&'static str>,
         angle: Option<f64>,
+        /// MW.1162: the fixture fitting's barrel is `ext` longer on its lower side (`down` > 0: the end, < 0: the start)
+        ext: Option<f64>,
+        down: Option<f64>,
+        /// MW.1162: a fixture fitting was asked for and not made: the catalog key of why
+        fix_why: Option<String>,
+        /// MW.1052: a tap on the `top` or `bottom` face of a rectangular or oval duct
+        face: Option<&'static str>,
+        /// MW.1002: two branches from opposite sides in one fitting
+        double: Option<DoubleTee>,
+        /// 0.17: where the lengths came from: `{ by: 'spec' | 'catalogue' | 'run', run, branch }`
+        fit: Option<J>,
         at: [f64; 3],
         d: [f64; 3],
         bd: [f64; 3],
@@ -194,6 +213,8 @@ pub enum LayoutPart {
         wd: [f64; 3],
         from: Section,
         to: Section,
+        /// 0.17: `{ by: 'spec' | 'catalogue' | 'run', length }`
+        fit: Option<J>,
         ports: Vec<PortPoint>,
     },
     Valve {
@@ -204,6 +225,25 @@ pub enum LayoutPart {
         valve: RunValve,
         ports: Vec<PortPoint>,
     },
+}
+
+/// MW.1002: the second branch of a double tee.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DoubleTee {
+    pub bd2: [f64; 3],
+    pub at2: [f64; 3],
+    pub mb2: f64,
+    pub run2: String,
+    pub branch_sec2: Section,
+    pub angle2: Option<f64>,
+}
+
+/// `fixtureSweep` is in `mep_model_pure`; the two ends of a tee's run part (`runEnds(p)`): `m` each way and a fixture fitting's barrel
+/// `ext` longer on its lower side.
+pub fn tee_run_ends(at: [f64; 3], d: [f64; 3], m: f64, ext: Option<f64>, down: Option<f64>) -> [[f64; 3]; 2] {
+    let e = ext.unwrap_or(0.0);
+    let dn = down.unwrap_or(0.0);
+    [sub(at, mul(d, m + if dn < 0.0 { e } else { 0.0 })), add(at, mul(d, m + if dn > 0.0 { e } else { 0.0 }))]
 }
 
 impl LayoutPart {
@@ -229,7 +269,7 @@ impl LayoutPart {
 
 /// `mepLayout`'s input run: the definition's geometry (`verts` with slope applied and `sec` from `sectionOf`),
 /// valves, wye mark, fixed ends and spool weld cuts.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LayRun {
     pub guid: String,
     pub kind: String,
@@ -239,21 +279,63 @@ pub struct LayRun {
     pub junction: Option<String>,
     pub ends: [bool; 2],
     pub weld_cuts: Vec<f64>,
+    /// the service (`san`, `vent`...): a double fixture fitting is made on a drain, waste or vent stack only
+    pub system: String,
+    pub mat: String,
+    pub size: String,
+    /// FX.1357: a steel run marked to draw its fittings at the catalogue's lengths
+    pub catalogue: bool,
+    /// 0.17: the run fell back from its fittings table (no room: see `layout_fit`)
+    pub no_fit: bool,
+    /// the pipe spec of `spec:<id>` material, as its JSON (what the fittings tables read)
+    pub table: Option<J>,
+    /// `sec.p.spec` and `sec.p.size` of the JS section
+    pub p_spec: Option<String>,
+    pub p_size: Option<String>,
 }
 
 impl LayRun {
     /// `planLayout`'s preparation of one run: `{ ...r, sec: sectionOf(r), verts: runVertices(r) }`.
     pub fn from_run(r: &Run, reg: Option<&SpecRegistry>) -> LayRun {
+        LayRun::from_run_fit(r, reg, false, false)
+    }
+    /// The same with the run's `catalogue` mark and its `noFit` fallback (the bend of a run that fell back is the spec's factor again).
+    pub fn from_run_fit(r: &Run, reg: Option<&SpecRegistry>, catalogue: bool, no_fit: bool) -> LayRun {
+        let p = if r.kind == "pipe" { pipe_size(&r.mat, &r.cls, &r.size, reg) } else { None };
+        let table = if r.kind == "pipe" { reg.and_then(|g| g.spec_of_material(&r.mat)).map(spec_value) } else { None };
         LayRun {
+            system: r.system.clone(),
+            mat: r.mat.clone(),
+            size: r.size.clone(),
+            catalogue,
+            no_fit,
+            table,
+            p_spec: p.as_ref().and_then(|x| x.spec.clone()),
+            p_size: p.as_ref().map(|x| x.size.clone()),
             guid: r.guid.clone(),
             kind: r.kind.clone(),
-            sec: section_of(r, reg),
+            sec: section_of_fit(r, reg, no_fit),
             verts: run_vertices(r),
             valves: r.valves.clone(),
             junction: r.junction.clone(),
             ends: [r.ends[0].is_some(), r.ends[1].is_some()],
             weld_cuts: Vec::new(),
         }
+    }
+    /// `tableOf(r)`: the run is a pipe in a spec that has a fittings table.
+    pub fn has_table(&self) -> bool {
+        self.kind == "pipe" && self.table.as_ref().is_some_and(|t| has_fittings(Some(t)))
+    }
+    /// The run as the fittings-table functions of `mep_model_pure` read it (`{ kind, mat, size, catalogue, noFit, sec: { p } }`).
+    fn fit_json(&self) -> J {
+        let mut p = serde_json::Map::new();
+        if let Some(s) = &self.p_spec {
+            p.insert("spec".into(), json!(s));
+        }
+        if let Some(s) = &self.p_size {
+            p.insert("size".into(), json!(s));
+        }
+        json!({ "kind": self.kind, "mat": self.mat, "size": self.size, "catalogue": self.catalogue, "noFit": self.no_fit, "sec": { "p": p } })
     }
 }
 
@@ -263,6 +345,7 @@ pub struct FitWhat {
     pub kind: &'static str,
     pub at: [f64; 3],
     pub other: Option<String>,
+    pub other2: Option<String>,
     pub valve: Option<String>,
     pub len: f64,
 }
@@ -273,6 +356,7 @@ pub struct FitFit {
     pub kind: &'static str,
     pub at: [f64; 3],
     pub other: Option<String>,
+    pub other2: Option<String>,
     pub valve: Option<String>,
 }
 
@@ -294,6 +378,8 @@ pub struct ShortDetail {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutResult {
     pub runs: Vec<(String, Vec<LayoutPart>)>,
+    /// MW.1162: for each run that asked for a fixture fitting: why none was made (None: made)
+    pub fix_why: Vec<(String, Option<String>)>,
     pub error: Option<&'static str>,
     pub detail: Option<ShortDetail>,
 }
@@ -318,7 +404,7 @@ struct Leg {
 #[derive(Debug, Clone)]
 enum EndFit {
     Bend(BendGeom),
-    Reducer { a: [f64; 3], b: [f64; 3], d: [f64; 3], from: Section, to: Section },
+    Reducer { a: [f64; 3], b: [f64; 3], d: [f64; 3], from: Section, to: Section, fit: Option<J> },
 }
 
 #[derive(Debug, Clone)]
@@ -332,7 +418,21 @@ enum CutKind {
 struct Cut {
     s: f64,
     half: f64,
+    half_a: Option<f64>,
+    half_b: Option<f64>,
     kind: CutKind,
+    fix: Option<(f64, f64)>,
+    fix_why: Option<String>,
+    m: f64,
+    mb: f64,
+    mb2: f64,
+    fit: Option<J>,
+}
+
+impl Cut {
+    fn plain(s: f64, half: f64, kind: CutKind) -> Cut {
+        Cut { s, half, half_a: None, half_b: None, kind, fix: None, fix_why: None, m: 0.0, mb: 0.0, mb2: 0.0, fit: None }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -345,14 +445,18 @@ struct BendAt {
 struct TeeWork {
     host: usize,
     leg: usize,
+    leg_b: usize,
     s: f64,
     at: [f64; 3],
     branch: usize,
     e: usize,
     bd: [f64; 3],
+    /// a branch marked wye that leans with the flow: its angle (`t.th`); `wye` is kept only when the fitting is a wye
+    th: f64,
     wye: Option<f64>,
-    m: f64,
-    mb: f64,
+    face: Option<&'static str>,
+    other: Option<usize>,
+    skip: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -365,14 +469,8 @@ struct Join {
 
 #[derive(Debug, Clone)]
 struct WRun {
-    guid: String,
-    kind: String,
-    sec: Option<Section>,
-    verts: Vec<[f64; 3]>,
-    valves: Vec<RunValve>,
-    junction: Option<String>,
-    ends: [bool; 2],
-    weld_cuts: Vec<f64>,
+    run: LayRun,
+    sec: Section,
     legs: Vec<Leg>,
     wds: Vec<[f64; 3]>,
     trim: Vec<[f64; 2]>,
@@ -382,8 +480,12 @@ struct WRun {
     end_fit: [Option<EndFit>; 2],
 }
 
+/// MW.1002: how far apart along the pipe two branches may meet it and still be one fitting (mm).
+pub const DOUBLE_TOL: f64 = 5.0;
+
 fn end_at(w: &WRun, e: usize) -> [f64; 3] {
-    if e == 0 { w.verts[0] } else { w.verts[w.verts.len() - 1] }
+    let v = &w.run.verts;
+    if e == 0 { v[0] } else { v[v.len() - 1] }
 }
 
 fn same_size(a: &Section, b: &Section) -> bool {
@@ -399,7 +501,7 @@ fn touches(o: &WRun, i: usize, p: [f64; 3], foot: [f64; 3], tol: f64) -> bool {
     let up = cross(o.legs[i].d, wd);
     let x = dot(off, wd).abs();
     let y = dot(off, up).abs();
-    let sec = o.sec.as_ref().unwrap();
+    let sec = &o.sec;
     if sec.round {
         return x.hypot(y) <= sec.w / 2.0 + 1.0;
     }
@@ -413,14 +515,28 @@ fn trim_by(w: &mut WRun, i: usize, k: usize, lt: f64, what: FitWhat) {
     w.by[i][k].push(f);
 }
 
+fn what(kind: &'static str, at: [f64; 3], other: Option<String>) -> FitWhat {
+    FitWhat { kind, at, other, other2: None, valve: None, len: 0.0 }
+}
+
 fn end_part(f: &EndFit, wd: [f64; 3], e: usize) -> LayoutPart {
     match f {
-        EndFit::Bend(b) => LayoutPart::Bend { b: b.clone(), wd, ports: Vec::new() },
-        EndFit::Reducer { a, b, d, from, to } => {
+        EndFit::Bend(b) => LayoutPart::Bend { b: b.clone(), wd, fit: None, ports: Vec::new() },
+        EndFit::Reducer { a, b, d, from, to, fit } => {
+            // a reducer at the run's start points into the run: turn it round so it runs from the other run to this one
             if e == 1 {
-                LayoutPart::Reducer { a: *a, b: *b, d: *d, wd, from: from.clone(), to: to.clone(), ports: Vec::new() }
+                LayoutPart::Reducer { a: *a, b: *b, d: *d, wd, from: from.clone(), to: to.clone(), fit: fit.clone(), ports: Vec::new() }
             } else {
-                LayoutPart::Reducer { a: *b, b: *a, d: mul(*d, -1.0), wd, from: to.clone(), to: from.clone(), ports: Vec::new() }
+                LayoutPart::Reducer {
+                    a: *b,
+                    b: *a,
+                    d: mul(*d, -1.0),
+                    wd,
+                    from: to.clone(),
+                    to: from.clone(),
+                    fit: fit.clone(),
+                    ports: Vec::new(),
+                }
             }
         }
     }
@@ -434,11 +550,18 @@ fn ports_of(p: &LayoutPart) -> Vec<PortPoint> {
         LayoutPart::Bend { b, .. } => {
             vec![PortPoint { p: b.p0, out: mul(b.d1, -1.0), flow: "SINK" }, PortPoint { p: b.p1, out: b.d2, flow: "SOURCE" }]
         }
-        LayoutPart::Tee { at, d, bd, m, mb, .. } => vec![
-            PortPoint { p: sub(*at, mul(*d, *m)), out: mul(*d, -1.0), flow: "SINK" },
-            PortPoint { p: add(*at, mul(*d, *m)), out: *d, flow: "SOURCE" },
-            PortPoint { p: add(*at, mul(*bd, *mb)), out: *bd, flow: "SOURCE" },
-        ],
+        LayoutPart::Tee { at, d, bd, m, mb, ext, down, double, .. } => {
+            let [e0, e1] = tee_run_ends(*at, *d, *m, *ext, *down);
+            let mut v = vec![
+                PortPoint { p: e0, out: mul(*d, -1.0), flow: "SINK" },
+                PortPoint { p: e1, out: *d, flow: "SOURCE" },
+                PortPoint { p: add(*at, mul(*bd, *mb)), out: *bd, flow: "SOURCE" },
+            ];
+            if let Some(x) = double {
+                v.push(PortPoint { p: add(x.at2, mul(x.bd2, x.mb2)), out: x.bd2, flow: "SOURCE" });
+            }
+            v
+        }
     }
 }
 
@@ -446,11 +569,24 @@ fn cut_what(c: &Cut, l: &Leg, tees: &[TeeWork], wr: &[WRun]) -> FitWhat {
     match &c.kind {
         CutKind::Tee(ti) => {
             let t = &tees[*ti];
-            FitWhat { kind: "tee", at: t.at, other: Some(wr[t.branch].guid.clone()), valve: None, len: c.half }
+            FitWhat {
+                kind: "tee",
+                at: t.at,
+                other: Some(wr[t.branch].run.guid.clone()),
+                other2: t.other.map(|u| wr[tees[u].branch].run.guid.clone()),
+                valve: None,
+                len: c.half_a.unwrap_or(c.half),
+            }
         }
-        CutKind::Valve(v) => FitWhat { kind: "valve", at: add(l.a, mul(l.d, c.s)), other: None, valve: Some(v.kind.clone()), len: c.half },
-        CutKind::Weld => FitWhat { kind: "weld", at: add(l.a, mul(l.d, c.s)), other: None, valve: None, len: c.half },
+        CutKind::Valve(v) => {
+            FitWhat { kind: "valve", at: add(l.a, mul(l.d, c.s)), other: None, other2: None, valve: Some(v.kind.clone()), len: c.half }
+        }
+        CutKind::Weld => FitWhat { kind: "weld", at: add(l.a, mul(l.d, c.s)), other: None, other2: None, valve: None, len: c.half },
     }
+}
+
+fn parts_so_far(wr: &[WRun], out_parts: &[Vec<LayoutPart>]) -> Vec<(String, Vec<LayoutPart>)> {
+    wr.iter().enumerate().map(|(i, w)| (w.run.guid.clone(), out_parts[i].clone())).collect()
 }
 
 fn short_result(
@@ -466,16 +602,16 @@ fn short_result(
     let fits: Vec<FitFit> = left
         .iter()
         .chain(right.iter())
-        .map(|f| FitFit { kind: f.kind, at: f.at, other: f.other.clone(), valve: f.valve.clone() })
+        .map(|f| FitFit { kind: f.kind, at: f.at, other: f.other.clone(), other2: f.other2.clone(), valve: f.valve.clone() })
         .collect();
     let need: f64 = left.iter().chain(right.iter()).map(|f| f.len).sum();
-    let runs: Vec<(String, Vec<LayoutPart>)> = wr.iter().enumerate().map(|(i, w)| (w.guid.clone(), out_parts[i].clone())).collect();
     LayoutResult {
-        runs,
+        runs: parts_so_far(wr, out_parts),
+        fix_why: Vec::new(),
         error: Some("mep.err.short"),
         detail: Some(ShortDetail {
-            run: wr[ri].guid.clone(),
-            kind: wr[ri].kind.clone(),
+            run: wr[ri].run.guid.clone(),
+            kind: wr[ri].run.kind.clone(),
             leg: leg_i,
             a: l.a,
             b: l.b,
@@ -487,38 +623,77 @@ fn short_result(
     }
 }
 
+fn refuse(wr: &[WRun], key: &'static str) -> LayoutResult {
+    LayoutResult {
+        runs: wr.iter().map(|w| (w.run.guid.clone(), Vec::new())).collect(),
+        fix_why: Vec::new(),
+        error: Some(key),
+        detail: None,
+    }
+}
+
+fn jlen(v: &J, k: &str) -> f64 {
+    v.get(k).and_then(J::as_f64).unwrap_or(0.0)
+}
+fn fit_by(v: &Option<J>) -> Option<&str> {
+    v.as_ref().and_then(|f| f.get("by")).and_then(J::as_str)
+}
+
+/// The size of a tee's arms (`dims` of the JS): the run part's half length `m`, the arm `mb` and where they came from.
+fn tee_dims(wr: &[WRun], tees: &[TeeWork], ti: usize, wye: bool, tables: &HashMap<String, J>) -> (f64, f64, Option<J>) {
+    let t = &tees[ti];
+    let (host, branch) = (&wr[t.host], &wr[t.branch]);
+    let (h, b) = (&host.sec, &branch.sec);
+    let sn = if wye { t.th.sin() } else { 1.0 };
+    let mut m = 25.0_f64.max(0.5 * b.w.max(b.h) / sn + 0.25 * h.w.max(h.h));
+    let mut mb = 25.0_f64.max(0.5 * h.w.max(h.h) / sn + 0.25 * b.w.max(b.h));
+    let spec_of = |mat: &str| tables.get(mat).cloned();
+    let fit = tee_fit(&host.run.fit_json(), &branch.run.fit_json(), wye, &spec_of);
+    // MW.1052: a tap on the top or bottom face: the arm is sized from the host's height, the run part from the branch's size across the run
+    if t.face.is_some() {
+        let hd = host.legs[t.leg].d;
+        let bwd = branch.wds[t.leg_b];
+        let bup = cross(t.bd, bwd);
+        let ext = if b.round { b.w } else { dot(hd, bwd).abs() * b.w + dot(hd, bup).abs() * b.h };
+        m = 25.0_f64.max(0.5 * ext + 0.25 * h.w.max(h.h));
+        mb = 25.0_f64.max(0.5 * h.h + 0.25 * b.w.max(b.h));
+    }
+    if matches!(fit_by(&fit), Some("spec" | "catalogue")) {
+        if let Some(f) = &fit {
+            m = jlen(f, "run");
+            mb = jlen(f, "branch");
+        }
+    }
+    (m, mb, fit)
+}
+
 /// `mepLayout(runs)`: what the runs make (parts with their ports), or the refusal (`mep.err.points`,
 /// `mep.err.back`, `mep.err.short` with `detail`, `mep.err.valve`). `reg` is the in-force family registry for
 /// manufacturers' in-line families (a family that is gone cuts nothing).
 pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
-    let keep: Vec<usize> = runs.iter().enumerate().filter(|(_, r)| r.sec.is_some() && r.verts.len() >= 2).map(|(i, _)| i).collect();
-    let mut wr: Vec<WRun> = keep
-        .iter()
-        .map(|&i| {
-            let r = &runs[i];
-            WRun {
-                guid: r.guid.clone(),
-                kind: r.kind.clone(),
-                sec: r.sec.clone(),
-                verts: r.verts.clone(),
-                valves: r.valves.clone(),
-                junction: r.junction.clone(),
-                ends: r.ends,
-                weld_cuts: r.weld_cuts.clone(),
-                legs: Vec::new(),
-                wds: Vec::new(),
-                trim: Vec::new(),
-                by: Vec::new(),
-                cuts: Vec::new(),
-                bends: Vec::new(),
-                end_fit: [None, None],
-            }
-        })
-        .collect();
+    let keep: Vec<&LayRun> = runs.iter().filter(|r| r.sec.is_some() && r.verts.len() >= 2).collect();
+    let mut wr: Vec<WRun> = Vec::new();
+    for r in keep {
+        let Some(sec) = r.sec.clone() else { continue };
+        wr.push(WRun {
+            run: r.clone(),
+            sec,
+            legs: Vec::new(),
+            wds: Vec::new(),
+            trim: Vec::new(),
+            by: Vec::new(),
+            cuts: Vec::new(),
+            bends: Vec::new(),
+            end_fit: [None, None],
+        });
+    }
     let n = wr.len();
-    let empty = |wr: &[WRun]| -> Vec<(String, Vec<LayoutPart>)> { wr.iter().map(|w| (w.guid.clone(), Vec::new())).collect() };
+    let tables: HashMap<String, J> = wr.iter().filter_map(|w| w.run.table.clone().map(|t| (w.run.mat.clone(), t))).collect();
+    let reducer_of =
+        |wr: &[WRun], a: usize, b: usize| reducer_fit(&wr[a].run.fit_json(), &wr[b].run.fit_json(), &|mat: &str| tables.get(mat).cloned());
     for w in &mut wr {
         w.legs = w
+            .run
             .verts
             .windows(2)
             .map(|p| {
@@ -529,39 +704,75 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
             })
             .collect();
         if w.legs.iter().any(|l| l.l < 1.0) {
-            return LayoutResult { runs: empty(&wr), error: Some("mep.err.points"), detail: None };
+            return refuse(&wr, "mep.err.points");
         }
         w.wds = leg_wds(&w.legs);
     }
-    let tol_of = |w: &WRun| -> f64 {
-        let s = w.sec.as_ref().unwrap();
-        5.0_f64.max(s.w.min(s.h) * 0.3)
-    };
+    let tol_of = |w: &WRun| -> f64 { 5.0_f64.max(w.sec.w.min(w.sec.h) * 0.3) };
     // where runs meet: end to end (joins), or an end on another run's line (tees)
     let mut joins: Vec<Join> = Vec::new();
     let mut tees: Vec<TeeWork> = Vec::new();
     let mut used: HashSet<String> = HashSet::new();
+    // MW.1002: two pipe ends that meet ON a third pipe's line, coming from opposite sides of it, are two branches into it (one double
+    // fitting), not a pipe running end to end through it. Only exactly two: with a third end there, all is joined as before.
+    let back_to_back = |wr: &[WRun], r: usize, e: usize, o: usize, f: usize| -> bool {
+        if wr[r].run.kind != "pipe" || o == r {
+            return false;
+        }
+        let p = end_at(&wr[r], e);
+        let q = end_at(&wr[o], f);
+        let tol = tol_of(&wr[r]).max(tol_of(&wr[o]));
+        let crowded = (0..n).any(|x| {
+            wr[x].run.kind == wr[r].run.kind
+                && [0usize, 1].iter().any(|&g| !(x == r && g == e) && !(x == o && g == f) && dist(end_at(&wr[x], g), p) <= tol)
+        });
+        if crowded {
+            return false;
+        }
+        let out_of = |x: usize, g: usize| -> [f64; 3] {
+            let v = &wr[x].run.verts;
+            unit(sub(v[if g == 1 { v.len() - 2 } else { 1 }], end_at(&wr[x], g)))
+        };
+        (0..n).any(|hi| {
+            if hi == r || hi == o || wr[hi].run.kind != wr[r].run.kind {
+                return false;
+            }
+            wr[hi].legs.iter().enumerate().any(|(i, l)| {
+                let sp = dot(sub(p, l.a), l.d);
+                let sq = dot(sub(q, l.a), l.d);
+                if sp <= 1.0 || sp >= l.l - 1.0 || (sp - sq).abs() > DOUBLE_TOL {
+                    return false;
+                }
+                if !touches(&wr[hi], i, p, add(l.a, mul(l.d, sp)), tol) || !touches(&wr[hi], i, q, add(l.a, mul(l.d, sq)), tol) {
+                    return false;
+                }
+                let side = |v: [f64; 3]| unit(sub(v, mul(l.d, dot(v, l.d))));
+                dot(side(out_of(r, e)), side(out_of(o, f))) < -0.5
+            })
+        })
+    };
     for ri in 0..n {
         for e in [0usize, 1] {
             let p = end_at(&wr[ri], e);
-            let key = format!("{}:{}", wr[ri].guid, e);
+            let key = format!("{}:{}", wr[ri].run.guid, e);
             if used.contains(&key) {
                 continue;
             }
-            if wr[ri].ends[e] {
+            // FX.813: an end fixed to a port belongs to that port
+            if wr[ri].run.ends[e] {
                 continue;
             }
             let mut done = false;
             for oi in 0..n {
-                if oi == ri || wr[oi].kind != wr[ri].kind {
+                if oi == ri || wr[oi].run.kind != wr[ri].run.kind {
                     continue;
                 }
                 for f in [0usize, 1] {
-                    let okey = format!("{}:{}", wr[oi].guid, f);
-                    if used.contains(&okey) || wr[oi].ends[f] {
+                    let okey = format!("{}:{}", wr[oi].run.guid, f);
+                    if used.contains(&okey) || wr[oi].run.ends[f] {
                         continue;
                     }
-                    if dist(p, end_at(&wr[oi], f)) <= tol_of(&wr[ri]).max(tol_of(&wr[oi])) {
+                    if dist(p, end_at(&wr[oi], f)) <= tol_of(&wr[ri]).max(tol_of(&wr[oi])) && !back_to_back(&wr, ri, e, oi, f) {
                         joins.push(Join { a_r: ri, a_e: e, b_r: oi, b_e: f });
                         used.insert(key.clone());
                         used.insert(okey);
@@ -577,7 +788,7 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                 continue;
             }
             for oi in 0..n {
-                if oi == ri || wr[oi].kind != wr[ri].kind {
+                if oi == ri || wr[oi].run.kind != wr[ri].run.kind {
                     continue;
                 }
                 for i in 0..wr[oi].legs.len() {
@@ -588,7 +799,21 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                     }
                     let foot = add(l.a, mul(l.d, s));
                     if touches(&wr[oi], i, p, foot, tol_of(&wr[ri]).max(tol_of(&wr[oi]))) {
-                        tees.push(TeeWork { host: oi, leg: i, s, at: foot, branch: ri, e, bd: [0.0; 3], wye: None, m: 0.0, mb: 0.0 });
+                        tees.push(TeeWork {
+                            host: oi,
+                            leg: i,
+                            leg_b: 0,
+                            s,
+                            at: foot,
+                            branch: ri,
+                            e,
+                            bd: [0.0; 3],
+                            th: 0.0,
+                            wye: None,
+                            face: None,
+                            other: None,
+                            skip: false,
+                        });
                         used.insert(key.clone());
                         done = true;
                         break;
@@ -609,7 +834,7 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
     }
     // elbows at a run's own corners
     for ri in 0..n {
-        let corners = wr[ri].verts.len();
+        let corners = wr[ri].run.verts.len();
         for i in 1..corners.saturating_sub(1) {
             let d1 = wr[ri].legs[i - 1].d;
             let d2 = wr[ri].legs[i].d;
@@ -618,14 +843,14 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                 continue;
             }
             if c < (179.0 * D2R).cos() {
-                return LayoutResult { runs: empty(&wr), error: Some("mep.err.back"), detail: None };
+                return refuse(&wr, "mep.err.back");
             }
-            let sec = wr[ri].sec.clone().unwrap();
+            let sec = wr[ri].sec.clone();
             let wd = wr[ri].wds[i - 1];
-            let b = bend_at(wr[ri].verts[i], d1, d2, bend_r(&sec, d1, d2, Some(wd)));
-            let at = wr[ri].verts[i];
-            trim_by(&mut wr[ri], i - 1, 1, b.t, FitWhat { kind: "bend", at, other: None, valve: None, len: 0.0 });
-            trim_by(&mut wr[ri], i, 0, b.t, FitWhat { kind: "bend", at, other: None, valve: None, len: 0.0 });
+            let at = wr[ri].run.verts[i];
+            let b = bend_at(at, d1, d2, bend_r(&sec, d1, d2, Some(wd)));
+            trim_by(&mut wr[ri], i - 1, 1, b.t, what("bend", at, None));
+            trim_by(&mut wr[ri], i, 0, b.t, what("bend", at, None));
             wr[ri].bends.push(BendAt { i, b });
         }
     }
@@ -635,7 +860,7 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
         let mut a_e = j.a_e;
         let mut b_r = j.b_r;
         let mut b_e = j.b_e;
-        let swap = !(a_e == 1 && b_e == 0) && ((b_e == 1 && a_e == 0) || wr[b_r].guid < wr[a_r].guid);
+        let swap = !(a_e == 1 && b_e == 0) && ((b_e == 1 && a_e == 0) || wr[b_r].run.guid < wr[a_r].run.guid);
         if swap {
             std::mem::swap(&mut a_r, &mut b_r);
             std::mem::swap(&mut a_e, &mut b_e);
@@ -649,45 +874,50 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
         let k_b = if b_e == 0 { 0 } else { 1 };
         let turns = dot(d_a, d_b) <= (0.5 * D2R).cos();
         if turns && dot(d_a, d_b) < (179.0 * D2R).cos() {
-            return LayoutResult { runs: empty(&wr), error: Some("mep.err.back"), detail: None };
+            return refuse(&wr, "mep.err.back");
         }
-        let sec_a = wr[a_r].sec.clone().unwrap();
-        let sec_b = wr[b_r].sec.clone().unwrap();
-        let guid_a = wr[a_r].guid.clone();
-        let guid_b = wr[b_r].guid.clone();
-        let kind_a = wr[a_r].kind.clone();
+        let sec_a = wr[a_r].sec.clone();
+        let sec_b = wr[b_r].sec.clone();
+        let guid_a = wr[a_r].run.guid.clone();
+        let guid_b = wr[b_r].run.guid.clone();
+        let kind_a = wr[a_r].run.kind.clone();
         if !same_size(&sec_a, &sec_b) {
             let big = sec_a.w.max(sec_a.h).max(sec_b.w.max(sec_b.h));
-            let l_r = if kind_a == "pipe" {
-                38.0_f64.max(big)
-            } else {
-                150.0_f64.max((sec_a.w - sec_b.w).abs().max((sec_a.h - sec_b.h).abs()) / 2.0 / (15.0 * D2R).tan())
-            };
+            let rf = reducer_of(&wr, a_r, b_r);
+            let from_table = rf.as_ref().map(|f| jlen(f, "length")).filter(|x| *x != 0.0 && !x.is_nan());
+            let l_r = from_table.unwrap_or_else(|| {
+                if kind_a == "pipe" {
+                    38.0_f64.max(big)
+                } else {
+                    150.0_f64.max((sec_a.w - sec_b.w).abs().max((sec_a.h - sec_b.h).abs()) / 2.0 / (15.0 * D2R).tan())
+                }
+            });
             if !turns {
-                trim_by(
-                    &mut wr[a_r],
-                    leg_a,
-                    k_a,
-                    l_r,
-                    FitWhat { kind: "reducer", at: p_end, other: Some(guid_b.clone()), valve: None, len: 0.0 },
-                );
-                wr[a_r].end_fit[a_e] =
-                    Some(EndFit::Reducer { a: sub(p_end, mul(d_a, l_r)), b: p_end, d: d_a, from: sec_a.clone(), to: sec_b.clone() });
+                trim_by(&mut wr[a_r], leg_a, k_a, l_r, what("reducer", p_end, Some(guid_b.clone())));
+                wr[a_r].end_fit[a_e] = Some(EndFit::Reducer {
+                    a: sub(p_end, mul(d_a, l_r)),
+                    b: p_end,
+                    d: d_a,
+                    from: sec_a.clone(),
+                    to: sec_b.clone(),
+                    fit: rf,
+                });
                 continue;
             }
+            // #1988: sizes change AT a corner: an elbow of A's size, then the reducer on B's line, B's pipe trimmed to its small end
             let wd_a = wr[a_r].wds[leg_a];
             let b = bend_at(p_end, d_a, d_b, bend_r(&sec_a, d_a, d_b, Some(wd_a)));
-            trim_by(&mut wr[a_r], leg_a, k_a, b.t, FitWhat { kind: "bend", at: p_end, other: Some(guid_b.clone()), valve: None, len: 0.0 });
-            trim_by(
-                &mut wr[b_r],
-                leg_b,
-                k_b,
-                b.t + l_r,
-                FitWhat { kind: "reducer", at: p_end, other: Some(guid_a.clone()), valve: None, len: 0.0 },
-            );
+            trim_by(&mut wr[a_r], leg_a, k_a, b.t, what("bend", p_end, Some(guid_b.clone())));
+            trim_by(&mut wr[b_r], leg_b, k_b, b.t + l_r, what("reducer", p_end, Some(guid_a.clone())));
             wr[a_r].end_fit[a_e] = Some(EndFit::Bend(b.clone()));
-            wr[b_r].end_fit[b_e] =
-                Some(EndFit::Reducer { a: add(b.p1, mul(d_b, l_r)), b: b.p1, d: mul(d_b, -1.0), from: sec_b.clone(), to: sec_a.clone() });
+            wr[b_r].end_fit[b_e] = Some(EndFit::Reducer {
+                a: add(b.p1, mul(d_b, l_r)),
+                b: b.p1,
+                d: mul(d_b, -1.0),
+                from: sec_b.clone(),
+                to: sec_a.clone(),
+                fit: rf,
+            });
             continue;
         }
         if !turns {
@@ -695,53 +925,156 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
         }
         let wd_a = wr[a_r].wds[leg_a];
         let b = bend_at(p_end, d_a, d_b, bend_r(&sec_a, d_a, d_b, Some(wd_a)));
-        trim_by(&mut wr[a_r], leg_a, k_a, b.t, FitWhat { kind: "bend", at: p_end, other: Some(guid_b.clone()), valve: None, len: 0.0 });
-        trim_by(&mut wr[b_r], leg_b, k_b, b.t, FitWhat { kind: "bend", at: p_end, other: Some(guid_a.clone()), valve: None, len: 0.0 });
+        trim_by(&mut wr[a_r], leg_a, k_a, b.t, what("bend", p_end, Some(guid_b.clone())));
+        trim_by(&mut wr[b_r], leg_b, k_b, b.t, what("bend", p_end, Some(guid_a.clone())));
         wr[a_r].end_fit[a_e] = Some(EndFit::Bend(b));
     }
-    // tees: the host is split round the joint, the branch stops short of it; a lean branch marked wye is a wye
+    // tees: the host is split round the joint, the branch stops short of it
     let mut tee_work = tees;
     for ti in 0..tee_work.len() {
-        let host = tee_work[ti].host;
-        let branch = tee_work[ti].branch;
-        let leg = tee_work[ti].leg;
-        let e = tee_work[ti].e;
-        let h = wr[host].sec.clone().unwrap();
-        let b = wr[branch].sec.clone().unwrap();
-        let mut m = 25.0_f64.max(0.5 * b.w.max(b.h) + 0.25 * h.w.max(h.h));
-        let mut mb = 25.0_f64.max(0.5 * h.w.max(h.h) + 0.25 * b.w.max(b.h));
+        let (host, branch, leg, e, at) = (tee_work[ti].host, tee_work[ti].branch, tee_work[ti].leg, tee_work[ti].e, tee_work[ti].at);
         let leg_b = if e == 1 { wr[branch].legs.len() - 1 } else { 0 };
-        let at = tee_work[ti].at;
-        let from_v = if e == 1 { wr[branch].verts[wr[branch].verts.len() - 2] } else { wr[branch].verts[1] };
+        let v = &wr[branch].run.verts;
+        let from_v = if e == 1 { v[v.len() - 2] } else { v[1] };
         let bd = unit(sub(from_v, at));
+        tee_work[ti].leg_b = leg_b;
+        tee_work[ti].bd = bd;
+        // 0.13 MEP.2: a branch marked as a wye that comes in leaning with the flow (at most 60 degrees from the drain's direction) is a WYE
         let hd = wr[host].legs[leg].d;
         let lean = dot(hd, mul(bd, -1.0));
-        let mut wye = None;
-        if wr[branch].junction.as_deref() == Some("wye") && lean >= 0.5 && lean < 0.9998 {
+        if wr[branch].run.junction.as_deref() == Some("wye") && lean >= 0.5 && lean < 0.9998 {
             let th = lean.min(1.0).acos();
-            let sn = th.sin();
-            wye = Some(th);
-            m = 25.0_f64.max(0.5 * b.w.max(b.h) / sn + 0.25 * h.w.max(h.h));
-            mb = 25.0_f64.max(0.5 * h.w.max(h.h) / sn + 0.25 * b.w.max(b.h));
+            tee_work[ti].th = th;
+            tee_work[ti].wye = Some(th);
+        } else if wr[host].run.kind == "duct" && !wr[host].sec.round && hd[2].abs() < 0.9 {
+            // MW.1052: a branch of a duct that meets a rectangular or oval duct from above or below (host leg not vertical) is a tap on that face
+            let hwd = wr[host].wds[leg];
+            let up = cross(hd, hwd);
+            let u = dot(bd, up);
+            if u.abs() > dot(bd, hwd).abs() {
+                tee_work[ti].face = Some(if u > 0.0 { "top" } else { "bottom" });
+            }
         }
-        tee_work[ti].bd = bd;
-        tee_work[ti].wye = wye;
-        tee_work[ti].m = m;
-        tee_work[ti].mb = mb;
+    }
+    // MW.1002: two branches of PIPE meeting one leg at one point (5 mm) from opposite sides are ONE double fitting. Three or more there, or
+    // two on the same side, stay separate tees (and are refused for want of room, as before).
+    let across2 = |tw: &[TeeWork], wr: &[WRun], t: usize| -> [f64; 3] {
+        let hd = wr[tw[t].host].legs[tw[t].leg].d;
+        unit(sub(tw[t].bd, mul(hd, dot(tw[t].bd, hd))))
+    };
+    let near = |tw: &[TeeWork], t: usize| -> Vec<usize> {
+        (0..tw.len())
+            .filter(|&u| u != t && tw[u].host == tw[t].host && tw[u].leg == tw[t].leg && (tw[u].s - tw[t].s).abs() <= DOUBLE_TOL)
+            .collect()
+    };
+    let mut merged: HashSet<usize> = HashSet::new();
+    for t in 0..tee_work.len() {
+        if merged.contains(&t) || wr[tee_work[t].host].run.kind != "pipe" {
+            continue;
+        }
+        let nb = near(&tee_work, t);
+        if nb.len() != 1 || near(&tee_work, nb[0]).len() != 1 || dot(across2(&tee_work, &wr, t), across2(&tee_work, &wr, nb[0])) >= -0.5 {
+            continue;
+        }
+        // the first arm is the larger branch (then the first by GlobalId): "host x branch x branch" reads large to small
+        let size = |x: usize| wr[tee_work[x].branch].sec.w.max(wr[tee_work[x].branch].sec.h);
+        let u = nb[0];
+        let t_first = size(t) > size(u) + 0.5
+            || ((size(t) - size(u)).abs() <= 0.5 && wr[tee_work[t].branch].run.guid <= wr[tee_work[u].branch].run.guid);
+        let (a, b) = if t_first { (t, u) } else { (u, t) };
+        merged.insert(a);
+        merged.insert(b);
+        tee_work[a].other = Some(b);
+        tee_work[b].skip = true;
+    }
+    let mut fix_why_out: Vec<(String, Option<String>)> = Vec::new();
+    for ti in 0..tee_work.len() {
+        if tee_work[ti].skip {
+            continue;
+        }
+        let u = tee_work[ti].other;
+        let wye = match u {
+            Some(u) => tee_work[ti].wye.is_some() && tee_work[u].wye.is_some(),
+            None => tee_work[ti].wye.is_some(),
+        };
+        if !wye {
+            tee_work[ti].wye = None;
+        }
+        let (mut m, mb, mut fit) = tee_dims(&wr, &tee_work, ti, wye, &tables);
+        let mut mb2 = 0.0;
+        if let Some(u) = u {
+            if !wye {
+                tee_work[u].wye = None;
+            }
+            let (m2, mbu, fit2) = tee_dims(&wr, &tee_work, u, wye, &tables);
+            m = m.max(m2);
+            mb2 = mbu;
+            if fit.is_some() && fit_by(&fit) != fit_by(&fit2) {
+                fit = Some(json!({ "by": "run" }));
+            }
+        }
+        // MW.1162: the double fixture fitting, when both branches ask for it, on a drain, waste or vent stack
+        let (host, leg, branch) = (tee_work[ti].host, tee_work[ti].leg, tee_work[ti].branch);
+        let mut fix: Option<(f64, f64)> = None;
+        let mut fix_why: Option<String> = None;
+        let asks: Vec<usize> = [Some(ti), u]
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|x| wr[tee_work[*x].branch].run.junction.as_deref() == Some("fixture"))
+            .collect();
+        if !asks.is_empty() {
+            let hd = wr[host].legs[leg].d;
+            let steep = (20.0 * D2R).cos();
+            fix_why = if u.is_none() || asks.len() < 2 {
+                Some("mep.join.why.one".into())
+            } else if !(system_drain(&wr[host].run.system) || wr[host].run.system == "vent") {
+                Some("mep.join.why.system".into())
+            } else if hd[2].abs() < steep {
+                Some("mep.join.why.flat".into())
+            } else {
+                None
+            };
+            if fix_why.is_none() {
+                if let Some(u) = u {
+                    let ext = crate::mep_model_pure::fixture_sweep(wr[branch].sec.w, mb)
+                        .max(crate::mep_model_pure::fixture_sweep(wr[tee_work[u].branch].sec.w, mb2));
+                    fix = Some((ext, if hd[2] < 0.0 { 1.0 } else { -1.0 }));
+                }
+            }
+            for x in &asks {
+                fix_why_out.push((wr[tee_work[*x].branch].run.guid.clone(), fix_why.clone()));
+            }
+        }
         let s = tee_work[ti].s;
-        wr[host].cuts[leg].push(Cut { s, half: m, kind: CutKind::Tee(ti) });
-        let host_guid = wr[host].guid.clone();
-        trim_by(
-            &mut wr[branch],
-            leg_b,
-            if e == 1 { 1 } else { 0 },
-            mb,
-            FitWhat { kind: "tee", at, other: Some(host_guid), valve: None, len: 0.0 },
-        );
+        let mut cut = Cut::plain(s, m, CutKind::Tee(ti));
+        if let Some((ext, down)) = fix {
+            if down > 0.0 {
+                cut.half_b = Some(m + ext);
+            } else {
+                cut.half_a = Some(m + ext);
+            }
+        }
+        cut.fix = fix;
+        cut.fix_why = fix_why;
+        cut.m = m;
+        cut.mb = mb;
+        cut.mb2 = mb2;
+        cut.fit = fit;
+        wr[host].cuts[leg].push(cut);
+        // a tap: the branch may end anywhere from the center line to the face; it is cut where the arm ends (center line + mb)
+        let (at, bd, e, leg_b) = (tee_work[ti].at, tee_work[ti].bd, tee_work[ti].e, tee_work[ti].leg_b);
+        let tb = if tee_work[ti].face.is_some() { 0.0_f64.max(mb - dot(sub(end_at(&wr[branch], e), at), bd)) } else { mb };
+        let host_guid = wr[host].run.guid.clone();
+        trim_by(&mut wr[branch], leg_b, if e == 1 { 1 } else { 0 }, tb, what("tee", at, Some(host_guid.clone())));
+        if let Some(u) = u {
+            let (ub, ue, uleg_b, uat) = (tee_work[u].branch, tee_work[u].e, tee_work[u].leg_b, tee_work[u].at);
+            trim_by(&mut wr[ub], uleg_b, if ue == 1 { 1 } else { 0 }, mb2, what("tee", uat, Some(host_guid)));
+        }
     }
     // welds that cut straight pipe (spools), by distance along the run
     for ri in 0..n {
-        let welds = wr[ri].weld_cuts.clone();
+        let welds = wr[ri].run.weld_cuts.clone();
         for s0 in welds {
             let mut x = s0;
             let mut i = 0usize;
@@ -750,15 +1083,15 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                 i += 1;
             }
             if i < wr[ri].legs.len() {
-                wr[ri].cuts[i].push(Cut { s: x, half: 0.0, kind: CutKind::Weld });
+                wr[ri].cuts[i].push(Cut::plain(x, 0.0, CutKind::Weld));
             }
         }
     }
     // valves on pipes and ducts, by distance along the run
     for ri in 0..n {
-        let valves = wr[ri].valves.clone();
-        let kind = wr[ri].kind.clone();
-        let sec = wr[ri].sec.clone().unwrap();
+        let valves = wr[ri].run.valves.clone();
+        let kind = wr[ri].run.kind.clone();
+        let sec = wr[ri].sec.clone();
         for v in valves {
             let lv: f64;
             if v.kind == OEM_KIND {
@@ -770,7 +1103,7 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                 lv = frame.l;
             } else {
                 if !inline_of(&v.kind).is_some_and(|i| i.on == kind.as_str()) {
-                    return LayoutResult { runs: empty(&wr), error: Some("mep.err.valve"), detail: None };
+                    return refuse(&wr, "mep.err.valve");
                 }
                 let od_or_w = sec.od.filter(|x| *x != 0.0).unwrap_or(sec.w);
                 lv = inline_length(&v.kind, od_or_w);
@@ -782,9 +1115,9 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                 i += 1;
             }
             if i >= wr[ri].legs.len() {
-                return LayoutResult { runs: empty(&wr), error: Some("mep.err.valve"), detail: None };
+                return refuse(&wr, "mep.err.valve");
             }
-            wr[ri].cuts[i].push(Cut { s, half: lv / 2.0, kind: CutKind::Valve(v.clone()) });
+            wr[ri].cuts[i].push(Cut::plain(s, lv / 2.0, CutKind::Valve(v.clone())));
         }
     }
     // the parts, in order along each run
@@ -798,21 +1131,26 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
             let wd = wr[ri].wds[i];
             if let Some(bend) = wr[ri].bends.iter().find(|x| x.i == i) {
                 let bwd = if i > 0 { wr[ri].wds[i - 1] } else { wd };
-                out_parts[ri].push(LayoutPart::Bend { b: bend.b.clone(), wd: bwd, ports: Vec::new() });
+                out_parts[ri].push(LayoutPart::Bend { b: bend.b.clone(), wd: bwd, fit: None, ports: Vec::new() });
             }
             let mut cuts = wr[ri].cuts[i].clone();
             cuts.sort_by(|a, b| a.s.partial_cmp(&b.s).unwrap_or(std::cmp::Ordering::Equal));
             let mut s0 = wr[ri].trim[i][0];
             let mut before: Vec<FitWhat> = wr[ri].by[i][0].clone();
             for c in &cuts {
-                let s1 = c.s - c.half;
+                let h_a = c.half_a.unwrap_or(c.half);
+                let h_b = c.half_b.unwrap_or(c.half);
+                let s1 = c.s - h_a;
                 let cw = cut_what(c, &l, &tee_work, &wr);
                 if s1 - s0 < 1.0 {
-                    let have = s1 - s0 + before.iter().map(|f| f.len).sum::<f64>() + c.half;
+                    let have = s1 - s0 + before.iter().map(|f| f.len).sum::<f64>() + h_a;
                     let left = before.clone();
                     let right = vec![cw];
                     return short_result(&wr, &out_parts, ri, i, &l, have, &left, &right);
                 }
+                let mut after = cw.clone();
+                after.len = h_b;
+                before = vec![after];
                 out_parts[ri].push(LayoutPart::Segment {
                     a: add(l.a, mul(l.d, s0)),
                     b: add(l.a, mul(l.d, s1)),
@@ -822,24 +1160,45 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                 });
                 if matches!(c.kind, CutKind::Weld) {
                     s0 = c.s;
-                    before = vec![cw];
                     continue;
                 }
-                let a = add(l.a, mul(l.d, c.s - c.half));
-                let b = add(l.a, mul(l.d, c.s + c.half));
+                let a = add(l.a, mul(l.d, c.s - h_a));
+                let b = add(l.a, mul(l.d, c.s + h_b));
                 match &c.kind {
                     CutKind::Tee(ti) => {
                         let t = &tee_work[*ti];
-                        let bsec = wr[t.branch].sec.clone().unwrap();
-                        let bguid = wr[t.branch].guid.clone();
+                        let bsec = wr[t.branch].sec.clone();
+                        let bguid = wr[t.branch].run.guid.clone();
+                        let double = t.other.map(|u| {
+                            let o = &tee_work[u];
+                            DoubleTee {
+                                bd2: o.bd,
+                                at2: o.at,
+                                mb2: c.mb2,
+                                run2: wr[o.branch].run.guid.clone(),
+                                branch_sec2: wr[o.branch].sec.clone(),
+                                angle2: if t.wye.is_some() { o.wye } else { None },
+                            }
+                        });
+                        let (form, ext, down) = match c.fix {
+                            Some((ext, down)) => (Some("fixture"), Some(ext), Some(down)),
+                            None if t.wye.is_some() => (Some("wye"), None, None),
+                            None => (None, None, None),
+                        };
                         out_parts[ri].push(LayoutPart::Tee {
-                            form: if t.wye.is_some() { Some("wye") } else { None },
+                            form,
                             angle: t.wye,
+                            ext,
+                            down,
+                            fix_why: c.fix_why.clone(),
+                            face: t.face,
+                            double,
+                            fit: c.fit.clone(),
                             at: t.at,
                             d: l.d,
                             bd: t.bd,
-                            m: c.half,
-                            mb: t.mb,
+                            m: c.m,
+                            mb: c.mb,
                             wd,
                             branch_guid: bguid,
                             branch_sec: bsec,
@@ -851,8 +1210,7 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
                     CutKind::Valve(v) => out_parts[ri].push(LayoutPart::Valve { a, b, d: l.d, wd, valve: v.clone(), ports: Vec::new() }),
                     CutKind::Weld => {}
                 }
-                s0 = c.s + c.half;
-                before = vec![cw];
+                s0 = c.s + h_b;
             }
             let s1 = l.l - wr[ri].trim[i][1];
             if s1 - s0 < 1.0 {
@@ -865,21 +1223,67 @@ pub fn mep_layout(runs: &[LayRun], reg: Option<&OemRegistry>) -> LayoutResult {
         if let Some(f) = &wr[ri].end_fit[1] {
             out_parts[ri].push(end_part(f, wr[ri].wds[wr[ri].wds.len() - 1], 1));
         }
-    }
-    for parts in &mut out_parts {
-        for p in parts.iter_mut() {
+        // the ports, and where a bend's length came from (a pipe in a spec with a fittings table, or a catalogue steel run)
+        let w = &wr[ri];
+        let spec_elbow_ok = w.run.table.as_ref().is_some_and(|t| has_fittings(Some(t))) && w.run.kind == "pipe";
+        let elbow_in_table = w.run.table.as_ref().zip(w.run.p_size.as_deref()).is_some_and(|(t, s)| {
+            t.get("sizes").and_then(J::as_array).is_some_and(|a| {
+                a.iter().any(|x| x.get("name").and_then(J::as_str) == Some(s) && x.get("e90").and_then(J::as_f64).is_some_and(|e| e != 0.0))
+            })
+        });
+        let catalogued = crate::mep_model_pure::catalog_size(&w.run.fit_json()).is_some();
+        for p in out_parts[ri].iter_mut() {
             let ports = ports_of(p);
             match p {
                 LayoutPart::Segment { ports: slot, .. }
-                | LayoutPart::Bend { ports: slot, .. }
-                | LayoutPart::Tee { ports: slot, .. }
                 | LayoutPart::Reducer { ports: slot, .. }
-                | LayoutPart::Valve { ports: slot, .. } => *slot = ports,
+                | LayoutPart::Valve { ports: slot, .. }
+                | LayoutPart::Tee { ports: slot, .. } => *slot = ports,
+                LayoutPart::Bend { b, fit, ports: slot, .. } => {
+                    *slot = ports;
+                    if spec_elbow_ok {
+                        *fit = Some(json!({ "by": if !w.run.no_fit && elbow_in_table { "spec" } else { "run" }, "run": b.t }));
+                    } else if w.run.catalogue && !w.run.no_fit && w.run.kind == "pipe" && catalogued {
+                        *fit = Some(json!({ "by": "catalogue", "run": b.t }));
+                    }
+                }
             }
         }
     }
-    let runs: Vec<(String, Vec<LayoutPart>)> = wr.iter().enumerate().map(|(i, w)| (w.guid.clone(), out_parts[i].clone())).collect();
-    LayoutResult { runs, error: None, detail: None }
+    LayoutResult { runs: parts_so_far(&wr, &out_parts), fix_why: fix_why_out, error: None, detail: None }
+}
+
+/// `layoutFit(runs)`: `mepLayout`, with the fallback for a fittings table: where a leg is too short for the table's lengths, the runs that
+/// meet there are sized from the run again (marked so), rather than the whole level refused. `catalogue` holds the GlobalIds of the runs
+/// marked to draw their fittings at the catalogue's lengths. → the layout and the GlobalIds of the runs that fell back (`noFit`).
+pub fn layout_fit(
+    runs: &[Run],
+    catalogue: &HashSet<String>,
+    spec_reg: Option<&SpecRegistry>,
+    oem: Option<&OemRegistry>,
+) -> (LayoutResult, HashSet<String>) {
+    let mut no_fit: HashSet<String> = HashSet::new();
+    loop {
+        let lr: Vec<LayRun> =
+            runs.iter().map(|r| LayRun::from_run_fit(r, spec_reg, catalogue.contains(&r.guid), no_fit.contains(&r.guid))).collect();
+        let l = mep_layout(&lr, oem);
+        let Some(d) = l.detail.as_ref().filter(|_| l.error == Some("mep.err.short")) else { return (l, no_fit) };
+        let mut near: HashSet<String> = HashSet::new();
+        near.insert(d.run.clone());
+        for f in &d.fits {
+            near.extend(f.other.iter().cloned());
+            near.extend(f.other2.iter().cloned());
+        }
+        let again: Vec<String> = lr
+            .iter()
+            .filter(|r| near.contains(&r.guid) && !no_fit.contains(&r.guid) && (r.has_table() || r.catalogue))
+            .map(|r| r.guid.clone())
+            .collect();
+        if again.is_empty() {
+            return (l, no_fit);
+        }
+        no_fit.extend(again);
+    }
 }
 
 #[cfg(test)]
@@ -988,7 +1392,7 @@ mod tests {
             _ => panic!("segment expected"),
         }
         match &p[3] {
-            LayoutPart::Bend { b, wd, ports } => {
+            LayoutPart::Bend { b, wd, ports, .. } => {
                 vclose(b.p0, [1977.775, 0.0, 0.0]);
                 vclose(b.p1, [2000.0, 22.225, 0.0]);
                 vclose(b.center, [1977.775, 22.225, 0.0]);
