@@ -10,6 +10,7 @@
     "one": "{v} cubic drawing unit, from the true curves",
     "other": "{v} cubic drawing units, from the true curves"
   },
+  "dimx.assoc.lost": "{n} dimension points lost their tie: that corner, edge or round edge of the solid is gone. The dimensions stayed where they were.",
   "gradient.name.curved": "Curved",
   "gradient.name.cylinder": "Cylindrical",
   "gradient.name.hemispherical": "Hemispherical",

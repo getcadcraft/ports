@@ -1277,6 +1277,10 @@ impl Doc {
         }
         Ok(())
     }
+    /// Whether the open change holds an edit of the 3D model (`ops.some((op) => op.m3d)`).
+    pub fn pending_m3d(&self) -> bool {
+        self.pending.as_ref().is_some_and(|p| p.ops.iter().any(|o| matches!(o, Op::M3d { .. })))
+    }
     /// Whether a change is open (`doc.pending`).
     pub fn in_change(&self) -> bool {
         self.pending.is_some()
@@ -1297,7 +1301,8 @@ impl Doc {
             }
             out
         };
-        if ops.is_empty() {
+        // a change of the 3D model alone still reaches the passes (doc.js: `ops` holds its `m3d` op)
+        if ops.is_empty() && !self.pending_m3d() {
             return;
         }
         if let Err(e) = h(self, &ops) {

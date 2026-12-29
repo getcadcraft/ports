@@ -72,6 +72,9 @@ pub fn clean_token(s: &str) -> Option<String> {
 
 /// `^([a-z]{1,3}\d{0,6}|wt\d{1,15})$` — the feature names `dims-file.js` accepts back.
 fn clean_feature(s: &str) -> Option<String> {
+    if solid_feature_ok(s) {
+        return Some(s.to_string());
+    }
     let bytes = s.as_bytes();
     if bytes.starts_with(b"wt") {
         let rest = bytes.get(2..)?;
@@ -103,6 +106,22 @@ fn clean_feature(s: &str) -> Option<String> {
         return None;
     }
     Some(s.to_string())
+}
+
+/// `sv\d{1,16}|se\d{1,16}:[abm]|s[co](arc|circle|polygon|curve):\d{1,16}` — the features of 3D solids (`dims-file.js`
+/// FEATURE, MW.1528).
+fn solid_feature_ok(s: &str) -> bool {
+    let digits = |t: &str| !t.is_empty() && t.len() <= 16 && t.bytes().all(|b| b.is_ascii_digit());
+    if let Some(r) = s.strip_prefix("sv") {
+        return digits(r);
+    }
+    if let Some(r) = s.strip_prefix("se") {
+        return r.split_once(':').is_some_and(|(a, b)| digits(a) && matches!(b, "a" | "b" | "m"));
+    }
+    if let Some(r) = s.strip_prefix("sc").or_else(|| s.strip_prefix("so")) {
+        return r.split_once(':').is_some_and(|(a, b)| matches!(a, "arc" | "circle" | "polygon" | "curve") && digits(b));
+    }
+    false
 }
 
 /// The object's token, if it has one.
@@ -223,6 +242,46 @@ pub fn feature_point(e: &Entity, g: &str) -> Option<P2> {
 pub struct Link {
     pub t: String,
     pub g: Option<String>,
+    /// what a tie to a 3D solid also carries (`p`, `w`, `m`, `d`, `r`; dims-file.js `solidExtras`), empty for a 2D tie
+    pub extras: Obj,
+}
+
+impl Link {
+    /// A link of a 2D object: the token and the feature.
+    pub fn new(t: String, g: Option<String>) -> Self {
+        Link { t, g, extras: Obj::new() }
+    }
+}
+
+/// `solidExtras(v)`: numbers only, each checked.
+fn solid_extras(o: &Map<String, Value>) -> Obj {
+    let fin = |v: &Value| v.as_f64().is_some_and(|x| x.is_finite() && x.abs() < 1e12);
+    fn nums<'a>(v: Option<&'a Value>, n: &[usize], fin: &dyn Fn(&Value) -> bool) -> Option<&'a Vec<Value>> {
+        v.and_then(Value::as_array).filter(|a| n.contains(&a.len()) && a.iter().all(fin))
+    }
+    let mut out = Obj::new();
+    if let Some(a) = nums(o.get("p"), &[2, 3], &fin) {
+        out.insert("p".into(), Value::Array(a.clone()));
+    }
+    if let Some(a) = nums(o.get("w"), &[3], &fin) {
+        out.insert("w".into(), Value::Array(a.clone()));
+    }
+    if let Some(a) = nums(o.get("m"), &[16], &fin) {
+        out.insert("m".into(), Value::Array(a.clone()));
+    }
+    match o.get("d") {
+        Some(v) if v.as_f64().is_some_and(|x| x.fract() == 0.0 && x.abs() <= 9_007_199_254_740_991.0) => {
+            out.insert("d".into(), v.clone());
+        }
+        Some(Value::String(t)) if clean_token(t).is_some() => {
+            out.insert("d".into(), Value::String(t.clone()));
+        }
+        _ => {}
+    }
+    if let Some(r) = o.get("r").and_then(Value::as_f64).filter(|r| *r > 0.0 && *r < 1e12) {
+        out.insert("r".into(), Value::from(r));
+    }
+    out
 }
 
 fn clean_link(v: &Value) -> Option<Link> {
@@ -233,7 +292,25 @@ fn clean_link(v: &Value) -> Option<Link> {
         None => None,
         _ => return None,
     };
-    Some(Link { t, g })
+    Some(Link { t, g, extras: solid_extras(o) })
+}
+
+/// One link as a file or the 3D tab gives it, cleaned (`dimxApply`'s link rule); None when it is not a link.
+pub fn link_from_value(v: &Value) -> Option<Link> {
+    clean_link(v)
+}
+
+/// One link as the record keeps it: `{ t, g?, p?, w?, m?, d?, r? }`.
+pub fn link_to_value(l: &Link) -> Value {
+    let mut o = Map::new();
+    o.insert("t".to_string(), Value::String(l.t.clone()));
+    if let Some(g) = &l.g {
+        o.insert("g".to_string(), Value::String(g.clone()));
+    }
+    for (k, v) in &l.extras {
+        o.insert(k.clone(), v.clone());
+    }
+    Value::Object(o)
 }
 
 /// A dimension's links, in the reference's reading order, cleaned for a hostile file (`dimxApply`).
@@ -255,12 +332,12 @@ pub fn link_count(e: &Entity) -> usize {
     assoc_links(e).len()
 }
 
-fn link_at(assoc: &[(String, Link)], k: &str) -> Option<Link> {
+pub fn link_at(assoc: &[(String, Link)], k: &str) -> Option<Link> {
     assoc.iter().find(|(x, _)| x == k).map(|(_, l)| l.clone())
 }
 
 /// `assoc[k] = link`, keeping the key's place when it is already there.
-fn set_link(assoc: &mut Vec<(String, Link)>, k: &str, link: Link) {
+pub fn set_link(assoc: &mut Vec<(String, Link)>, k: &str, link: Link) {
     if let Some((_, l)) = assoc.iter_mut().find(|(x, _)| x == k) {
         *l = link;
     } else {
@@ -268,13 +345,13 @@ fn set_link(assoc: &mut Vec<(String, Link)>, k: &str, link: Link) {
     }
 }
 
-fn drop_link(assoc: &mut Vec<(String, Link)>, k: &str) -> bool {
+pub fn drop_link(assoc: &mut Vec<(String, Link)>, k: &str) -> bool {
     let n = assoc.len();
     assoc.retain(|(x, _)| x != k);
     n != assoc.len()
 }
 
-fn write_links(e: &mut Entity, assoc: &[(String, Link)]) {
+pub fn write_links(e: &mut Entity, assoc: &[(String, Link)]) {
     if assoc.is_empty() {
         e.extra.remove("assoc");
         return;
@@ -286,39 +363,82 @@ fn write_links(e: &mut Entity, assoc: &[(String, Link)]) {
         if let Some(g) = &l.g {
             o.insert("g".to_string(), Value::String(g.clone()));
         }
+        for (xk, xv) in &l.extras {
+            o.insert(xk.clone(), xv.clone());
+        }
         m.insert(k.clone(), Value::Object(o));
     }
     e.extra.insert("assoc".to_string(), Value::Object(m));
 }
 
-fn tol_of(p: P2) -> f64 {
+pub fn tol_of(p: P2) -> f64 {
     1e-6 * js::max(js::max(1.0, p.x.abs()), p.y.abs())
 }
 
 /// `same(a, b)`: the same point within `tolOf(a)`.
-fn same(a: P2, b: P2) -> bool {
+pub fn same(a: P2, b: P2) -> bool {
     a.dist(b) <= tol_of(a)
 }
 
-fn dim_of(e: &Entity) -> Option<&crate::entity::Dim> {
+pub fn dim_of(e: &Entity) -> Option<&crate::entity::Dim> {
     if let Geo::Dim(d) = &e.geo { Some(d) } else { None }
 }
 
-fn dim_of_mut(e: &mut Entity) -> Option<&mut crate::entity::Dim> {
+pub fn dim_of_mut(e: &mut Entity) -> Option<&mut crate::entity::Dim> {
     if let Geo::Dim(d) = &mut e.geo { Some(d) } else { None }
 }
 
-fn dim_point(e: &Entity, k: &str) -> Option<P2> {
+pub fn dim_point(e: &Entity, k: &str) -> Option<P2> {
     dim_of(e)?.point(k)
 }
 
-fn set_dim_point(e: &mut Entity, k: &str, p: P2) {
+pub fn set_dim_point(e: &mut Entity, k: &str, p: P2) {
     if let Some(d) = dim_of_mut(e) {
         d.set_point(k, p);
     }
 }
 
-/// The object's feature at a snapped point: the nearest one within a hair, dimensions, multileaders and viewports and
+/// What `cc-engine` adds to the 2D ties (dims-assoc.js 0.17.0: plan walls' centre lines, a block reference's corners and holes,
+/// the points of other programs' solids inside it). cc-cad cannot see walls or blocks' geometry, so the engine installs
+/// these once ([`install_ext`]); without them a tie is the 0.12.1 one.
+#[derive(Clone, Copy)]
+pub struct Ext {
+    /// `featurePoint` / `tiedPoint` of an object the plain rules do not know (a wall, a block reference, `sk`): None = nothing
+    pub tied_point: fn(&Doc, &Entity, &Link) -> Option<P2>,
+    /// `isWall(e)`
+    pub is_wall: fn(&Entity) -> bool,
+    /// `axisFeature(wallModel(e), p)`: the centre-line feature of a wall at a point
+    pub axis_feature: fn(&Entity, P2) -> Option<String>,
+}
+static EXT: std::sync::OnceLock<Ext> = std::sync::OnceLock::new();
+/// Install the engine's wall and block rules (once; later calls change nothing).
+pub fn install_ext(x: Ext) {
+    let _ = EXT.set(x);
+}
+/// The installed extension, if any.
+pub fn ext() -> Option<&'static Ext> {
+    EXT.get()
+}
+
+/// `solidLink(g)` for a link: a tie to one of our own 3D solids (`/^s[vecop]/`).
+pub fn is_solid_link(l: &Link) -> bool {
+    let mut c = l.g.as_deref().unwrap_or("").chars();
+    c.next() == Some('s') && matches!(c.next(), Some('v' | 'e' | 'c' | 'o' | 'p'))
+}
+
+/// `tiedPoint(host, L, blocks)`: the point a 2D-object tie stands for now. A block reference, a wall and `sk` go to the
+/// engine's rules when they are installed; the other objects offer their plain features.
+pub fn tied_point(doc: &Doc, host: &Entity, l: &Link) -> Option<P2> {
+    let g = l.g.as_deref().unwrap_or("");
+    if let Some(x) = EXT.get()
+        && (matches!(host.geo, Geo::Insert(_)) || g == "sk")
+    {
+        return (x.tied_point)(doc, host, l);
+    }
+    feature_point(host, g)
+}
+
+/// The object feature at a snapped point: the nearest one within a hair, dimensions, multileaders and viewports and
 /// the excepted object aside (`hostAt`).
 pub fn host_at(doc: &Doc, p: P2, except_id: Option<u64>) -> Option<(u64, String)> {
     let mut best: Option<(u64, String)> = None;
@@ -346,7 +466,7 @@ fn curve_kind(kind: &str) -> bool {
 
 /// `onCurve`: a radial dimension on its circle or arc — the centre, the point on the curve at the angle it had, the
 /// text carried along.
-fn on_curve(d: &Entity, host: &Entity) -> Option<Entity> {
+pub fn on_curve(d: &Entity, host: &Entity) -> Option<Entity> {
     let dd = dim_of(d)?;
     let (hc, hr, host_arc) = match &host.geo {
         Geo::Circle(c) => (P2::new(c.cx, c.cy), c.r, None),
@@ -383,7 +503,7 @@ fn on_curve(d: &Entity, host: &Entity) -> Option<Entity> {
 }
 
 /// `curveFits`: the dimension still measures the host's curve.
-fn curve_fits(d: &Entity, host: &Entity) -> bool {
+pub fn curve_fits(d: &Entity, host: &Entity) -> bool {
     let Some(dd) = dim_of(d) else { return false };
     let (hc, hr, a0, a1) = match &host.geo {
         Geo::Circle(c) => (P2::new(c.cx, c.cy), c.r, 0.0, 0.0),
@@ -430,7 +550,7 @@ pub struct Reassoc {
 }
 
 /// The token of the object, made and stored when it has none (`tokFor`).
-fn token_for(doc: &mut Doc, id: u64) -> Option<String> {
+pub fn token_for(doc: &mut Doc, id: u64) -> Option<String> {
     let h = doc.get(id)?.clone();
     if let Some(t) = token_of(&h) {
         return Some(t);
@@ -463,7 +583,7 @@ pub fn reassociate(doc: &mut Doc, dim_id: u64, picks: &Picks) -> Reassoc {
                         && let Some(tok) = token_for(doc, *id)
                     {
                         next = moved;
-                        assoc = vec![("o".to_string(), Link { t: tok, g: None })];
+                        assoc = vec![("o".to_string(), Link::new(tok, None))];
                         links = 1;
                     }
                 }
@@ -477,7 +597,7 @@ pub fn reassociate(doc: &mut Doc, dim_id: u64, picks: &Picks) -> Reassoc {
                     let Some(fp) = feature_point(&h, &pk.g) else { continue };
                     let Some(tok) = token_for(doc, pk.id) else { continue };
                     set_dim_point(&mut next, &pk.key, fp);
-                    set_link(&mut assoc, &pk.key, Link { t: tok, g: Some(pk.g.clone()) });
+                    set_link(&mut assoc, &pk.key, Link::new(tok, Some(pk.g.clone())));
                     drop_link(&mut assoc, "o");
                     links = links.saturating_add(1);
                 }
@@ -619,7 +739,7 @@ pub fn sync_map(doc: &mut Doc, space: SpaceId, recs: &Recs) -> Result<(), DocErr
         let mut assoc = assoc_links(&d);
         let mut changed = false;
         // a radial dimension on its curve
-        if let Some(mut q) = link_at(&assoc, "o") {
+        if let Some(mut q) = link_at(&assoc, "o").filter(|q| !is_solid_link(q)) {
             let mut host = hosts.get(&q.t).and_then(|v| v.first()).cloned();
             if is_new && let Some(f) = fresh.get(&q.t) {
                 let mut cands: Vec<Entity> = Vec::new();
@@ -664,8 +784,12 @@ pub fn sync_map(doc: &mut Doc, space: SpaceId, recs: &Recs) -> Result<(), DocErr
         let mut deltas: Vec<P2> = Vec::new();
         for k in ["p1", "p2", "c"] {
             let Some(mut q) = link_at(&assoc, k) else { continue };
+            // 3D solids: followSolids
+            if is_solid_link(&q) {
+                continue;
+            }
             let Some(kp) = dim_point(&d, k) else { continue };
-            let g = q.g.clone().unwrap_or_default();
+            let t0 = q.t.clone();
             let mut host = hosts.get(&q.t).and_then(|v| v.first()).cloned();
             if is_new && let Some(f) = fresh.get(&q.t) {
                 let mut cands: Vec<Entity> = Vec::new();
@@ -673,7 +797,7 @@ pub fn sync_map(doc: &mut Doc, space: SpaceId, recs: &Recs) -> Result<(), DocErr
                     cands.push(h.clone());
                 }
                 cands.extend(f.iter().cloned());
-                if let Some(alt) = cands.into_iter().find(|h| feature_point(h, &g).is_some_and(|p| same(p, kp))) {
+                if let Some(alt) = cands.into_iter().find(|h| tied_point(doc, h, &q).is_some_and(|p| same(p, kp))) {
                     host = Some(alt.clone());
                     if token_of(&alt) != Some(q.t.clone())
                         && let Some(t) = token_of(&alt)
@@ -684,7 +808,20 @@ pub fn sync_map(doc: &mut Doc, space: SpaceId, recs: &Recs) -> Result<(), DocErr
                     }
                 }
             }
-            let Some(fp) = host.as_ref().and_then(|h| feature_point(h, &g)) else {
+            // a wall cut in two: the point did not move, it is now on the new piece's centre line
+            if let (Some(h), Some(x), Some(f)) = (host.as_ref(), ext(), fresh.get(&t0))
+                && (x.is_wall)(h)
+                && !tied_point(doc, h, &q).is_some_and(|p| same(p, kp))
+                && let Some((alt, ag)) =
+                    f.iter().find_map(|w| (x.is_wall)(w).then(|| (x.axis_feature)(w, kp).map(|g| (w.clone(), g))).flatten())
+                && let Some(t) = token_of(&alt)
+            {
+                set_link(&mut assoc, k, Link::new(t, Some(ag)));
+                changed = true;
+                deltas.push(P2::new(0.0, 0.0));
+                continue;
+            }
+            let Some(fp) = host.as_ref().and_then(|h| tied_point(doc, h, &q)) else {
                 if drop_link(&mut assoc, k) {
                     changed = true;
                 }

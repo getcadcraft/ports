@@ -1000,6 +1000,8 @@ impl Engine {
         cc_gcons::install();
         // dims-assoc.js `installDimAssoc(Doc)`: tied dimensions follow their objects (cc-cad's edit hook)
         cc_cad::dimassoc::install();
+        // ... with 0.17.0's wall, block and 3D-solid ties (dims-assoc.js `followSolids`, `tieToWalls`, …)
+        crate::dimassoc_ext::install();
         // ... and the automatic break gaps stay true when objects move (the same hook's `breakCuts` pass)
         cc_cad_geom::dimbreak::install();
         // chamfernote-cmd.js `Doc.editHooks.add(…)`: a chamfer note follows its chamfer

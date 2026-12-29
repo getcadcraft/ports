@@ -44,6 +44,7 @@ pub mod cmdline_keys;
 pub mod compare;
 pub mod cuix;
 pub mod curves_round;
+pub mod dimassoc_ext;
 pub mod dims_solid;
 pub mod drawing_lock;
 pub mod engine;
