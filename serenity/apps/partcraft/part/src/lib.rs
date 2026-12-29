@@ -289,6 +289,7 @@ pub mod sketch_dims;
 pub mod sketch_intersect;
 pub mod sketch_text;
 pub mod sketch_tools;
+pub mod sldprt_shape;
 pub mod slotback;
 pub mod slotpeg;
 pub mod solver;
