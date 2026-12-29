@@ -103,6 +103,26 @@ fn plain_err(e: &DwgError) -> bool {
 
 /// readDwg(bytes, opts) → the model.
 pub fn read_dwg(bytes: &[u8], opts: &ReadOpts) -> Obj {
+    // R10 / R11 / R12 (AC1006, AC1009): their own reader (read-r12.js)
+    let six: String = bytes.iter().take(6).map(|&b| char::from(b)).collect();
+    if bytes.len() >= 6 && crate::read_r12::R12_VERSIONS.iter().any(|(v, _)| *v == six) {
+        return match crate::read_r12::read_r12(bytes) {
+            Ok(m) => m,
+            Err(e) => {
+                let mut m = new_model();
+                m.set("version", six);
+                let note = match &e {
+                    crate::read_r12::R12Error::Unsupported(t) => t.clone(),
+                    crate::read_r12::R12Error::Other(t) => msg("ccdwg.open.failed", &[("reason", t)]),
+                };
+                if let Some(rep) = m.obj_mut("report") {
+                    rep.set("error", e.message().to_string());
+                    push_note(rep, note);
+                }
+                m
+            }
+        };
+    }
     let t0 = crate::clock::Instant::now();
     let mut model = new_model();
     let phases = cc_platform::var("CCDWG_PHASES").is_some();
