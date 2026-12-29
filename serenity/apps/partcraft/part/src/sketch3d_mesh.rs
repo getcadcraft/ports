@@ -5,8 +5,9 @@
 
 use crate::i18n::{F, t};
 use crate::js;
-use crate::vec::{V3, cross, dot, len, norm, sub};
+use crate::vec::{V3, add, cross, dot, len, mul, norm, sub};
 use cc_m3d::nurbs_curve::{self as crv, Curve};
+use cc_manifold::{CrossSection, FillRule, Manifold, Mesh};
 use serde_json::Value;
 
 /// Radians: two pieces that turn more than this at their joint make a corner.
@@ -147,4 +148,83 @@ pub fn stations_of(order: &[Seg]) -> Result<Vec<Station>, String> {
         out.extend(list);
     }
     Ok(out)
+}
+
+/// `carrySolid({ M, T, fail }, st, loops, N0, lift)`: the outline `loops` (even-odd, in the frame's own axes) carried along the stations with rotation-minimizing
+/// frames, as one solid with face ids 0 the sides, 1 the start, 2 the end. `lift(a, b)` moves a point of the first layer along the tangent. → the solid and its
+/// original id. A path that turns tighter than the outline is wide, or a mesh that does not close, is refused in words (`Err`).
+pub fn carry_solid(st: &[Station], loops: &[Vec<[f64; 2]>], n0: V3, lift: &dyn Fn(f64, f64) -> f64) -> Result<(Manifold, i32), String> {
+    let n = st.len();
+    let mut frames: Vec<V3> = vec![n0];
+    for i in 1..n {
+        let (a, b) = (st[i - 1].t, st[i].t);
+        let axis = cross(a, b);
+        let (s, c) = (len(axis), dot(a, b));
+        let v = frames[i - 1];
+        let mut w = v;
+        if s > 1e-12 {
+            let u = mul(axis, 1.0 / s);
+            let ang = js::atan2(s, c);
+            w = add(add(mul(v, js::cos(ang)), mul(cross(u, v), js::sin(ang))), mul(u, dot(u, v) * (1.0 - js::cos(ang))));
+        }
+        frames.push(norm(sub(w, mul(b, dot(w, b)))));
+    }
+    let cs = CrossSection::new(loops, FillRule::EvenOdd);
+    let prism = Manifold::extrude(&cs.to_polygons(), n as f64 - 1.0, n as i32 - 2, 0.0, [1.0, 1.0]);
+    let mesh = prism.get_mesh();
+    let np = (mesh.num_prop as usize).max(1);
+    let p = &mesh.vert_properties;
+    let i_ = &mesh.tri_verts;
+    let count = p.len() / np;
+    let mut pos: Vec<f32> = vec![0.0; count * 3];
+    let mut layer: Vec<usize> = vec![0; count];
+    let at = |k: usize| f64::from(p.get(k).copied().unwrap_or(0.0));
+    for vtx in 0..count {
+        let (a, b) = (at(vtx * np), at(vtx * np + 1));
+        let li = js::round(at(vtx * np + 2));
+        let i = if li >= 0.0 { (li as usize).min(n.saturating_sub(1)) } else { 0 };
+        let (tt, nn) = (st[i].t, frames[i]);
+        let bb = cross(tt, nn);
+        let c = if i == 0 { lift(a, b) } else { 0.0 };
+        layer[vtx] = i;
+        let q = add(add(st[i].p, mul(nn, a)), add(mul(bb, b), mul(tt, c)));
+        for k in 0..3 {
+            pos[vtx * 3 + k] = q[k] as f32;
+        }
+    }
+    let nt = i_.len() / 3;
+    let mut face_id: Vec<u32> = vec![0; nt];
+    let posv = |x: usize| -> V3 { [f64::from(pos[x * 3]), f64::from(pos[x * 3 + 1]), f64::from(pos[x * 3 + 2])] };
+    for k in 0..nt {
+        let v = [i_[k * 3] as usize, i_[k * 3 + 1] as usize, i_[k * 3 + 2] as usize];
+        face_id[k] = if v.iter().all(|x| layer[*x] == 0) {
+            1
+        } else if v.iter().all(|x| layer[*x] == n - 1) {
+            2
+        } else {
+            0
+        };
+        if face_id[k] == 0 {
+            for &x in &v {
+                let i = layer[x];
+                for &y in &v {
+                    if layer[y] == i + 1 && i + 1 < n {
+                        let back = dot(sub(posv(y), posv(x)), st[i].t) < -1e-6 * len(sub(st[i + 1].p, st[i].p));
+                        let same = js::abs(at(x * np) - at(y * np)) + js::abs(at(x * np + 1) - at(y * np + 1)) < 1e-9;
+                        if back && same {
+                            return Err(t("s3d.sweep.tight", &[]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let out = Mesh { num_prop: 3, vert_properties: pos, tri_verts: i_.clone(), face_id, ..Mesh::default() };
+    let not_solid = || t("sweep.helix.err.not_solid", &[]);
+    let m = Manifold::from_mesh(&out).map_err(|_| not_solid())?;
+    if m.status() != cc_manifold::Status::NoError || m.is_empty() {
+        return Err(not_solid());
+    }
+    let oid = m.get_mesh().run_original_id.first().map_or(-1, |&x| x.cast_signed());
+    Ok((m, oid))
 }
