@@ -13,6 +13,7 @@
 
 #[allow(unused_imports)]
 pub mod bvh;
+pub mod cpu_raster;
 
 /// Model-space length tolerance (drawing units). One documented constant for every comparison.
 pub const TOL: f64 = 1e-9;
