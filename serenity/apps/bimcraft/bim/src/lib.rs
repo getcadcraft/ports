@@ -224,6 +224,8 @@ pub mod stair_plan_graphics;
 pub mod sun_shadows_study;
 pub mod view_display;
 pub mod view_filters;
+pub mod view_store;
 pub mod viewport_types;
+pub mod views_model;
 pub mod views_model_pure;
 pub mod work_status_read;
