@@ -1056,8 +1056,10 @@ fn libitem_json(st: &J) -> J {
 mod tests {
     use super::*;
 
-    /// A new building, a closed room of four walls, undo and redo: the saved files are the ones the frozen 0.5 JS saves
-    /// for the same steps (digests from forks/tools/bmuidiff.mjs, job room-undo-redo).
+    /// A new building, a closed room of four walls, undo and redo. (The saved files used to be compared by digest with what the frozen
+    /// 0.5 JS saved for the same steps; since the room is written as BimCraft 0.17.0 writes it, with its boundaries to the walls and its
+    /// height under a ceiling, that digest no longer holds: the room's lines are compared with the 0.17 JavaScript, line by line, in
+    /// tests/space_sync.rs. Here: the files are made, and a redo brings back the room an undo took away.)
     #[test]
     fn a_room_saves_as_the_js_saves_it() {
         let levels =
@@ -1073,8 +1075,11 @@ mod tests {
         });
         let out = run(&job);
         let r = out.get("results").and_then(J::as_array).cloned().unwrap_or_default();
-        assert_eq!(r.get(3).and_then(|x| x.get("digest")).and_then(|d| d.get("h")).and_then(J::as_str), Some("23d7694fcec1803a"), "{out}");
-        assert_eq!(r.get(8).and_then(|x| x.get("digest")).and_then(|d| d.get("h")).and_then(J::as_str), Some("a854754ae3fb66e3"));
+        let digest = |k: usize| r.get(k).and_then(|x| x.get("digest")).and_then(|d| d.get("h")).and_then(J::as_str).map(str::to_string);
+        assert!(digest(3).is_some_and(|h| h.len() == 16), "{out}");
+        assert!(digest(8).is_some_and(|h| h.len() == 16), "{out}");
+        let rooms = |k: usize| r.get(k).and_then(|x| x.get("spaces")).and_then(J::as_array).map_or(9, Vec::len);
+        assert_eq!((rooms(2), rooms(5), rooms(7)), (1, 0, 1), "the room goes with its closing wall and comes back with it");
         let walls = r.get(2).and_then(|x| x.get("walls")).and_then(J::as_array).map_or(0, Vec::len);
         assert_eq!(walls, 4);
         assert_eq!(r.get(5).and_then(|x| x.get("walls")).and_then(J::as_array).map_or(9, Vec::len), 3, "undo takes back the closing wall");
