@@ -182,6 +182,7 @@ pub mod nurbs_step_run;
 pub mod nurbs_surface;
 pub mod nurbs_tools;
 pub mod nurbs_trim;
+pub mod nurbs_unroll_out;
 pub mod nurbs_vec;
 pub mod offset;
 pub mod omap;
