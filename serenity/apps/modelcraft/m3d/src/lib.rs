@@ -248,6 +248,7 @@ pub mod shapeshelf;
 pub mod shapesplace;
 pub mod shelf_brick;
 pub mod shelf_deck;
+pub mod shelf_egg;
 pub mod shelf_head;
 pub mod shelf_place;
 pub mod shelf_recent;
