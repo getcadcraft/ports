@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 pub const MAX_EXTRA: usize = 24;
 pub const MAX_EXTRA_POINTS: usize = 5_000_000;
 pub const MAX_TOTAL_POINTS: usize = 10_000_000;
-const FROMS: [&str; 3] = ["landxml", "ifc", "grid"];
+const FROMS: [&str; 5] = ["landxml", "ifc", "grid", "offset", "levels"];
 
 /// `cleanTin(o, maxPts)` (untrusted file data) → `{ pts, faces }` | null.
 pub fn clean_tin(o: Option<&Value>, max_pts: usize) -> Option<Value> {
@@ -36,8 +36,30 @@ pub fn clean_tin(o: Option<&Value>, max_pts: usize) -> Option<Value> {
             json!([idx(0), idx(1), idx(2)])
         })
         .collect();
-    (pts.len() >= 3 && !faces.is_empty())
-        .then(|| json!({ "pts": pts.j(), "faces": faces.iter().map(|f| json!([f[0], f[1], f[2]])).collect::<Vec<_>>() }))
+    let edges = clean_edges(o.get("edges"), n);
+    (pts.len() >= 3 && !faces.is_empty()).then(|| {
+        let mut m = serde_json::Map::new();
+        m.insert("pts".into(), pts.j());
+        m.insert("faces".into(), Value::Array(faces.iter().map(|f| json!([f[0], f[1], f[2]])).collect()));
+        if !edges.is_empty() {
+            m.insert("edges".into(), Value::Array(edges));
+        }
+        Value::Object(m)
+    })
+}
+
+/// `cleanEdges(list, nPts)`: the triangle sides a LandXML file marked as breaklines, as pairs of point numbers (untrusted).
+pub fn clean_edges(list: Option<&Value>, n_pts: usize) -> Vec<Value> {
+    let Some(a) = list.and_then(Value::as_array) else { return Vec::new() };
+    let ok = |v: Option<&Value>| v.and_then(Value::as_f64).filter(|x| is_integer(*x) && *x >= 0.0 && *x < n_pts as f64);
+    a.iter()
+        .take(30_000_000)
+        .filter_map(|e| {
+            let p = e.as_array().filter(|p| p.len() == 2)?;
+            let (i, j) = (ok(p.first())?, ok(p.get(1))?);
+            if i == j { None } else { Some(json!([usize_of(i)?, usize_of(j)?])) }
+        })
+        .collect()
 }
 
 /// `compactTin({ pts, faces })`: a read surface whose points may be null (LandXML) → `{ pts, faces }` with no holes.
@@ -62,7 +84,23 @@ pub fn compact_tin(v: &Value) -> Value {
             fs.push(json!([na, nb, nc]));
         }
     }
-    json!({ "pts": out, "faces": fs })
+    let mut m = serde_json::Map::new();
+    m.insert("pts".into(), Value::Array(out));
+    m.insert("faces".into(), Value::Array(fs));
+    let es: Vec<Value> = arr(v.get("edges"))
+        .iter()
+        .filter_map(|e| {
+            let idx = |k: usize| e.get(k).and_then(Value::as_f64).and_then(usize_of);
+            match (at.get(idx(0)?), at.get(idx(1)?)) {
+                (Some(Some(a)), Some(Some(b))) => Some(json!([a, b])),
+                _ => None,
+            }
+        })
+        .collect();
+    if !es.is_empty() {
+        m.insert("edges".into(), Value::Array(es));
+    }
+    Value::Object(m)
 }
 
 /// `cleanSurfaceRef(r)` (untrusted).
@@ -79,9 +117,12 @@ pub fn clean_surface_ref(r: Option<&Value>) -> Option<Value> {
     if file.is_empty() && name.is_empty() {
         return None;
     }
-    Some(
-        json!({ "file": file, "name": name, "at": s("at", 40), "role": if r.get("role").and_then(Value::as_str) == Some("extra") { "extra" } else { "ground" } }),
-    )
+    let sig = s("sig", 16);
+    let mut m = json!({ "file": file, "name": name, "at": s("at", 40), "role": if r.get("role").and_then(Value::as_str) == Some("extra") { "extra" } else { "ground" } });
+    if crate::js::test(re!(r"^[0-9a-f]{1,16}$"), &sig) {
+        m["sig"] = json!(sig);
+    }
+    Some(m)
 }
 
 fn clean_text(v: &str, n: usize) -> String {
@@ -198,7 +239,7 @@ impl crate::project::Project {
                 break;
             }
             let tin =
-                json!({ "pts": it.get("pts").cloned().unwrap_or(Value::Null), "faces": it.get("faces").cloned().unwrap_or(Value::Null) });
+                json!({ "pts": it.get("pts").cloned().unwrap_or(Value::Null), "faces": it.get("faces").cloned().unwrap_or(Value::Null), "edges": it.get("edges").cloned().unwrap_or(Value::Null) });
             let Some(tin) = clean_tin(Some(&tin), MAX_EXTRA_POINTS) else { continue };
             let np = arr(tin.get("pts")).len();
             if pts + np > MAX_TOTAL_POINTS {
