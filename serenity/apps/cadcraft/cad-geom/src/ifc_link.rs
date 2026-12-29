@@ -117,8 +117,7 @@ pub fn chain(segs: &[f64], tol: f64) -> Vec<Path> {
     let mut walk = |start: usize, edges: &mut Vec<Edge>, adj: &[Vec<usize>], w: &Welder| {
         let mut path = vec![start];
         let mut cur = start;
-        loop {
-            let Some(&e) = adj[cur].iter().find(|&&k| !edges[k].used) else { break };
+        while let Some(&e) = adj[cur].iter().find(|&&k| !edges[k].used) {
             edges[e].used = true;
             cur = if edges[e].a == cur { edges[e].b } else { edges[e].a };
             path.push(cur);

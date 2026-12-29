@@ -5,7 +5,7 @@
 //!
 //! The JS returns `null` for an unusable fill; `gradFields` returns `{}` for a gradient it cannot clean, which is `Some(None)` here.
 //! A shading with no stops (the JS throws) gives None.
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::needless_range_loop)]
 
 use crate::hatch_gradient::grad_fields;
 use crate::hatch_tiles::{Family, Tile, tile_lines};

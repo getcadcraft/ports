@@ -3,7 +3,7 @@
 //! circle joined) or a CIRCLE when they close one; a smooth run of cubics on one ellipse is an ELLIPSE (full or an elliptical arc)
 //! within `tol`; any other smooth run is a SPLINE through exactly those Bezier pieces. A corner ends a run. Line and arc pieces that
 //! follow each other become ONE polyline with bulges.
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::needless_range_loop)]
 
 use crate::splarcs::PlinePt;
 use cc_cad::js;

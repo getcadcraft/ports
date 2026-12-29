@@ -48,7 +48,7 @@ fn read_sw_export_against_js() {
     let (mut ok, mut err) = (0, 0);
     for w in o["cases"].as_array().unwrap() {
         let name = w["name"].as_str().unwrap();
-        let input = if w["input"].get("gen").is_some() { w["input"].clone() } else { w["input"].clone() };
+        let input = w["input"].clone();
         let got = if name == "bigString" {
             read_sw_export_text(&"x".repeat(50_000_001))
         } else if input.get("gen").is_some() {

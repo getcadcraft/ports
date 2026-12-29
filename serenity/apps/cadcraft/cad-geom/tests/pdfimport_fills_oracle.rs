@@ -1,7 +1,7 @@
 //! pdfimport_fills.rs (pdfimport-fills.js) and hatch_tiles.rs (hatch.js tileLines; CadCraft 0.17.0) against the JavaScript.
 //! `tests/data/pdfimport_fills_oracle.json` was made by `CC_APP=<0.17.0 app folder> node pdfimport_fills_oracle.mjs >
 //! pdfimport_fills_oracle.json` (651 shadings x maps x loops, 441 tiling cells, fewStops, gridEdges, linesOver, nine tiles, gcd, egcd).
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::type_complexity)]
 
 use cc_cad_geom::hatch_tiles::*;
 use cc_cad_geom::pdf_vector::{CellMarks, CellOut, Pattern, Shading};

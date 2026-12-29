@@ -10,7 +10,7 @@
 //! attribute definitions, text styles) and write it back in one undo step: they stand on the CadCraft document model,
 //! which this crate does not have; a caller applies [`convert_text`] to each object. A profile whose id is unknown is a
 //! `None` where the JS would throw a TypeError.
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::type_complexity)]
 
 use crate::font::font_name;
 use crate::mtext::{MSeg, Rich, TokKind, plain_of, rich_of, tokenize};
@@ -21,7 +21,7 @@ pub fn byte_of(cp: u32) -> i32 {
     if cp < 0x100 {
         return cp as i32;
     }
-    let b = match cp {
+    match cp {
         // Windows-1258 differences
         0x0102 => 0xC3,
         0x0300 => 0xCC,
@@ -66,8 +66,7 @@ pub fn byte_of(cp: u32) -> i32 {
         0x017E => 0x9E,
         0x0178 => 0x9F,
         _ => -1,
-    };
-    b
+    }
 }
 
 /// `isByteText(s)`: can every character be a byte of such a file? (Other text is already Unicode: left alone.)

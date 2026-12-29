@@ -6,7 +6,7 @@
 //!
 //! The JS class keeps its Doc; here each method is given it. The timing counters (`performance.now()`) are not kept: [`Stats`] counts
 //! the finds and the moves. The preview's "same array while the pick is the same" is a clone.
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::needless_range_loop)]
 
 use crate::geom::m_translate;
 use crate::tx::tx_entity;

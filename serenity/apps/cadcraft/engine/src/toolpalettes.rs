@@ -8,7 +8,14 @@
 //! definitions are checked as a clipboard copy is (`checkDef` -> `readClip` with `includeRecords: false`): that check is given to
 //! [`clean_tool`] / [`read_set`] / [`clean_set`] as a function, because [`crate::clip::read_clip`] has no `includeRecords` switch;
 //! `blockToolFromRef`, `blockToolFromDrawing`, `checkDef` and the thumbnails are not in this file (see the ledger).
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::should_implement_trait
+)]
 
 use cc_cad::js;
 use cc_cad_geom::drawing_content::BUILTIN_PATTERNS;

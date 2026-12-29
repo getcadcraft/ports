@@ -2,7 +2,13 @@
 //! [`contour_pts`], a TrueType contour as flat points (quadratic pieces cut to about 0.01 mm), which WMF text uses for the
 //! outlines of the font's own letters. `buildMetafile` stands on `selectionList` (svgout.js), `flatList` (plot.js) and the
 //! writers cvt2d/emf-write.js and cvt2d/wmf-write.js, none of which is in the CadCraft Rust; `facesFor` loads fonts.
-#![allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 
 use cc_cad::js;
 

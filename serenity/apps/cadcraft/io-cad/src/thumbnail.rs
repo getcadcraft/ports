@@ -187,10 +187,10 @@ pub fn parse_int(s: &str, radix: u32) -> f64 {
         Some(r) => (true, r),
         None => (false, t.strip_prefix('+').unwrap_or(t)),
     };
-    if radix == 16 {
-        if let Some(x) = r.strip_prefix("0x").or_else(|| r.strip_prefix("0X")) {
-            r = x;
-        }
+    if radix == 16
+        && let Some(x) = r.strip_prefix("0x").or_else(|| r.strip_prefix("0X"))
+    {
+        r = x;
     }
     let mut v = 0.0f64;
     let mut any = false;
