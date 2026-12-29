@@ -657,6 +657,48 @@ fn f_layoutlist(l: &mut Lisp, _: &[V]) -> R<V> {
     let names = h.layout_names().map_err(|e| herr("layoutNames", e))?;
     Ok(from_vec(names.iter().map(|n| V::str(n)).collect(), V::Nil))
 }
+/// Plain data → JSON (the `[code, value]` pairs of extended data).
+fn pv_json(v: &Pv) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Pv::T => Value::Bool(true),
+        Pv::Num(n) => serde_json::Number::from_f64(*n).map_or(Value::Null, Value::Number),
+        Pv::Int(i) => Value::from(*i),
+        Pv::Str(s) => Value::String(s.clone()),
+        Pv::List(l) => Value::Array(l.iter().map(pv_json).collect()),
+        _ => Value::Null,
+    }
+}
+/// An application's name (when the list has one) and its `[code, value]` items.
+pub type XdApp = (Option<String>, Vec<(i64, serde_json::Value)>);
+/// ORS2.11 `xdApp(l)`: one application's extended data ("APP" (1000 . "x") (1010 x y z) …) → the name and the `[code, value]`
+/// items; a list with no name gives no name.
+pub fn xd_app(l: &Lisp, x: &V) -> R<XdApp> {
+    let parts = to_vec(&lst(l, x)?);
+    let named = matches!(parts.first(), Some(V::Str(_)));
+    let name = match parts.first() {
+        Some(V::Str(s)) if named => Some(rstr(s)),
+        _ => None,
+    };
+    let mut items = Vec::new();
+    for it in parts.iter().skip(usize::from(named)) {
+        let V::Cons(c) = it else { return Err(l.bad("xdata list", it)) };
+        let V::Int(code) = c.car else { return Err(l.bad("xdata list", it)) };
+        let v = if let V::Cons(_) = &c.cdr {
+            serde_json::Value::Array(to_vec(&c.cdr).iter().map(|y| pv_json(&from_lisp(l, y))).collect())
+        } else {
+            pv_json(&from_lisp(l, &c.cdr))
+        };
+        items.push((i64::from(code), v));
+    }
+    Ok((name, items))
+}
+/// `XDSIZE`: the bytes an application's extended data takes (the reference's measure).
+fn f_xdsize(l: &mut Lisp, a: &[V]) -> R<V> {
+    arity(a, 1, 1)?;
+    let (app, items) = xd_app(l, &arg(a, 0))?;
+    Ok(V::Int(i32::try_from(cc_cad::xdata::size_of_pairs(&items, app.as_deref())).unwrap_or(i32::MAX)))
+}
 fn f_regapp(l: &mut Lisp, a: &[V]) -> R<V> {
     arity(a, 1, 1)?;
     let n = rstr(&upper16(&strv(l, &arg(a, 0))?));
@@ -677,6 +719,7 @@ fn f_vports(_: &mut Lisp, _: &[V]) -> R<V> {
 pub fn install(l: &mut Lisp) {
     use Bf::{Ctl as C, Sync as S};
     l.def("INITGET", S(f_initget));
+    l.def("XDSIZE", S(f_xdsize));
     l.def("GETPOINT", C(f_getpoint));
     l.def("GETCORNER", C(f_getcorner));
     l.def("GETDIST", C(f_getdist));

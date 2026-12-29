@@ -362,6 +362,17 @@ pub fn size_of(items: &[Item], app: Option<&str>) -> usize {
     items.iter().fold(base, |n, it| n.saturating_add(it.size()))
 }
 
+/// `sizeOf(items, app)` over raw `[code, value]` pairs, as a program (XDSIZE) gives them: the size follows the code alone, a text
+/// counts `String(value)` in full (no read cap). An empty application name counts as none, as in the reference.
+pub fn size_of_pairs(items: &[(i64, Value)], app: Option<&str>) -> usize {
+    let base = if app.is_some_and(|a| !a.is_empty()) { SIZE_APP } else { 0 };
+    items.iter().fold(base, |n, (code, v)| {
+        let k = Kind::of(*code);
+        let add = if k == Kind::Text { SIZE_TEXT_HEAD.saturating_add(chars_js(&js::to_js_string(v))) } else { k.size() };
+        n.saturating_add(add)
+    })
+}
+
 /// `room(e)`: bytes still free on the object (may be negative for data a file brought).
 pub fn room(e: &Entity) -> i64 {
     let used = used(e);

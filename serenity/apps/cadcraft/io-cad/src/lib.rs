@@ -30,6 +30,7 @@
 // float group codes matched as `c if c == 43.0` (float literal patterns read worse)
 #![allow(clippy::redundant_guards)]
 
+pub mod acis_cad;
 pub mod addons_file;
 pub mod attrs;
 pub mod backupfile;
@@ -83,8 +84,11 @@ pub mod text;
 pub mod vault_facts;
 pub mod viewstate;
 pub mod vports;
+pub mod vstyle_cmd;
+pub mod vstyle_view;
 pub mod xlink_file;
 pub mod xmlnode;
+pub mod xref_inplace;
 pub mod zip;
 
 pub use dwg_import::import_dwg;
