@@ -22,6 +22,7 @@
 // the JS's nested shapes (closures over typed parts) are kept as they are
 #![allow(clippy::type_complexity)]
 
+pub mod adjust;
 pub mod alignment;
 pub mod apply_draft;
 pub mod civil_agent;
