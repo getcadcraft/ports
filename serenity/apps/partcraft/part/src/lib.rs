@@ -196,6 +196,7 @@ pub mod form_report;
 pub mod form_sym;
 pub mod gdt;
 pub mod gear;
+pub mod gear_hypoid;
 pub mod gear_math;
 pub mod hardware;
 pub mod hardware_mesh_rows;
