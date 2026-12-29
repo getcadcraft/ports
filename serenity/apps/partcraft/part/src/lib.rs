@@ -311,6 +311,7 @@ pub mod sketch;
 pub mod sketch3d;
 pub mod sketch3d_arc;
 pub mod sketch3d_mesh;
+pub mod sketch_curves;
 pub mod sketch_dims;
 pub mod sketch_intersect;
 pub mod sketch_text;

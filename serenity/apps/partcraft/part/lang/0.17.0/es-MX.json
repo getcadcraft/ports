@@ -112,6 +112,7 @@
   "model.corner.pick": "Elige al menos una esquina para cortar.",
   "model.corner.too_long": "Esquina {n}: {d} mm es más largo que la arista {edge} de esa esquina ({len} mm).",
   "model.corner.too_long_two": "Esquina {n}: {d} mm no cabe: la arista {edge} mide {len} mm y el corte en su otro extremo ya ocupa una parte.",
+  "model.sketch.conic_ends": "Una cónica necesita dos puntos extremos distintos.",
   "mw1433.err.is_drawing": "Este es un archivo de dibujo de un ensamblaje, no una pieza ni un ensamblaje. Ábralo con Archivo › Abrir.",
   "mw493.joints_held": "{n} uniones retenidas: una pieza que unen está fuera.",
   "mw781.err.already": "{name} ya tiene una colocación de marco. Quítela primero.",

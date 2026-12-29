@@ -112,6 +112,7 @@
   "model.corner.pick": "Pick at least one corner to cut off.",
   "model.corner.too_long": "Corner {n}: {d} mm is longer than edge {edge} of that corner ({len} mm).",
   "model.corner.too_long_two": "Corner {n}: {d} mm does not fit: edge {edge} is {len} mm long and the cut at its other end already takes part of it.",
+  "model.sketch.conic_ends": "A conic needs two different end points.",
   "mw1433.err.is_drawing": "This is a drawing file of an assembly, not a part or an assembly. Open it with File › Open.",
   "mw493.joints_held": "{n} joints held off: a part they join is out.",
   "mw781.err.already": "{name} already has a frame placement. Remove it first.",
