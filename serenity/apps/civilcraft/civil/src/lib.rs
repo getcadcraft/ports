@@ -164,6 +164,7 @@ pub mod survey;
 pub mod survey_tools;
 pub mod swept;
 pub mod target_lines;
+pub mod team_lines;
 pub mod telecom;
 pub mod templates;
 pub mod terrain_filters;
