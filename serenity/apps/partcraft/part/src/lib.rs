@@ -329,6 +329,7 @@ pub mod stdparts;
 pub mod surfaces;
 pub mod swmacro_rows;
 pub mod taper_mesh;
+pub mod tet_fea;
 pub mod tetmesh;
 pub mod tetmesh_bvh;
 pub mod text_font;
