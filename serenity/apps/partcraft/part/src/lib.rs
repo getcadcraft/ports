@@ -181,6 +181,7 @@ pub mod dim_figures;
 pub mod display_units;
 pub mod dome;
 pub mod drawerbox;
+pub mod drawerbox_mesh;
 pub mod drawing;
 pub mod drawing_anchors;
 pub mod drawing_body_hide;
