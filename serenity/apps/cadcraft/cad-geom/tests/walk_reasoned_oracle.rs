@@ -87,7 +87,7 @@ fn pdf_out_matches_the_javascript() {
         let r = &c["r"];
         let w = format!("pdfOut case {i}");
         near(p.alpha, r["alpha"].as_f64().unwrap(), &format!("{w} alpha"));
-        near(p.contrast, r["contrast"].as_f64().unwrap_or_else(|| f64::NAN), &format!("{w} contrast"));
+        near(p.contrast, r["contrast"].as_f64().unwrap_or(f64::NAN), &format!("{w} contrast"));
         assert_eq!(p.clipped, r["clipped"].as_bool().unwrap(), "{w} clipped");
         assert_eq!(p.mono, r["mono"].as_bool().unwrap(), "{w} mono");
         same(&json!(p.m), &r["m"], &format!("{w} m"));

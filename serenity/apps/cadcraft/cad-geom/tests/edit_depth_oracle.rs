@@ -64,7 +64,7 @@ fn edge(n: &str) -> Entity {
         "open" => json!({"type": "poly", "layer": "0", "closed": false, "pts": [{"x": 0, "y": -5}, {"x": 5, "y": 0}, {"x": 10, "y": -5}]}),
         "xline" => json!({"type": "xline", "layer": "0", "x": 5, "y": 0, "dx": 0, "dy": 1}),
         "ellipse" => {
-            json!({"type": "ellipse", "layer": "0", "cx": 5, "cy": 0, "mx": 4, "my": 0, "ratio": 0.5, "t0": 0, "t1": 6.283185307179586})
+            json!({"type": "ellipse", "layer": "0", "cx": 5, "cy": 0, "mx": 4, "my": 0, "ratio": 0.5, "t0": 0, "t1": std::f64::consts::TAU})
         }
         _ => json!({"type": "text", "layer": "0", "x": 0, "y": 0, "h": 1, "s": "x"}),
     };
