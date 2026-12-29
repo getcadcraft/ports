@@ -104,6 +104,7 @@ pub mod live_state;
 pub mod loads_asce7;
 pub mod loads_sources;
 pub mod lock;
+pub mod loose_joints;
 pub mod marks;
 pub mod mitre_preview;
 pub mod model;
