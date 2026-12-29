@@ -161,6 +161,7 @@ pub mod code_template;
 pub mod config_rules;
 pub mod configs;
 pub mod connectors;
+pub mod corner_far;
 pub mod corner_meet_words;
 pub mod corner_relief;
 pub mod cs_lib_io;
