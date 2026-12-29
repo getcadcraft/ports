@@ -2,7 +2,7 @@
 //! ordinary `annotation_symbol` family of the project. Sizes are PAPER millimetres round the origin. A symbol whose words differ from
 //! placement to placement has the instance text parameter `Text` (`{Text}` in its text part): its default is here.
 //!
-//! `addReady(keys, t)` imports the chosen families through `op` (model-ops.js) and is ported with it.
+//! `addReady(keys, t)` imports the chosen families through `op` (model-ops.js, `draw/wall_ops.rs`).
 
 use std::collections::HashSet;
 
@@ -10,8 +10,10 @@ use serde_json::{Value as J, json};
 
 use crate::anno_symbols::SYMBOL_TEXT;
 use crate::api::R;
+use crate::draw::wall_ops::{Ctx, op};
 use crate::draw::writer::W;
 use crate::family_model::family_index;
+use crate::family_ops::import_recipe_into;
 
 fn line(id: &str, x0: f64, y0: f64, x1: f64, y1: f64) -> J {
     json!({ "id": id, "kind": "line", "x0": num(x0), "y0": num(y0), "x1": num(x1), "y1": num(y1) })
@@ -132,4 +134,20 @@ pub fn ready_present(w: &mut W) -> R<HashSet<String>> {
     let idx = family_index(w)?;
     let keys: HashSet<String> = ready_sets().into_iter().flat_map(|(_, _, s)| s).map(|s| s.key).collect();
     Ok(keys.into_iter().filter(|k| idx.groups.iter().any(|(g, _)| g == k)).collect())
+}
+
+/// `addReady(keys, t)`: the chosen ready symbols imported as families (the ones the project has already are left) → `{ id, ids, added }`.
+pub fn add_ready(w: &mut W, ctx: &mut Ctx<'_>, keys: &[String], t: &dyn Fn(&str) -> String) -> R<J> {
+    let chosen: Vec<ReadySymbol> = ready_sets().into_iter().flat_map(|(_, _, s)| s).filter(|s| keys.contains(&s.key)).collect();
+    op(w, ctx, |w, _| {
+        let mut added = 0;
+        for s in &chosen {
+            if family_index(w)?.groups.iter().any(|(g, _)| *g == s.key) {
+                continue;
+            }
+            import_recipe_into(w, &ready_recipe(s, t))?;
+            added += 1;
+        }
+        Ok(json!({ "id": null, "ids": [], "added": added }))
+    })
 }
