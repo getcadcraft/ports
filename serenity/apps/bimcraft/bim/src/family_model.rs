@@ -3346,7 +3346,17 @@ pub fn store_family(w: &mut W, fam: &mut Family, update: bool) -> R<Id> {
         Some(g) if update => g.revision.max(1) + 1,
         _ => 1,
     };
-    let recipe = js_stringify(&strip_file_json(fam));
+    // a starter family is stored as `starterRecipe` writes it (its own key order), not as `readFamily` reads it
+    let recipe = match fam.starter.then(|| family_starters::starter_recipe(&fam.key)).flatten() {
+        Some(mut j) => {
+            if let Some(o) = j.as_object_mut() {
+                o.remove("sizes");
+                o.remove("revision");
+            }
+            js_stringify(&j)
+        }
+        None => js_stringify(&strip_file_json(fam)),
+    };
     let category = fam.category.as_deref().filter(|c| !c.is_empty()).unwrap_or(&fam.kind).to_string();
     let rows = vec![
         row("Key", "IFCIDENTIFIER", P::s(&fam.key)),
