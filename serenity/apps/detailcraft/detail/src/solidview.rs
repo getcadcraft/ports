@@ -117,32 +117,160 @@ pub fn part_value(p: &Part) -> Value {
     })
 }
 
-fn end_x(p: &Part, end: &str, u: f64, v: f64) -> f64 {
-    let c = p.end_cuts.as_ref().and_then(|e| if end == "start" { e.start.as_ref() } else { e.end.as_ref() });
-    match c {
-        None => {
-            if end == "start" {
-                0.0
-            } else {
-                p.length
+/// A ring cut by a level line: what is under v = at (keep -1) or over it (keep 1).
+fn keep_side(ring: &[[f64; 2]], at: f64, keep: f64) -> Vec<[f64; 2]> {
+    let inn = |p: &[f64; 2]| (p[1] - at) * keep >= 0.0;
+    let mut out = Vec::new();
+    for (i, a) in ring.iter().enumerate() {
+        let Some(b) = ring.get((i + 1) % ring.len()) else { continue };
+        if inn(a) {
+            out.push(*a);
+        }
+        if inn(a) != inn(b) {
+            out.push([a[0] + (b[0] - a[0]) * (at - a[1]) / (b[1] - a[1]), at]);
+        }
+    }
+    out
+}
+fn cope_of(c: &crate::state::Cut) -> crate::cope::Cope {
+    crate::cope::Cope { length: c.length, depth: c.depth, depth_in: c.depth_in, r: c.r }
+}
+/// A member with copes: its whole section between them, and what each cope leaves of it out to the end.
+fn coped_solid(part: &Part, copes: &[&crate::state::Cut]) -> Solid {
+    let l = part.length;
+    let h = part.profile.depth / 2.0;
+    let ring: Vec<[f64; 2]> = part.profile.loops.first().cloned().unwrap_or_default();
+    let at = |x: f64, r: &[[f64; 2]]| -> Vec<Vec<V3>> { vec![r.iter().map(|&[u, v]| to_world(&part.frame, x, u, v, part.voff)).collect()] };
+    let (mut faces, mut edges): (Vec<Face>, Vec<Edge>) = (Vec::new(), Vec::new());
+    let stops = |end: &str| -> Vec<f64> {
+        let mut v: Vec<f64> = Vec::new();
+        for c in copes.iter().filter(|c| c.end == end) {
+            let x = min(c.length, l / 2.0);
+            if !v.contains(&x) {
+                v.push(x);
             }
         }
-        Some(f) => f.x0 + f.ku * u + f.kv * v,
+        v.sort_by(|a, b| ord(a - b));
+        v
+    };
+    // pieces from the start to the end: [x0, x1, ring]; copes of two lengths at one end make two steps
+    let (left, right) = (stops("start"), stops("end"));
+    let mut xs = vec![0.0];
+    xs.extend(left);
+    xs.extend(right.iter().map(|x| l - x).rev());
+    xs.push(l);
+    let top = |c: &crate::state::Cut| c.side == "top";
+    let cut_v = |c: &crate::state::Cut, x: f64| -> f64 {
+        (if top(c) { h } else { -h }) - (if top(c) { 1.0 } else { -1.0 }) * crate::cope::cope_depth_at(&cope_of(c), if c.end == "start" { x } else { l - x })
+    };
+    let in_cope = |c: &crate::state::Cut, x: f64| if c.end == "start" { x < c.length } else { x > l - c.length };
+    let rings: Vec<Vec<[f64; 2]>> = (0..xs.len().saturating_sub(1))
+        .map(|i| {
+            let mid = (xs[i] + xs[i + 1]) / 2.0;
+            copes.iter().fold(ring.clone(), |r, c| if in_cope(c, mid) { keep_side(&r, cut_v(c, mid), if top(c) { -1.0 } else { 1.0 }) } else { r })
+        })
+        .collect();
+    // each piece's ring at its two ends: a sloped cut's points slid to where the cut is there
+    let slid = |r: &[[f64; 2]], i: usize, x: f64| -> Vec<[f64; 2]> {
+        let mid = (xs[i] + xs[i + 1]) / 2.0;
+        let mut q: Vec<[f64; 2]> = r.to_vec();
+        for c in copes {
+            if crate::cope::cope_sloped(&cope_of(c)) && in_cope(c, mid) {
+                let (v0, v1) = (cut_v(c, mid), cut_v(c, x));
+                q = q.iter().map(|p| if (p[1] - v0).abs() < 1e-6 { [p[0], v1] } else { *p }).collect();
+            }
+        }
+        q
+    };
+    let on_ring = |p: [f64; 2], r: &[[f64; 2]]| -> bool {
+        r.iter().enumerate().any(|(i, a)| {
+            let b = r[(i + 1) % r.len()];
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let q = if hypot(d[0], d[1]) != 0.0 { hypot(d[0], d[1]) } else { 1.0 };
+            let k = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / q;
+            k > -0.01 && k < q + 0.01 && ((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]).abs() / q < 0.01
+        })
+    };
+    for (i, r) in rings.iter().enumerate() {
+        if r.len() < 3 {
+            continue;
+        }
+        let s = extrude(&at(xs[i], &slid(r, i, xs[i])), &at(xs[i + 1], &slid(r, i, xs[i + 1])), false, true, false);
+        let n = r.len();
+        let off = faces.len();
+        faces.extend(s.faces);
+        // three edges a side: at its start, at its end, along it; where two pieces meet, a side that goes on has no edge
+        for (k, e) in s.edges.into_iter().enumerate() {
+            let (j, side) = (k % 3, k / 3);
+            let next = match j {
+                0 => i.checked_sub(1).and_then(|p| rings.get(p)),
+                1 => rings.get(i + 1),
+                _ => None,
+            };
+            let (a, b) = (r[side], r[(side + 1) % n]);
+            if next.is_some_and(|nx| on_ring([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], nx)) {
+                continue;
+            }
+            edges.push(Edge { f: [e.f[0] + off, e.f[1] + off], ..e });
+        }
     }
+    Solid { faces, edges, has_part: true, plate: false }
+}
+/// A rolled member (curve.js): its section carried through stations along it, a piece of plane faces between each two. The pieces' rings are edges only at
+/// the part's two ends; along it, the edges where the faces turn sharply.
+fn rolled_solid(part: &Part, c: &crate::curve::PartCurve) -> Solid {
+    let xs = crate::curve::stations(c, 0.0, part.length);
+    let end_x = |e: &str, u: f64, v: f64| part.end_x(e, u, v);
+    let ring = |x: f64| -> Vec<Vec<V3>> {
+        part.profile.loops.iter().map(|l| l.iter().map(|&[u, v]| crate::curve::rolled_point(c, &part.frame, part.voff, &end_x, x, u, v)).collect()).collect()
+    };
+    let last = xs.len().saturating_sub(2);
+    let (mut faces, mut edges): (Vec<Face>, Vec<Edge>) = (Vec::new(), Vec::new());
+    if xs.len() < 2 {
+        return Solid { faces, edges, has_part: true, plate: false };
+    }
+    for i in 0..=last {
+        let s = extrude(&ring(xs[i]), &ring(xs[i + 1]), false, true, false);
+        // its faces: the two ends, then the sides; its edges: at the start, at the end and along, for each side
+        let mut map: Vec<Option<usize>> = vec![None; s.faces.len()];
+        // the sides, then the first end (at the start), then the last (at the end)
+        let order = (2..s.faces.len()).chain(if i == 0 { Some(0) } else { None }).chain(if i == last { Some(1) } else { None });
+        for k in order {
+            if let (Some(f), Some(slot)) = (s.faces.get(k), map.get_mut(k)) {
+                *slot = Some(faces.len());
+                faces.push(f.clone());
+            }
+        }
+        for (k, e) in s.edges.iter().enumerate() {
+            let on = if k % 3 == 0 { i == 0 } else if k % 3 == 1 { i == last } else { e.sharp };
+            if on && let (Some(Some(a)), Some(Some(b))) = (map.get(e.f[0]), map.get(e.f[1])) {
+                edges.push(Edge { f: [*a, *b], ..e.clone() });
+            }
+        }
+    }
+    Solid { faces, edges, has_part: true, plate: false }
 }
 
-/// `partSolid(part)`: a plate with its outline and holes, a member with its section and cut ends (copes are not cut out).
+/// `partSolid(part)`: a plate with its outline and holes (a slot as its own ring), a member with its section and cut ends, a member with copes of a one-ring
+/// section with them cut out, a rolled member along its arc.
 pub fn part_solid(part: &Part) -> Solid {
+    if let Some(c) = &part.shaped.curve {
+        return rolled_solid(part, c);
+    }
     if part.profile.kind == "PL" {
         let t = part.profile.t() / 2.0;
         let holes: Vec<&crate::build::Hole> = part.holes.iter().filter(|h| h.face == "plate").collect();
         let ring_at = |h: &crate::build::Hole, v: f64| -> Vec<V3> {
-            (0..16)
-                .map(|i| {
-                    let a = i as f64 * PI / 8.0;
-                    to_world(&part.frame, h.x + h.d / 2.0 * cos(a), h.y + h.d / 2.0 * sin(a), v, part.voff)
-                })
-                .collect()
+            let pts: Vec<[f64; 2]> = match h.slot {
+                Some(s) => crate::slot::slot_ring([h.x, h.y], h.d / 2.0, s.run / 2.0, crate::slot::slot_dir(s), 8),
+                None => (0..16)
+                    .map(|i| {
+                        let a = i as f64 * PI / 8.0;
+                        [h.x + h.d / 2.0 * cos(a), h.y + h.d / 2.0 * sin(a)]
+                    })
+                    .collect(),
+            };
+            pts.iter().map(|&[x, y]| to_world(&part.frame, x, y, v, part.voff)).collect()
         };
         let mut a = crate::plate_shape::world_loops(&part_value(part), -t, 7.5);
         let mut b = crate::plate_shape::world_loops(&part_value(part), t, 7.5);
@@ -152,12 +280,12 @@ pub fn part_solid(part: &Part) -> Solid {
         }
         return extrude(&a, &b, false, true, true);
     }
+    let copes: Vec<&crate::state::Cut> = part.cuts.iter().filter(|c| c.kind == "cope" && c.length > 0.0).collect();
+    if !copes.is_empty() && part.profile.loops.len() == 1 && part.end_cuts.is_none() {
+        return coped_solid(part, &copes);
+    }
     let end = |e: &str| -> Vec<Vec<V3>> {
-        part.profile
-            .loops
-            .iter()
-            .map(|l| l.iter().map(|&[u, v]| to_world(&part.frame, end_x(part, e, u, v), u, v, part.voff)).collect())
-            .collect()
+        part.profile.loops.iter().map(|l| l.iter().map(|&[u, v]| to_world(&part.frame, part.end_x(e, u, v), u, v, part.voff)).collect()).collect()
     };
     extrude(&end("start"), &end("end"), false, true, false)
 }
