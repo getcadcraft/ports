@@ -31,6 +31,7 @@ fn bolt_of(b: &Value) -> Bolt {
         kind: b["kind"].as_str().unwrap_or("").to_string(),
         phase: num(&b["phase"]),
         also: None,
+        shop: false,
     }
 }
 

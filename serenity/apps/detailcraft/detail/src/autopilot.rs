@@ -35,7 +35,7 @@
 
 #![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::collapsible_if, clippy::too_many_lines, clippy::similar_names)]
 
-use crate::connections::{defaults_of, dg1_row, find_joints, free_brace_ends, free_mitres, free_splices};
+use crate::connections::{defaults_of, defaults_of_016, dg1_row, find_joints, free_brace_ends, free_mitres, free_splices};
 use crate::frame_design::{clean_design, grades};
 use crate::frame_joint_en::{bolt_bearing, bolt_class, bolt_shear, bolt_stress_area, clean_joint_na};
 use crate::geom::dist;
@@ -353,7 +353,7 @@ fn size_shear_tab_inner(beam: &Mem, opts: Option<&Value>, custom: &[Value]) -> O
     let fits = need <= max_rows;
     let rows = min(need, max_rows);
     let tp = max(8.0, min(16.0, 2.0 * round(bolt_d / 4.0)));
-    let mut params = defaults_of("sheartab").unwrap_or_else(|| json!({}));
+    let mut params = defaults_of_016("sheartab").unwrap_or_else(|| json!({}));
     if let Some(m) = params.as_object_mut() {
         m.insert("boltD".into(), njson(bolt_d));
         m.insert("hole".into(), njson(hole_for(bolt_d)));
@@ -390,7 +390,7 @@ fn size_end_plate_inner(beam: &Mem, opts: Option<&Value>, custom: &[Value]) -> O
     );
     let even = max_rows - (max_rows % 2.0);
     let rows = min(even, wanted);
-    let mut params = defaults_of("endplate").unwrap_or_else(|| json!({}));
+    let mut params = defaults_of_016("endplate").unwrap_or_else(|| json!({}));
     if let Some(m) = params.as_object_mut() {
         m.insert("boltD".into(), njson(bolt_d));
         m.insert("hole".into(), njson(hole_for(bolt_d)));

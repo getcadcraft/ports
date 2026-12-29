@@ -332,7 +332,7 @@ pub fn share_bolts(mut bolts: Vec<Bolt>, problems: &mut Vec<BProblem>) -> Vec<Bo
             }
             let also = q.conn.clone();
             if let Some(slot) = bolts.get_mut(i) {
-                *slot = Bolt { grip: s, length: ((s + b.length - b.grip) / 5.0 - 1e-9).ceil() * 5.0, also, ..b.clone() };
+                *slot = Bolt { grip: s, length: ((s + b.length - b.grip) / 5.0 - 1e-9).ceil() * 5.0, also, shop: false, ..b.clone() };
             }
             gone.insert(j);
             break;
@@ -393,10 +393,15 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
             crate::bolt_limits::Code::En
         };
         crate::bolt_limits::under_code(code, || match c.kind.as_str() {
+            "endplate" if v017 => crate::conn_build::build_end_plate_017(c, &drafts),
+            "sheartab" if v017 => crate::conn_build::build_shear_tab_017(c, &drafts),
+            "clipangle" if v017 => crate::conn_build::build_clip_angles(c, &drafts),
+            "moment" if v017 => crate::conn_build::build_moment(c, &drafts),
             "endplate" => build_end_plate(c, &drafts),
             "sheartab" => build_shear_tab(c, &drafts),
             "baseplate" => build_base_plate(c, &drafts),
             "splice" => build_splice(c, &drafts),
+            "gusset" if v017 => crate::conn_build::build_gusset_017(c, &drafts, &conns),
             "gusset" => build_gusset(c, &drafts, &conns),
             "mitre" => build_mitre(c, &drafts),
             _ => Made { built: false, problems: vec![t0("build.err.connection")], ..Made::default() },
@@ -413,6 +418,9 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
     for (c, mut r) in conns.iter().zip(made) {
         for text in &r.problems {
             problems.push(BProblem { r#ref: Some(c.id.clone()), text: text.clone(), hard: Some(!r.built) });
+        }
+        if v017 && r.welds.iter().any(|w| w.pending) {
+            problems.push(BProblem { r#ref: Some(c.id.clone()), text: t0("conn.warn.weld-pending"), hard: Some(false) });
         }
         if let Some(info) = r.info.clone() {
             out.infos.push((c.id.clone(), info));
@@ -695,6 +703,7 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
             kind: crate::js::s(b.get("kind")).to_string(),
             phase: or(crate::js::f(b.get("phase")), 1.0),
             also: None,
+            shop: false,
         });
     }
     for sv in crate::js::arr(state.get("stairs")) {
@@ -760,7 +769,8 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
                 all_round: false,
                 open: false,
                 both: false,
-                groove: 0.0,
+                groove: None,
+                x: crate::connections::WeldX::default(),
                 pending: false,
             });
         }
@@ -780,15 +790,35 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
         let Some(i) = *i else { continue };
         let Some(part) = out.parts.get_mut(i) else { continue };
         let l = to_local(&part.frame, h.world, part.voff);
+        let y = if h.face == "web" { l.v } else { l.u };
+        // 0.17: the connection on the other side of the web drilled it already: one hole
+        if v017
+            && part.holes.iter().any(|q| {
+                q.conn.as_deref().is_some_and(|qc| qc != cid.as_ref())
+                    && q.face.as_str() == h.face
+                    && q.d == h.d
+                    && q.wall == 0.0
+                    && (q.x - l.x).abs() < SAME
+                    && (q.y - y).abs() < SAME
+            })
+        {
+            continue;
+        }
+        // a connection says the way a slot runs in the model
+        let slot = h.slot.and_then(|(run, dir)| {
+            let along = if h.face == "web" { part.frame.v } else { part.frame.u };
+            let rec = serde_json::json!({ "run": run, "a": crate::js::atan2(dot(dir, along), dot(dir, part.frame.x)) * 180.0 / std::f64::consts::PI });
+            crate::slot::clean_slot(Some(&rec))
+        });
         part.holes.push(Hole {
             face: crate::jv::JStr::S(h.face),
             x: l.x,
-            y: if h.face == "web" { l.v } else { l.u },
+            y,
             d: h.d,
             id: None,
             conn: Some(cid.clone()),
             cone: None,
-            slot: None,
+            slot,
             wall: 0.0,
         });
     }
@@ -1060,7 +1090,8 @@ fn build_gen_stair(sv: &Value, custom: &[Value], out: &mut Built, problems: &mut
             all_round: false,
             open: false,
             both: false,
-            groove: 0.0,
+            groove: None,
+            x: crate::connections::WeldX::default(),
             pending: false,
         });
     }
@@ -1107,7 +1138,7 @@ pub fn part_json(p: &Part) -> Value {
 }
 /// The JSON of a bolt.
 pub fn bolt_json(b: &Bolt) -> Value {
-    Obj::new()
+    let mut o = Obj::new()
         .set("conn", b.conn.clone())
         .opt("loose", b.loose.clone())
         .set("d", b.d)
@@ -1117,8 +1148,11 @@ pub fn bolt_json(b: &Bolt) -> Value {
         .set("head", p3v(b.head))
         .set("axis", p3v(b.axis))
         .set("kind", b.kind.as_str())
-        .set("phase", b.phase)
-        .done()
+        .set("phase", b.phase);
+    if b.shop {
+        o = o.set("shop", true);
+    }
+    o.done()
 }
 /// The JSON of a weld.
 pub fn weld_json(w: &Weld) -> Value {
@@ -1138,14 +1172,37 @@ pub fn weld_json(w: &Weld) -> Value {
     if w.all_round {
         o = o.set("allRound", true);
     }
-    if w.open {
+    if let Some(d) = w.x.open_dir {
+        o = o.set("open", p3v(d));
+    } else if w.open {
         o = o.set("open", true);
+    }
+    if let Some(z) = w.x.zone {
+        o = o.set("zone", z);
+    }
+    if w.x.moment {
+        o = o.set("moment", true);
+    }
+    if w.x.site {
+        o = o.set("site", true);
+    }
+    if let Some(q) = w.x.toe {
+        o = o.set("toe", p3v(q));
+    }
+    if let Some(e) = w.x.edge {
+        o = o.set("edge", e);
+    }
+    if let Some(f) = w.x.face {
+        o = o.set("face", f);
+    }
+    if let Some((tk, lap)) = w.x.slot {
+        o = o.set("slot", serde_json::json!({ "t": tk, "lap": lap }));
     }
     if w.both {
         o = o.set("both", true);
     }
-    if w.groove != 0.0 {
-        o = o.set("groove", w.groove);
+    if let Some(g) = &w.groove {
+        o = o.set("groove", g.clone());
     }
     if w.pending {
         o = o.set("pending", true);

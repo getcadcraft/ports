@@ -1707,7 +1707,9 @@ impl Tx<'_> {
         let params_with = |kind: &str| -> Value {
             let base = defaults_of(kind).unwrap_or(Value::Null);
             let extra = field(c, "params").filter(|v| truthy(Some(v)));
-            Value::Object(spread(Some(&base), extra))
+            let mut m = spread(Some(&base), extra);
+            crate::conn_rules::slim_params(kind, &mut m);
+            Value::Object(m)
         };
         let conns = self.recs("connections");
         let mut o = Map::new();
@@ -1902,11 +1904,22 @@ impl Tx<'_> {
         let idx = self.recs("connections").iter().position(|x| strict_eq(x.get("id"), id)).ok_or_else(|| t0("model.err.conn-gone"))?;
         let cur = self.recs("connections").get(idx).map_or(Value::Null, JVal::to_value);
         let mut next = spread(cur.get("params"), None);
+        let kind = cur.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         for (k, v) in entries(params) {
+            if !next.contains_key(&k)
+                && let Some(&(_, dv, _)) = crate::state::extra_params(&kind).iter().find(|(x, _, _)| *x == k.as_str())
+            {
+                next.insert(k.clone(), dv.clone());
+            }
+            if !next.contains_key(&k) && crate::conn_rules::unwritten(&kind).contains(&k.as_str()) {
+                if let Some(d) = defaults_of(&kind).and_then(|d| d.get(&k).cloned()) {
+                    next.insert(k.clone(), d);
+                }
+            }
             let Some(old) = next.get(&k) else { continue };
             if old.is_number() {
                 let x = num(Some(&v));
-                if !x.is_finite() || x < 0.0 || x > 10000.0 {
+                if !x.is_finite() || x < crate::conn_rules::param_min(&kind, &k) || x > 10000.0 {
                     return Err(t("model.err.param-mm", &[("name", F::from(k.as_str()))]));
                 }
                 next.insert(k, n(x));
@@ -1914,6 +1927,7 @@ impl Tx<'_> {
                 next.insert(k, Value::from(clean_text(Some(&v), 30)));
             }
         }
+        crate::conn_rules::slim_params(&kind, &mut next);
         if let Some(list) = self.st().held_mut("connections")
             && let Some(c) = list.get_mut(idx)
         {
@@ -2939,7 +2953,11 @@ fn read_core<M: MemberSrc, C: ConnSrc, FT: Jsv>(
                 None => JVal::from_value(bv),
                 Some(v) if bv.is_number() => {
                     let x = num(Some(v));
-                    if x.is_finite() && (0.0..=10000.0).contains(&x) { JVal::num(x) } else { JVal::from_value(bv) }
+                    if x.is_finite() && (crate::conn_rules::param_min(ty, k)..=10000.0).contains(&x) {
+                        JVal::num(x)
+                    } else {
+                        JVal::from_value(bv)
+                    }
                 }
                 Some(v) => {
                     let cv = crate::js::clean_jstr(Some(v), 30);
@@ -2947,6 +2965,23 @@ fn read_core<M: MemberSrc, C: ConnSrc, FT: Jsv>(
                 }
             };
             params.0.push((JStr::S(k), v));
+        }
+        for &(k, dv, i) in crate::state::extra_params(ty) {
+            // 0.13 FX.745: kept only when the file has them
+            let Some(v) = c.param_i(k, i) else { continue };
+            if dv.is_number() {
+                let x = num(Some(v));
+                if x.is_finite() && (0.0..=10000.0).contains(&x) {
+                    params.0.push((JStr::S(k), JVal::num(x)));
+                }
+            } else {
+                params.0.push((JStr::S(k), JVal::Str(crate::js::clean_jstr(Some(v), 30))));
+            }
+        }
+        if !crate::conn_rules::unwritten(ty).is_empty() {
+            let mut m = params.to_map();
+            crate::conn_rules::slim_params(ty, &mut m);
+            params = JObj::from_map_owned(m);
         }
         let mut o = JObj::with_capacity(7);
         let g = |k: &str| Src::get(c, k);
@@ -3166,7 +3201,7 @@ fn id_key(v: &str) -> Option<u128> {
 
 /// `isBeamEnd(c)` of a connection being read.
 fn is_beam_end_s<S: Src>(c: &S) -> bool {
-    matches!(c.get("type").and_then(Jsv::js_str), Some("endplate" | "sheartab"))
+    matches!(c.get("type").and_then(Jsv::js_str), Some("endplate" | "sheartab" | "clipangle" | "moment"))
 }
 /// `membersOf(c)` of a connection being read (as state.rs `members_of_v`).
 fn members_of_s<S: Src>(c: &S) -> Vec<Option<&S::V>> {

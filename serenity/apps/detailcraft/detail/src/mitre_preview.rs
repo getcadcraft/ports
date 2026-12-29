@@ -50,17 +50,7 @@ pub fn hull2(pts: &[[f64; 2]]) -> Vec<[f64; 2]> {
 }
 
 fn end_x(p: &Part, end: &str, u: f64, v: f64) -> f64 {
-    let c = p.end_cuts.as_ref().and_then(|e| if end == "start" { e.start.as_ref() } else { e.end.as_ref() });
-    match c {
-        None => {
-            if end == "start" {
-                0.0
-            } else {
-                p.length
-            }
-        }
-        Some(f) => f.x0 + f.ku * u + f.kv * v,
-    }
+    p.end_x(end, u, v) // a saddle cut is no plane
 }
 
 fn v3(v: Option<&Value>) -> V3 {

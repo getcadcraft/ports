@@ -106,9 +106,6 @@ fn catalog() -> &'static Catalog {
         let mut rows = Vec::new();
         let mut by = HashMap::new();
         for p in sections::section_rows() {
-            if p.kind == "L" && p.h.is_some() {
-                continue;
-            }
             let k = upper(&p.name);
             match by.get(&k) {
                 Some(&i) => {

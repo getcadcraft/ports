@@ -216,6 +216,10 @@ impl Params {
     pub fn get(&self, k: &str) -> Option<&JVal> {
         self.0.iter().find(|(n, _)| n.as_str() == k).map(|(_, v)| v)
     }
+    /// The params as a JSON object (the settings a rule that takes `p` reads).
+    pub fn to_value(&self) -> Value {
+        Value::Object(self.0.iter().map(|(k, v)| (k.as_str().to_string(), v.to_value())).collect())
+    }
 }
 /// A param name's number in [`param_names`].
 #[inline]
@@ -228,7 +232,7 @@ pub(crate) fn kind_params(kind: &str) -> &'static [(&'static str, &'static Value
     type Table = Vec<(&'static str, Vec<(&'static str, &'static Value, u16)>)>;
     static T: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
     let t = T.get_or_init(|| {
-        ["endplate", "sheartab", "baseplate", "splice", "gusset", "mitre"]
+        ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre"]
             .into_iter()
             .map(|kind| {
                 let list = crate::connections::defaults_ref(kind)
@@ -243,15 +247,74 @@ pub(crate) fn kind_params(kind: &str) -> &'static [(&'static str, &'static Value
     });
     t.iter().find(|(k, _)| *k == kind).map_or(&[], |(_, l)| l.as_slice())
 }
+/// `EN_EXTRA[kind]`: the settings of the EN check, the flange joint and a bolted tube, which a connection has only once they are set (the file's
+/// own): (name, default, the name's number in [`param_names`]).
+pub(crate) fn extra_params(kind: &str) -> &'static [(&'static str, &'static Value, u16)] {
+    type Table = Vec<(&'static str, Vec<(&'static str, &'static Value, u16)>)>;
+    static T: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
+    let t = T.get_or_init(|| {
+        EN_EXTRA
+            .iter()
+            .map(|(kind, list)| {
+                let l = list.iter().filter_map(|(k, v)| Some((*k, v, param_index(k)?))).collect();
+                (*kind, l)
+            })
+            .collect()
+    });
+    t.iter().find(|(k, _)| *k == kind).map_or(&[], |(_, l)| l.as_slice())
+}
+type ExtraList = Vec<(&'static str, Value)>;
+static EN_EXTRA: std::sync::LazyLock<Vec<(&'static str, ExtraList)>> = std::sync::LazyLock::new(|| {
+    let num = |v: i32| Value::from(v);
+    let check = |mut l: ExtraList| -> ExtraList {
+        let mut out: ExtraList = vec![("boltClass", Value::from(""))];
+        out.append(&mut l);
+        out
+    };
+    let force = || -> ExtraList { vec![("forceV", num(0)), ("forceN", num(0)), ("forceNc", num(0)), ("forceM", num(0))] };
+    let flange = || -> ExtraList {
+        ["fJoint", "fBevel", "fRoot", "fBack", "fDepth", "fThroat", "fDouble"].into_iter().map(|k| (k, num(0))).collect()
+    };
+    let tube = || -> ExtraList {
+        vec![
+            ("tube", num(0)),
+            ("tubeT", num(12)),
+            ("tubeW", num(0)),
+            ("tubeCols", num(2)),
+            ("tubeGauge", num(80)),
+            ("tubeEnd", num(50)),
+            ("tubeWeld", num(6)),
+            ("tubeSide", num(0)),
+        ]
+    };
+    let cat = |mut a: ExtraList, mut b: ExtraList| -> ExtraList {
+        a.append(&mut b);
+        a
+    };
+    let base_only: ExtraList = vec![("anchorFuk", num(0)), ("concrete", Value::from("")), ("concMargin", num(0)), ("concDepth", num(0))];
+    vec![
+        ("endplate", check(cat(force(), flange()))),
+        ("sheartab", check(force())),
+        ("gusset", check(cat(force(), tube()))),
+        ("baseplate", check(cat(cat(base_only, force()), flange()))),
+    ]
+});
 /// Every param name of the connection kinds' defaults.
 pub(crate) fn param_names() -> &'static [&'static str] {
     static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     NAMES.get_or_init(|| {
         let mut out: Vec<&'static str> = Vec::new();
-        for kind in ["endplate", "sheartab", "baseplate", "splice", "gusset", "mitre"] {
+        for kind in ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre"] {
             for k in crate::connections::defaults_ref(kind).and_then(Value::as_object).into_iter().flat_map(|m| m.keys()) {
                 if !out.contains(&k.as_str()) {
                     out.push(k.as_str());
+                }
+            }
+        }
+        for (_, list) in EN_EXTRA.iter() {
+            for (k, _) in list {
+                if !out.contains(k) {
+                    out.push(k);
                 }
             }
         }
@@ -297,7 +360,7 @@ impl Conn {
     }
     /// `isBeamEnd(c)`.
     pub fn is_beam_end(&self) -> bool {
-        self.kind == "endplate" || self.kind == "sheartab"
+        matches!(self.kind.as_str(), "endplate" | "sheartab" | "clipangle" | "moment")
     }
     /// `membersOf(c)`, main first.
     pub fn members_of(&self) -> Vec<Option<&str>> {
@@ -316,7 +379,7 @@ impl Conn {
 
 /// `isBeamEnd(c)` of a stored value.
 pub fn is_beam_end_v<T: Jsv>(c: &T) -> bool {
-    matches!(c.js_get("type").and_then(Jsv::js_str), Some("endplate" | "sheartab"))
+    matches!(c.js_get("type").and_then(Jsv::js_str), Some("endplate" | "sheartab" | "clipangle" | "moment"))
 }
 /// `membersOf(c)` of a stored value (the ids as values; absent = `None`).
 pub fn members_of_v<T: Jsv>(c: &T) -> Vec<Option<&T::Item>> {

@@ -966,7 +966,9 @@ impl Tx<'_> {
         let params_with = |kind: &str| -> Value {
             let base = defaults_of(kind).unwrap_or(Value::Null);
             let extra = field(c, "params").filter(|v| truthy(Some(v)));
-            Value::Object(spread(Some(&base), extra))
+            let mut m = spread(Some(&base), extra);
+            crate::conn_rules::slim_params(kind, &mut m);
+            Value::Object(m)
         };
         let conns = self.list("connections");
         let mut o = Map::new();
@@ -1094,11 +1096,22 @@ impl Tx<'_> {
         let idx = self.list("connections").iter().position(|x| strict_eq(x.get("id"), id)).ok_or_else(|| t0("model.err.conn-gone"))?;
         let cur = self.list("connections").get(idx).cloned().unwrap_or(Value::Null);
         let mut next = spread(cur.get("params"), None);
+        let kind = cur.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         for (k, v) in entries(params) {
+            if !next.contains_key(&k)
+                && let Some(&(_, dv, _)) = crate::state::extra_params(&kind).iter().find(|(x, _, _)| *x == k.as_str())
+            {
+                next.insert(k.clone(), dv.clone());
+            }
+            if !next.contains_key(&k) && crate::conn_rules::unwritten(&kind).contains(&k.as_str()) {
+                if let Some(d) = defaults_of(&kind).and_then(|d| d.get(&k).cloned()) {
+                    next.insert(k.clone(), d);
+                }
+            }
             let Some(old) = next.get(&k) else { continue };
             if old.is_number() {
                 let x = num(Some(&v));
-                if !x.is_finite() || x < 0.0 || x > 10000.0 {
+                if !x.is_finite() || x < crate::conn_rules::param_min(&kind, &k) || x > 10000.0 {
                     return Err(t("model.err.param-mm", &[("name", F::from(k.as_str()))]));
                 }
                 next.insert(k, n(x));
@@ -1109,6 +1122,7 @@ impl Tx<'_> {
         if let Some(Value::Array(list)) = self.st().get_mut("connections")
             && let Some(c) = list.get_mut(idx)
         {
+            crate::conn_rules::slim_params(&kind, &mut next);
             m_of(c).insert("params".into(), Value::Object(next));
         }
         Ok(())
@@ -1533,7 +1547,7 @@ fn read_core<M: MemberSrc<V = Value, Item = Value>, C: ConnSrc<V = Value>>(
                 let Some(v) = c.param(k) else { continue };
                 if bv.is_number() {
                     let x = num(Some(v));
-                    if x.is_finite() && (0.0..=10000.0).contains(&x) {
+                    if x.is_finite() && (crate::conn_rules::param_min(ty, k)..=10000.0).contains(&x) {
                         *slot = n(x);
                     }
                 } else {
@@ -1542,6 +1556,18 @@ fn read_core<M: MemberSrc<V = Value, Item = Value>, C: ConnSrc<V = Value>>(
                 }
             }
         }
+        for &(k, dv, _) in crate::state::extra_params(ty) {
+            let Some(v) = c.param(k) else { continue };
+            if dv.is_number() {
+                let x = num(Some(v));
+                if x.is_finite() && (0.0..=10000.0).contains(&x) {
+                    params.insert(k.to_string(), n(x));
+                }
+            } else {
+                params.insert(k.to_string(), Value::from(clean_text(Some(v), 30)));
+            }
+        }
+        crate::conn_rules::slim_params(ty, &mut params);
         let mut o = Map::with_capacity(7);
         let g = |k: &str| Src::get(c, k);
         let end_of = |k: &str| Value::from(if g(k).and_then(Value::as_str) == Some("start") { "start" } else { "end" });
@@ -1992,7 +2018,14 @@ pub fn check_read(text: &str) -> Result<(), String> {
         Ok((s, w)) => format!("ok {} {}", s.stringify(), w.join("|")),
         Err(e) => format!("err {e}"),
     };
-    if a == b { Ok(()) } else { Err(format!("read differs:\n  was {}\n  now {}", cut(&a), cut(&b))) }
+    if a == b {
+        return Ok(());
+    }
+    // where they part, so a long state shows the difference and not just its start
+    let at = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+    let from = at.saturating_sub(120);
+    let near = |s: &str| s.chars().skip(from).take(300).collect::<String>();
+    Err(format!("read differs at {at}:\n  was {}\n  now {}\n  was near {}\n  now near {}", cut(&a), cut(&b), near(&a), near(&b)))
 }
 fn cut(s: &str) -> &str {
     let mut n = s.len().min(600);

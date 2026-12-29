@@ -14,20 +14,26 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
-const TOL: f64 = 1.0;
+pub(crate) const TOL: f64 = 1.0;
 /// Degrees between the two members of a mitre; sharper is refused (the cut would run along the member).
 const MITRE_MIN_ANGLE: f64 = 15.0;
 /// Loop cap for counts taken from connection parameters (the model keeps them ≤ 10 000).
-const MAX_N: f64 = 10_001.0;
+pub(crate) const MAX_N: f64 = 10_001.0;
 
 /// The defaults of a connection type, as the JS objects (key order kept).
 pub fn defaults_of(kind: &str) -> Option<Value> {
     Some(match kind {
         "endplate" => {
-            serde_json::json!({ "tp": 20, "width": 180, "extTop": 0, "extBottom": 0, "boltD": 20, "hole": 22, "grade": "A325", "rows": 4, "pitch": 75, "gauge": 100, "allowance": 30, "weld": 8, "plateGrade": "A36", "cstSides": 0, "cstT": 12, "cstWidth": 0, "cstClip": 20, "cstWeld": 6 })
+            serde_json::json!({ "tp": 20, "width": 180, "extTop": 0, "extBottom": 0, "boltD": 20, "hole": 22, "grade": "A325", "rows": 4, "pitch": 75, "gauge": 100, "allowance": 30, "weld": 8, "plateGrade": "A36", "mid": 0, "boltL": 0, "cstSides": 0, "cstT": 12, "cstWidth": 0, "cstClip": 20, "cstWeld": 6, "haunchD": 0, "haunchL": 600, "haunchTw": 10, "haunchTf": 12, "haunchBf": 0 })
         }
         "sheartab" => {
-            serde_json::json!({ "tp": 10, "width": 115, "boltD": 20, "hole": 22, "grade": "A325", "rows": 3, "pitch": 75, "edge": 38, "ev": 0, "gap": 13, "eh": 65, "allowance": 30, "weld": 6, "plateGrade": "A36" })
+            serde_json::json!({ "tp": 10, "width": 115, "boltD": 20, "hole": 22, "grade": "A325", "rows": 3, "pitch": 75, "edge": 38, "ev": 0, "gap": 13, "eh": 65, "allowance": 30, "weld": 6, "plateGrade": "A36", "girder": 0, "full": 0, "lift": 0, "flip": 0, "boltL": 0, "slot": 0, "slotUp": 0 })
+        }
+        "clipangle" => {
+            serde_json::from_str::<Value>(r#"{ "angle": "L4x4x3/8", "sides": 2, "legs": 0, "boltD": 20, "hole": 22, "grade": "A325", "rows": 3, "pitch": 75, "edge": 32, "ev": 0, "gap": 13, "gWeb": 60, "gCol": 65, "webWeld": 0, "colWeld": 0, "weld": 6, "allowance": 30, "plateGrade": "A36", "seat": 0, "seatAngle": "L6x4x3/8", "seatLen": 200, "seatRows": 1, "seatGauge": 140, "seatG": 64, "topAngle": "L4x4x1/4", "topLen": 150, "seatStiff": 0, "seatStT": 10, "seatStWeld": 6 }"#).ok()?
+        }
+        "moment" => {
+            serde_json::from_str::<Value>(r#"{ "fpT": 20, "fpW": 150, "fpD": 20, "fpHole": 22, "fpGrade": "A325", "fpRows": 3, "fpPitch": 75, "fpGauge": 90, "fpFirst": 50, "fpEdge": 40, "fpClip": 0, "fpJoint": 0, "fpWeld": 0, "fpBevel": 0, "fpRoot": 0, "fpBack": 0, "fpDepth": 0, "fpThroat": 0, "fpDouble": 0, "fpL": 0, "tp": 10, "width": 100, "boltD": 20, "hole": 22, "grade": "A325", "rows": 3, "pitch": 75, "edge": 38, "ev": 0, "lift": 0, "gap": 13, "eh": 55, "flip": 0, "out": 1, "baseH": 0, "baseW": 0, "plumb": 1, "neckR": 10, "weld": 0, "allowance": 30, "boltL": 0, "plateGrade": "A36", "slotCol": 0, "slotUp": 0, "slotSeat": 0 }"#).ok()?
         }
         "baseplate" => {
             serde_json::json!({ "tp": 25, "length": 450, "width": 400, "rodD": 20, "hole": 33, "grade": "F1554 Gr 36", "sx": 350, "sy": 300, "projection": 100, "embed": 450, "weld": 8, "plateGrade": "A36", "grout": 0, "stiffeners": 0, "stiffT": 12, "stiffH": 150, "lugD": 0, "lugT": 25, "lugW": 150, "washers": 0, "washerSize": 0, "washerT": 0 })
@@ -46,10 +52,34 @@ pub fn defaults_of(kind: &str) -> Option<Value> {
 }
 
 /// [`defaults_of`] made once per kind (S.16: a model's read copies them instead of building each one again).
+/// `defaultsOf(kind)` of 0.16: the keys 0.17 added to end plates and shear tabs left out (and no clip angle or moment connection), for what is still checked
+/// against 0.16 (the autopilot's sizing).
+pub fn defaults_of_016(kind: &str) -> Option<Value> {
+    let mut d = defaults_of(kind)?;
+    let drop: &[&str] = match kind {
+        "endplate" => &["mid", "boltL", "haunchD", "haunchL", "haunchTw", "haunchTf", "haunchBf"],
+        "sheartab" => &["girder", "full", "lift", "flip", "boltL", "slot", "slotUp"],
+        "clipangle" | "moment" => return None,
+        _ => &[],
+    };
+    if let Some(m) = d.as_object_mut() {
+        m.retain(|k, _| !drop.contains(&k.as_str()));
+        if kind == "endplate" {
+            // 0.16 listed the stiffener's own settings in this order
+            let o: Vec<(String, Value)> = m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            let at = |k: &str| o.iter().position(|(x, _)| x == k).unwrap_or(0);
+            let (a, b) = (at("cstClip"), at("cstWeld"));
+            let mut r: Vec<(String, Value)> = o.iter().enumerate().filter(|(i, _)| *i != a && *i != b).map(|(_, x)| x.clone()).collect();
+            r.extend([o.get(a).cloned(), o.get(b).cloned()].into_iter().flatten());
+            *m = r.into_iter().collect();
+        }
+    }
+    Some(d)
+}
 pub fn defaults_ref(kind: &str) -> Option<&'static Value> {
     static KINDS: std::sync::OnceLock<Vec<(&'static str, Value)>> = std::sync::OnceLock::new();
     let all = KINDS.get_or_init(|| {
-        ["endplate", "sheartab", "baseplate", "splice", "gusset", "mitre"]
+        ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre"]
             .into_iter()
             .filter_map(|k| defaults_of(k).map(|v| (k, v)))
             .collect()
@@ -103,7 +133,7 @@ fn param_label_key(name: &str) -> &'static str {
 pub fn num1(v: f64) -> String {
     num_to_string(fixed_num(v, 1))
 }
-fn fs(v: f64) -> F {
+pub(crate) fn fs(v: f64) -> F {
     F::S(num1(v))
 }
 
@@ -136,6 +166,8 @@ pub struct WHole {
     pub world: V3,
     pub face: &'static str,
     pub d: f64,
+    /// a slotted hole's run and the way it runs in the model (`slot: { run, dir }`)
+    pub slot: Option<(f64, V3)>,
 }
 /// A bolt or anchor rod.
 #[derive(Clone, Debug)]
@@ -152,6 +184,8 @@ pub struct Bolt {
     pub phase: f64,
     /// a bolt shared with the connection on the other side of the web: its id (the one that went)
     pub also: Option<String>,
+    /// put in in the shop, before the beam leaves (`shop: true`)
+    pub shop: bool,
 }
 /// A weld.
 #[derive(Clone, Debug)]
@@ -167,9 +201,27 @@ pub struct Weld {
     /// a groove weld says so on the drawings (`open`), or says on which sides it is (`both`)
     pub open: bool,
     pub both: bool,
-    /// the groove's depth (0: none), and whether it is still to be decided
-    pub groove: f64,
+    /// the groove (`{ angle, root, bar | double, depth, throat }`), and whether it is still to be decided
+    pub groove: Option<Value>,
     pub pending: bool,
+    /// the rest a 0.17 weld says
+    pub x: WeldX,
+}
+/// What a weld of 0.17 says besides its size: where a groove opens, its zone, whether it is a moment connection's or made on site.
+#[derive(Clone, Debug, Default)]
+pub struct WeldX {
+    /// `open` given as the direction the bevel opens (a vector); `Weld::open` true says it without one
+    pub open_dir: Option<V3>,
+    /// the member's flange the groove is at: 1, -1; 0 its web
+    pub zone: Option<f64>,
+    pub moment: bool,
+    /// made on site, with `toe` (the middle of the edge), `edge` and `face` (the thicknesses under it) for the size limits
+    pub site: bool,
+    pub toe: Option<V3>,
+    pub edge: Option<f64>,
+    pub face: Option<f64>,
+    /// a plate slotted into a tube: `{ t, lap }`
+    pub slot: Option<(f64, f64)>,
 }
 /// A cut-back of a member end.
 #[derive(Clone, Debug)]
@@ -216,10 +268,10 @@ pub struct MemberBevel {
     pub end: String,
     pub groove: Value,
 }
-fn fail(problems: Vec<String>) -> Made {
+pub(crate) fn fail(problems: Vec<String>) -> Made {
     Made { built: false, problems, ..Made::default() }
 }
-fn uniq(v: Vec<String>) -> Vec<String> {
+pub(crate) fn uniq(v: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(v.len());
     for s in v {
         if !out.contains(&s) {
@@ -277,7 +329,7 @@ impl Drafts {
 // joints
 
 /// Distance from P to the segment a–b.
-fn seg_dist(p: V3, a: V3, b: V3) -> f64 {
+pub(crate) fn seg_dist(p: V3, a: V3, b: V3) -> f64 {
     let ab = sub(b, a);
     let l2 = dot(ab, ab);
     let k = if l2 > 0.0 { max(0.0, min(1.0, dot(sub(p, a), ab) / l2)) } else { 0.0 };
@@ -605,13 +657,13 @@ pub fn similar_columns(ms: &[Mem], cs: &[Conn], column: Option<&str>) -> Vec<Str
         .collect()
 }
 
-fn ceil5(v: f64) -> f64 {
+pub(crate) fn ceil5(v: f64) -> f64 {
     (v / 5.0 - 1e-9).ceil() * 5.0
 }
-fn pl(tk: f64, w: f64) -> String {
+pub(crate) fn pl(tk: f64, w: f64) -> String {
     format!("PL{}x{}", num1(tk), num1(w))
 }
-fn deg(a: f64) -> f64 {
+pub(crate) fn deg(a: f64) -> f64 {
     a * 180.0 / PI
 }
 
@@ -619,7 +671,7 @@ fn deg(a: f64) -> f64 {
 // builders
 
 /// `buildEndPlate(conn, ctx)`.
-fn column_stiffeners(
+pub(crate) fn column_stiffeners(
     conn: &Conn,
     p: &dyn Fn(&str) -> f64,
     bb: &Draft,
@@ -712,7 +764,8 @@ fn column_stiffeners(
                 all_round: false,
                 open: false,
                 both: false,
-                groove: 0.0,
+                groove: None,
+                x: WeldX::default(),
                 pending: false,
             });
         }
@@ -798,8 +851,14 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
         let z = zc + ((rows - 1.0) / 2.0 - i) * p("pitch");
         for sgn in [1.0, -1.0] {
             let on_face = [flange_face[0] + w[0] * sgn * p("gauge") / 2.0, flange_face[1] + w[1] * sgn * p("gauge") / 2.0, z];
-            holes.push(WHole { target: plate.key.clone(), world: add(on_face, mul(away, p("tp") / 2.0)), face: "plate", d: p("hole") });
-            holes.push(WHole { target: col.clone(), world: on_face, face: face_name, d: p("hole") });
+            holes.push(WHole {
+                target: plate.key.clone(),
+                world: add(on_face, mul(away, p("tp") / 2.0)),
+                face: "plate",
+                d: p("hole"),
+                slot: None,
+            });
+            holes.push(WHole { target: col.clone(), world: on_face, face: face_name, d: p("hole"), slot: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -812,6 +871,7 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
                 kind: "BOLT".into(),
                 phase: f64::NAN,
                 also: None,
+                shop: false,
             });
         }
         i += 1.0;
@@ -875,7 +935,8 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
         all_round: true,
         open: false,
         both: false,
-        groove: 0.0,
+        groove: None,
+        x: WeldX::default(),
         pending: false,
     }];
     let cst_sides = p("cstSides");
@@ -986,8 +1047,8 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
     let mut i = 0.0;
     while i < rows && i < MAX_N {
         let v = vc + ((rows - 1.0) / 2.0 - i) * p("pitch");
-        holes.push(WHole { target: beam.clone(), world: at(s_bolt, u_web - bp.tw() / 2.0, v), face: "web", d: p("hole") });
-        holes.push(WHole { target: plate.key.clone(), world: at(s_bolt, u_mid, v), face: "plate", d: p("hole") });
+        holes.push(WHole { target: beam.clone(), world: at(s_bolt, u_web - bp.tw() / 2.0, v), face: "web", d: p("hole"), slot: None });
+        holes.push(WHole { target: plate.key.clone(), world: at(s_bolt, u_mid, v), face: "plate", d: p("hole"), slot: None });
         bolts.push(Bolt {
             conn: Some(conn.id.clone()),
             loose: None,
@@ -1000,6 +1061,7 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
             kind: "BOLT".into(),
             phase: f64::NAN,
             also: None,
+            shop: false,
         });
         i += 1.0;
     }
@@ -1044,7 +1106,8 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
             all_round: false,
             open: false,
             both: false,
-            groove: 0.0,
+            groove: None,
+            x: WeldX::default(),
             pending: false,
         }],
         plates: vec![plate],
@@ -1094,7 +1157,7 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
     for a in [-1.0, 1.0] {
         for b in [-1.0, 1.0] {
             let pt = add(add(bn, mul(cv, a * p("sx") / 2.0)), mul(cu, b * p("sy") / 2.0));
-            holes.push(WHole { target: plate.key.clone(), world: [pt[0], pt[1], zc], face: "plate", d: p("hole") });
+            holes.push(WHole { target: plate.key.clone(), world: [pt[0], pt[1], zc], face: "plate", d: p("hole"), slot: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -1107,6 +1170,7 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                 kind: "ANCHORBOLT".into(),
                 phase: f64::NAN,
                 also: None,
+                shop: false,
             });
         }
     }
@@ -1125,7 +1189,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
         all_round: true,
         open: false,
         both: false,
-        groove: 0.0,
+        groove: None,
+        x: WeldX::default(),
         pending: false,
     }];
     let top = bn[2] + p("tp");
@@ -1171,7 +1236,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                 all_round: false,
                 open: false,
                 both: false,
-                groove: 0.0,
+                groove: None,
+                x: WeldX::default(),
                 pending: false,
             });
             plates.push(st);
@@ -1208,7 +1274,8 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
             all_round: true,
             open: false,
             both: false,
-            groove: 0.0,
+            groove: None,
+            x: WeldX::default(),
             pending: false,
         });
         plates.push(lug);
@@ -1245,7 +1312,13 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                     preps: Vec::new(),
                     kind: None,
                 };
-                holes.push(WHole { target: w.key.clone(), world: [c0[0], c0[1], z], face: "plate", d: p("rodD") + 25.4 / 16.0 });
+                holes.push(WHole {
+                    target: w.key.clone(),
+                    world: [c0[0], c0[1], z],
+                    face: "plate",
+                    d: p("rodD") + 25.4 / 16.0,
+                    slot: None,
+                });
                 plates.push(w);
             }
             let ws_set = p("washerSize");
@@ -1375,12 +1448,14 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         world: wp(sx, gu, sg * (d2 - ap.tf() / 2.0)),
                         face: face_of(part, mul(vv, sg)),
                         d: p("hole"),
+                        slot: None,
                     });
                     holes.push(WHole {
                         target: key.clone(),
                         world: wp(sx, gu, sg * (d2 + p("flangeT") / 2.0)),
                         face: "plate",
                         d: p("hole"),
+                        slot: None,
                     });
                     bolts.push(Bolt {
                         conn: Some(conn.id.clone()),
@@ -1394,6 +1469,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         kind: "BOLT".into(),
                         phase: f64::NAN,
                         also: None,
+                        shop: false,
                     });
                 }
                 i += 1.0;
@@ -1438,6 +1514,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                     world: wp(sx, 0.0, v),
                     face: "web",
                     d: p("hole"),
+                    slot: None,
                 });
                 for (k, key) in wps.iter().enumerate() {
                     let sgn = if k == 0 { 1.0 } else { -1.0 };
@@ -1446,6 +1523,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         world: wp(sx, sgn * (ap.tw() / 2.0 + p("webT") / 2.0), v),
                         face: "plate",
                         d: p("hole"),
+                        slot: None,
                     });
                 }
                 bolts.push(Bolt {
@@ -1460,6 +1538,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                     kind: "BOLT".into(),
                     phase: f64::NAN,
                     also: None,
+                    shop: false,
                 });
                 i += 1.0;
             }
@@ -1639,8 +1718,8 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             let s_k = setback + p("braceEdge") + k * p("bracePitch");
             let pp = at(s_k, hu, hv);
             let qq = on_plane(pp);
-            holes.push(WHole { target: brace_id.clone(), world: pp, face: hface, d: p("hole") });
-            holes.push(WHole { target: gkey.clone(), world: qq, face: "plate", d: p("hole") });
+            holes.push(WHole { target: brace_id.clone(), world: pp, face: hface, d: p("hole"), slot: None });
+            holes.push(WHole { target: gkey.clone(), world: qq, face: "plate", d: p("hole"), slot: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -1653,6 +1732,7 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
                 kind: "BOLT".into(),
                 phase: f64::NAN,
                 also: None,
+                shop: false,
             });
             pts.push(gpt(qq));
             k += 1.0;
@@ -1680,7 +1760,8 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             all_round: false,
             open: false,
             both: false,
-            groove: 0.0,
+            groove: None,
+            x: WeldX::default(),
             pending: false,
         });
     }
@@ -1777,7 +1858,8 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             all_round: false,
             open: false,
             both: false,
-            groove: 0.0,
+            groove: None,
+            x: WeldX::default(),
             pending: false,
         },
     );
@@ -1987,12 +2069,14 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     world: sub(m, mul(n, p("mGap") / 2.0 + p("tp") / 2.0)),
                     face: "plate",
                     d: d0,
+                    slot: None,
                 });
                 out.holes.push(WHole {
                     target: key_b.clone(),
                     world: add(m, mul(n, p("mGap") / 2.0 + p("tp") / 2.0)),
                     face: "plate",
                     d: d0,
+                    slot: None,
                 });
                 out.bolts.push(Bolt {
                     conn: Some(conn.id.clone()),
@@ -2006,6 +2090,7 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     kind: "BOLT".into(),
                     phase: f64::NAN,
                     also: None,
+                    shop: false,
                 });
             }
         }
@@ -2022,7 +2107,8 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                 all_round: true,
                 open: false,
                 both: false,
-                groove: 0.0,
+                groove: None,
+                x: WeldX::default(),
                 pending: false,
             });
         }
@@ -2114,7 +2200,8 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     all_round: false,
                     open: false,
                     both: false,
-                    groove: 0.0,
+                    groove: None,
+                    x: WeldX::default(),
                     pending: false,
                 });
             }
