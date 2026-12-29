@@ -7,6 +7,7 @@ pub mod arc_write;
 pub mod classify_propose;
 pub mod clip;
 pub mod clipjob;
+pub mod column_host;
 pub mod cut_priority;
 pub mod cutters_geo;
 pub mod cutters_model;
