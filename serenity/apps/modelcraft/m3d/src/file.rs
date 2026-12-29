@@ -47,6 +47,14 @@ pub fn def_json<D: DefView>(d: &D, o: &mut Out) {
         o.raw(",\"starter\":");
         o.str(s);
     }
+    if let Some(st) = d.stands() {
+        o.raw(",\"stands\":");
+        json::out_value(o, &st.to_value());
+    }
+    if !d.cuts().is_empty() {
+        o.raw(",\"cuts\":");
+        json::out_value(o, &Value::Array(d.cuts().iter().map(|c| c.to_value()).collect()));
+    }
     if let Some(dy) = d.dyn_info() {
         o.raw(",\"dyn\":{\"src\":");
         o.str(&dy.src);
@@ -301,6 +309,12 @@ fn def_value_with<D: DefView>(d: &D, jn: impl Fn(f64) -> Value + Copy) -> Value 
     if let Some(s) = d.starter() {
         m.insert("starter".into(), Value::String(s.clone()));
     }
+    if let Some(st) = d.stands() {
+        m.insert("stands".into(), st.to_value());
+    }
+    if !d.cuts().is_empty() {
+        m.insert("cuts".into(), Value::Array(d.cuts().iter().map(|c| c.to_value()).collect()));
+    }
     if let Some(dy) = d.dyn_info() {
         let mut o = Map::new();
         o.insert("src".into(), Value::String(dy.src.clone()));
@@ -496,6 +510,9 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
     {
         d.starter = Some(s.to_string());
     }
+    if let Some(st) = crate::stands_on::clean_stands(j.get("stands")) {
+        d.stands = Some(st);
+    }
     if let Some(dy) = j.get("dyn")
         && json::truthy(Some(dy))
         && let Some(src) = json::str(dy.get("src"))
@@ -575,6 +592,8 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
         let color = json::str(f.get("color")).filter(|c| is_paint(c)).map(str::to_ascii_lowercase);
         f_add(d, ls, color, Some(fid), json::is_true(f.get("hidden")));
     }
+    // 0.16: holes cut by components (openings.js), checked against the geometry read above
+    d.cuts = crate::openings::clean_cuts(j.get("cuts"), d);
     for i in j.get("insts").and_then(Value::as_array).map_or(&[][..], |a| a.as_slice()) {
         let ok = json::truthy(Some(i));
         let id = if ok { int_id(i.get("id")) } else { None };
@@ -713,6 +732,7 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
     if let Some(gm) = src.mods() {
         d.mods = Some(gm.clone());
     }
+    d.stands = src.stands().cloned();
     if let Some(dy) = src.dyn_info()
         && is_def_id(&dy.src)
         && dy.size.len() == 3
@@ -769,6 +789,7 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
         let color = f.color.as_deref().filter(|c| is_paint(c)).map(str::to_ascii_lowercase);
         f_add(&mut d, ls, color, Some(fid), f.hidden);
     }
+    d.cuts = src.cuts().to_vec();
     for (iid, i) in src.insts() {
         let Some(iid) = int_id(iid) else { return Err(fail.err("m3d.model.an_instance_is_wrong")) };
         let mut mm = [0.0f64; 16];

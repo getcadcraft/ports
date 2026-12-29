@@ -205,6 +205,10 @@ pub struct Def {
     pub cache: Option<(f64, crate::part::PartRef)>,
     /// 0.7 MD.1: a mesh definition (kind "mesh") holds its geometry in one half-edge `Mesh`; push/pull fields stay empty.
     pub mesh: Option<crate::mesh_ws::Mesh>,
+    /// 0.14 MW.518: the component stands on the face it is placed on (stands-on.js), cleaned on load.
+    pub stands: Option<crate::stands_on::Stands>,
+    /// 0.16: the holes this definition's walls got from components that cut their own opening (openings.js).
+    pub cuts: Vec<crate::openings::CutRec>,
 }
 
 impl Def {
@@ -226,6 +230,8 @@ impl Def {
             dyn_: None,
             attrs: None,
             cache: None,
+            stands: None,
+            cuts: Vec::new(),
         }
     }
     /// A vertex's position (NaNs for a missing id: a model the kernel keeps never refers to one).
@@ -251,6 +257,14 @@ pub trait DefView {
     fn insts(&self) -> impl Iterator<Item = (f64, &Inst)>;
     fn splines(&self) -> impl Iterator<Item = (&String, &Spline)>;
     fn has_splines(&self) -> bool;
+    /// 0.14 `stands` (stands-on.js).
+    fn stands(&self) -> Option<&crate::stands_on::Stands> {
+        None
+    }
+    /// 0.16 `cuts` (openings.js).
+    fn cuts(&self) -> &[crate::openings::CutRec] {
+        &[]
+    }
     /// `def.mesh` as its file JSON (None for push/pull definitions).
     fn mesh_value(&self) -> Option<serde_json::Value> {
         None
@@ -302,6 +316,12 @@ impl DefView for Def {
     fn mesh_value(&self) -> Option<serde_json::Value> {
         self.mesh.as_ref().map(|m| m.to_json())
     }
+    fn stands(&self) -> Option<&crate::stands_on::Stands> {
+        self.stands.as_ref()
+    }
+    fn cuts(&self) -> &[crate::openings::CutRec] {
+        &self.cuts
+    }
 }
 
 /// A definition's JSON content as plain lists (an undo snapshot's entry: compact, quick to make and compare).
@@ -321,6 +341,8 @@ pub struct DefJson {
     pub insts: Vec<(f64, Inst)>,
     pub splines: Vec<(String, Spline)>,
     pub mesh: Option<serde_json::Value>,
+    pub stands: Option<crate::stands_on::Stands>,
+    pub cuts: Vec<crate::openings::CutRec>,
 }
 impl DefJson {
     pub fn of(d: &Def) -> Self {
@@ -339,6 +361,8 @@ impl DefJson {
             insts: d.insts.entries(),
             splines: d.splines.iter().map(|(k, s)| (k.clone(), s.clone())).collect(),
             mesh: d.mesh.as_ref().map(|m| m.to_json()),
+            stands: d.stands.clone(),
+            cuts: d.cuts.clone(),
         }
     }
 }
@@ -387,6 +411,12 @@ impl DefView for DefJson {
     }
     fn mesh_value(&self) -> Option<serde_json::Value> {
         self.mesh.clone()
+    }
+    fn stands(&self) -> Option<&crate::stands_on::Stands> {
+        self.stands.as_ref()
+    }
+    fn cuts(&self) -> &[crate::openings::CutRec] {
+        &self.cuts
     }
 }
 

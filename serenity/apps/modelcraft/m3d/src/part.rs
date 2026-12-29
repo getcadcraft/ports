@@ -129,6 +129,15 @@ pub fn def_json_eq(a: &DefJson, b: &DefJson) -> bool {
         && a.insts.len() == b.insts.len()
         && a.splines.len() == b.splines.len()
         && a.attrs == b.attrs
+        && a.stands == b.stands
+        && a.cuts.len() == b.cuts.len()
+        && a.cuts.iter().zip(&b.cuts).all(|(x, y)| {
+            x.front == y.front
+                && x.back == y.back
+                && x.jambs == y.jambs
+                && x.at.len() == y.at.len()
+                && x.at.iter().zip(&y.at).all(|(p, q)| jeq_all(p, q))
+        })
         && match (&a.dyn_, &b.dyn_) {
             (None, None) => true,
             (Some(x), Some(y)) => {
