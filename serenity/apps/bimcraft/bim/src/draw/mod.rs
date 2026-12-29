@@ -10,6 +10,8 @@ pub mod clipjob;
 pub mod cut_priority;
 pub mod cutters_model;
 pub mod cutters_read;
+pub mod cutters_shape;
+pub mod cutters_solid;
 pub mod editor;
 pub mod elec_circuits;
 pub mod fence_bim;
