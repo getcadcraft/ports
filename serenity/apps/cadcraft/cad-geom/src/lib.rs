@@ -118,5 +118,6 @@ pub mod units;
 pub mod vectorfx;
 pub mod vplayerovr;
 pub mod walk;
+pub mod walk_more;
 pub mod wipeout;
 pub mod xclip;
