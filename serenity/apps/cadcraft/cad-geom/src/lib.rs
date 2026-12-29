@@ -43,6 +43,7 @@ pub mod blockforms;
 pub mod blockmatch;
 pub mod blockparams;
 pub mod blockparams_parts;
+pub mod bomzones;
 pub mod boundarycut;
 pub mod boundarycut_faces;
 pub mod boxjoint;
