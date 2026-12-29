@@ -37,6 +37,7 @@ pub mod anno_viewport;
 pub mod backup_save;
 pub mod bomzones_cad;
 pub mod boundarycut_3d;
+pub mod curves_round;
 pub mod clip;
 pub mod cloud;
 pub mod cmd;
