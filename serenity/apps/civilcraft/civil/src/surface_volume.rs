@@ -123,16 +123,33 @@ fn plane_of(m: &Mesh<'_>, t: usize, cx: f64, cy: f64) -> Option<Plane> {
     Some(Plane { z0: gv(m.z, a) - gx * x0 - gy * y0, gx, gy, tri })
 }
 
+/// A triangle's plane z = z0 + gx·x + gy·y in coordinates moved by (cx, cy), with its counter-clockwise outline.
 #[derive(Clone, Copy, Debug)]
-struct Plane {
-    z0: f64,
-    gx: f64,
-    gy: f64,
+pub struct Plane {
+    pub z0: f64,
+    pub gx: f64,
+    pub gy: f64,
     tri: [f64; 6],
 }
 
+/// One piece of the prism method as `visit` sees it (FX.1092): its corners `xy` and the depth `d` at each (coordinates moved by
+/// `cx`, `cy`), the two planes, the triangle numbers in the base (`ta`) and the comparison (`tb`) and its plan area.
+pub struct PieceVisit<'a> {
+    pub xy: &'a [f64],
+    pub d: &'a [f64],
+    pub pa: Plane,
+    pub pb: Plane,
+    pub cx: f64,
+    pub cy: f64,
+    pub ta: usize,
+    pub tb: usize,
+    pub area: f64,
+}
+/// The callback of `walkPieces`.
+pub type Visit<'a> = &'a mut dyn FnMut(&PieceVisit<'_>);
+
 /// Sutherland–Hodgman: the part of convex polygon `poly` ([x, y, x, y …]) inside the counter-clockwise triangle `tri`.
-fn clip_tri(poly: &[f64], tri: &[f64; 6]) -> Option<Vec<f64>> {
+pub(crate) fn clip_tri(poly: &[f64], tri: &[f64; 6]) -> Option<Vec<f64>> {
     let mut cur = poly.to_vec();
     for e in 0..3 {
         if cur.len() < 6 {
@@ -169,7 +186,7 @@ fn clip_tri(poly: &[f64], tri: &[f64; 6]) -> Option<Vec<f64>> {
     if cur.len() >= 6 { Some(cur) } else { None }
 }
 
-fn poly_area(p: &[f64]) -> f64 {
+pub(crate) fn poly_area(p: &[f64]) -> f64 {
     let mut s = 0.0;
     let n = p.len() / 2;
     for i in 0..n {
@@ -449,7 +466,17 @@ impl Acc {
         }
     }
     #[allow(clippy::too_many_arguments)]
-    fn take(&mut self, poly: &[f64], pa: &Plane, pb: &Plane, cx: f64, cy: f64, scale: f64, keep: bool) {
+    fn take(
+        &mut self,
+        poly: &[f64],
+        tb: (&Plane, &Plane, usize, usize),
+        cxy: (f64, f64),
+        scale: f64,
+        keep: bool,
+        visit: &mut Option<Visit<'_>>,
+    ) {
+        let (pa, pb, ia, ib) = tb;
+        let (cx, cy) = cxy;
         let m = poly.len() / 2;
         let mut d = Vec::with_capacity(m);
         for i in 0..m {
@@ -469,6 +496,9 @@ impl Acc {
                 continue;
             }
             self.count += 1;
+            if let Some(v) = visit.as_mut() {
+                v(&PieceVisit { xy: &part.xy, d: &part.d, pa: *pa, pb: *pb, cx, cy, ta: ia, tb: ib, area: a });
+            }
             let mut top = 0.0f64;
             for dv in &part.d {
                 top = top.max(dv.abs());
@@ -519,7 +549,13 @@ struct OkData {
     raised: bool,
 }
 
-fn prism_method(a: &Surface, b: &Surface, region: Option<&[Vec<P2>]>, keep: bool) -> Result<OkData, &'static str> {
+fn prism_method(
+    a: &Surface,
+    b: &Surface,
+    region: Option<&[Vec<P2>]>,
+    keep: bool,
+    mut visit: Option<Visit<'_>>,
+) -> Result<OkData, &'static str> {
     let ma = mesh_of(a);
     let mb = mesh_of(b);
     let ba = ma.bounds;
@@ -669,11 +705,11 @@ fn prism_method(a: &Surface, b: &Surface, region: Option<&[Vec<P2>]>, keep: bool
                             if let Some(sub) = clip_tri(&poly, &rt.tri)
                                 && poly_area(&sub).abs() > tiny
                             {
-                                acc.take(&sub, &pa, &pb, cx, cy, scale, keep);
+                                acc.take(&sub, (&pa, &pb, ta, tb), (cx, cy), scale, keep, &mut visit);
                             }
                         }
                     } else {
-                        acc.take(&poly, &pa, &pb, cx, cy, scale, keep);
+                        acc.take(&poly, (&pa, &pb, ta, tb), (cx, cy), scale, keep, &mut visit);
                     }
                 }
             }
@@ -842,6 +878,26 @@ fn fin_or0(v: f64) -> f64 {
     if v.is_finite() { v } else { 0.0 }
 }
 
+/// The totals `walkPieces` returns (the same as `compareSurfaces` with `keep` false).
+#[derive(Clone, Copy, Debug)]
+pub struct WalkTotals {
+    pub cut: f64,
+    pub fill: f64,
+    pub net: f64,
+}
+/// `walkPieces(base, comp, visit, { region })`: the prism method, calling `visit` for every piece (FX.1092). `Err` carries the `why`
+/// of the refusal (`nosurface`, `empty`, `outline`).
+pub fn walk_pieces(
+    base: Option<&Surface>,
+    comp: Option<&Surface>,
+    visit: Visit<'_>,
+    region: Option<&[Vec<P2>]>,
+) -> Result<WalkTotals, &'static str> {
+    let (Some(base), Some(comp)) = (base, comp) else { return Err("nosurface") };
+    let r = prism_method(base, comp, region.filter(|r| !r.is_empty()), false, Some(visit))?;
+    Ok(WalkTotals { cut: r.cut, fill: r.fill, net: r.fill - r.cut })
+}
+
 /// The whole comparison (see the header). base / comp are TIN surfaces.
 pub fn compare_surfaces(base: Option<&Surface>, comp: Option<&Surface>, o: &CompareOpts) -> Value {
     let (Some(base), Some(comp)) = (base, comp) else {
@@ -853,7 +909,7 @@ pub fn compare_surfaces(base: Option<&Surface>, comp: Option<&Surface>, o: &Comp
     let r = if o.method == "grid" {
         grid_method(base, comp, rg.as_deref(), if o.cell.is_finite() { o.cell } else { 0.0 }, o.keep)
     } else {
-        prism_method(base, comp, rg.as_deref(), o.keep)
+        prism_method(base, comp, rg.as_deref(), o.keep, None)
     };
     let r = match r {
         Ok(r) => r,

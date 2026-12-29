@@ -101,12 +101,17 @@ fn curve_returns_build_and_clean_like_the_javascript() {
             got["al_len"] = json!(al.length);
             got["nEl"] = json!(al.elements.len());
         }
-        // the alignment builder's own error is a catalog key under Node and the localized sentence here
+        // the alignment builder's and the curve return's own errors are catalog keys under Node and the localized sentence here (t reads the 0.17.0 overlay)
         let mut want = b["out"].clone();
-        if want["errors"][0].as_str().is_some_and(|e| e.starts_with("al.err.")) {
+        if want["errors"][0].as_str().is_some_and(|e| e.starts_with("al.err.") || e.starts_with("cret.")) {
             assert!(got["errors"][0].as_str().is_some_and(|e| !e.is_empty()));
             want["errors"][0] = json!("<al>");
             got["errors"][0] = json!("<al>");
+        }
+        if want["notes"][0].as_str().is_some_and(|e| e.starts_with("cret.")) {
+            assert!(got["notes"][0].as_str().is_some_and(|e| !e.is_empty()));
+            want["notes"][0] = json!("<note>");
+            got["notes"][0] = json!("<note>");
         }
         assert_same(&want, &got, &format!("build {i}"));
         if let Some(al) = &r.al {
@@ -122,6 +127,10 @@ fn curve_returns_build_and_clean_like_the_javascript() {
         }
     }
     for (i, c) in o["cleanIn"].as_array().cloned().unwrap_or_default().iter().enumerate() {
-        assert_same(&o["clean"][i], &clean_curve_return(c).unwrap_or(Value::Null), &format!("clean {i}"));
+        let mut cleaned = clean_curve_return(c).unwrap_or(Value::Null);
+        if o["clean"][i]["name"] == json!("cret.name.default") && cleaned["name"].as_str().is_some_and(|n| !n.is_empty()) {
+            cleaned["name"] = json!("cret.name.default"); // the default name is a catalog key under Node
+        }
+        assert_same(&o["clean"][i], &cleaned, &format!("clean {i}"));
     }
 }

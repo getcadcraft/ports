@@ -36,10 +36,11 @@ pub fn label_pri(kind: &str) -> Option<f64> {
     Some(match kind {
         "alignment" => 0.0,
         "structure" => 1.0,
+        "mass" => 1.0,
         "pad" => 2.0,
         "feature" => 3.0,
         "station" => 4.0,
-        "contour" => 5.0,
+        "spot" | "contour" => 5.0,
         "point" => 6.0,
         _ => return None,
     })
@@ -87,6 +88,19 @@ pub struct Show {
     pub points: bool,
     pub gis: bool,
     pub labels: bool,
+    /// 0.17.0 flags (site3d.js `SHOW_DEFAULTS`): masses, corridor bodies, plants, hardscape, retaining walls, tracks, solar tables,
+    /// terrain templates, pits, spot levels, terrains on their own
+    pub masses: bool,
+    pub cbodies: bool,
+    pub plants: bool,
+    pub hardscape: bool,
+    pub walls: bool,
+    pub track: bool,
+    pub solar: bool,
+    pub templates: bool,
+    pub pit: bool,
+    pub spots: bool,
+    pub terrains: bool,
 }
 impl Default for Show {
     fn default() -> Self {
@@ -104,6 +118,17 @@ impl Default for Show {
             points: false,
             gis: true,
             labels: true,
+            masses: true,
+            cbodies: true,
+            plants: true,
+            hardscape: true,
+            walls: true,
+            track: true,
+            solar: true,
+            templates: true,
+            pit: true,
+            spots: true,
+            terrains: true,
         }
     }
 }
@@ -128,6 +153,18 @@ impl Show {
                 "points" => s.points = b,
                 "gis" => s.gis = b,
                 "labels" => s.labels = b,
+                "masses" => s.masses = b,
+                "cbodies" => s.cbodies = b,
+                "plants" => s.plants = b,
+                "hardscape" => s.hardscape = b,
+                "walls" => s.walls = b,
+                "track" => s.track = b,
+                "solar" => s.solar = b,
+                "pit" => s.pit = b,
+                "spots" => s.spots = b,
+                // `show.templates !== false`, `show.terrains !== false`: only a literal false turns them off
+                "templates" => s.templates = *x != Value::Bool(false),
+                "terrains" => s.terrains = *x != Value::Bool(false),
                 _ => {}
             }
         }
@@ -224,6 +261,8 @@ pub struct SiteInput {
     pub check: Option<Analysis>,
     pub points: Vec<Pt>,
     pub gis: Vec<InGis>,
+    /// the 0.17.0 inputs (corridor bodies, walls, tracks, masses, plants ...): empty draws what the unsplit builder drew
+    pub ext: crate::site3d_ext::SiteExt,
 }
 impl SiteInput {
     pub fn empty(units: &str) -> SiteInput {
@@ -245,6 +284,7 @@ impl SiteInput {
             check: None,
             points: Vec::new(),
             gis: Vec::new(),
+            ext: crate::site3d_ext::SiteExt::default(),
         }
     }
     pub fn eg(&self) -> Option<&Surface> {
@@ -332,7 +372,15 @@ pub fn site_input(project: &mut Project) -> SiteInput {
             profile: Some(project.design_profile(a)),
         })
         .collect();
-    let corridors = g.items.iter().filter(|x| x.kind == "corridor").filter_map(|x| x.lines.clone()).collect();
+    let corridors = g
+        .items
+        .iter()
+        .filter(|x| {
+            matches!(x.kind, "corridor" | "ftemplate")
+                && x.info.get("clip").and_then(|c| c.get("after")).and_then(Value::as_f64) != Some(0.0)
+        })
+        .filter_map(|x| x.lines.clone())
+        .collect();
     let pads = arr(project.state.get("pads"))
         .iter()
         .map(|p| {
@@ -371,6 +419,27 @@ pub fn site_input(project: &mut Project) -> SiteInput {
         let features = project.gis_features.iter().find(|(k, _)| *k == id).map(|(_, f)| f.to_vec()).unwrap_or_default();
         gis.push(InGis { id, name: crate::js::string_of(l.get("name")), color: crate::js::string_of(l.get("color")), features });
     }
+    // 0.7 LC.1 M2: each mass on the ground it was set on (existing, or the graded one by choice; no graded surface: existing)
+    let mut ext = crate::site3d_ext::SiteExt::default();
+    {
+        let eg_s = eg_b.surface.as_ref();
+        let fg_s = g.surface.as_deref();
+        for m in arr(project.state.get("masses")) {
+            let Some(mass) = crate::massing::clean_mass(m, &units) else { continue };
+            let sf = if m.get("ground").and_then(Value::as_str) == Some("fg") { fg_s.or(eg_s) } else { eg_s };
+            let elev = |x: f64, y: f64| sf.and_then(|s| s.elevation_at(x, y, 1e-6)).filter(|z| z.is_finite());
+            let me = crate::massing_shape::measure_mass(&mass, if sf.is_some() { Some(&elev) } else { None });
+            ext.masses.push(crate::site3d_ext::MassIn {
+                id: m.get("id").cloned(),
+                name: m.get("name").cloned(),
+                mass,
+                z0: me.z0,
+                z_bottom: me.z_bottom,
+                shape: None,
+            });
+        }
+    }
+    crate::site3d_input::fill_ext(project, &mut ext);
     SiteInput {
         units,
         eg: if has_eg { Some(SurfRef::Built(eg_b)) } else { None },
@@ -389,6 +458,7 @@ pub fn site_input(project: &mut Project) -> SiteInput {
         check,
         points: project.points.clone(),
         gis,
+        ext,
     }
 }
 
@@ -451,6 +521,8 @@ pub struct Mesh {
     pub uvs: Option<Vec<f32>>,
     pub owners: Option<Vec<Owner>>,
     pub tri_owner: Option<Vec<u32>>,
+    /// `onGround`: drawn just in front of the ground and picked only when in front
+    pub on_ground: bool,
 }
 /// A line set (segment pairs).
 #[derive(Clone, Debug, Default)]
@@ -483,6 +555,19 @@ pub struct Counts {
     pub points: f64,
     pub pipes: f64,
     pub structures: f64,
+    /// 0.17.0: building masses, plants and sleepers drawn
+    pub masses: f64,
+    pub plants: f64,
+    pub sleepers: f64,
+}
+/// `scene.roofs[i]`: a mass's roof level.
+#[derive(Clone, Debug, Default)]
+pub struct Roof {
+    pub id: Option<Value>,
+    pub z: f64,
+    pub z0: f64,
+    pub floor_height: f64,
+    pub floors: f64,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Origin {
@@ -502,6 +587,9 @@ pub struct Scene {
     pub labels: Vec<Label>,
     pub counts: Counts,
     pub bbox: Option<([f64; 3], [f64; 3])>,
+    /// 0.17.0: the masses' roofs and the instanced plants and sleepers
+    pub roofs: Vec<Roof>,
+    pub instances: Vec<crate::site3d_landscape::PlantSet>,
 }
 
 fn f32s(v: &[f64]) -> Vec<f32> {
@@ -517,6 +605,22 @@ fn f32v(v: &[f32]) -> Value {
 }
 fn u32v(v: &[u32]) -> Value {
     Value::Array(v.iter().map(|&x| Value::from(x)).collect())
+}
+fn instance_json(s: &crate::site3d_landscape::PlantSet) -> Value {
+    let mut m = Map::new();
+    m.insert("key".into(), Value::String(s.key.clone()));
+    m.insert("shape".into(), Value::String(s.shape.clone()));
+    m.insert("name".into(), Value::String(s.name.clone()));
+    m.insert("at".into(), f32v(&s.at));
+    m.insert("size".into(), f32v(&s.size));
+    if let Some(r) = &s.rot {
+        m.insert("rot".into(), f32v(r));
+    }
+    m.insert("colors".into(), f32v(&s.colors));
+    m.insert("owners".into(), Value::Array(s.owners.iter().map(|o| crate::js::J::j(o)).collect()));
+    m.insert("instOwner".into(), u32v(&s.inst_owner));
+    m.insert("count".into(), Value::from(s.count));
+    Value::Object(m)
 }
 impl J for Mesh {
     fn j(&self) -> Value {
@@ -535,6 +639,9 @@ impl J for Mesh {
         }
         if let Some(t) = &self.tri_owner {
             m.insert("triOwner".into(), u32v(t));
+        }
+        if self.on_ground {
+            m.insert("onGround".into(), Value::Bool(true));
         }
         Value::Object(m)
     }
@@ -573,7 +680,7 @@ impl J for Scene {
             })
             .collect();
         let c = &self.counts;
-        crate::jo! {
+        let mut out = crate::jo! {
             "units" => self.units,
             "origin" => crate::jo! { "x" => self.origin.x, "y" => self.origin.y, "z" => self.origin.z },
             "exag" => self.exag,
@@ -582,9 +689,34 @@ impl J for Scene {
             "points" => self.points.as_ref().map(|p| crate::jo! { "positions" => f32v(&p.positions), "ids" => p.ids, "color" => p.color }),
             "notes" => self.notes,
             "labels" => Value::Array(labels),
-            "counts" => crate::jo! { "triangles" => c.triangles, "segments" => c.segments, "points" => c.points, "pipes" => c.pipes, "structures" => c.structures },
-            "bbox" => self.bbox.map(|(a, b)| crate::jo! { "min" => a.to_vec(), "max" => b.to_vec() }),
+            "counts" => {
+                let mut o = Map::new();
+                for (k, v) in [("triangles", c.triangles), ("segments", c.segments), ("points", c.points), ("pipes", c.pipes), ("structures", c.structures)] {
+                    o.insert(k.into(), crate::js::jnum(v));
+                }
+                for (k, v) in [("masses", c.masses), ("plants", c.plants), ("sleepers", c.sleepers)] {
+                    if v != 0.0 {
+                        o.insert(k.into(), crate::js::jnum(v));
+                    }
+                }
+                Value::Object(o)
+            },
+        "bbox" => self.bbox.map(|(a, b)| crate::jo! { "min" => a.to_vec(), "max" => b.to_vec() }),
+        };
+        if let Value::Object(m) = &mut out {
+            if !self.roofs.is_empty() {
+                let roofs: Vec<Value> = self
+                    .roofs
+                    .iter()
+                    .map(|r| crate::jo! { "id" => r.id.clone().unwrap_or(Value::Null), "z" => r.z, "z0" => r.z0, "floorHeight" => r.floor_height, "floors" => r.floors })
+                    .collect();
+                m.insert("roofs".into(), Value::Array(roofs));
+            }
+            if !self.instances.is_empty() {
+                m.insert("instances".into(), Value::Array(self.instances.iter().map(instance_json).collect()));
+            }
         }
+        out
     }
 }
 
@@ -682,7 +814,16 @@ pub fn build_site3d(input: &SiteInput, opts: &Opts) -> Scene {
     let ex = crate::js::number(opts.exag.as_ref());
     let exag = crate::js::min(10.0, crate::js::max(1.0, if ex != 0.0 && !ex.is_nan() { ex } else { 1.0 }));
     let mut cols: Vec<(String, String)> = DEFAULT_COLORS.iter().map(|(k, c)| ((*k).to_string(), (*c).to_string())).collect();
+    // 0.17.0 palette entries: masses, IFC references, the road / plant / hardscape colours and the rail colours
+    for (k, c) in [("mass", "#b8a98a"), ("massLine", "#5a4f3a"), ("ifcRef", "#9aa3ad")]
+        .into_iter()
+        .chain(crate::site3d_landscape::LANDSCAPE_COLORS)
+        .chain(crate::site3d_rail::RAIL_COLORS)
+    {
+        cols.push((k.to_string(), c.to_string()));
+    }
     cols.extend(opts.colors.iter().cloned());
+    let pal = cols.iter().fold(crate::site3d_landscape::Palette::new(), |p, (k, c)| p.with(k, c));
     let cc = Colors(cols);
     let units = if input.units == "m" { "m" } else { "ft" };
     let mut notes: Vec<String> = Vec::new();
@@ -949,7 +1090,8 @@ pub fn build_site3d(input: &SiteInput, opts: &Opts) -> Scene {
             MeshB { pos: Vec::new(), nor: Vec::new(), col: Vec::new(), idx: Vec::new(), tri_owner: Vec::new(), owners: Vec::new() };
         let wcol = rgb("#8a8f96");
         for p in &input.pads {
-            if p.walls.is_empty() {
+            // with the 0.17.0 `ext.walls` the walls come from there (site3d_ext), as the split builder draws them
+            if p.walls.is_empty() || !input.ext.walls.is_empty() {
                 continue;
             }
             wb.owners.push(Owner { kind: "pad", id: p.id.clone(), name: p.name.clone() });
@@ -1044,78 +1186,11 @@ pub fn build_site3d(input: &SiteInput, opts: &Opts) -> Scene {
             scene.meshes.push(wb.done("walls", tr!("scene.layer.gradwall")));
         }
     }
-    // pipe network
-    if show.pipes
-        && let Some(net) = &input.network
-    {
-        let chk = input.check.as_ref();
-        let per = crate::pipes::per_unit(units);
-        let bad: HashSet<&str> =
-            chk.map(|c| c.problems.iter().filter_map(|p| p.id.as_deref()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
-        let mut by_id: HashMap<&str, &crate::pipes::Structure> = HashMap::new();
-        for s in &net.structures {
-            by_id.insert(s.id.as_str(), s);
-        }
-        let mut pipe_b = MeshB::default();
-        let mut str_b = MeshB::default();
-        let mut no_inv = 0usize;
-        let mut no_rim = 0usize;
-        for p in &net.pipes {
-            let (Some(a), Some(b)) = (by_id.get(p.from.as_str()), by_id.get(p.to.as_str())) else { continue };
-            let (Some(iu), Some(id)) = (p.inv_up.filter(|v| v.is_finite()), p.inv_dn.filter(|v| v.is_finite())) else {
-                no_inv = no_inv.saturating_add(1);
-                continue;
-            };
-            let dia = if p.dia.is_nan() { 0.0 } else { p.dia };
-            let dd = dia / per;
-            if !(dd > 0.0) {
-                continue;
-            }
-            let r = dd / 2.0;
-            pipe_b.owners.push(Owner { kind: "pipe", id: Some(Value::String(p.id.clone())), name: Some(Value::String(p.name.clone())) });
-            let col = rgb(&cc.c(if bad.contains(p.id.as_str()) { "problem" } else { "pipe" }));
-            cylinder(&mut pipe_b, [a.x, a.y, iu + r], [b.x, b.y, id + r], r, 16, false, &ll, exag, col);
-            scene.counts.pipes += 1.0;
-        }
-        for s in &net.structures {
-            let info = chk.and_then(|c| c.structs.iter().find(|(k, _)| *k == s.id)).map(|(_, v)| v);
-            let rim = info.and_then(|i| i.rim).or(s.rim.filter(|r| r.is_finite()));
-            let Some(rim) = rim.filter(|r| r.is_finite()) else {
-                no_rim = no_rim.saturating_add(1);
-                continue;
-            };
-            let mut bottom = info.and_then(|i| i.sump).unwrap_or(f64::NAN);
-            if !bottom.is_finite() {
-                bottom = rim - if units == "m" { 1.5 } else { 5.0 };
-            }
-            let dia = if s.dia.is_nan() { 0.0 } else { s.dia };
-            let r = dia / per / 2.0;
-            if !(r > 0.0) || bottom >= rim {
-                continue;
-            }
-            str_b.owners.push(Owner {
-                kind: "structure",
-                id: Some(Value::String(s.id.clone())),
-                name: Some(Value::String(s.name.clone())),
-            });
-            label("structure", s.name.clone(), s.x, s.y, Some(rim), cc.c("structure"));
-            let col = rgb(&cc.c(if bad.contains(s.id.as_str()) { "problem" } else { "structure" }));
-            cylinder(&mut str_b, [s.x, s.y, bottom], [s.x, s.y, rim], r, 24, true, &ll, exag, col);
-            scene.counts.structures += 1.0;
-        }
-        if no_inv > 0 {
-            notes.push(tr!("s3.noinv", n = no_inv));
-        }
-        if no_rim > 0 {
-            notes.push(tr!("s3.norim", n = no_rim));
-        }
-        if !pipe_b.owners.is_empty() {
-            scene.meshes.push(pipe_b.done("pipes", tr!("scene.layer.pipe")));
-        }
-        if !str_b.owners.is_empty() {
-            scene.meshes.push(str_b.done("structures", tr!("scene.layer.strc")));
-        }
-    }
+    let cx = crate::site3d_ext::Ctx { show: &show, exag, units, origin, l: &ll, pal: &pal };
+    // buildBodies3D, the terrain templates and hardscape, then buildObjects3D (IFC references, pipes, masses; GIS below; plants and sleepers)
+    crate::site3d_ext::build_bodies3d(&cx, input, &mut scene, &mut notes, &mut label);
+    crate::site3d_ext::build_templates_hard(&cx, input, &mut scene, &mut label);
+    crate::site3d_ext::build_objects3d_a(&cx, input, &mut scene, &mut notes, &mut label);
     // GIS layers: at their own z when every vertex has one, else draped on the existing ground; points as crosses
     if show.gis && !input.gis.is_empty() {
         let mut budget = MAX_GIS_SEGMENTS;
@@ -1183,6 +1258,7 @@ pub fn build_site3d(input: &SiteInput, opts: &Opts) -> Scene {
             notes.push(tr!("v3d.gis.off", n = flat_off));
         }
     }
+    crate::site3d_ext::build_objects3d_plants(&cx, input, &mut scene, &mut notes);
     // survey points
     if show.points && !input.points.is_empty() {
         let mut pos = Vec::new();
@@ -1269,6 +1345,28 @@ fn bbox_of(scene: &Scene) -> Option<([f64; 3], [f64; 3])> {
     if let Some(p) = &scene.points {
         add(&p.positions);
     }
+    // 0.7.1 71.19: each plant's (and sleeper's) box, as f32 values are read from the Float32Arrays
+    for set in &scene.instances {
+        for i in 0..set.count {
+            let g = |a: &[f32], k: usize| f64::from(a.get(3 * i + k).copied().unwrap_or(f32::NAN));
+            let lo = [g(&set.at, 0) - g(&set.size, 0) / 2.0, g(&set.at, 1) - g(&set.size, 1) / 2.0, g(&set.at, 2)];
+            let hi = [g(&set.at, 0) + g(&set.size, 0) / 2.0, g(&set.at, 1) + g(&set.size, 1) / 2.0, g(&set.at, 2) + g(&set.size, 2)];
+            for pt in [lo, hi] {
+                for (k, v) in pt.iter().enumerate() {
+                    if let Some(m) = min.get_mut(k)
+                        && *v < *m
+                    {
+                        *m = *v;
+                    }
+                    if let Some(m) = max.get_mut(k)
+                        && *v > *m
+                    {
+                        *m = *v;
+                    }
+                }
+            }
+        }
+    }
     if min[0] == f64::INFINITY { None } else { Some((min, max)) }
 }
 
@@ -1344,61 +1442,16 @@ pub fn drape_uvs(positions: &[f32], o: Origin, b: [f64; 4]) -> Vec<f32> {
     out
 }
 
-type Bands = (Vec<f64>, Vec<[f64; 3]>);
+pub type Bands = (Vec<f64>, Vec<[f64; 3]>);
 
 /// `surfaceMesh(s, O, exag, bands, single)`: smooth vertex normals (in exaggerated space); with bands each triangle is
 /// cut at the band levels into pieces of one colour.
 pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, single: [f64; 3]) -> Mesh {
     let (xs, ys, zs, tris) = (&s.x, &s.y, &s.z, &s.tris);
-    let n_v = xs.len();
     let dx = s.ox - o.x;
     let dy = s.oy - o.y;
-    let mut nn = vec![0.0f64; n_v.saturating_mul(3)];
+    let nc = crease_normals(s, exag, CREASE_DEGREES);
     let idx = |t: usize| tris.g(t) as usize;
-    let mut t = 0;
-    while t + 2 < tris.len() {
-        let (a, b, c) = (idx(t), idx(t + 1), idx(t + 2));
-        let ux = xs.g(b) - xs.g(a);
-        let uy = ys.g(b) - ys.g(a);
-        let uz = (zs.g(b) - zs.g(a)) * exag;
-        let vx = xs.g(c) - xs.g(a);
-        let vy = ys.g(c) - ys.g(a);
-        let vz = (zs.g(c) - zs.g(a)) * exag;
-        let mut nx = uy * vz - uz * vy;
-        let mut ny = uz * vx - ux * vz;
-        let mut nz = ux * vy - uy * vx;
-        if nz < 0.0 {
-            nx = -nx;
-            ny = -ny;
-            nz = -nz;
-        }
-        for v in [a, b, c] {
-            let k = v.saturating_mul(3);
-            if let Some(q) = nn.get_mut(k) {
-                *q += nx;
-            }
-            if let Some(q) = nn.get_mut(k + 1) {
-                *q += ny;
-            }
-            if let Some(q) = nn.get_mut(k + 2) {
-                *q += nz;
-            }
-        }
-        t += 3;
-    }
-    for v in 0..n_v {
-        let k = v * 3;
-        let l0 = hypot3(nn.g(k), nn.g(k + 1), nn.g(k + 2));
-        let l = if l0 != 0.0 && !l0.is_nan() { l0 } else { 1.0 };
-        for j in 0..3 {
-            if let Some(q) = nn.get_mut(k + j) {
-                *q /= l;
-            }
-        }
-        if l == 1.0 && nn.g(k + 2) == 0.0 {
-            nn.s(k + 2, 1.0);
-        }
-    }
     let mut pos: Vec<f64> = Vec::new();
     let mut nor: Vec<f64> = Vec::new();
     let mut col: Vec<f64> = Vec::new();
@@ -1424,23 +1477,19 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
         col.extend_from_slice(&c);
         u32::try_from(pos.len() / 3 - 1).unwrap_or(u32::MAX)
     };
-    let vert = |v: usize| [xs.g(v), ys.g(v), zs.g(v), nn.g(v * 3), nn.g(v * 3 + 1), nn.g(v * 3 + 2)];
+    // corner k of triangle t (t counts indices: 3 per triangle): position and the crease normal at 3t + 3k
+    let corner = |t: usize, k: usize| {
+        let v = idx(t + k);
+        let q = 3 * t + 3 * k;
+        [xs.g(v), ys.g(v), zs.g(v), nc.g(q), nc.g(q + 1), nc.g(q + 2)]
+    };
     match bands {
         None => {
-            let mut map = vec![-1i64; n_v];
-            let mg = |map: &[i64], v: usize| map.get(v).copied().unwrap_or(-1);
             let mut t = 0;
             while t + 2 < tris.len() {
                 let mut ids = [0u32; 3];
                 for (k, id) in ids.iter_mut().enumerate() {
-                    let v = idx(t + k);
-                    if mg(&map, v) < 0 {
-                        let i = push(&mut pos, &mut nor, &mut col, vert(v), single);
-                        if let Some(m) = map.get_mut(v) {
-                            *m = i64::from(i);
-                        }
-                    }
-                    *id = u32::try_from(mg(&map, v)).unwrap_or(0);
+                    *id = push(&mut pos, &mut nor, &mut col, corner(t, k), single);
                 }
                 tri(&pos, &mut ix, ids[0], ids[1], ids[2]);
                 t += 3;
@@ -1455,7 +1504,6 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
                 b
             };
             let colr = |b: usize| colors.get(b).copied().unwrap_or([f64::NAN; 3]);
-            let mut shared: HashMap<usize, u32> = HashMap::new();
             let mut t = 0;
             while t + 2 < tris.len() {
                 let vs = [idx(t), idx(t + 1), idx(t + 2)];
@@ -1464,23 +1512,14 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
                 let hi = bs.iter().copied().max().unwrap_or(0);
                 if lo == hi {
                     let mut ids = [0u32; 3];
-                    for (id, &v) in ids.iter_mut().zip(vs.iter()) {
-                        let key = v.saturating_mul(128).saturating_add(lo);
-                        let i = match shared.get(&key) {
-                            Some(i) => *i,
-                            None => {
-                                let i = push(&mut pos, &mut nor, &mut col, vert(v), colr(lo));
-                                shared.insert(key, i);
-                                i
-                            }
-                        };
-                        *id = i;
+                    for (k, id) in ids.iter_mut().enumerate() {
+                        *id = push(&mut pos, &mut nor, &mut col, corner(t, k), colr(lo));
                     }
                     tri(&pos, &mut ix, ids[0], ids[1], ids[2]);
                     t += 3;
                     continue;
                 }
-                let poly0: Vec<[f64; 6]> = vs.iter().map(|&v| vert(v)).collect();
+                let poly0: Vec<[f64; 6]> = (0..3).map(|k| corner(t, k)).collect();
                 for b in lo..=hi {
                     let mut poly = poly0.clone();
                     if b > 0 {
@@ -1509,6 +1548,205 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
         }
     }
     Mesh { positions: f32s(&pos), normals: f32s(&nor), colors: f32s(&col), indices: ix, ..Mesh::default() }
+}
+
+/// `surfaceNormals(s, exag)`: smooth vertex normals of a TIN surface (area-weighted face normals, faces turned to face up), in
+/// exaggerated space: 3 per vertex.
+pub fn surface_normals(s: &Surface, exag: f64) -> Vec<f64> {
+    let (xs, ys, zs, tris) = (&s.x, &s.y, &s.z, &s.tris);
+    let n_v = xs.len();
+    let mut n = vec![0.0f64; n_v * 3];
+    let mut t = 0;
+    while t + 2 < tris.len() {
+        let (a, b, c) = (tris.g(t) as usize, tris.g(t + 1) as usize, tris.g(t + 2) as usize);
+        let (ux, uy, uz) = (xs.g(b) - xs.g(a), ys.g(b) - ys.g(a), (zs.g(b) - zs.g(a)) * exag);
+        let (vx, vy, vz) = (xs.g(c) - xs.g(a), ys.g(c) - ys.g(a), (zs.g(c) - zs.g(a)) * exag);
+        let (mut nx, mut ny, mut nz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+        if nz < 0.0 {
+            (nx, ny, nz) = (-nx, -ny, -nz);
+        }
+        for v in [a, b, c] {
+            if let Some(q) = n.get_mut(3 * v..3 * v + 3) {
+                q[0] += nx;
+                q[1] += ny;
+                q[2] += nz;
+            }
+        }
+        t += 3;
+    }
+    for v in 0..n_v {
+        let l = hypot3(n.g(3 * v), n.g(3 * v + 1), n.g(3 * v + 2));
+        let l = if l == 0.0 || l.is_nan() { 1.0 } else { l };
+        for j in 0..3 {
+            if let Some(q) = n.get_mut(3 * v + j) {
+                *q /= l;
+            }
+        }
+        if l == 1.0 && n.g(3 * v + 2) == 0.0 {
+            n.s(3 * v + 2, 1.0);
+        }
+    }
+    n
+}
+
+/// A face this much steeper (degrees) than its neighbour is a crease (a pad's edge, a slope's foot, a breakline): their normals are not
+/// averaged.
+pub const CREASE_DEGREES: f64 = 14.0;
+
+/// `creaseNormals(s, exag, deg)`: normals for lighting per triangle CORNER (9 numbers per triangle: corner k of triangle t at 9t + 3k):
+/// at each vertex the area-weighted average of the faces that lie within `deg` degrees of the corner's own face.
+pub fn crease_normals(s: &Surface, exag: f64, deg: f64) -> Vec<f64> {
+    let (xs, ys, zs, tris) = (&s.x, &s.y, &s.z, &s.tris);
+    let (n_t, n_v) = (tris.len() / 3, xs.len());
+    let mut f = vec![0.0f64; n_t * 3];
+    let mut u = vec![0.0f64; n_t * 3];
+    for t in 0..n_t {
+        let (a, b, c) = (tris.g(3 * t) as usize, tris.g(3 * t + 1) as usize, tris.g(3 * t + 2) as usize);
+        let (ux, uy, uz) = (xs.g(b) - xs.g(a), ys.g(b) - ys.g(a), (zs.g(b) - zs.g(a)) * exag);
+        let (vx, vy, vz) = (xs.g(c) - xs.g(a), ys.g(c) - ys.g(a), (zs.g(c) - zs.g(a)) * exag);
+        let (mut nx, mut ny, mut nz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+        if nz < 0.0 {
+            (nx, ny, nz) = (-nx, -ny, -nz);
+        }
+        f.s(3 * t, nx);
+        f.s(3 * t + 1, ny);
+        f.s(3 * t + 2, nz);
+        let l = hypot3(nx, ny, nz);
+        let l = if l == 0.0 || l.is_nan() { 1.0 } else { l };
+        u.s(3 * t, nx / l);
+        u.s(3 * t + 1, ny / l);
+        u.s(3 * t + 2, nz / l);
+    }
+    // the triangles at each vertex
+    let mut start = vec![0usize; n_v + 1];
+    for i in 0..tris.len() {
+        let v = tris.g(i) as usize;
+        if let Some(q) = start.get_mut(v + 1) {
+            *q += 1;
+        }
+    }
+    for v in 0..n_v {
+        let prev = start.g(v);
+        if let Some(q) = start.get_mut(v + 1) {
+            *q += prev;
+        }
+    }
+    let mut fill_at: Vec<usize> = start.iter().take(n_v).copied().collect();
+    let mut list = vec![0usize; tris.len()];
+    for t in 0..n_t {
+        for k in 0..3 {
+            let v = tris.g(3 * t + k) as usize;
+            if let Some(at) = fill_at.get_mut(v) {
+                if let Some(slot) = list.get_mut(*at) {
+                    *slot = t;
+                }
+                *at += 1;
+            }
+        }
+    }
+    let cos_min = (deg * std::f64::consts::PI / 180.0).cos();
+    let mut out = vec![0.0f64; n_t * 9];
+    for t in 0..n_t {
+        for k in 0..3 {
+            let v = tris.g(3 * t + k) as usize;
+            let (mut sx, mut sy, mut sz) = (0.0, 0.0, 0.0);
+            for q in start.g(v)..start.g(v + 1) {
+                let w = list.g(q);
+                if u.g(3 * t) * u.g(3 * w) + u.g(3 * t + 1) * u.g(3 * w + 1) + u.g(3 * t + 2) * u.g(3 * w + 2) >= cos_min {
+                    sx += f.g(3 * w);
+                    sy += f.g(3 * w + 1);
+                    sz += f.g(3 * w + 2);
+                }
+            }
+            let l = hypot3(sx, sy, sz);
+            let o = 9 * t + 3 * k;
+            if l > 0.0 {
+                out.s(o, sx / l);
+                out.s(o + 1, sy / l);
+                out.s(o + 2, sz / l);
+            } else {
+                out.s(o, 0.0);
+                out.s(o + 1, 0.0);
+                out.s(o + 2, 1.0);
+            }
+        }
+    }
+    out
+}
+
+/// What `cutFillFor` / `cutFillForPair` are asked for (platform-ui.js `exact3d()`): the outlines the colors stay inside (none = the
+/// whole overlap), the depth → color function, and for the pair the two surfaces' keys (`eg`, `fg` or an extra surface's id).
+pub struct CutFillSpec<'a> {
+    pub regions: Vec<Vec<(f64, f64)>>,
+    pub color_at: Option<&'a dyn Fn(f64) -> [f64; 3]>,
+    pub base: String,
+    pub comp: String,
+}
+/// The exact meshes with the keys the scene gives its surfaces.
+pub struct CutFillScene {
+    pub meshes: Vec<(String, crate::cutfill_3d::CutFillMesh)>,
+    pub result: crate::cutfill_3d::CutFillResult,
+}
+fn exag_of(exag: f64) -> f64 {
+    let e = if exag.is_nan() || exag == 0.0 { 1.0 } else { exag };
+    crate::js::min(10.0, crate::js::max(1.0, e))
+}
+/// `cutFillFor(input, exag, spec)`: the exact "Cut and fill" meshes for the existing and the proposed ground in the scene's local
+/// frame, or `None` when the exact way does not apply (a surface missing, too large) so the caller keeps the grid picture.
+pub fn cut_fill_for(input: &SiteInput, exag: f64, spec: Option<&CutFillSpec<'_>>) -> Option<CutFillScene> {
+    use crate::cutfill_3d::{CutFillOpts, EXACT_MAX_TRIANGLES, cut_fill_meshes};
+    let spec = spec?;
+    let (eg, fg) = (input.eg()?, input.fg()?);
+    if eg.tris.len() + fg.tris.len() > EXACT_MAX_TRIANGLES * 3 {
+        return None;
+    }
+    let (origin, ex) = (site_origin(input), exag_of(exag));
+    let (ne, nf) = (crease_normals(eg, ex, CREASE_DEGREES), crease_normals(fg, ex, CREASE_DEGREES));
+    let opts = CutFillOpts {
+        origin: (origin.x, origin.y, origin.z),
+        exag: ex,
+        regions: &spec.regions,
+        normals_eg: Some(&ne),
+        normals_fg: Some(&nf),
+        color_at: spec.color_at,
+    };
+    let r = cut_fill_meshes(Some(eg), Some(fg), &opts).ok()?;
+    Some(CutFillScene { meshes: vec![("eg".into(), r.eg.clone()), ("fg".into(), r.fg.clone())], result: r })
+}
+/// `cutFillForPair(input, exag, spec)`: the same exact colors for a KEPT volume surface: its own two surfaces (`eg`, `fg` or an
+/// extra surface found by `extra`), only inside its outline. The two meshes are keyed as the scene keys its surfaces (`eg`, `fg`,
+/// `xs:<id>`).
+pub fn cut_fill_for_pair<'a>(
+    input: &'a SiteInput,
+    extra: &dyn Fn(&str) -> Option<&'a Surface>,
+    exag: f64,
+    spec: Option<&CutFillSpec<'_>>,
+) -> Option<CutFillScene> {
+    use crate::cutfill_3d::{CutFillOpts, EXACT_MAX_TRIANGLES, cut_fill_meshes};
+    let spec = spec?;
+    let pick = |k: &str| match k {
+        "eg" => input.eg(),
+        "fg" => input.fg(),
+        _ => extra(k),
+    };
+    let (a, b) = (pick(&spec.base)?, pick(&spec.comp)?);
+    if a.tris.len() + b.tris.len() > EXACT_MAX_TRIANGLES * 3 {
+        return None;
+    }
+    let ex = exag_of(exag);
+    let origin = site_origin(input);
+    let (na, nb) = (crease_normals(a, ex, CREASE_DEGREES), crease_normals(b, ex, CREASE_DEGREES));
+    let opts = CutFillOpts {
+        origin: (origin.x, origin.y, origin.z),
+        exag: ex,
+        regions: &spec.regions,
+        normals_eg: Some(&na),
+        normals_fg: Some(&nb),
+        color_at: spec.color_at,
+    };
+    let r = cut_fill_meshes(Some(a), Some(b), &opts).ok()?;
+    let sk = |k: &str| if k == "eg" || k == "fg" { k.to_string() } else { format!("xs:{k}") };
+    Some(CutFillScene { meshes: vec![(sk(&spec.base), r.eg.clone()), (sk(&spec.comp), r.fg.clone())], result: r })
 }
 
 /// `clipZ(poly, level, side)`: the part with z ≥ level (side 1) or z ≤ level (side −1), attributes interpolated.
@@ -1607,6 +1845,7 @@ impl MeshB {
             uvs: None,
             owners: Some(self.owners),
             tri_owner: Some(self.tri_owner),
+            on_ground: false,
         }
     }
 }

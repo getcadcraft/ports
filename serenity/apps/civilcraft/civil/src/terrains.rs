@@ -282,6 +282,7 @@ pub fn build_terrain(tn: &Value, features: &[Value], points: &[Pt], units: &str)
             name: b.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
             pts: pts_from_values(b.get("pts")),
             from_group: false,
+            terrain_support: false,
         })
         .collect();
     let bnd: Option<Vec<P2>> = outer.as_ref().map(|o| o.iter().map(|p| P2 { x: p.x, y: p.y }).collect());
@@ -493,23 +494,19 @@ fn near_ring(p: &P3, poly: &[P3], tol: f64) -> bool {
     false
 }
 
-/// A closed ring moved `d` toward its inside (mitred corners; a corner sharper than about 12° is left out).
-fn inset_ring(r: &[P3], d: f64) -> Vec<P2> {
-    let mut a2 = 0.0;
+/// `offsetRing(R, d)`: a closed ring offset by `d` toward its inside. Sharp exterior offsets are bevelled and sharp inward mitres
+/// limited to the adjoining edges.
+pub fn offset_ring(r: &[P3], d: f64) -> Vec<P2> {
     let n = r.len();
+    let mut area = 0.0;
     for i in 0..n {
-        let (Some(p), Some(q)) = (r.get(i).copied(), r.get((i + 1) % n).copied()) else { continue };
-        a2 += p.x * q.y - q.x * p.y;
+        let (Some(p), Some(q)) = (r.get(i), r.get((i + 1) % n)) else { continue };
+        area += p.x * q.y - q.x * p.y;
     }
-    let sg = if a2 >= 0.0 { 1.0 } else { -1.0 };
+    let sg = if area >= 0.0 { 1.0 } else { -1.0 };
     let mut out: Vec<P2> = Vec::new();
-    if n == 0 {
-        return out;
-    }
     for i in 0..n {
-        let (Some(a), Some(p), Some(b)) = (r.get((i + n - 1) % n).copied(), r.get(i).copied(), r.get((i + 1) % n).copied()) else {
-            continue;
-        };
+        let (Some(a), Some(p), Some(b)) = (r.get((i + n - 1) % n), r.get(i), r.get((i + 1) % n)) else { continue };
         let l1 = hypot(p.x - a.x, p.y - a.y);
         let l2 = hypot(b.x - p.x, b.y - p.y);
         if !(l1 > 1e-12) || !(l2 > 1e-12) {
@@ -519,29 +516,139 @@ fn inset_ring(r: &[P3], d: f64) -> Vec<P2> {
         let n2 = P2 { x: (-(b.y - p.y) / l2) * sg, y: ((b.x - p.x) / l2) * sg };
         let (bx, by) = (n1.x + n2.x, n1.y + n2.y);
         let bl = hypot(bx, by);
-        if bl < 0.2 {
+        if bl < 1e-12 {
             continue;
         }
-        let c = (bx * n1.x + by * n1.y) / bl;
-        out.push(P2 { x: p.x + (bx / bl) * (d / c), y: p.y + (by / bl) * (d / c) });
+        if d < 0.0 && bl < 0.2 {
+            out.push(P2 { x: p.x + n1.x * d, y: p.y + n1.y * d });
+            out.push(P2 { x: p.x + n2.x * d, y: p.y + n2.y * d });
+            continue;
+        }
+        let mitre = d / (bl / 2.0);
+        let reach = if bl < 0.2 { mitre.min(l1 / 2.0).min(l2 / 2.0) } else { mitre };
+        out.push(P2 { x: p.x + (bx / bl) * reach, y: p.y + (by / bl) * reach });
     }
     out
 }
 
-/// One part of a terrain laid in: the piece of the proposed surface it replaces.
-fn piece_patch(tn: &Value, b: &TerrainBuild, surf: &Surface) -> Option<crate::grading::Patch> {
+/// `faceCreases(surface, { pts, faces }, name)`: preserve the planes of the terrain's triangles without constraining coplanar diagonals.
+pub fn face_creases(surface: &Surface, pts: &[P3], faces: &[[u32; 3]], name: &str) -> Vec<Breakline> {
+    let mut first: HashMap<(u32, u32), crate::tin::Slope> = HashMap::new();
+    let mut lines: Vec<Breakline> = Vec::new();
+    for (i, face) in faces.iter().enumerate() {
+        let grade = surface.slope_of(i);
+        for e in 0..3usize {
+            let (Some(&a), Some(&b)) = (face.get(e), face.get((e + 1) % 3)) else { continue };
+            let key = (a.min(b), a.max(b));
+            match first.remove(&key) {
+                None => {
+                    first.insert(key, grade);
+                }
+                Some(other) => {
+                    if (grade.gx - other.gx).abs() > 1e-9 || (grade.gy - other.gy).abs() > 1e-9 {
+                        let (Some(pa), Some(pb)) = (pts.get(a as usize), pts.get(b as usize)) else { continue };
+                        lines.push(Breakline { name: name.to_string(), pts: vec![*pa, *pb], from_group: false, terrain_support: true });
+                    }
+                }
+            }
+        }
+    }
+    lines
+}
+
+/// `preservedTerrainEdges(surf, piece, hasEarlier)`: hold the elevations on the old side of the join, including any holes in the part
+/// being laid in.
+pub fn preserved_terrain_edges(surf: &Surface, piece: &crate::grading::Patch, has_earlier: bool) -> Vec<Breakline> {
+    let Some(src) = piece.source.as_ref() else { return Vec::new() };
+    let Some((outer, holes)) = src.rings.split_first() else { return Vec::new() };
+    let source = &src.source_surface;
+    let edge_differs = |a: &P3, b: &P3| {
+        crate::sections::surface_section(Some(surf), P2 { x: a.x, y: a.y }, P2 { x: b.x, y: b.y }, 0.0, 1.0).iter().any(|section| {
+            section.iter().any(|oz| {
+                let (x, y) = (a.x + (b.x - a.x) * oz.o, a.y + (b.y - a.y) * oz.o);
+                source.elevation_at(x, y, 1e-6).is_some_and(|design| (oz.z - design).abs() > 1e-6)
+            })
+        })
+    };
+    let mut lines: Vec<Breakline> = Vec::new();
+    let mut hold = |ring: &[P3], inside: bool| {
+        let offset = offset_ring(ring, if inside { GAP } else { -crate::surface_merge::STEP });
+        let keep = |x: f64, y: f64| crate::tin::point_in_poly(x, y, ring) == inside && surf.elevation_at(x, y, 1e-6).is_some();
+        for i in 0..offset.len() {
+            let (Some(a), Some(b)) = (offset.get(i), offset.get((i + 1) % offset.len())) else { continue };
+            for section in crate::sections::surface_section(Some(surf), *a, *b, 0.0, 1.0) {
+                let line: Vec<P3> =
+                    section.iter().map(|oz| P3 { x: a.x + (b.x - a.x) * oz.o, y: a.y + (b.y - a.y) * oz.o, z: oz.z }).collect();
+                for pts in clip_runs(&line, &[ring.to_vec()], &keep, 0.0) {
+                    // the internal name of a derived support line, never listed
+                    lines.push(Breakline { name: "terrain edge".into(), pts, from_group: false, terrain_support: true });
+                }
+            }
+        }
+    };
+    if has_earlier && outer.iter().enumerate().any(|(i, a)| outer.get((i + 1) % outer.len()).is_some_and(|b| edge_differs(a, b))) {
+        hold(outer, false);
+    }
+    for h in holes {
+        hold(h, true);
+    }
+    lines
+}
+
+fn bbox_rings(rings: &[&[P3]]) -> [f64; 4] {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for r in rings {
+        for p in *r {
+            x0 = x0.min(p.x);
+            x1 = x1.max(p.x);
+            y0 = y0.min(p.y);
+            y1 = y1.max(p.y);
+        }
+    }
+    [x0, y0, x1, y1]
+}
+
+/// One part of a terrain laid in: the piece of the proposed surface it replaces (0.13 FX.778: a terrain of objects has one part each).
+fn piece_patch(tn: &Value, b: &TerrainBuild) -> Option<crate::grading::Patch> {
+    use crate::grading::{BaseRunsFn, InsideFn, PieceSource};
+    use std::rc::Rc;
     let bs = b.surface.as_ref()?;
     let outer = b.outer.as_ref()?;
     if outer.len() < 3 {
         return None;
     }
-    let holes = &b.holes;
-    let outer_xy: Vec<P2> = outer.iter().map(|p| P2 { x: p.x, y: p.y }).collect();
-    let hole_xy: Vec<Vec<P2>> = holes.iter().map(|h| h.iter().map(|p| P2 { x: p.x, y: p.y }).collect()).collect();
-    let in_outer = |x: f64, y: f64| crate::massing::in_poly(x, y, &outer_xy);
-    let in_hole = |x: f64, y: f64| hole_xy.iter().any(|h| crate::massing::in_poly(x, y, h));
+    let holes = b.holes.clone();
+    let rings: Vec<Vec<P3>> = std::iter::once(outer.clone()).chain(holes.iter().cloned()).collect();
+    let bx = bbox_rings(&rings.iter().map(|r| r.as_slice()).collect::<Vec<_>>());
+    let outer_rc = Rc::new(outer.clone());
+    let holes_rc = Rc::new(holes.clone());
+    let in_outer = {
+        let o = outer_rc.clone();
+        move |x: f64, y: f64| crate::tin::point_in_poly(x, y, o.as_slice())
+    };
+    let in_hole = {
+        let h = holes_rc.clone();
+        move |x: f64, y: f64| h.iter().any(|r| crate::tin::point_in_poly(x, y, r.as_slice()))
+    };
+    // old ground goes: inside the outer edge (and on it), except strictly inside an interior boundary
+    let inside = {
+        let (o, h, ino, inh) = (outer_rc.clone(), holes_rc.clone(), in_outer.clone(), in_hole.clone());
+        InsideFn(Rc::new(move |p: &P3| {
+            let margin = GAP * 1.5;
+            if p.x < bx[0] - margin || p.x > bx[2] + margin || p.y < bx[1] - margin || p.y > bx[3] + margin {
+                return false;
+            }
+            if h.iter().any(|r| near_ring(p, r, margin)) {
+                return true;
+            }
+            if inh(p.x, p.y) {
+                return false;
+            }
+            ino(p.x, p.y) || near_ring(p, o.as_slice(), 1e-6)
+        }))
+    };
     let keep_t = |x: f64, y: f64| in_outer(x, y) && !in_hole(x, y);
-    let (fp, _ff) = bs.to_faces();
+    let (fp, ff) = bs.to_faces();
     let points: Vec<P3> = fp
         .iter()
         .copied()
@@ -550,17 +657,16 @@ fn piece_patch(tn: &Value, b: &TerrainBuild, surf: &Surface) -> Option<crate::gr
         })
         .collect();
     let name = tn.get("name").and_then(Value::as_str).unwrap_or("");
-    let mut bls: Vec<Breakline> = Vec::new();
-    for ring in std::iter::once(outer).chain(holes.iter()) {
+    let mut bls: Vec<Breakline> = face_creases(bs, &fp, &ff, name);
+    for ring in &rings {
         let mut pts = ring.clone();
         if let Some(f) = pts.first().copied() {
             pts.push(f);
         }
-        bls.push(Breakline { name: name.to_string(), pts, from_group: false });
+        bls.push(Breakline { name: name.to_string(), pts, from_group: false, terrain_support: false });
     }
     let boundary = tn.get("boundary").and_then(Value::as_str).unwrap_or("");
     let hole_ids: Vec<String> = arr(tn.get("holes")).iter().map(|x| crate::js::string_of(Some(x))).collect();
-    let rings: Vec<Vec<P3>> = std::iter::once(outer.clone()).chain(holes.iter().cloned()).collect();
     for b0 in arr(b.data.get("breaklines")) {
         let fid = b0.get("feature").and_then(Value::as_str).unwrap_or("");
         if !fid.is_empty() && (fid == boundary || hole_ids.iter().any(|h| h == fid)) {
@@ -568,58 +674,94 @@ fn piece_patch(tn: &Value, b: &TerrainBuild, surf: &Surface) -> Option<crate::gr
         }
         let pts = crate::geo::read_p3s(b0.get("pts"));
         for r in clip_runs(&pts, &rings, &keep_t, 0.0) {
-            bls.push(Breakline { name: b0.get("name").and_then(Value::as_str).unwrap_or("").to_string(), pts: r, from_group: false });
+            bls.push(Breakline {
+                name: b0.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+                pts: r,
+                from_group: false,
+                terrain_support: false,
+            });
         }
     }
-    let mut points = points;
-    for h in holes {
-        let r: Vec<P3> = inset_ring(h, GAP)
-            .iter()
-            .filter_map(|q| surf.elevation_at(q.x, q.y, 1e-6).map(|z| P3 { x: q.x, y: q.y, z }))
-            .filter(|q| {
-                holes.iter().any(|hh| crate::massing::in_poly(q.x, q.y, &hh.iter().map(|p| P2 { x: p.x, y: p.y }).collect::<Vec<_>>()))
-            })
-            .collect();
-        if r.len() >= 3 {
-            let mut pts = r.clone();
-            if let Some(f) = r.first().copied() {
-                pts.push(f);
-            }
-            bls.push(Breakline { name: name.to_string(), pts, from_group: false });
+    let rings_br = rings.clone();
+    let base_runs = BaseRunsFn(Rc::new(move |l: &Breakline| {
+        if crate::surface_merge::boxes_meet(bbox_rings(&[l.pts.as_slice()]), bx, GAP) {
+            clip_runs(&l.pts, &rings_br, &|x, y| !in_outer(x, y) || in_hole(x, y), GAP)
+                .into_iter()
+                .map(|pts| Breakline { pts, ..l.clone() })
+                .collect()
         } else {
-            points.extend(r);
+            vec![l.clone()]
         }
-    }
+    }));
     Some(crate::grading::Patch {
-        problems: Vec::new(),
-        region: Some(outer.iter().map(|p| P3 { x: p.x, y: p.y, z: p.z }).collect()),
+        region: Some(outer.clone()),
         points,
         breaklines: bls,
-        info: json!({ "poly": outer.iter().map(|p| json!({ "x": p.x, "y": p.y })).collect::<Vec<_>>(), "terrain": true, "holes": holes.len(), "stats": b.stats }),
-        holes: holes.clone(),
-        base_gap: GAP,
-        more: Vec::new(),
-        clip_rings: None,
+        inside: Some(inside),
+        base_runs: Some(base_runs),
+        source: Some(PieceSource { rings, source_surface: Rc::new(bs.clone()) }),
+        ..crate::grading::Patch::default()
     })
 }
 
 /// `terrainItem(tn, getBuilt).patch(surface)`: the terrain laid into the proposed surface inside its outer edge.
-pub fn terrain_patch(tn: &Value, b: &TerrainBuild, surf: &Surface) -> crate::grading::Patch {
+pub fn terrain_patch(tn: &Value, b: &TerrainBuild) -> crate::grading::Patch {
     let pieces: Vec<&TerrainBuild> = if b.parts.is_empty() { vec![b] } else { b.parts.iter().collect() };
-    let mut patches: Vec<crate::grading::Patch> = pieces.iter().filter_map(|p| piece_patch(tn, p, surf)).collect();
+    let mut patches: Vec<crate::grading::Patch> = pieces.iter().filter_map(|p| piece_patch(tn, p)).collect();
     if patches.is_empty() {
         return crate::grading::Patch {
             problems: if b.problems.is_empty() { vec![t("tn.err.empty", &[])] } else { b.problems.clone() },
-            region: None,
-            points: Vec::new(),
-            breaklines: Vec::new(),
             info: json!({ "terrain": true }),
             ..Default::default()
         };
     }
     let mut main = patches.remove(0);
     main.more = patches;
+    main.info = json!({
+        "poly": b.outer.as_ref().map(|r| r.iter().map(|p| json!({ "x": p.x, "y": p.y, "z": p.z })).collect::<Vec<_>>()),
+        "terrain": true, "holes": b.holes.len(), "stats": b.stats,
+    });
     main
+}
+
+/// `terrainItem(tn, getBuilt)`: the terrain as a grading item (its `priorBreaklines` hold the old side of each piece's join).
+pub fn terrain_item(tn: &Value, b: TerrainBuild) -> crate::grading::Item<'static> {
+    let tn = tn.clone();
+    let prior: crate::grading::PriorFn = std::rc::Rc::new(preserved_terrain_edges);
+    crate::grading::Item::WithPrior(Box::new(crate::grading::Item::Patch(Box::new(move |_s: &Surface| terrain_patch(&tn, &b)))), prior)
+}
+
+fn members(tn: &Value) -> HashSet<String> {
+    let mut m: HashSet<String> = HashSet::new();
+    for k in ["features", "holes"] {
+        for x in arr(tn.get(k)) {
+            m.insert(string_of(Some(x)));
+        }
+    }
+    if let Some(b) = tn.get("boundary").filter(|b| truthy(Some(b))) {
+        m.insert(string_of(Some(b)));
+    }
+    m
+}
+
+/// `oneDeps(tn, state, pointsVersion)`: what one terrain depends on (its memo key).
+pub fn one_deps(tn: &Value, state: &Value, points_version: u64) -> String {
+    let m = members(tn);
+    let feats: Vec<Value> = arr(state.get("features"))
+        .iter()
+        .filter(|f| f.get("id").is_some_and(|id| m.contains(&string_of(Some(id)))))
+        .map(|f| json!([f.get("id"), f.get("pts"), f.get("closed"), f.get("name"), f.get("stroke")]))
+        .collect();
+    let pv = if arr(tn.get("points")).is_empty() { json!(0) } else { crate::js::jnum(points_version as f64) };
+    crate::project::js_stringify(&json!([
+        tn.get("features"),
+        tn.get("points"),
+        tn.get("boundary"),
+        tn.get("holes"),
+        feats,
+        state.get("units"),
+        pv
+    ]))
 }
 
 /// `terrainDeps(state, pointsVersion)`: what the terrains depend on (for the project's memo keys).
@@ -756,9 +898,52 @@ impl crate::project::Project {
     /// `groupBuilt(g)`: a group's own surface and figures, with the lines of its template members (feature-templates.js).
     pub fn group_built(&mut self, g: &Value) -> TerrainBuild {
         let units = self.units().to_string();
-        let eg = self.eg();
-        let (g2, st2) = crate::feature_templates::group_with_template_lines(&self.state, &units, eg.surface.as_ref(), g);
-        crate::feature_groups::group_built(&st2, &self.points, &units, &g2)
+        let mut tn = crate::feature_groups::group_as_terrain(g);
+        let members = crate::feature_groups::members_of(g);
+        // 0.13 FX.779: a feature template in the group adds the design lines it makes (flow line, top of curb, daylight line ...) as
+        // breaklines of the group's surface
+        let mut extra: Vec<Value> = Vec::new();
+        let applied = self.ft_applied();
+        for id in arr(members.get("templates")).iter().filter_map(Value::as_str) {
+            let Some(ft) = applied.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned() else { continue };
+            for (k, b) in self.feature_template_lines(&ft).iter().enumerate() {
+                let fid = format!("f{}", 900_000_000 + extra.len());
+                extra.push(json!({ "id": fid, "name": b.get("name"), "pts": b.get("pts"), "closed": false, "use": "off", "__ft": format!("{id}:{k}") }));
+            }
+        }
+        let mut feats: Vec<Value> = arr(tn.get("features")).to_vec();
+        feats.extend(extra.iter().map(|x| x["id"].clone()));
+        let n_lines = arr(members.get("lines")).len();
+        let no_points = arr(tn.get("points")).is_empty();
+        let pts: Vec<crate::points::Pt> = if no_points { Vec::new() } else { self.points.clone() };
+        let mut all: Vec<Value> = arr(self.state.get("features")).to_vec();
+        all.extend(extra);
+        let ix = crate::js::truthy(g.get("ix")) || crate::js::truthy(g.get("ixg"));
+        if ix {
+            // s-3311: an intersection grading's edge is traced from its own lines, holes are islands; its offset alignments and curve
+            // returns are breaklines
+            let x = self.ix_parts(g);
+            let mut lines: Vec<Value> = x.lines.iter().map(|l| json!(l)).collect();
+            lines.extend(feats.iter().skip(n_lines).cloned());
+            feats = lines;
+            if let Some(e) = &x.edge {
+                tn["boundary"] = json!(e);
+            }
+            tn["features"] = Value::Array(feats);
+            all.extend(x.extra.iter().cloned());
+            let mut b = build_terrain(&tn, &all, &pts, &units);
+            if !x.problems.is_empty() {
+                b.surface = None;
+                b.stats = None;
+                b.problems = x.problems.clone();
+            }
+            let mut notes = x.notes.clone();
+            notes.extend(b.notes.iter().cloned());
+            b.notes = notes;
+            return b;
+        }
+        tn["features"] = Value::Array(feats);
+        build_terrain(&tn, &all, &pts, &units)
     }
     /// `groupOutline(id)`: a group's outline in plan, or None.
     pub fn group_outline(&self, id: &str) -> Option<Vec<Value>> {
@@ -1016,8 +1201,7 @@ impl crate::project::Project {
         for tn in &ts {
             let built = self.terrain_own_built(tn);
             let name = tn.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-            let t = tn.clone();
-            items.push((name, crate::grading::Item::Patch(Box::new(move |surf: &Surface| terrain_patch(&t, &built, surf)))));
+            items.push((name, terrain_item(tn, built)));
         }
         let r = crate::grading::graded_surface(base_s, &base_pts, &base_bl, &items, &build);
         drop(items);

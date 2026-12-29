@@ -270,7 +270,7 @@ fn near_ring(p: P2, ring: &[P2], tol: f64) -> bool {
 fn near_rings(p: P2, rings: &[Vec<P2>], tol: f64) -> bool {
     rings.iter().any(|r| near_ring(p, r, tol))
 }
-fn bbox_of(rings: &[Vec<P2>]) -> [f64; 4] {
+pub fn bbox_of(rings: &[Vec<P2>]) -> [f64; 4] {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for r in rings {
         for p in r {
@@ -282,7 +282,7 @@ fn bbox_of(rings: &[Vec<P2>]) -> [f64; 4] {
     }
     [x0, y0, x1, y1]
 }
-fn boxes_meet(a: [f64; 4], b: [f64; 4], pad: f64) -> bool {
+pub fn boxes_meet(a: [f64; 4], b: [f64; 4], pad: f64) -> bool {
     a[0] <= b[2] + pad && b[0] <= a[2] + pad && a[1] <= b[3] + pad && b[1] <= a[3] + pad
 }
 
@@ -720,6 +720,7 @@ pub fn clip_base_runs(b: &Breakline, rings: &[Vec<P3>]) -> Vec<Breakline> {
             name: b.name.clone(),
             pts: r.iter().map(|p| P3 { x: p.x, y: p.y, z: p.z.unwrap_or(f64::NAN) }).collect(),
             from_group: b.from_group,
+            terrain_support: b.terrain_support,
         })
         .collect()
 }
@@ -817,6 +818,7 @@ pub fn clip_patch(surf: &Surface, pt: Patch, clip: &Clips) -> Patch {
                     name: br.name.clone(),
                     pts: run.iter().map(|p| P3 { x: p.x, y: p.y, z: p.z.unwrap_or(f64::NAN) }).collect(),
                     from_group: br.from_group,
+                    terrain_support: br.terrain_support,
                 });
             }
         }
@@ -1001,10 +1003,10 @@ pub fn clip_patch(surf: &Surface, pt: Patch, clip: &Clips) -> Patch {
                     outer_l.push(f);
                 }
                 if inner.len() >= 2 {
-                    bl.push(Breakline { name: "clip".into(), pts: inner, from_group: false });
+                    bl.push(Breakline { name: "clip".into(), pts: inner, from_group: false, terrain_support: false });
                 }
                 if outer_l.len() >= 2 {
-                    bl.push(Breakline { name: "clip-ground".into(), pts: outer_l, from_group: false });
+                    bl.push(Breakline { name: "clip-ground".into(), pts: outer_l, from_group: false, terrain_support: false });
                 }
             }
         }
@@ -1020,6 +1022,7 @@ pub fn clip_patch(surf: &Surface, pt: Patch, clip: &Clips) -> Patch {
             base_gap: 0.0,
             more: Vec::new(),
             clip_rings: Some(p2s_to_p3s(rings)),
+            ..Patch::default()
         });
     }
     let mut it = pieces.into_iter();

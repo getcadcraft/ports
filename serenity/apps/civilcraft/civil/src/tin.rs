@@ -35,6 +35,8 @@ pub struct Breakline {
     pub pts: Vec<P3>,
     /// `fromGroup: true` (point-group breaklines made by the project)
     pub from_group: bool,
+    /// `terrainSupport: true`: a line a terrain adds to keep its triangle planes (an authored overlay may replace it)
+    pub terrain_support: bool,
 }
 impl J for Breakline {
     fn j(&self) -> Value {

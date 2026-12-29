@@ -148,6 +148,61 @@ pub fn clean_feature(o: &Value, units: &str) -> Option<Feature> {
     })
 }
 
+/// 0.14 FX.958: the kinds of linework the Drawing tab makes (drawing.js); a drawn shape is a construction feature line carrying one
+/// of these as `shape`.
+pub const SHAPES: [&str; 5] = ["line", "polyline", "arc", "circle", "rect"];
+
+/// What `cleanFeature` keeps of a feature line besides what [`Feature`] holds: `shape`, `was` (a construction line's use before),
+/// the style keys, `shared` (the team's shared line), `link` ("From a line"), `ruled` (ends ruled to another line, line-limits.js),
+/// `slopeFrom` and `src` (0.17: what made it). The keys are the JS's; [`clean_feature_value`] puts them with the line.
+pub fn clean_feature_extras(o: &Value) -> serde_json::Map<String, Value> {
+    let mut m = serde_json::Map::new();
+    if let Some(sh) = o.get("shape").and_then(Value::as_str).filter(|s| SHAPES.contains(s)) {
+        m.insert("shape".into(), Value::String(sh.to_string()));
+    }
+    if o.get("construction") == Some(&Value::Bool(true))
+        && let Some(was) = o.get("was").and_then(Value::as_str).filter(|w| *w == "eg" || *w == "design")
+    {
+        m.insert("was".into(), Value::String(was.to_string()));
+    }
+    if let Value::Object(sk) = crate::element_styles::style_keys(Some(o)) {
+        m.extend(sk);
+    }
+    if let Some(sh) = o.get("shared").filter(|s| s.is_object()) {
+        let uuid = crate::js::string_of(sh.get("uuid"));
+        let hex = |s: &str| s.bytes().all(|b| b.is_ascii_hexdigit());
+        let parts: Vec<&str> = uuid.split('-').collect();
+        if parts.len() == 5 && parts.iter().zip([8, 4, 4, 4, 12]).all(|(p, n)| p.len() == n && hex(p)) {
+            let rev = sh.get("revision").and_then(Value::as_f64).filter(|r| r.fract() == 0.0 && *r >= 1.0 && *r < 1e9).unwrap_or(1.0);
+            m.insert("shared".into(), serde_json::json!({ "uuid": uuid.to_lowercase(), "revision": crate::js::jnum(rev) }));
+        }
+    }
+    if let Some(l) = crate::hardscape::clean_link(o.get("link")) {
+        m.insert("link".into(), l);
+    }
+    if let Some(r) = crate::line_limits::clean_ruled(o.get("ruled")) {
+        m.insert("ruled".into(), r);
+    }
+    if let Some(sf) = o.get("slopeFrom").filter(|v| crate::js::truthy(Some(v))).and_then(crate::featureline_arc::clean_slope_from) {
+        m.insert("slopeFrom".into(), sf);
+    }
+    if let Some(src) = o.get("src").filter(|v| crate::js::truthy(Some(v))).and_then(crate::featureline_arc::clean_src) {
+        m.insert("src".into(), src);
+    }
+    m
+}
+
+/// `cleanFeature(o, units)` as the project file keeps it: the line ([`clean_feature`]) with the keys of
+/// [`clean_feature_extras`]; `None` when the line is not one.
+pub fn clean_feature_value(o: &Value, units: &str) -> Option<Value> {
+    let f = clean_feature(o, units)?;
+    let mut v = f.j();
+    if let Some(m) = v.as_object_mut() {
+        m.extend(clean_feature_extras(o));
+    }
+    Some(v)
+}
+
 fn pt_of(pts: &[P3], i: usize) -> P3 {
     pts.get(i).copied().unwrap_or(P3 { x: f64::NAN, y: f64::NAN, z: f64::NAN })
 }
@@ -280,23 +335,49 @@ pub fn offset_feature(f: &Feature, dist: f64, dz: Option<f64>, slope: Option<f64
         (None, Some(s)) => dist.abs() * s,
         _ => 0.0,
     };
-    let p = &f.pts;
-    let n = p.len();
-    let norm = |a: &P3, b: &P3| {
-        let l = seg_len(a, b);
-        if l > 1e-12 { Some(((b.y - a.y) / l, -(b.x - a.x) / l)) } else { None }
+    let n = f.pts.len();
+    let bulge = |i: usize| f.bulges.get(i).copied().unwrap_or(0.0);
+    let right = |dir: f64| (dir.jsin(), -dir.jcos()); // right of the direction of travel
+    // each segment's right-hand normal where it starts (s) and ends (e): the same for a straight one, radial on an arc (0.6 WL.24)
+    let norm = |i: usize, j: usize| {
+        let (a, b) = (pt(f, i), pt(f, j));
+        if !(seg_len(&a, &b) > 1e-12) {
+            return None;
+        }
+        let (p0, p1) = (point_on_seg(a, b, bulge(i), 0.0), point_on_seg(a, b, bulge(i), 1.0));
+        Some((right(p0.dir), right(p1.dir)))
     };
     let m = if f.closed { n } else { n.saturating_sub(1) };
-    let seg_n: Vec<Option<(f64, f64)>> = (0..m).map(|i| norm(&pt(f, i), &pt(f, (i + 1) % n))).collect();
+    let seg_n: Vec<Option<((f64, f64), (f64, f64))>> = (0..m).map(|i| norm(i, (i + 1) % n)).collect();
     if seg_n.iter().any(Option::is_none) {
         return (None, Some(tr!("fl.offset.repeat")));
     }
-    let sn = |i: i64| -> Option<(f64, f64)> { usize::try_from(i).ok().and_then(|i| seg_n.get(i)).copied().flatten() };
+    // an arc curving toward the offset side shrinks by the distance: at zero or below it would turn inside out
+    for i in 0..m {
+        if let Some(a) = arc_of(pt(f, i), pt(f, (i + 1) % n), bulge(i)) {
+            let sg = if a.sweep > 0.0 {
+                1.0
+            } else if a.sweep < 0.0 {
+                -1.0
+            } else {
+                a.sweep
+            };
+            if a.r + sg * dist <= 1e-9 * max(1.0, a.r) {
+                return (None, Some(tr!("fl.offset.fold")));
+            }
+        }
+    }
+    let sn = |i: i64| -> Option<((f64, f64), (f64, f64))> { usize::try_from(i).ok().and_then(|i| seg_n.get(i)).copied().flatten() };
     let mut out = Vec::with_capacity(n);
+    let mut out_b = Vec::with_capacity(n);
     let mi = i64::try_from(m).unwrap_or(0);
     for i in 0..n {
         let ii = i64::try_from(i).unwrap_or(0);
-        let (n_in, n_out) = if f.closed { (sn((ii - 1 + mi).rem_euclid(mi.max(1))), sn(ii % mi.max(1))) } else { (sn(ii - 1), sn(ii)) };
+        let (n_in, n_out) = if f.closed {
+            (sn((ii - 1 + mi).rem_euclid(mi.max(1))).map(|s| s.1), sn(ii % mi.max(1)).map(|s| s.0))
+        } else {
+            (sn(ii - 1).map(|s| s.1), sn(ii).map(|s| s.0))
+        };
         let (ox, oy) = match (n_in, n_out) {
             (None, Some(no)) => (no.0 * dist, no.1 * dist),
             (Some(ni), None) => (ni.0 * dist, ni.1 * dist),
@@ -315,6 +396,7 @@ pub fn offset_feature(f: &Feature, dist: f64, dz: Option<f64>, slope: Option<f64
         };
         let q = pt(f, i);
         out.push(P3 { x: q.x + ox, y: q.y + oy, z: q.z + raise_by });
+        out_b.push(bulge(i)); // an arc stays an arc with the same sweep (concentric where its ends are tangent)
     }
     // the offset must keep every segment's direction
     for i in 0..m {
@@ -324,7 +406,7 @@ pub fn offset_feature(f: &Feature, dist: f64, dz: Option<f64>, slope: Option<f64
             return (None, Some(tr!("fl.offset.fold")));
         }
     }
-    (Some(Feature { id: None, pts: out, ..f.clone() }), None)
+    (Some(Feature { id: None, pts: out, bulges: out_b, ..f.clone() }), None)
 }
 
 /// `featureBreaklines(features, use)` → [{ name, pts, feature }].
@@ -339,7 +421,7 @@ pub fn feature_breaklines(features: &[Feature], use_: &str) -> Vec<(Breakline, O
             {
                 pts.push(*p0);
             }
-            (Breakline { name: f.name.clone(), pts, from_group: false }, f.id.clone())
+            (Breakline { name: f.name.clone(), pts, from_group: false, terrain_support: false }, f.id.clone())
         })
         .collect()
 }
@@ -380,7 +462,7 @@ pub fn outline_patch(name: &str, pts: &[P3]) -> Patch {
         problems: Vec::new(),
         region: Some(pts.to_vec()),
         points: Vec::new(),
-        breaklines: vec![Breakline { name: name.to_string(), pts: bl, from_group: false }],
+        breaklines: vec![Breakline { name: name.to_string(), pts: bl, from_group: false, terrain_support: false }],
         info: crate::jo! { "poly" => pts.to_vec() },
         ..Patch::default()
     }

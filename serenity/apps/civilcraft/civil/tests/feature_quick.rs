@@ -4,7 +4,7 @@
 mod oracle_util;
 use cc_civil::alignment::{Pi, build_alignment};
 use cc_civil::feature_quick::*;
-use cc_civil::feature_templates::Rig;
+use cc_civil::feature_templates_17::Rig;
 use cc_civil::feature_templates_17::*;
 use cc_civil::geo::P3;
 use oracle_util::assert_same;

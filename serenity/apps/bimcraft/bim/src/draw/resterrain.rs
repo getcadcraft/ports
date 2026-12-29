@@ -301,7 +301,7 @@ pub fn grade_surface(existing: &Surface, pads: &[PadShape]) -> Option<Surface> {
         if let Some(f) = pd.poly.first() {
             ring_pts.push(P3 { x: f[0], y: f[1], z: pd.z });
         }
-        lines.push(Breakline { name: String::new(), pts: ring_pts, from_group: false });
+        lines.push(Breakline { name: String::new(), pts: ring_pts, from_group: false, terrain_support: false });
         // rings round the pad out to where the slope can meet the ground
         let reach = m::max((s.max_z - pd.z).abs(), (pd.z - s.min_z).abs()) * pd.slope + step;
         let mut d = step;
