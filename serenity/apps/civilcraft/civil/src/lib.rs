@@ -24,6 +24,7 @@
 
 pub mod alignment;
 pub mod apply_draft;
+pub mod asbuilt;
 pub mod civil_agent;
 pub mod civil_agent_more;
 pub mod clip;
