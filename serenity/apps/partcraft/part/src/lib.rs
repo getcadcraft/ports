@@ -336,6 +336,7 @@ pub mod tetmesh_bvh;
 pub mod text_font;
 pub mod thermal;
 pub mod thermal_history;
+pub mod thermal_history_tet;
 pub mod thermal_study;
 pub mod thermal_worker;
 pub mod thin_region;

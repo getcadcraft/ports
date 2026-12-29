@@ -2,8 +2,8 @@
 //! `{ mode: 'transient' }` takes the temperatures of a transient thermal run on the SAME mesh and solves one linear static
 //! problem per chosen time step (quasi-static), warm-started from the previous step; σ = D(ε − αΔT). Ported: `stressSteps`
 //! (thermal_study.rs), `voxSetup` and `solveThermoHistory` on the voxel mesh. NOT ported: `tetSetup` and the `mesher: 'tet'` path
-//! (needs tetfea.js `meshJob`/`assemble`/`system`/`tetPCG`/`tetPostprocess` and tet-elements.js `tetMeshAdapter`, and thermal.rs's
-//! `Mesh` is hexahedral only); a job with `mesher: 'tet'` is refused with an error.
+//! (tetfea.js and tet-elements.js are in the tree now: the tet branch is `thermal_history_tet::solve_thermo_history_tet`, which returns its
+//! own result type); a job with `mesher: 'tet'` handed to THIS function is refused with an error that names it.
 
 use crate::buckling::{TempInfo, setup};
 use crate::env::apply_env;
@@ -70,7 +70,7 @@ pub fn solve_thermo_history(
         return Err(t("study.thermal.history.needs_transient", &[]));
     }
     if job.get("mesher").and_then(Value::as_str) == Some("tet") {
-        return Err("the tet mesher is not available in this port (tetfea.js)".to_string());
+        return Err("a job with the tet mesher goes to thermal_history_tet::solve_thermo_history_tet".to_string());
     }
     // voxSetup
     let s = setup(&job, fea::reb(&mut on_progress), cancelled, false)?;
