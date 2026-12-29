@@ -246,8 +246,9 @@ pub fn slide_opening(w: &ToolWall, i: usize, dir: Pt, shift: f64) -> Result<Vec<
     }
     let mut ops = w.ops.clone();
     if let Some(slot) = ops.get_mut(i)
-        && let Some(m) = slot.as_object_mut() {
-            m.insert("at".into(), serde_json::Number::from_f64(at).map_or(Value::Null, Value::Number));
-        }
+        && let Some(m) = slot.as_object_mut()
+    {
+        m.insert("at".into(), serde_json::Number::from_f64(at).map_or(Value::Null, Value::Number));
+    }
     Ok(ops)
 }

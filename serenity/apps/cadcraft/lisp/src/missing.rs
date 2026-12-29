@@ -11,7 +11,6 @@ const NAMES: &[&str] = &[
     "DICTSEARCH",
     "NAMEDOBJDICT",
     "XDROOM",
-    "XDSIZE",
     "SNVALID",
     "XLOAD",
     "XUNLOAD",
