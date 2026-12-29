@@ -27,15 +27,17 @@ pub const MAX_ALLOC: u64 = 512 * 1024 * 1024;
 /// past the palette when it does not and panics, and libFuzzer's panic hook aborts before `catch_unwind` can answer,
 /// so such a picture is refused here, before the decoder sees it (cad_raster fuzz crash, 2026-12-29).
 fn png_palette_ok(b: &[u8]) -> bool {
-    let mut at = 8usize;
-    while at.checked_add(8).is_some_and(|e| e <= b.len()) {
-        let len = u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize;
-        if &b[at + 4..at + 8] == b"PLTE" && len % 3 != 0 {
+    let mut rest = b.get(8..).unwrap_or_default();
+    // each chunk: length (4), type (4), data, crc (4)
+    while let Some((head, tail)) = rest.split_at_checked(8) {
+        let (Some(len), Some(ty)) = (head.get(..4), head.get(4..)) else { return true };
+        let Ok(len) = <[u8; 4]>::try_from(len) else { return true };
+        let len = usize::try_from(u32::from_be_bytes(len)).unwrap_or(usize::MAX);
+        if ty == b"PLTE" && len.checked_rem(3).is_some_and(|r| r != 0) {
             return false;
         }
-        // length, type, data, crc
-        at = match at.checked_add(12).and_then(|x| x.checked_add(len)) {
-            Some(x) => x,
+        rest = match tail.get(len.saturating_add(4)..) {
+            Some(r) => r,
             None => return true,
         };
     }
@@ -110,7 +112,7 @@ mod tests {
         // IHDR 16 x 16, 8 bit, colour type 3, then a PLTE of 1 byte and a tRNS of 4: the png crate would panic on it
         let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
         let chunk = |b: &mut Vec<u8>, ty: &[u8], data: &[u8]| {
-            b.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            b.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
             b.extend_from_slice(ty);
             b.extend_from_slice(data);
             b.extend_from_slice(&[0, 0, 0, 0]);
