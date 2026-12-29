@@ -111,7 +111,8 @@ fn keep_class(up: &str) -> bool {
 }
 
 /// Classes the tools look up by GlobalId.
-const GUID_CLASSES: [&str; 17] = [
+const GUID_CLASSES: [&str; 24] = [
+    "IFCANNOTATION",
     "IFCBUILDINGSTOREY",
     "IFCBUILDING",
     "IFCWALL",
@@ -129,6 +130,12 @@ const GUID_CLASSES: [&str; 17] = [
     "IFCSLABTYPE",
     "IFCCOVERINGTYPE",
     "IFCROOFTYPE",
+    "IFCCOLUMN",
+    "IFCGRID",
+    "IFCRAMP",
+    "IFCRAMPFLIGHT",
+    "IFCSITE",
+    "IFCELEMENTASSEMBLY",
 ];
 
 /// A pset row value: [name, IFC type, value] (null rows are skipped where the JS skips them).
@@ -487,6 +494,12 @@ impl<'a> W<'a> {
         match f(self) {
             Ok(r) => {
                 let j = self.journal.take().unwrap_or_default();
+                // MEP.3: atomic() takes it back if a later step of the same change throws
+                TXN.with(|t| {
+                    if let Some(list) = t.borrow_mut().as_mut() {
+                        list.push(j.clone());
+                    }
+                });
                 Ok((r, j))
             }
             Err(e) => {
@@ -1152,6 +1165,36 @@ pub fn strict_eq(a: &P, b: &P) -> bool {
         (P::Bool(x), P::Bool(y)) => x == y,
         (P::Null, P::Null) | (P::Undef, P::Undef) => true,
         _ => false,
+    }
+}
+
+thread_local! {
+    /// The journals of the runs that finished inside the open [`atomic`] (None outside one): `api.ccTxn`
+    static TXN: std::cell::RefCell<Option<Vec<Journal>>> = const { std::cell::RefCell::new(None) };
+}
+/// `atomic(api, fn)` (MEP.3): one change made of several writer runs is all or nothing: when `f` fails, every run that had already finished inside it is
+/// taken back too, newest first, so nothing unrecorded stays in the model. A nested one hands its runs to the one outside when it succeeds.
+pub fn atomic<T>(api: &mut Api, f: impl FnOnce(&mut Api) -> R<T>) -> R<T> {
+    let outer = TXN.with(|t| t.borrow_mut().replace(Vec::new()));
+    let r = f(api);
+    let done = TXN.with(|t| std::mem::replace(&mut *t.borrow_mut(), outer.clone())).unwrap_or_default();
+    match r {
+        Ok(v) => {
+            if outer.is_some() {
+                TXN.with(|t| {
+                    if let Some(list) = t.borrow_mut().as_mut() {
+                        list.extend(done);
+                    }
+                });
+            }
+            Ok(v)
+        }
+        Err(e) => {
+            for j in done.iter().rev() {
+                undo_journal(api, j)?;
+            }
+            Err(e)
+        }
     }
 }
 

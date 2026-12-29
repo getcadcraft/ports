@@ -680,3 +680,202 @@ mod tests {
         assert_eq!(vp["snapshot"], J::Null);
     }
 }
+
+// ---- the sleeve size rule (MW.1279) ----
+pub const RULES_PSET: &str = "CadCraft_SleeveRules";
+/// One row of the sleeve size rule table (mm). `system` = 'any' or 'pipe:<key>' / 'duct:<key>'; `to` None = no upper size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SleeveRule {
+    pub system: String,
+    pub from: f64,
+    pub to: Option<f64>,
+    pub clearance: f64,
+    pub round: f64,
+}
+/// `DEFAULT_RULE`: used when no table was saved, or no row matches: any system and size, 25 mm each side, rounded up to 10 mm.
+pub fn default_rule() -> SleeveRule {
+    SleeveRule { system: "any".into(), from: 0.0, to: None, clearance: 25.0, round: 10.0 }
+}
+fn rule_system_ok(s: &str) -> bool {
+    if s == "any" {
+        return true;
+    }
+    let Some(rest) = s.strip_prefix("pipe:").or_else(|| s.strip_prefix("duct:")) else { return false };
+    (1..=40).contains(&rest.chars().count()) && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':' || c == '-')
+}
+/// `num(v, lo, hi)` of `sleeveRules`: a number (a string is read with a comma as the point) inside the range, else None.
+fn rule_num(v: Option<&J>, lo: f64, hi: f64) -> Option<f64> {
+    let n = match v {
+        Some(J::String(s)) => {
+            let t = s.trim();
+            if t.is_empty() { f64::NAN } else { crate::js::str_num(&t.replacen(',', ".", 1)) }
+        }
+        None | Some(J::Null) => f64::NAN,
+        Some(J::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(J::Bool(b)) => f64::from(u8::from(*b)),
+        Some(_) => f64::NAN,
+    };
+    (n.is_finite() && n >= lo && n <= hi).then_some(n)
+}
+/// `sleeveRules(list)`: a rule table as it may be kept: untrusted JSON checked row by row (mm).
+pub fn sleeve_rules(list: &J) -> Vec<SleeveRule> {
+    let Some(rows) = list.as_array() else { return Vec::new() };
+    let d = default_rule();
+    rows.iter()
+        .take(100)
+        .filter(|r| r.is_object())
+        .map(|r| SleeveRule {
+            system: r.get("system").and_then(J::as_str).filter(|s| rule_system_ok(s)).unwrap_or("any").to_string(),
+            from: rule_num(r.get("from"), 0.0, 1e5).unwrap_or(0.0),
+            to: rule_num(r.get("to"), 0.0, 1e5),
+            clearance: rule_num(r.get("clearance"), 0.0, 1000.0).unwrap_or(d.clearance),
+            round: rule_num(r.get("round"), 0.0, 1000.0).unwrap_or(d.round),
+        })
+        .collect()
+}
+/// What `sizeByRule` gives: the opening (mm), the row's clearance and step, and the row used (-1 = the default).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuleSize {
+    pub w: f64,
+    pub h: f64,
+    pub clearance: f64,
+    pub round: f64,
+    pub row: i64,
+}
+/// `sizeByRule({ kind, system, insulation, outer: { w, h } }, rules)`: the first row (in order) for the system whose size range holds the run's outside
+/// size; the outside + 2 × insulation + 2 × clearance, rounded UP to the row's step.
+pub fn size_by_rule(kind: &str, system: &str, insulation: f64, outer: (f64, f64), rules: &[SleeveRule]) -> RuleSize {
+    let size = crate::draw::m::max(outer.0, outer.1);
+    let key = format!("{kind}:{system}");
+    let row =
+        rules.iter().position(|r| (r.system == "any" || r.system == key) && size >= r.from - 1e-6 && r.to.is_none_or(|t| size <= t + 1e-6));
+    let d = default_rule();
+    let r = row.and_then(|i| rules.get(i)).unwrap_or(&d);
+    let up = |v: f64| {
+        let x = v + 2.0 * insulation + 2.0 * r.clearance;
+        if r.round > 0.0 { (x / r.round - 1e-6).ceil() * r.round } else { x }
+    };
+    RuleSize { w: up(outer.0), h: up(outer.1), clearance: r.clearance, round: r.round, row: row.map_or(-1, |i| i as i64) }
+}
+/// `readSleeveRules(w)`: the project's saved rule table ([] = none saved).
+pub fn read_sleeve_rules(w: &mut crate::draw::writer::W<'_>) -> Vec<SleeveRule> {
+    let Some(id) = w.ids("IFCPROJECT").first().copied() else { return Vec::new() };
+    let raw = match w.read_pset(id, RULES_PSET) {
+        Ok(Some(ps)) => ps.get("Rules").filter(|v| v.truthy()).map(|v| v.string()),
+        _ => None,
+    };
+    serde_json::from_str::<J>(&raw.unwrap_or_else(|| "[]".into())).map_or_else(|_| Vec::new(), |j| sleeve_rules(&j))
+}
+/// `saveSleeveRules(list)` inside a change.
+pub fn save_sleeve_rules_in(w: &mut crate::draw::writer::W<'_>, list: &J) -> crate::api::R<()> {
+    let rules = sleeve_rules(list);
+    let Some(id) = w.ids("IFCPROJECT").first().copied() else { return Err(crate::draw::writer::key_err("mep.st.sl.err.project")) };
+    let rows: Vec<J> = rules
+        .iter()
+        .map(|r| serde_json::json!({ "system": r.system, "from": r.from, "to": r.to, "clearance": r.clearance, "round": r.round }))
+        .collect();
+    w.upsert_pset(
+        id,
+        RULES_PSET,
+        &[crate::draw::writer::row("Rules", "IFCTEXT", crate::wapi::P::s(&crate::libitem::js_stringify(&J::Array(rows))))],
+    )?;
+    Ok(())
+}
+
+/// One straight piece of a run's centre line (plan mm) with the part it belongs to and that part's width side.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub a: [f64; 3],
+    pub b: [f64; 3],
+    pub key: f64,
+    pub wd: [f64; 3],
+}
+fn part_wd(p: &LayoutPart) -> [f64; 3] {
+    match p {
+        LayoutPart::Segment { wd, .. }
+        | LayoutPart::Bend { wd, .. }
+        | LayoutPart::Tee { wd, .. }
+        | LayoutPart::Reducer { wd, .. }
+        | LayoutPart::Valve { wd, .. } => *wd,
+    }
+}
+/// `runPieces(r, lay, keyOf)`: one run's centre line as straight pieces in its storey's plan mm. `parts` = the run's part ids; `lay` its layout parts.
+pub fn run_pieces(parts: &[Id], lay: &[LayoutPart], key_of: &dyn Fn(Option<Id>) -> f64) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    for (i, p) in lay.iter().enumerate() {
+        let key = key_of(parts.get(i).copied());
+        let wd = part_wd(p);
+        match p {
+            LayoutPart::Bend { b, .. } => {
+                let n = 8usize;
+                let mut prev: Option<[f64; 3]> = None;
+                for k in 0..=n {
+                    let a = b.th * k as f64 / n as f64;
+                    let (c, s) = (a.cos(), a.sin());
+                    let q = [0usize, 1, 2].map(|j| b.center[j] + (-b.n[j] * c + b.d1[j] * s) * b.r);
+                    if let Some(prev) = prev {
+                        pieces.push(Piece { a: prev, b: q, key, wd });
+                    }
+                    prev = Some(q);
+                }
+            }
+            LayoutPart::Tee { at, d, m, .. } => pieces.push(Piece { a: sub(*at, mul(*d, *m)), b: add(*at, mul(*d, *m)), key, wd }),
+            LayoutPart::Segment { a, b, .. } | LayoutPart::Reducer { a, b, .. } | LayoutPart::Valve { a, b, .. } => {
+                pieces.push(Piece { a: *a, b: *b, key, wd })
+            }
+        }
+    }
+    pieces
+}
+/// One crossing of a closed body (`crossingsOf`): the middle (plan mm), the length through, the way along the run, the width side and the part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Crossing {
+    pub at: [f64; 3],
+    pub through: f64,
+    pub s: f64,
+    pub dir: [f64; 3],
+    pub wd: [f64; 3],
+    pub part: f64,
+}
+/// `crossingsOf(pieces, tris, toFrame, box)`: where the pieces pass through one closed body (triangles `[a, b, c]`; `to_frame` maps a plan point into the
+/// triangles' frame).
+pub fn crossings_of(
+    pieces: &[Piece],
+    tris: &[[[f64; 3]; 3]],
+    to_frame: &dyn Fn([f64; 3]) -> [f64; 3],
+    bbox: Option<[f64; 6]>,
+) -> Vec<Crossing> {
+    struct Hit {
+        s: f64,
+        at: [f64; 3],
+        key: f64,
+        wd: [f64; 3],
+        dir: [f64; 3],
+    }
+    let mut hits: Vec<Hit> = Vec::new();
+    let mut s0 = 0.0;
+    for pc in pieces {
+        let (a, b) = (to_frame(pc.a), to_frame(pc.b));
+        let lmm = vlen(sub(pc.b, pc.a));
+        let bb = [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2]), a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])];
+        if bbox.as_ref().is_none_or(|bx| boxes_near(&bb, bx, 1e-6)) {
+            for t in tris {
+                if let Some(u) = seg_tri(a, b, t[0], t[1], t[2]) {
+                    let l = if lmm == 0.0 || lmm.is_nan() { 1.0 } else { lmm };
+                    hits.push(Hit { s: s0 + u * lmm, at: lerp(pc.a, pc.b, u), key: pc.key, wd: pc.wd, dir: mul(sub(pc.b, pc.a), 1.0 / l) });
+                }
+            }
+        }
+        s0 += lmm;
+    }
+    hits.sort_by(|x, y| x.s.partial_cmp(&y.s).unwrap_or(std::cmp::Ordering::Equal));
+    let uniq: Vec<&Hit> = hits.iter().enumerate().filter(|(i, h)| *i == 0 || h.s - hits[*i - 1].s > 0.5).map(|(_, h)| h).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < uniq.len() {
+        let (a, b) = (uniq[i], uniq[i + 1]);
+        out.push(Crossing { at: lerp(a.at, b.at, 0.5), through: b.s - a.s, s: a.s, dir: a.dir, wd: a.wd, part: a.key });
+        i += 2;
+    }
+    out
+}

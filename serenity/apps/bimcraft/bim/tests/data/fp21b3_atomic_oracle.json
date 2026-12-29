@@ -1,0 +1,1 @@
+[{"name":"ok","threw":null,"delta":2},{"name":"fail after two runs","threw":"boom","delta":0},{"name":"fail inside a run","threw":"inner","delta":0},{"name":"nested ok then outer fail","threw":"outer","delta":0},{"name":"nested fail caught","threw":null,"delta":2},{"name":"nested fail uncaught","threw":"n2","delta":0}]

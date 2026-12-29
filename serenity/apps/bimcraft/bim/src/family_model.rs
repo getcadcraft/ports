@@ -3640,7 +3640,7 @@ fn plane_frame(w: &mut W, plane: &str, at: f64) -> R<(Id, bool)> {
 }
 
 /// A closed profile (mm; bulges = arcs): IFC4 IfcIndexedPolyCurve with IfcArcIndex segments, else an IfcPolyline.
-fn profile_curve(w: &mut W, pts: &[[f64; 3]], flip_v: bool) -> R<Id> {
+pub fn profile_curve(w: &mut W, pts: &[[f64; 3]], flip_v: bool) -> R<Id> {
     let p: Vec<[f64; 3]> = pts.iter().map(|q| [q[0], if flip_v { -q[1] } else { q[1] }, if flip_v { -q[2] } else { q[2] }]).collect();
     let arcs = p.iter().any(|q| q[2] != 0.0);
     let n = p.len();
@@ -3685,7 +3685,7 @@ fn profile_curve(w: &mut W, pts: &[[f64; 3]], flip_v: bool) -> R<Id> {
 }
 
 /// Plane angles in the file's own unit (radians unless the project says degrees).
-fn angle_k(w: &mut W) -> R<f64> {
+pub fn angle_k(w: &mut W) -> R<f64> {
     let mut k = 1.0;
     for id in w.ids("IFCCONVERSIONBASEDUNIT") {
         let Some(u) = w.line(id)? else { continue };

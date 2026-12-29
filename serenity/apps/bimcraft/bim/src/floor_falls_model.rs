@@ -198,7 +198,7 @@ pub fn falls_of(floor: &DrawnFloor, falls: &Falls) -> FallsMesh {
 }
 
 /// The mesh as a shape item, in the covering's own axes (mm in) → (item id, representation type).
-fn body_item(w: &mut W<'_>, closed: &crate::arch_floor_falls::Mesh) -> R<(Id, &'static str)> {
+pub fn body_item(w: &mut W<'_>, closed: &crate::arch_floor_falls::Mesh) -> R<(Id, &'static str)> {
     let xyz: Vec<[f64; 3]> = closed.points.iter().map(|p| [round_d(w.u(p[0]), 6), round_d(w.u(p[1]), 6), round_d(w.u(p[2]), 6)]).collect();
     if w.v4 {
         let coords: Vec<JV> = xyz.iter().map(|c| JV::L(vec![JV::Num(c[0]), JV::Num(c[1]), JV::Num(c[2])])).collect();

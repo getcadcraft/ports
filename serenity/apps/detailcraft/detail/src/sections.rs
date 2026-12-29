@@ -225,7 +225,82 @@ fn build() -> Vec<Shape> {
         p.pub_vals = vec![("h", h), ("b", b), ("tw", tw), ("tf", tf), ("r1", r1), ("r2", r2), ("A", a), ("G", gg)];
         out.push(p);
     }
+    uk_rows(&mut out);
     out
+}
+
+/// The UK tables (the Blue Book lists the rolled shapes largest first, so they are read in reverse).
+fn uk_rows(out: &mut Vec<Shape>) {
+    use crate::section_rows_uk as U;
+    let mm = |p: &mut Shape, a: f64, g: f64| {
+        (p.area_pub, p.mass_pub) = (Some(a * 100.0), Some(g));
+        p.pub_units = Some("mm");
+    };
+    for (fam, table) in [("UB", U::UK_UB), ("UC", U::UK_UC)] {
+        for (n, row) in table.iter().rev() {
+            let [h, b, tw, tf, r, a, g] = *row;
+            let mut p = rec((*n).to_string(), fam, "I", "uk");
+            (p.d, p.bf, p.tw, p.tf, p.r) = (Some(h), Some(b), Some(tw), Some(tf), Some(r));
+            mm(&mut p, a, g);
+            p.pub_vals = vec![("h", h), ("b", b), ("tw", tw), ("tf", tf), ("r", r), ("A", a), ("G", g)];
+            out.push(p);
+        }
+    }
+    for (n, row) in U::UK_PFC.iter().rev() {
+        let [h, b, tw, tf, r, a, g] = *row;
+        let mut p = rec((*n).to_string(), "PFC", "C", "uk");
+        (p.d, p.bf, p.tw, p.tf, p.r) = (Some(h), Some(b), Some(tw), Some(tf), Some(0.0));
+        mm(&mut p, a, g);
+        p.pub_vals = vec![("h", h), ("b", b), ("tw", tw), ("tf", tf), ("r", r), ("A", a), ("G", g)];
+        out.push(p);
+    }
+    for (fam, table, unequal) in [("EA", U::UK_EA, false), ("UEA", U::UK_UEA, true)] {
+        for (n, row) in table.iter().rev() {
+            let [h, b, t, r1, r2, a, g] = *row;
+            let mut p = rec((*n).to_string(), fam, "L", "uk");
+            (p.b, p.t) = (Some(b), Some(t));
+            if unequal {
+                p.h = Some(h);
+            }
+            mm(&mut p, a, g);
+            p.pub_vals = vec![("h", h), ("b", b), ("t", t), ("r1", r1), ("r2", r2), ("A", a), ("G", g)];
+            out.push(p);
+        }
+    }
+    // hot-finished corners: outer 1.5 t, inner t; cold-formed: by wall
+    let hot = |t: f64| (1.5 * t, t);
+    let cold = |t: f64| {
+        if t <= 6.0 {
+            (2.0 * t, t)
+        } else if t <= 10.0 {
+            (2.5 * t, 1.5 * t)
+        } else {
+            (3.0 * t, 2.0 * t)
+        }
+    };
+    let tables: [(&str, &[(&str, [f64; 5])], bool); 4] =
+        [("SHS", U::UK_SHS, true), ("RHS", U::UK_RHS, true), ("CFSHS", U::UK_CFSHS, false), ("CFRHS", U::UK_CFRHS, false)];
+    for (fam, table, is_hot) in tables {
+        for (n, row) in table.iter() {
+            let [h, b, t, a, g] = *row;
+            let (ro, ri) = if is_hot { hot(t) } else { cold(t) };
+            let mut p = rec((*n).to_string(), fam, "RHS", "uk");
+            (p.h, p.b, p.t, p.t_nom, p.ro, p.ri) = (Some(h), Some(b), Some(t), Some(t), Some(ro), Some(ri));
+            mm(&mut p, a, g);
+            p.pub_vals = vec![("h", h), ("b", b), ("t", t), ("A", a), ("G", g)];
+            out.push(p);
+        }
+    }
+    for (fam, table) in [("CHS", U::UK_CHS), ("CFCHS", U::UK_CFCHS)] {
+        for (n, row) in table.iter() {
+            let [d, t, a, g] = *row;
+            let mut p = rec((*n).to_string(), fam, "CHS", "uk");
+            (p.dd, p.t, p.t_nom) = (Some(d), Some(t), Some(t));
+            mm(&mut p, a, g);
+            p.pub_vals = vec![("D", d), ("t", t), ("A", a), ("G", g)];
+            out.push(p);
+        }
+    }
 }
 
 /// `sectionRows()`: every section, in the table's order (built once).
@@ -379,7 +454,7 @@ mod tests {
     #[test]
     fn table() {
         let rows = section_rows();
-        assert_eq!(rows.len(), 1335);
+        assert_eq!(rows.len(), 1335 + 976); // the 0.16 table and the UK Blue Book families of 0.17.0
         assert_eq!(display_name("HSS4X4X1/4"), "HSS4x4x1/4");
         assert_eq!(display_name("L12X12X1-3/8"), "L12x12x1-3/8");
         let w = rows.iter().find(|p| p.name == "W16x26").map(|p| p.d());
