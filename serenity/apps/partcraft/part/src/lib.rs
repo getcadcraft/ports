@@ -27,6 +27,7 @@
 // the JS's shapes are kept (closures over the document, many small arguments)
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+pub mod adapter;
 #[allow(unused_imports)]
 pub mod analysis;
 pub mod asm;
@@ -162,6 +163,7 @@ pub mod deform_body;
 pub mod dim_figures;
 pub mod display_units;
 pub mod dome;
+pub mod drawerbox;
 pub mod drawing;
 pub mod drawing_anchors;
 pub mod drawing_body_hide;
@@ -286,6 +288,8 @@ pub mod sketch_dims;
 pub mod sketch_intersect;
 pub mod sketch_text;
 pub mod sketch_tools;
+pub mod slotback;
+pub mod slotpeg;
 pub mod solver;
 pub mod spline;
 pub mod stackup;

@@ -193,6 +193,40 @@ fn answer(c: &Value) -> Result<Value, String> {
         }
         "handleGeometry" => H::handle_geometry(&f),
         "handleFacts" => H::handle_facts(&f),
+        "slotGeometry" => cc_part::slotback::slot_geometry(&f).to_json(),
+        "wallPegGeometry" => cc_part::slotback::wall_peg_geometry(&f),
+        "slotPegGeometry" => cc_part::slotpeg::slot_peg_geometry(&f).to_json(),
+        "drawerGeometry" => cc_part::drawerbox::drawer_geometry(&f).to_json(),
+        "pullPlace" => {
+            let g = cc_part::drawerbox::drawer_geometry(&f);
+            cc_part::drawerbox::pull_place(&f, &g)
+        }
+        "knobShape" => cc_part::drawerbox::knob_shape(&f).to_json(),
+        "adapterBuild16" | "adapterBuild64" => {
+            let b = cc_part::adapter::adapter_build(&f, if fname == "adapterBuild16" { 16.0 } else { 64.0 });
+            let w = |i: usize| (1 + (i % 7)) as f64;
+            let mut o = jv::obj(vec![
+                (
+                    "problem",
+                    b.problem.as_ref().map_or(Value::Null, |(k, v)| {
+                        let mut r = vec![Value::from(*k)];
+                        if !v.is_null() {
+                            r.push(v.clone());
+                        }
+                        Value::Array(r)
+                    }),
+                ),
+                ("facts", b.facts.clone()),
+                ("n", jv::num(b.positions.len() as f64)),
+            ]);
+            if fname == "adapterBuild16" {
+                jv::set(&mut o, "ni", jv::num(b.indices.len() as f64));
+                jv::set(&mut o, "sum", jv::num(b.positions.iter().sum::<f64>()));
+                jv::set(&mut o, "sumAbs", jv::num(b.positions.iter().enumerate().map(|(i, x)| x.abs() * w(i)).sum::<f64>()));
+                jv::set(&mut o, "isum", jv::num(b.indices.iter().enumerate().map(|(i, x)| *x as f64 * (1 + (i % 5)) as f64).sum::<f64>()));
+            }
+            o
+        }
         other => return Err(format!("unknown fn {other}")),
     })
 }
@@ -228,7 +262,9 @@ fn hardware_matches_the_js() {
             | "bracketGussetZ" | "hookHole" | "hookSegments" | "hookOutline16" | "hookOutline5" | "hookHolePlaces" | "hookFacts"
             | "bearingGeometry" | "bearingFacts" | "splineGeometry" | "splineFacts" | "cableclipGeometry" | "cableclipFacts"
             | "magnetGeometry" | "magnetFacts" | "honeyFacts7" | "honeyFacts0" | "openboxGeometry" | "openboxFacts" | "clampFacts"
-            | "clampGeometry" | "clampSecond" | "strapGeometry" | "pclipGeometry" | "slotPlaces" | "handleGeometry" | "handleFacts" => {
+            | "clampGeometry" | "clampSecond" | "strapGeometry" | "pclipGeometry" | "slotPlaces" | "handleGeometry" | "handleFacts"
+            | "slotGeometry" | "wallPegGeometry" | "slotPegGeometry" | "drawerGeometry" | "pullPlace" | "knobShape" | "adapterBuild16"
+            | "adapterBuild64" => {
                 match answer(c) {
                     Ok(v) => {
                         if c.get("unported").and_then(Value::as_bool) == Some(true) {
@@ -336,6 +372,9 @@ fn hardware_matches_the_js() {
                                 "spline" => H::spline_shows(&f, k),
                                 "cableclip" => H::cableclip_shows(&f, k),
                                 "clamp" => H::clamp_shows(&f, k),
+                                "drawerbox" => cc_part::drawerbox::drawer_shows(&f, k),
+                                "slotpeg" => cc_part::slotpeg::slot_peg_shows(&f, k),
+                                "adapter" => cc_part::adapter::adapter_shows(&f, k),
                                 _ => H::hinge_shows(&f, k),
                             })
                         })

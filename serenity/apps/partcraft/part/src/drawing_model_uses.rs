@@ -7,7 +7,24 @@ use serde_json::Value;
 
 /// `VIEW_SCALES`: ISO 5455 plus 1:2.5, 1:25 and 1:75.
 pub fn view_scales() -> [f64; 16] {
-    [10.0, 5.0, 2.0, 1.0, 1.0 / 2.0, 1.0 / 2.5, 1.0 / 5.0, 1.0 / 10.0, 1.0 / 20.0, 1.0 / 25.0, 1.0 / 50.0, 1.0 / 75.0, 1.0 / 100.0, 1.0 / 200.0, 1.0 / 500.0, 1.0 / 1000.0]
+    [
+        10.0,
+        5.0,
+        2.0,
+        1.0,
+        1.0 / 2.0,
+        1.0 / 2.5,
+        1.0 / 5.0,
+        1.0 / 10.0,
+        1.0 / 20.0,
+        1.0 / 25.0,
+        1.0 / 50.0,
+        1.0 / 75.0,
+        1.0 / 100.0,
+        1.0 / 200.0,
+        1.0 / 500.0,
+        1.0 / 1000.0,
+    ]
 }
 
 /// `sameScale(a, b)`.
@@ -40,7 +57,9 @@ pub fn uses_detail_shapes(d: Option<&Value>) -> bool {
 /// `usesFreeViews(d)`: a projected view or a free standard view.
 pub fn uses_free_views(d: Option<&Value>) -> bool {
     d.is_some_and(|d| {
-        views_of(d).iter().any(|v| jv::is_str(v.get("type"), "proj") || (jv::is_str(v.get("type"), "standard") && jv::is_str(v.get("std"), "free")))
+        views_of(d)
+            .iter()
+            .any(|v| jv::is_str(v.get("type"), "proj") || (jv::is_str(v.get("type"), "standard") && jv::is_str(v.get("std"), "free")))
     })
 }
 
@@ -55,7 +74,10 @@ pub fn uses_sheet_copy_grid(d: Option<&Value>) -> bool {
 /// `usesTypedScale(d)` (MW.1011, MW.1057): a point of a drawn shape in a dimension, or a scale that is not a standard one.
 pub fn uses_typed_scale(d: Option<&Value>) -> bool {
     let Some(d) = d.filter(|d| jv::truthy(Some(d))) else { return false };
-    if jv::arr(d.get("dims")).iter().any(|m| jv::arr(m.get("refs")).iter().any(|a| jv::is_str(a.get("k"), "il") || jv::is_str(a.get("k"), "sk"))) {
+    if jv::arr(d.get("dims"))
+        .iter()
+        .any(|m| jv::arr(m.get("refs")).iter().any(|a| jv::is_str(a.get("k"), "il") || jv::is_str(a.get("k"), "sk")))
+    {
         return true;
     }
     let mut scales: Vec<Option<&Value>> = vec![d.get("scale")];
