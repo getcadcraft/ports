@@ -3,13 +3,16 @@
 //! and threads.js's `threadTool` / `boltSolid` (the helical solids). Same calls in the same order as the JS.
 
 #[allow(unused_imports)]
-use crate::corner_far::{CornerBody, Shape, corner_distances, corner_points, corner_shape, corner_tool, find_corner_point};
+use crate::corner_far::{
+    CornerBody, Exit, RayMesh, Shape, corner_distances, corner_points, corner_shape, corner_tool, far_exit, find_corner_point, sink_depth,
+};
 use crate::i18n::{F, t};
 use crate::js;
 use crate::jv;
 use crate::kernel::{self as k, Ctx, FR, H, Out, Tool, tk};
 use crate::meshfaces::FaceRec;
 use crate::threads;
+use crate::vec::Frame;
 use crate::vec::{self as v, V3};
 use cc_manifold::{CrossSection, FillRule, Manifold};
 use core::cell::RefCell;
@@ -147,6 +150,69 @@ fn corner_tools(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     }
     let m = union_of(ctx, &tools);
     Ok(Out { tools: Some(vec![Tool { m, op: "cut".into(), surfs: None }]), corners: Some(Value::Array(out)), ..Out::default() })
+}
+
+/// kernel.js `farPlan(f, ctx, frame, sign, pts, hd, depth)` (0.14 MW.189): where each hole point's far side is cut: point id →
+/// `farExit`'s answer, none where the hole stays blind. `pts` are `(id, x, y)` in the sketch frame. Refused in words when the far
+/// feature is not wider than the hole or reaches the near side's.
+pub fn far_plan(
+    f: &Value,
+    ctx: &Ctx,
+    frame: &Frame,
+    sign: f64,
+    pts: &[(String, f64, f64)],
+    hd: f64,
+    depth: f64,
+) -> FR<Vec<(String, Exit)>> {
+    let mut plan: Vec<(String, Exit)> = Vec::new();
+    let Some(body) = ctx.body.as_ref() else { return Ok(plan) };
+    let mesh = body.get_mesh();
+    let din = v::mul(frame.n, sign);
+    let ey = v::cross(din, frame.x);
+    let rg = k::body_range(ctx, frame).unwrap_or((f64::NAN, f64::NAN));
+    let boxd = if sign < 0.0 { -rg.0 } else { rg.1 };
+    let rm = RayMesh {
+        vert_properties: &mesh.vert_properties,
+        num_prop: usize::try_from(mesh.num_prop).unwrap_or(3),
+        tri_verts: &mesh.tri_verts,
+    };
+    let far_d = n(f, "farD");
+    for (id, x, y) in pts {
+        let at = far_exit(&rm, v::to_world(frame, *x, *y), frame.x, ey, din, &[hd / 2.0, far_d / 2.0], Some(boxd));
+        if let Some(at) = at
+            && (jv::truthy(f.get("through")) || depth >= at.axis.unwrap_or(at.reference) - 1e-6)
+        {
+            plan.retain(|(k, _)| k != id);
+            plan.push((id.clone(), at));
+        }
+    }
+    if plan.is_empty() {
+        return Ok(plan);
+    }
+    if !(far_d > hd) {
+        return Err(tk("model.kernel.far_wider"));
+    }
+    let far = if jv::is_str(f.get("far"), "cbore") { n(f, "farDepth") } else { sink_depth(far_d, hd, n(f, "farAngle")) };
+    let kind = js::str_of(f.get("kind"));
+    let near = match kind.as_str() {
+        "cbore" => n(f, "cboreDepth"),
+        "csink" => sink_depth(n(f, "csinkD"), hd, n(f, "csinkAngle")),
+        "nut" => jv::as_num(f.get("nutSink")).filter(|x| *x != 0.0).unwrap_or(0.0) + n(f, "nutDepth"),
+        _ => 0.0,
+    };
+    let n3 = |x: f64| js::num_str(js::fixed_num(x, 3));
+    for (_, at) in &plan {
+        if js::max(near, at.entry) + far < at.reference - 1e-6 {
+            continue;
+        }
+        let thick = n3(at.reference - at.entry);
+        return Err(if near > 0.0 {
+            t("model.kernel.far_meets_near", &[("near", F::S(n3(near))), ("far", F::S(n3(far))), ("t", F::S(thick))])
+        } else {
+            t("model.kernel.far_too_deep", &[("far", F::S(n3(far))), ("t", F::S(thick))])
+        });
+    }
+    Ok(plan)
 }
 
 /// `edgeTools(f, ctx, kind)`: fillets and chamfers on straight edges between two flat faces.
