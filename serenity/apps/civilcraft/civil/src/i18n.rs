@@ -30,7 +30,7 @@ pub static CATALOG_0170: cc_lang::Catalog = cc_lang::Catalog::new(include_str!("
 
 /// The value behind a key: the 0.16.0 additions first, then the 0.14.0 additions, then the 0.5 catalog.
 fn entry(key: &str) -> Option<&'static Value> {
-    CATALOG_0160.get(key).or_else(|| CATALOG_0140.get(key)).or_else(|| CATALOG.get(key))
+    CATALOG_0170.get(key).or_else(|| CATALOG_0160.get(key)).or_else(|| CATALOG_0140.get(key)).or_else(|| CATALOG.get(key))
 }
 
 /// [`entry`] with the 0.17.0 words laid over it (for the modules ported from 0.17.0 whose words only the overlay has).
