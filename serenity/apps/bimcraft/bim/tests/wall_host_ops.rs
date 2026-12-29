@@ -322,16 +322,8 @@ fn run_file(file: &str) {
     let bases = load("wall_write_bases_oracle.json");
     let d = load(file);
     let mut n = 0;
-    let mut skipped: Vec<String> = Vec::new();
+    let skipped: Vec<String> = Vec::new();
     for sc in d["scenarios"].as_array().unwrap() {
-        // a change that closes a room: the JavaScript writes the room (IfcSpace and its boundaries) in settle, and the 0.5-level slabs.rs storey
-        // loops know neither arcs nor the 0.17 rules for rooms: these scenarios wait for the storey-loops / space port (listed by name below)
-        let name = sc["name"].as_str().unwrap_or("?");
-        // (stack-curved-move writes the room and deletes it again in the same change)
-        if name.starts_with("stack-curved") || sc["op"]["changed"].as_object().is_some_and(|c| c.values().any(|l| l["c"] == "IfcSpace")) {
-            skipped.push(sc["name"].as_str().unwrap_or("?").to_string());
-            continue;
-        }
         let base = sc["base"].as_str().unwrap();
         let info = &bases["info"][base];
         let mut text = info["text"].as_str().unwrap().to_string();
@@ -354,7 +346,7 @@ fn run_file(file: &str) {
         });
         n += 1;
     }
-    eprintln!("{n} scenarios compared; waiting for the storey-loops port: {skipped:?}");
+    eprintln!("{n} scenarios compared, {} skipped", skipped.len());
     assert!(n > 10, "{n} scenarios");
 }
 
