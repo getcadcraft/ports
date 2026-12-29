@@ -1,0 +1,18 @@
+{
+  "tween.count": "Number of curves in between [Match/Refit] (match: {match}, refit: {refit})",
+  "tween.dev": "Largest fitting error {d}.",
+  "tween.err.count": "The number of curves in between must be a whole number from 1 to {max}.",
+  "tween.err.degree": "A curve in between would need a spline of degree above 5.",
+  "tween.err.other": "TWEEN could not match the two curves ({code}).",
+  "tween.err.same": "Pick a different curve for the second one.",
+  "tween.err.type": "TWEEN works on lines, arcs, circles, polylines and splines.",
+  "tween.made": "TWEEN made {n} curves in between, matched by {how}.",
+  "tween.match.ask": "Match points of the two curves by",
+  "tween.match.length": "Length",
+  "tween.match.option": "Match",
+  "tween.match.param": "Parameter",
+  "tween.refit.ask": "Fit each new curve again with fewer control points",
+  "tween.refit.option": "Refit",
+  "tween.refit.tol": "Tolerance for the refit",
+  "tween.turned": "The second curve was turned round so the ends line up."
+}

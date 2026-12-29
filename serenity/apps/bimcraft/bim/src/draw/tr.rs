@@ -20,6 +20,14 @@ pub static CATALOG_0160: cc_lang::Catalog = cc_lang::Catalog::new(
     include_str!("../../../../../assets/lang/bimcraft/0.16.0/es-MX.json"),
 );
 
+/// The words BimCraft 0.17.0's catalog adds that the code reads (`assets/lang/bimcraft/0.17.0/`, keys and texts unchanged
+/// from the 0.17.0 `app/lang/` catalogs). NOT yet consulted by `has`/`t`: the 0.17 oracles pin the JS run under node
+/// without a catalog (the key text); the language-key check reads it.
+pub static CATALOG_0170: cc_lang::Catalog = cc_lang::Catalog::new(
+    include_str!("../../../../../assets/lang/bimcraft/0.17.0/en.json"),
+    include_str!("../../../../../assets/lang/bimcraft/0.17.0/es-MX.json"),
+);
+
 /// Does the catalog have this key?
 pub fn has(key: &str) -> bool {
     CATALOG.has(key) || CATALOG_0140.has(key) || CATALOG_0160.has(key)

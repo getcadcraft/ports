@@ -26,6 +26,9 @@ pub static CADCRAFT_0142: Catalog = Catalog::new(include_str!("../../../assets/l
 pub static CADCRAFT_0150: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/0.15.0/en.json"), "{}");
 /// The words CadCraft 0.16.0's catalog adds to 0.15.0's (665 new, 9 changed), laid over in the same way.
 pub static CADCRAFT_0160: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/0.16.0/en.json"), "{}");
+/// CadCraft 0.17.0's catalog additions that the code reads (`assets/lang/cadcraft/0.17.0/`, keys and texts unchanged from
+/// the 0.17.0 `app/lang/en.json`). NOT yet consulted by the lookups; the language-key check reads it.
+pub static CADCRAFT_0170: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/0.17.0/en.json"), "{}");
 /// The words of CadCraft's workspace adapter (`ws.*` in the app's own language file: the options bar, the palettes'
 /// names, the project browser), copied as they are; laid over like the 0.12.1 additions.
 pub static CADCRAFT_WS: Catalog = Catalog::new(include_str!("../../../assets/lang/cadcraft/ws/en.json"), "{}");

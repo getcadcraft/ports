@@ -1,0 +1,10 @@
+{
+  "mep.spec.err.fit": "Row {row} ({size}): a fitting length is a number above 0 (an elbow's is more than half the outside diameter).",
+  "mep.spec.err.pair": "Size pair {row}: a fitting length is a number above 0.",
+  "mep.spec.err.pairdup": "Size pair {row}: {from} to {to} is listed twice.",
+  "mep.spec.err.pairs": "A spec holds at most {n} size pairs.",
+  "mep.spec.err.pairsize": "Size pair {row} ({from} to {to}): name two different sizes of this spec.",
+  "wall.taper.err.arc": "A curved wall has one thickness. Make it straight, or split it into straight walls, to give it two.",
+  "wall.taper.err.layers": "The finishes of this wall type alone are thicker than that. Enter a larger thickness for the thin end, or choose a type with thinner finishes.",
+  "wall.taper.err.locked": "Walls of this type may not vary in thickness. Turn on \"Walls of this type may vary in thickness\" in the wall type first."
+}

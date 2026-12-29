@@ -103,14 +103,21 @@ fn keys_used_in_code_are_in_english() {
     let in_en = |app: &str, key: &str| {
         lang::by_app(app).is_some_and(|c| c.en().contains_key(key))
             || (app == "civilcraft"
-                && [&cc_civil::i18n::CATALOG_0140, &cc_civil::i18n::CATALOG_0160].iter().any(|c| c.en().contains_key(key)))
-            || (app == "detailcraft"
-                && [&cc_detail::i18n::DC_0121, &cc_detail::i18n::DC_0140, &cc_detail::i18n::DC_0160]
+                && [&cc_civil::i18n::CATALOG_0140, &cc_civil::i18n::CATALOG_0160, &cc_civil::i18n::CATALOG_0170]
                     .iter()
                     .any(|c| c.en().contains_key(key)))
-            || (app == "partcraft" && [&cc_part::i18n::PART_0140, &cc_part::i18n::PART_0160].iter().any(|c| c.en().contains_key(key)))
+            || (app == "detailcraft"
+                && [&cc_detail::i18n::DC_0121, &cc_detail::i18n::DC_0140, &cc_detail::i18n::DC_0160, &cc_detail::i18n::DC_0170]
+                    .iter()
+                    .any(|c| c.en().contains_key(key)))
+            || (app == "partcraft"
+                && [&cc_part::i18n::PART_0140, &cc_part::i18n::PART_0160, &cc_part::i18n::PART_0170]
+                    .iter()
+                    .any(|c| c.en().contains_key(key)))
             || (app == "bimcraft"
-                && [&cc_bim::draw::tr::CATALOG_0140, &cc_bim::draw::tr::CATALOG_0160].iter().any(|c| c.en().contains_key(key)))
+                && [&cc_bim::draw::tr::CATALOG_0140, &cc_bim::draw::tr::CATALOG_0160, &cc_bim::draw::tr::CATALOG_0170]
+                    .iter()
+                    .any(|c| c.en().contains_key(key)))
             || (app == "studio" && lang::STUDIO_0140.en().contains_key(key))
             || (app == "cadcraft"
                 && [
@@ -119,6 +126,7 @@ fn keys_used_in_code_are_in_english() {
                     &lang::CADCRAFT_0142,
                     &lang::CADCRAFT_0150,
                     &lang::CADCRAFT_0160,
+                    &lang::CADCRAFT_0170,
                     &lang::CADCRAFT_WS,
                 ]
                 .iter()
@@ -151,7 +159,7 @@ fn keys_used_in_code_are_in_english() {
                     continue;
                 }
                 // DetailCraft's `t('prep.type.' + raw)` with no raw value: no catalog has the key, JS prints the key itself
-                if key == "prep.type.undefined" {
+                if matches!(key.as_str(), "prep.type.undefined" | "pl.out.role.undefined") {
                     continue;
                 }
                 // ids and codes that look like keys: a socket kind and two problem codes, not words

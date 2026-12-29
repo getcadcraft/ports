@@ -28,6 +28,14 @@ pub static DC_0160: cc_lang::Catalog = cc_lang::Catalog::new(
     include_str!("../../../../assets/lang/detailcraft/0.16.0/es-MX.json"),
 );
 
+/// The strings DetailCraft 0.17.0's catalog adds (`assets/lang/detailcraft/0.17.0/`, keys and texts unchanged from the
+/// 0.17.0 `app/lang/` catalogs). NOT yet consulted by `t`: the 0.17 oracles pin the JS run under node without a catalog
+/// (the key text); the language-key check reads it.
+pub static DC_0170: cc_lang::Catalog = cc_lang::Catalog::new(
+    include_str!("../../../../assets/lang/detailcraft/0.17.0/en.json"),
+    include_str!("../../../../assets/lang/detailcraft/0.17.0/es-MX.json"),
+);
+
 /// A key the 0.5 catalog lacks: 0.14.0's additions first, then 0.12.1's, each in the language now (es-MX, then English).
 fn later(key: &str) -> Option<&'static serde_json::Value> {
     let es = cc_lang::locale() == cc_lang::Locale::EsMx;
