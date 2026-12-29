@@ -162,6 +162,7 @@ pub mod configs;
 pub mod connectors;
 pub mod corner_meet_words;
 pub mod corner_relief;
+pub mod cs_lex;
 pub mod cs_lib_io;
 pub mod cs_linalg;
 pub mod cs_linalg_kernels;
