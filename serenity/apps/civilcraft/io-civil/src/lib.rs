@@ -51,5 +51,6 @@ pub mod sqlite;
 pub mod terrain;
 pub mod terrain_ops;
 pub mod thin;
+pub mod xlsx;
 pub mod xml;
 pub mod zipfile;
