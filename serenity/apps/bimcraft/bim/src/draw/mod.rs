@@ -17,6 +17,7 @@ pub mod m;
 pub mod mass_cage;
 pub mod model_footings;
 pub mod model_grids;
+pub mod model_workplane;
 pub mod newmodel;
 pub mod niche_recess;
 pub mod opening_heads;

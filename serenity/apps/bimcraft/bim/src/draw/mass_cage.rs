@@ -644,13 +644,11 @@ pub fn read_cage(raw: &J) -> Option<Cage> {
     for fx in &ff {
         f_raw.push(list(fx)?.iter().map(number_of).collect());
     }
-    let crease_j =
-        if raw["crease"].as_bool() == Some(false) || raw["crease"].is_null() || raw["crease"] == 0 || raw["crease"] == ""
-        {
-            Vec::new()
-        } else {
-            list(&raw["crease"])?
-        };
+    let crease_j = if raw["crease"].as_bool() == Some(false) || raw["crease"].is_null() || raw["crease"] == 0 || raw["crease"] == "" {
+        Vec::new()
+    } else {
+        list(&raw["crease"])?
+    };
     let mut crease = Vec::new();
     for e in &crease_j {
         if e.is_null() {
