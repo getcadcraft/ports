@@ -37,6 +37,7 @@ pub mod corridor;
 pub mod corridor_objects;
 pub mod corridor_parts;
 pub mod curve_return;
+pub mod cutfill_3d;
 pub mod delaunator;
 pub mod desckeys;
 pub mod design_points;
