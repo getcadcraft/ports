@@ -5,7 +5,7 @@
 //! the 0.17 rig, so the host supplies them.
 
 use crate::corridor_parts::section_hit;
-use crate::feature_templates::Rig;
+use crate::feature_templates_17::Rig;
 use crate::feature_templates_17::{MAX_RANGES, clean_feature_template_17};
 use crate::geo::P3;
 use crate::intersection_corridor::{Found, outer_loop};
@@ -335,4 +335,31 @@ pub fn quick_template(p: &mut dyn QuickEnv, source_id: &str, control_ids: &[Stri
         o.remove("id");
     }
     json!({ "ranges": ft.get("ctl").cloned().unwrap_or(Value::Null), "ft": ft, "noHit": no_hit })
+}
+
+/// A project as the [`QuickEnv`] of [`outside_boundary`] and [`quick_template`]: `refPoints` and `featureTemplateRig` are the project's
+/// own (a line reference is built with the project's memo, so the project sits behind a `RefCell`). `state` is the state as it was
+/// when the environment was made.
+pub struct ProjectEnv<'a> {
+    state: Value,
+    project: std::cell::RefCell<&'a mut crate::project::Project>,
+}
+impl<'a> ProjectEnv<'a> {
+    pub fn new(project: &'a mut crate::project::Project) -> ProjectEnv<'a> {
+        ProjectEnv { state: project.state.clone(), project: std::cell::RefCell::new(project) }
+    }
+}
+impl QuickEnv for ProjectEnv<'_> {
+    fn state(&self) -> &Value {
+        &self.state
+    }
+    fn ref_points(&self, id: &str) -> Vec<P3> {
+        self.project.try_borrow_mut().map(|mut p| p.ref_points(id)).unwrap_or_default()
+    }
+    fn feature_template_rig(&mut self, ft: &Value) -> Rig {
+        match self.project.try_borrow_mut() {
+            Ok(mut p) => p.feature_template_rig(ft),
+            Err(_) => Rig { ok: false, problems: Vec::new(), al: None, prof: None, asm: None, length: 0.0, line: Value::Null },
+        }
+    }
 }

@@ -148,6 +148,61 @@ pub fn clean_feature(o: &Value, units: &str) -> Option<Feature> {
     })
 }
 
+/// 0.14 FX.958: the kinds of linework the Drawing tab makes (drawing.js); a drawn shape is a construction feature line carrying one
+/// of these as `shape`.
+pub const SHAPES: [&str; 5] = ["line", "polyline", "arc", "circle", "rect"];
+
+/// What `cleanFeature` keeps of a feature line besides what [`Feature`] holds: `shape`, `was` (a construction line's use before),
+/// the style keys, `shared` (the team's shared line), `link` ("From a line"), `ruled` (ends ruled to another line, line-limits.js),
+/// `slopeFrom` and `src` (0.17: what made it). The keys are the JS's; [`clean_feature_value`] puts them with the line.
+pub fn clean_feature_extras(o: &Value) -> serde_json::Map<String, Value> {
+    let mut m = serde_json::Map::new();
+    if let Some(sh) = o.get("shape").and_then(Value::as_str).filter(|s| SHAPES.contains(s)) {
+        m.insert("shape".into(), Value::String(sh.to_string()));
+    }
+    if o.get("construction") == Some(&Value::Bool(true))
+        && let Some(was) = o.get("was").and_then(Value::as_str).filter(|w| *w == "eg" || *w == "design")
+    {
+        m.insert("was".into(), Value::String(was.to_string()));
+    }
+    if let Value::Object(sk) = crate::element_styles::style_keys(Some(o)) {
+        m.extend(sk);
+    }
+    if let Some(sh) = o.get("shared").filter(|s| s.is_object()) {
+        let uuid = crate::js::string_of(sh.get("uuid"));
+        let hex = |s: &str| s.bytes().all(|b| b.is_ascii_hexdigit());
+        let parts: Vec<&str> = uuid.split('-').collect();
+        if parts.len() == 5 && parts.iter().zip([8, 4, 4, 4, 12]).all(|(p, n)| p.len() == n && hex(p)) {
+            let rev = sh.get("revision").and_then(Value::as_f64).filter(|r| r.fract() == 0.0 && *r >= 1.0 && *r < 1e9).unwrap_or(1.0);
+            m.insert("shared".into(), serde_json::json!({ "uuid": uuid.to_lowercase(), "revision": crate::js::jnum(rev) }));
+        }
+    }
+    if let Some(l) = crate::hardscape::clean_link(o.get("link")) {
+        m.insert("link".into(), l);
+    }
+    if let Some(r) = crate::line_limits::clean_ruled(o.get("ruled")) {
+        m.insert("ruled".into(), r);
+    }
+    if let Some(sf) = o.get("slopeFrom").filter(|v| crate::js::truthy(Some(v))).and_then(crate::featureline_arc::clean_slope_from) {
+        m.insert("slopeFrom".into(), sf);
+    }
+    if let Some(src) = o.get("src").filter(|v| crate::js::truthy(Some(v))).and_then(crate::featureline_arc::clean_src) {
+        m.insert("src".into(), src);
+    }
+    m
+}
+
+/// `cleanFeature(o, units)` as the project file keeps it: the line ([`clean_feature`]) with the keys of
+/// [`clean_feature_extras`]; `None` when the line is not one.
+pub fn clean_feature_value(o: &Value, units: &str) -> Option<Value> {
+    let f = clean_feature(o, units)?;
+    let mut v = f.j();
+    if let Some(m) = v.as_object_mut() {
+        m.extend(clean_feature_extras(o));
+    }
+    Some(v)
+}
+
 fn pt_of(pts: &[P3], i: usize) -> P3 {
     pts.get(i).copied().unwrap_or(P3 { x: f64::NAN, y: f64::NAN, z: f64::NAN })
 }

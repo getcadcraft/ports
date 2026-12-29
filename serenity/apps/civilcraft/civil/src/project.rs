@@ -274,7 +274,13 @@ pub struct Project {
     cache: HashMap<String, (String, Arc<dyn std::any::Any + Send + Sync>)>,
     /// the referenced alignments an edit tried to change and was put back (`refBlocked`), None when the last edit touched none
     ref_blocked: Option<Vec<String>>,
+    /// the kinds of the changes since the host last took them (`touch(kind)` of the JS: `change`, `display`, `undo`, `redo`, `links`,
+    /// ...), oldest first, at most [`MAX_EVENTS`]; read with [`Project::take_events`]
+    events: Vec<String>,
 }
+
+/// How many change events the project keeps for its host.
+pub const MAX_EVENTS: usize = 256;
 
 impl Default for Project {
     fn default() -> Self {
@@ -310,6 +316,7 @@ impl Project {
             version: 0,
             saved: 0,
             cache: HashMap::new(),
+            events: Vec::new(),
             ref_blocked: None,
         }
     }
@@ -362,7 +369,7 @@ impl Project {
                     if let Some(d) = obj_mut(&mut self.state, "display") {
                         d.shift_remove(k);
                     }
-                    self.touch();
+                    self.touch_kind("display");
                 }
                 return;
             }
@@ -374,7 +381,7 @@ impl Project {
         if let Some(d) = obj_mut(&mut self.state, "display") {
             d.insert(k.to_string(), v);
         }
-        self.touch();
+        self.touch_kind("display");
     }
     fn push_undo(&mut self, step: Step) {
         self.undo_stack.push(step);
@@ -523,7 +530,7 @@ impl Project {
             self.gis_features = g;
             self.gis_version = self.gis_version.saturating_add(1);
         }
-        self.touch();
+        self.touch_kind(if undo { "undo" } else { "redo" });
         Some(u.label)
     }
     pub fn undo(&mut self) -> Option<String> {
@@ -533,7 +540,25 @@ impl Project {
         self.step(false)
     }
     pub fn touch(&mut self) {
+        self.touch_kind("change");
+    }
+    /// `touch(kind)`: a new version, and the kind of change queued for the host (the JS tells its listeners).
+    pub fn touch_kind(&mut self, kind: &str) {
         self.version = self.version.saturating_add(1);
+        self.events.push(kind.to_string());
+        if self.events.len() > MAX_EVENTS {
+            self.events.remove(0);
+        }
+    }
+    /// The kinds of change since the last call (what `project.on(f)` would have been called with), oldest first.
+    pub fn take_events(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.events)
+    }
+    /// The last queued change kind, taken back off the queue (a listener that made a change of its own and does not want to hear it).
+    pub fn drop_last_event(&mut self, kind: &str) {
+        if self.events.last().is_some_and(|k| k == kind) {
+            self.events.pop();
+        }
     }
     /// One undo step over the extra TIN surfaces: the state and the Map that was there before, with the tin as it was
     /// (extra-surfaces.js's `step`).
@@ -1012,19 +1037,14 @@ impl Project {
             js_stringify(self.state.get("proposedFrom").unwrap_or(&Value::Null))
         ) + &crate::feature_groups::group_deps(&self.state, self.points_version)
             + &self.merge_deps()
-            + &crate::feature_templates::feature_template_deps(&self.state)
+            + &self.feature_template_deps()
+            + &(if arr(self.state.get("featureGroups")).iter().any(|g| crate::js::truthy(g.get("ix"))) {
+                self.ix_deps()
+            } else {
+                String::new()
+            })
     }
 
-    /// feature-templates.js `featureTemplateRig(ft)`.
-    pub fn feature_template_rig(&mut self, ft: &Value) -> crate::feature_templates::Rig {
-        crate::feature_templates::rig(&self.state, self.units(), ft)
-    }
-    /// feature-templates.js `featureTemplateLines(ft)`: the design lines against the existing ground.
-    pub fn feature_template_lines(&mut self, ft: &Value) -> Vec<Value> {
-        let units = self.units().to_string();
-        let eg = self.eg();
-        crate::feature_templates::feature_template_lines(&self.state, &units, eg.surface.as_ref(), ft)
-    }
     /// materials(): corridor components summed by name / material / kind, then the terrain templates' layers.
     pub fn materials(&mut self) -> Vec<Value> {
         let mut out = Vec::new();
@@ -1233,12 +1253,12 @@ impl Project {
                 specs.push(Spec { id: json!(cid), kind: "corridor", name, item: SpecItem::Corridor(al.clone(), prof.clone(), asm) });
             }
         }
-        let ft_list: Vec<Value> = arr(self.state.get("featureTemplates")).to_vec();
+        let ft_list: Vec<Value> = self.ft_applied();
         for ft in &ft_list {
             if ft.get("on") == Some(&Value::Bool(false)) {
                 continue;
             }
-            let r = crate::feature_templates::rig(&self.state, &units, ft);
+            let r = self.feature_template_rig(ft);
             if !r.ok {
                 specs.push(Spec {
                     id: ft.get("id").cloned().unwrap_or(Value::Null),
@@ -1293,13 +1313,12 @@ impl Project {
             if g.get("on") == Some(&Value::Bool(false)) {
                 continue;
             }
-            let (g2, st2) = crate::feature_templates::group_with_template_lines(&self.state, &units, eg.surface.as_ref(), g);
-            let built = crate::feature_groups::group_built(&st2, &self.points, &units, &g2);
+            let built = self.group_built(g);
             specs.push(Spec {
                 id: g.get("id").cloned().unwrap_or(Value::Null),
                 kind: "group",
                 name: crate::js::string_or_empty(g.get("name")),
-                item: SpecItem::Terrain(crate::feature_groups::group_as_terrain(&g2), Box::new(built)),
+                item: SpecItem::Terrain(crate::feature_groups::group_as_terrain(g), Box::new(built)),
             });
         }
         let tlist: Vec<Value> = arr(self.state.get("terrains")).to_vec();
@@ -1824,8 +1843,15 @@ impl Project {
             if !arr(self.state.get("templates")).is_empty() {
                 o.insert("templates".into(), g("templates"));
             }
-            if !arr(self.state.get("featureTemplates")).is_empty() {
-                o.insert("featureTemplates".into(), g("featureTemplates"));
+            {
+                // 0.15 FX.1088: the drafts go in their own key (older builds ignore it)
+                let (keep, drafts) = crate::apply_draft::split_drafts(arr(self.state.get("featureTemplates")));
+                if !keep.is_empty() {
+                    o.insert("featureTemplates".into(), Value::Array(keep));
+                }
+                if !drafts.is_empty() {
+                    o.insert("featureTemplateDrafts".into(), Value::Array(drafts));
+                }
             }
             if !arr(self.state.get("terrainTemplates")).is_empty() {
                 o.insert("terrainTemplates".into(), g("terrainTemplates"));
@@ -2091,7 +2117,11 @@ impl Project {
         for f in arr(obj.get("features")).iter().take(1000) {
             if let Some(mut c) = featureline::clean_feature(f, units) {
                 c.id = Some(idf(f.get("id"), "f", &mut p));
-                feats.push(c.j());
+                let mut v = c.j();
+                if let Some(m) = v.as_object_mut() {
+                    m.extend(featureline::clean_feature_extras(f)); // shape, link, ruled, src, style ... (0.14 - 0.17)
+                }
+                feats.push(v);
             }
         }
         let mut parcels = Vec::new();
@@ -2180,34 +2210,51 @@ impl Project {
         }
         let mut feature_templates: Vec<Value> = Vec::new();
         {
-            let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-            for x in arr(obj.get("featureTemplates")).iter().take(crate::feature_templates::MAX_FT * 2) {
-                let Some(mut c) = crate::feature_templates::clean_feature_template(Some(x)) else { continue };
-                let id_raw = c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                let mut id = if crate::js::test(re!(r"^ft\d{1,16}$"), &id_raw) { id_raw } else { String::new() };
-                if id.is_empty() || seen.contains(&id) {
-                    if !id.is_empty() {
-                        continue;
-                    }
-                    loop {
-                        id = p.next_id("ft");
-                        if !seen.contains(&id) {
-                            break;
+            // 0.13 FX.779 (untrusted); 0.15 FX.1088: with its pending changes (`pend`) and the drafts
+            let clean_ft = |x: &Value| -> Option<Value> {
+                let mut c = crate::feature_templates_17::clean_feature_template_17(Some(x), false)?;
+                if let Some(pend) = x.get("pend").filter(|v| crate::js::truthy(Some(v))) {
+                    let mut q = pend.as_object().cloned().unwrap_or_default();
+                    q.insert("line".into(), c.get("line").cloned().unwrap_or(Value::Null));
+                    if let Some(mut qv) = crate::feature_templates_17::clean_feature_template_17(Some(&Value::Object(q)), true) {
+                        if let Some(o) = qv.as_object_mut() {
+                            o.shift_remove("id");
                         }
+                        c["pend"] = qv;
                     }
                 }
-                if seen.contains(&id) {
+                Some(c)
+            };
+            let mut all: Vec<Value> =
+                arr(obj.get("featureTemplates")).iter().take(crate::feature_templates_17::MAX_FT).filter_map(clean_ft).collect();
+            all.extend(arr(obj.get("featureTemplateDrafts")).iter().take(50).filter_map(|q| {
+                let mut c = crate::feature_templates_17::clean_feature_template_17(Some(q), true)?;
+                c["draft"] = Value::Bool(true);
+                Some(c)
+            }));
+            let mut keep: Vec<Value> = Vec::new();
+            for x in all {
+                let id = x.get("id").and_then(Value::as_str).map(str::to_string);
+                if id.as_ref().is_some_and(|i| keep.iter().any(|y| y.get("id").and_then(Value::as_str) == Some(i.as_str()))) {
                     continue;
                 }
-                seen.insert(id.clone());
-                if let Some(o) = c.as_object_mut() {
-                    o.insert("id".into(), Value::String(id));
-                }
-                feature_templates.push(c);
-                if feature_templates.len() >= crate::feature_templates::MAX_FT {
-                    break;
-                }
+                keep.push(x);
             }
+            let mut taken: Vec<String> = keep.iter().filter_map(|x| x.get("id").and_then(Value::as_str).map(str::to_string)).collect();
+            for x in keep.iter_mut() {
+                if x.get("id").is_some_and(|i| !i.is_null()) {
+                    continue;
+                }
+                let id = loop {
+                    let n = p.next_id("ft");
+                    if !taken.contains(&n) {
+                        break n;
+                    }
+                };
+                taken.push(id.clone());
+                x["id"] = Value::String(id);
+            }
+            feature_templates = keep;
         }
         let mut terrain_templates: Vec<Value> = Vec::new();
         {

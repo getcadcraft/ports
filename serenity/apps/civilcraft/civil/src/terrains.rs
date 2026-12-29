@@ -898,9 +898,52 @@ impl crate::project::Project {
     /// `groupBuilt(g)`: a group's own surface and figures, with the lines of its template members (feature-templates.js).
     pub fn group_built(&mut self, g: &Value) -> TerrainBuild {
         let units = self.units().to_string();
-        let eg = self.eg();
-        let (g2, st2) = crate::feature_templates::group_with_template_lines(&self.state, &units, eg.surface.as_ref(), g);
-        crate::feature_groups::group_built(&st2, &self.points, &units, &g2)
+        let mut tn = crate::feature_groups::group_as_terrain(g);
+        let members = crate::feature_groups::members_of(g);
+        // 0.13 FX.779: a feature template in the group adds the design lines it makes (flow line, top of curb, daylight line ...) as
+        // breaklines of the group's surface
+        let mut extra: Vec<Value> = Vec::new();
+        let applied = self.ft_applied();
+        for id in arr(members.get("templates")).iter().filter_map(Value::as_str) {
+            let Some(ft) = applied.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned() else { continue };
+            for (k, b) in self.feature_template_lines(&ft).iter().enumerate() {
+                let fid = format!("f{}", 900_000_000 + extra.len());
+                extra.push(json!({ "id": fid, "name": b.get("name"), "pts": b.get("pts"), "closed": false, "use": "off", "__ft": format!("{id}:{k}") }));
+            }
+        }
+        let mut feats: Vec<Value> = arr(tn.get("features")).to_vec();
+        feats.extend(extra.iter().map(|x| x["id"].clone()));
+        let n_lines = arr(members.get("lines")).len();
+        let no_points = arr(tn.get("points")).is_empty();
+        let pts: Vec<crate::points::Pt> = if no_points { Vec::new() } else { self.points.clone() };
+        let mut all: Vec<Value> = arr(self.state.get("features")).to_vec();
+        all.extend(extra);
+        let ix = crate::js::truthy(g.get("ix")) || crate::js::truthy(g.get("ixg"));
+        if ix {
+            // s-3311: an intersection grading's edge is traced from its own lines, holes are islands; its offset alignments and curve
+            // returns are breaklines
+            let x = self.ix_parts(g);
+            let mut lines: Vec<Value> = x.lines.iter().map(|l| json!(l)).collect();
+            lines.extend(feats.iter().skip(n_lines).cloned());
+            feats = lines;
+            if let Some(e) = &x.edge {
+                tn["boundary"] = json!(e);
+            }
+            tn["features"] = Value::Array(feats);
+            all.extend(x.extra.iter().cloned());
+            let mut b = build_terrain(&tn, &all, &pts, &units);
+            if !x.problems.is_empty() {
+                b.surface = None;
+                b.stats = None;
+                b.problems = x.problems.clone();
+            }
+            let mut notes = x.notes.clone();
+            notes.extend(b.notes.iter().cloned());
+            b.notes = notes;
+            return b;
+        }
+        tn["features"] = Value::Array(feats);
+        build_terrain(&tn, &all, &pts, &units)
     }
     /// `groupOutline(id)`: a group's outline in plan, or None.
     pub fn group_outline(&self, id: &str) -> Option<Vec<Value>> {

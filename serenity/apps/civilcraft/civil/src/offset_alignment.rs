@@ -162,6 +162,22 @@ pub fn clean_offset_alignment(o: Option<&Value>) -> Option<Value> {
     if o.get("on").and_then(Value::as_bool) == Some(false) {
         out.insert("on".into(), json!(false));
     }
+    // 0.17 (s-3311): its limits and its table kept by a rule, its own stationing drawn, the interval of its breaklines, its style
+    if let Some(lim) = crate::line_limits::clean_limits(o.get("lim")) {
+        out.insert("lim".into(), lim);
+    }
+    if let Some(tie) = crate::line_limits::clean_tie(o.get("tie")) {
+        out.insert("tie".into(), tie);
+    }
+    if o.get("stn") == Some(&Value::Bool(true)) {
+        out.insert("stn".into(), json!(true));
+    }
+    if let Some(sk) = o.get("stroke").and_then(Value::as_f64).filter(|v| v.is_finite() && *v >= 0.05 && *v <= 1e5) {
+        out.insert("stroke".into(), json!(sk));
+    }
+    if let Value::Object(sk) = crate::element_styles::style_keys(Some(&Value::Object(o.clone()))) {
+        out.extend(sk);
+    }
     Some(Value::Object(out))
 }
 
@@ -217,6 +233,10 @@ pub struct OffsetAlignment {
     rec_start: Option<f64>,
 }
 impl OffsetAlignment {
+    /// The stations (parent stations) of the offset line's own elevations (`oa.zs`).
+    pub fn zs_stations(&self) -> Vec<f64> {
+        self.zs.iter().map(|q| q.sta).collect()
+    }
     pub fn ok(&self) -> bool {
         self.errors.is_empty() && !self.pieces.is_empty()
     }

@@ -1,9 +1,10 @@
-//! feature-templates.js + templates.js against the frozen 0.14.0 tests: a curb / ditch / wall template swept along a
+//! feature-templates.js + templates.js against the frozen 0.14.0 tests (FP21.2706: now through the 0.17 module `feature_templates_17`,
+//! which replaced the 0.16 one; every expectation below still holds): a curb / ditch / wall template swept along a
 //! feature line (the curb example's elevations, one side only, follows the line, the arc length, the problems, the file,
 //! the group's own surface, the component volumes) and where its sections fall (grid, the line's stroke, corners, arcs,
 //! the cap).
 
-use cc_civil::feature_templates as ft;
+use cc_civil::feature_templates_17 as ft;
 use cc_civil::js::J;
 use cc_civil::project::{Project, js_stringify};
 use cc_civil::templates as tp;
@@ -236,16 +237,17 @@ fn a_curb_along_a_feature_line() {
     assert_eq!(js_stringify(&pick(&q.state)), js_stringify(&pick(&p.state)), "feature templates survive Save and reopen");
     let old = site();
     assert!(old.to_json().get("featureTemplates").is_none(), "an older project writes no new key");
-    let c = ft::clean_feature_template(Some(
-        &json!({ "id": "ft<9", "name": "x\u{1}y", "line": "f1", "tpl": "tp3", "side": "up", "cut": -3, "fill": "x", "from": 5 }),
-    ))
+    let c = ft::clean_feature_template_17(
+        Some(&json!({ "id": "ft<9", "name": "x\u{1}y", "line": "f1", "tpl": "tp3", "side": "up", "cut": -3, "fill": "x", "from": 5 })),
+        false,
+    )
     .expect("clean");
     assert!(
         c["id"].is_null() && c["side"] == json!("both") && c.get("cut").is_none() && c.get("fill").is_none() && c["from"] == json!(5.0),
         "untrusted data is cleaned: {c}"
     );
-    assert!(ft::clean_feature_template(Some(&json!({ "line": "<b>", "tpl": "tp3" }))).is_none());
-    assert!(ft::clean_feature_template(Some(&json!(5))).is_none());
+    assert!(ft::clean_feature_template_17(Some(&json!({ "line": "<b>", "tpl": "tp3" })), false).is_none());
+    assert!(ft::clean_feature_template_17(Some(&json!(5)), false).is_none());
 }
 
 #[test]

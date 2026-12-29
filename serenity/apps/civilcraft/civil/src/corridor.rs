@@ -411,7 +411,8 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
         }
     }
     if !a.extra_stations.is_empty() {
-        let tol = 0.01;
+        // 0.13.2 #2598 (0.17: the project's unit decides): a station of the grid closer than `tol` to a named one is that one
+        let tol = if a.units == "m" { 0.003 } else { 0.01 };
         let mut extras: Vec<f64> = Vec::new();
         for &es in &a.extra_stations {
             if es.is_finite() && es > from + tol && es < to - tol {

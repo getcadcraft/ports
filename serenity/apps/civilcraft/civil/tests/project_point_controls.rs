@@ -136,45 +136,9 @@ fn the_super_elevation_table_wins_the_elevation() {
     near(zr, 100.0 - 0.02 * 12.0, 1e-6, "the right side has no control");
 }
 
-#[test]
-fn a_feature_line_template_control() {
-    let mut p = Project::new();
-    let mut pts: Vec<Pt> = Vec::new();
-    let mut n = 1;
-    for x in (0..=200).step_by(10) {
-        for y in (0..=160).step_by(10) {
-            pts.push(Pt { n: n.to_string(), x: f64::from(x), y: f64::from(y), z: Some(100.0), d: "G".into(), blk: None });
-            n += 1;
-        }
-    }
-    p.set_points(pts, "ground");
-    let tp1 = template_record("tp1", "lanes");
-    p.change("ft", &mut |s| {
-        s["templates"] = json!([tp1.clone()]);
-        s["features"] = json!([{ "id": "f1", "name": "Island", "pts": [{ "x": 20, "y": 80, "z": 101 }, { "x": 100, "y": 80, "z": 101 }], "closed": false, "use": "off" }]);
-        s["featureTemplates"] = json!([{ "id": "ft1", "name": "Lanes of Island", "line": "f1", "tpl": "tp1", "side": "both", "on": true,
-            "ctl": { "EOP": { "a": { "hz": true, "ho": -10 } } } }]);
-    });
-    let g = p.graded();
-    let it = g.items.iter().find(|k| k.kind == "ftemplate" && k.id == json!("ft1")).expect("the graded feature template");
-    let sec = it.info["sections"].as_array().expect("sections").iter().find(|s| s["sta"].as_f64() == Some(40.0)).expect("a section at 40");
-    let eop_l = sec["L"].as_array().unwrap().iter().find(|q| q["code"] == json!("EOP")).unwrap();
-    near(eop_l["y"].as_f64().unwrap(), 90.0, 1e-6, "the left EOP is 10 left of the feature line (y 80)");
-    let row = {
-        let rows = it.info["controls"].as_array().expect("controls rows");
-        rows.iter().find(|r| r["side"] == json!("L") && r["code"] == json!("EOP") && r["type"] == json!("a")).cloned().expect("the L row")
-    };
-    assert_eq!(row["hz"], json!(true));
-    assert_eq!(row["nfb"], json!(0), "the control followed on the left");
-    let rrow = it.info["controls"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["side"] == json!("R") && r["code"] == json!("EOP"))
-        .cloned()
-        .expect("the R row");
-    assert!(rrow["nfb"].as_u64().unwrap() >= 1, "the right side asked 10 left by a right-side template crosses the line: a fallback");
-}
+// FP21.2706: `a_feature_line_template_control` is gone. It pinned the 0.13 form of a feature template's control (`ctl` as an object by
+// code, handed to the template's use). 0.17 replaced it with `ctl` as station ranges (`{ code, from, to, off | src }`, feature-templates.js
+// `cleanRanges`); those are checked against the 0.17 JavaScript in `tests/feature_templates_17_project.rs` (ft6, ft15, ft16).
 
 #[test]
 fn a_script_corridor_patch_control() {
