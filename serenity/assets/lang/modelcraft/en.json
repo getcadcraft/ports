@@ -11603,5 +11603,14 @@
   "nas.err.no_grid": "No nodes (GRID cards) were found in the file.",
   "nas.err.no_elements": "No elements this app reads were found in the file.",
   "nas.err.not_finite": "A coordinate is not a number.",
-  "nas.err.element": "An element with {n} nodes cannot be written."
+  "nas.err.element": "An element with {n} nodes cannot be written.",
+  "sh.stud.made": {
+    "=1": "Made again as {across} × {along} studs, 1 plate.",
+    "other": "Made again as {across} × {along} studs, {n} plates."
+  },
+  "sh.stud.made-pieces": "{across} × {along} studs",
+  "sh.stud.plain": "This turns or shears the brick, so it is now a plain mesh and no longer resizes in studs.",
+  "sh.stud.group": "Bricks made again in whole studs and plates: {n}.",
+  "sh.stud.copies": "Bricks stretched with their component ({n}), because its copies are not all scaled alike.",
+  "sh.stud.worked": "Bricks stretched with their group ({n}), because the group is calculated from settings."
 }

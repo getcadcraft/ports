@@ -28,9 +28,18 @@ fn canon(v: &Value) -> String {
         }
         Value::Number(n) => format!("n:{}", norm_num(n.as_f64().unwrap_or(f64::NAN))),
         Value::String(s) => format!("s:{s}"),
-        Value::Array(a) => format!("[{}]", a.iter().map(canon).collect::<Vec<_>>().join(",")),
+        Value::Array(a) => format!(
+            "[{}]",
+            // (the output node's 0.17 `stretch_*` parameter definitions are left out too)
+            a.iter()
+                .filter(|x| !x.get("id").and_then(Value::as_str).is_some_and(|i| i.starts_with("stretch_")))
+                .map(canon)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
         Value::Object(o) => {
-            let mut keys: Vec<&String> = o.keys().collect();
+            // the output node's 0.17 `stretch_*` parameters (MW.1585) are not in this older oracle: tests/shading_stretch_oracle.rs holds them
+            let mut keys: Vec<&String> = o.keys().filter(|k| !k.starts_with("stretch_")).collect();
             keys.sort();
             format!("{{{}}}", keys.iter().map(|k| format!("{k}={}", canon(&o[*k]))).collect::<Vec<_>>().join(","))
         }

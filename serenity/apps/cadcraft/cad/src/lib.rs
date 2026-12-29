@@ -42,6 +42,7 @@ pub mod entity;
 pub mod expr;
 pub mod filekeys;
 pub mod floors;
+pub mod frame_panel;
 pub mod guides;
 pub mod highlight;
 pub mod hosted_client;

@@ -1,7 +1,6 @@
 //! laser/laser-model.js — the Laser program's settings kept in a part or an assembly file (0.7 SU.772; DOM-free).
-//! Ported so far: `FORMAT`, `VERSION`, `MODES`, `ORDER`, `MAX_MORE`, `MORE_MODES`, `KERF_SIDES`, `TAB_LENGTH`, `LEADS`,
-//! `DIRS`, `DITHER_NAMES`, `DEFAULTS`, `newLayer`, `defaultMachine` and `cleanJob` (with `cleanOp`). The rest of
-//! laser-model.js (`jobFor`, `rotaryScale`, `layerOps`, …) is still open.
+//! Ported: every export of the module (`FORMAT` … `cleanJob`, `jobFor`, `sValue`, `rotaryScale`, `rotaryCircumference`, `layerOps`,
+//! `setLayerOps`, `burnOrder`, `moveInOrder`, `settingsOf`, `pasteSettings`, `sentState`, `turnAllOff`, `putBack`, `onlyThis`).
 
 use crate::js;
 use crate::jv;
@@ -436,6 +435,14 @@ pub fn clean_job(obj: Option<&Value>) -> Value {
             }
         }
         let mode = op.get("mode").and_then(Value::as_str).unwrap_or("off").to_string();
+        // 0.17 MW.1341: a layer that is off may carry `kept` (its operation as a whole, never off)
+        if mode == "off"
+            && let Some(kept) = l
+                .get("kept")
+                .filter(|k| k.is_object() && in_list(k.get("mode"), &MODES) && k.get("mode").and_then(Value::as_str) != Some("off"))
+        {
+            jv::set(&mut layer, "kept", clean_op(kept, &MODES));
+        }
         if mode != "off"
             && mode != "image"
             && let Some(more_raw) = l.get("more").and_then(Value::as_array)
@@ -529,6 +536,15 @@ pub fn clean_job(obj: Option<&Value>) -> Value {
         }
         if !order.is_empty() {
             jv::set(&mut out, "order", Value::Array(order));
+        }
+    }
+    // 0.17 MW.1796: the last kerf test grid cut, written only when there is one
+    if let Some(kg) = pv(o, "kerfGrid").filter(|v| v.is_object() || v.is_array()) {
+        let nominal = fin(pv(Some(kg), "nominal"), 0.1, 50.0, 0.0);
+        let step = fin(pv(Some(kg), "step"), 0.001, 5.0, 0.0);
+        let count = js::round(fin(pv(Some(kg), "count"), 1.0, 20.0, 0.0));
+        if nominal >= 0.1 && step >= 0.001 && count >= 1.0 {
+            jv::set(&mut out, "kerfGrid", jv::obj(vec![("nominal", jv::num(nominal)), ("step", jv::num(step)), ("count", jv::num(count))]));
         }
     }
     let q = pv(o, "place").filter(|v| jv::truthy(Some(v)) && (v.is_object() || v.is_array()));
@@ -1008,6 +1024,22 @@ pub fn turn_all_off(job: &mut Value) -> Value {
     Value::Object(mem)
 }
 
+/// 0.17 MW.1341: a layer that was off comes back as the operation it kept (`{ name, ...kept }`), else as a new cut layer.
+fn kept_or_cut(l: &Value, name: &Value) -> Value {
+    match l.get("kept").filter(|k| jv::truthy(Some(k))) {
+        Some(k) => {
+            let mut out = jv::obj(vec![("name", name.clone())]);
+            if let Some(o) = k.as_object() {
+                for (key, v) in o {
+                    jv::set(&mut out, key, v.clone());
+                }
+            }
+            out
+        }
+        None => new_layer(name, "cut"),
+    }
+}
+
 /// `putBack(job, memory, keepOff)`: put the remembered layers back; returns how many were turned on.
 pub fn put_back(job: &mut Value, memory: Option<&Value>, keep_off: bool) -> f64 {
     let mem: Option<&Value> = memory.filter(|m| jv::truthy(Some(m)) && (m.is_object() || m.is_array()));
@@ -1033,7 +1065,7 @@ pub fn put_back(job: &mut Value, memory: Option<&Value>, keep_off: bool) -> f64 
             }
         } else if !keep_off {
             n += 1.0;
-            new_layers.push(new_layer(&name, "cut"));
+            new_layers.push(kept_or_cut(&l, &name));
             continue;
         }
         new_layers.push(l);
@@ -1066,7 +1098,7 @@ pub fn only_this(job: &mut Value, name: &Value, memory: Option<&Value>) -> Value
             } else if let Some(v) = mem.get(&js::str_of(Some(name))).filter(|v| jv::truthy(Some(v))) {
                 new_layers.push(v.clone());
             } else {
-                new_layers.push(new_layer(name, "cut"));
+                new_layers.push(kept_or_cut(&l, name));
             }
         } else if matches!(l.get("mode"), Some(Value::String(m)) if m == "off") {
             new_layers.push(l);
