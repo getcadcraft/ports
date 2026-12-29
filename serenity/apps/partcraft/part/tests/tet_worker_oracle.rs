@@ -45,7 +45,8 @@ fn plot(pm: &tw::TetPlot) -> Value {
         "triFace": summ(&pm.tri_face.iter().map(|&x| f64::from(x)).collect::<Vec<_>>()), "lines": su(&pm.lines)})
 }
 fn static_vertex(v: &tw::StaticVertex) -> Value {
-    let mut o = json!({"vm": s32(&v.vm), "disp": s32(&v.disp), "u": s32(&v.u), "s1": s32(&v.s1), "s3": s32(&v.s3), "strain": s32(&v.strain)});
+    let mut o =
+        json!({"vm": s32(&v.vm), "disp": s32(&v.disp), "u": s32(&v.u), "s1": s32(&v.s1), "s3": s32(&v.s3), "strain": s32(&v.strain)});
     if let Some(d) = &v.dt {
         o["dT"] = s32(d);
     }
@@ -85,8 +86,11 @@ fn tet_solve(job: &Value) -> Result<Value, String> {
             let (r, meshes) = te::solve_tet_thermal(job, None, None)?;
             let pm = tw::tet_plot_mesh(&meshes.model)?;
             let v = tw::thermal_vertex(&pm, &r.heat.res.t, &r.heat.flux.node);
-            let frames: Vec<Value> = if r.transient { r.heat.res.frames.iter().map(|f| s32(&tw::at(&pm, f, 1))).collect() } else { Vec::new() };
-            Ok(json!({"kind": "thermal", "mesher": "tet", "vertex": {"T": s32(&v.t), "q": s32(&v.q), "qv": s32(&v.qv)}, "frames": frames, "plotMesh": plot(&pm)}))
+            let frames: Vec<Value> =
+                if r.transient { r.heat.res.frames.iter().map(|f| s32(&tw::at(&pm, f, 1))).collect() } else { Vec::new() };
+            Ok(
+                json!({"kind": "thermal", "mesher": "tet", "vertex": {"T": s32(&v.t), "q": s32(&v.q), "qv": s32(&v.qv)}, "frames": frames, "plotMesh": plot(&pm)}),
+            )
         }
         "buckling" => {
             let meshes = tf::mesh_job(job, None)?;
@@ -190,4 +194,3 @@ fn box_parts(a: f64, b: f64, c: f64) -> (Value, Value) {
         {"type": "plane", "n": [1, 0, 0], "o": [a, 0, 0], "area": b * c}, {"type": "plane", "n": [-1, 0, 0], "o": [0, 0, 0], "area": b * c}]);
     (json!({"positions": v.iter().flatten().collect::<Vec<_>>(), "indices": idx, "triFace": tfc, "edgeSegs": segs}), faces)
 }
-

@@ -1875,7 +1875,7 @@ pub fn mesh_job(job: &Value, mut on_progress: Progress) -> FR<TetMeshes> {
     let mt = jv::as_num(job.get("maxTets")).filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(300000.0);
     o.max_tets = mt as usize;
     let tm = tet_mesh(&mesh, &faces, &o)?;
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress {
         p(0.3, "Meshing");
     }
     let t10 = to_t10(&tm, &mesh, &faces, &bvh);

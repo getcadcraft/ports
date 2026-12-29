@@ -10,8 +10,8 @@ use crate::i18n::{F, t};
 use crate::sim_materials::{SimMaterial, read_material, tonnes_per_mm3};
 use crate::tet_elements::tet_mesh_adapter;
 use crate::tet_fea::{
-    BcOpts, PcgOpts, PostOpts, PostThermal, System, TetBc, TetGroup, TetMeshes, TetPost, TetSummary, assemble, mesh_job, mesh_summary, system,
-    tet_boundary_conditions, tet_pcg, tet_postprocess, tet_rigid_check,
+    BcOpts, PcgOpts, PostOpts, PostThermal, System, TetBc, TetGroup, TetMeshes, TetPost, TetSummary, assemble, mesh_job, mesh_summary,
+    system, tet_boundary_conditions, tet_pcg, tet_postprocess, tet_rigid_check,
 };
 use crate::thermal::{self as th, Mesh};
 use crate::thermal_history::History;
@@ -46,13 +46,17 @@ pub fn tet_setup(job: &Value, meshes: &TetMeshes, mut on_progress: Progress) -> 
     };
     let exact = exact_area_of(job);
     let bcs = bcs_of(job.get("bcs"));
-    let bc = tet_boundary_conditions(model, &bcs, &BcOpts { density: rho, exact_area: exact.as_deref(), node_vol_n: Some(&asm.node_vol_n), faces: Some(&meshes.faces) })?;
+    let bc = tet_boundary_conditions(
+        model,
+        &bcs,
+        &BcOpts { density: rho, exact_area: exact.as_deref(), node_vol_n: Some(&asm.node_vol_n), faces: Some(&meshes.faces) },
+    )?;
     if let Some(free) = tet_rigid_check(model, &bc.cons) {
         return Err(t("study.thermal.not_held", &[("motions", F::S(free.join(", ")))]));
     }
     let mesh = tet_mesh_adapter(model);
     let summary = mesh_summary(&meshes.tm, &meshes.t10, model, rho);
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress {
         p(0.4, "Preconditioner");
     }
     let sys = system(model, &asm.k, &bc.cons, None)?;
@@ -140,7 +144,11 @@ pub fn solve_thermo_history_tet(
         if !sol.converged {
             return Err(t(
                 "study.thermal.history.not_converged",
-                &[("time", F::S(js::to_precision(times[i], 4))), ("residual", F::S(th::to_exponential1(sol.residual))), ("n", F::N(sol.iterations as f64))],
+                &[
+                    ("time", F::S(js::to_precision(times[i], 4))),
+                    ("residual", F::S(th::to_exponential1(sol.residual))),
+                    ("n", F::N(sol.iterations as f64)),
+                ],
             ));
         }
         iterations += sol.iterations;
@@ -153,7 +161,13 @@ pub fn solve_thermo_history_tet(
             &sol.u,
             &f,
             &s.bc.cons,
-            &PostOpts { e: s.mat.e, nu: s.mat.nu, yield_stress: s.mat.yield_, groups: Some(&s.bc.constraints), thermal: Some(PostThermal { alpha, dt: &dtc }) },
+            &PostOpts {
+                e: s.mat.e,
+                nu: s.mat.nu,
+                yield_stress: s.mat.yield_,
+                groups: Some(&s.bc.constraints),
+                thermal: Some(PostThermal { alpha, dt: &dtc }),
+            },
         );
         hist.max_vm.push(res.max_vm.value);
         hist.max_vm_at.push(res.max_vm.at);

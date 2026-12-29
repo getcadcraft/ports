@@ -149,12 +149,20 @@ pub fn read_ply(bytes: &[u8]) -> Result<MeshData, MeshError> {
         if w0 == "format" {
             format = at(1).map(str::to_string);
         } else if w0 == "element" {
-            elements.push(Elem { name: at(1).unwrap_or("undefined").to_string(), count: at(2).map_or(f64::NAN, js::str_num), props: Vec::new() });
+            elements.push(Elem {
+                name: at(1).unwrap_or("undefined").to_string(),
+                count: at(2).map_or(f64::NAN, js::str_num),
+                props: Vec::new(),
+            });
         } else if w0 == "property"
             && let Some(e) = elements.last_mut()
         {
             if at(1) == Some("list") {
-                e.props.push(Prop { list: Some(at(2).and_then(Ty::of)), ty: at(3).and_then(Ty::of), name: at(4).unwrap_or("undefined").to_string() });
+                e.props.push(Prop {
+                    list: Some(at(2).and_then(Ty::of)),
+                    ty: at(3).and_then(Ty::of),
+                    name: at(4).unwrap_or("undefined").to_string(),
+                });
             } else {
                 e.props.push(Prop { list: None, ty: at(1).and_then(Ty::of), name: at(2).unwrap_or("undefined").to_string() });
             }
@@ -165,7 +173,12 @@ pub fn read_ply(bytes: &[u8]) -> Result<MeshData, MeshError> {
         return Err(bad());
     }
     for e in &elements {
-        if !js::is_integer(e.count) || e.count < 0.0 || e.count > bytes.len() as f64 || e.props.is_empty() || e.props.iter().any(|p| p.ty.is_none() || matches!(p.list, Some(None))) {
+        if !js::is_integer(e.count)
+            || e.count < 0.0
+            || e.count > bytes.len() as f64
+            || e.props.is_empty()
+            || e.props.iter().any(|p| p.ty.is_none() || matches!(p.list, Some(None)))
+        {
             return Err(bad());
         }
     }
@@ -264,8 +277,22 @@ fn hex_tail(s: &str, n: usize) -> Option<&str> {
 }
 /// JS whitespace (a full Unicode `\s`).
 fn js_ws_u(c: char) -> bool {
-    matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
-        || ('\u{2000}'..='\u{200a}').contains(&c)
+    matches!(
+        c,
+        '\t' | '\n'
+            | '\u{b}'
+            | '\u{c}'
+            | '\r'
+            | ' '
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+            | '\u{feff}'
+    ) || ('\u{2000}'..='\u{200a}').contains(&c)
 }
 /// `colour3mf(s)`: '#RRGGBB' or '#RRGGBBAA' (the alpha is dropped) → '#rrggbb', else None.
 pub fn colour_3mf(s: Option<&str>) -> Option<String> {
@@ -354,7 +381,10 @@ pub fn resources_3mf(xml: &str) -> Resources {
         i = end;
         let tail = &xml[ts..te];
         if name == "base" || name == "color" {
-            if !close && let Some((on, ri)) = open && on == (if name == "base" { "basematerials" } else { "colorgroup" }) {
+            if !close
+                && let Some((on, ri)) = open
+                && on == (if name == "base" { "basematerials" } else { "colorgroup" })
+            {
                 let a = crate::mesh_import::attrs(tail);
                 let text = crate::mesh_import::attr(&a, if name == "base" { "displaycolor" } else { "color" });
                 store[ri].list.push(colour_3mf(text));
@@ -407,7 +437,9 @@ pub fn prop_alpha(res: &Resources, pid: Option<&str>, ix: Option<&str>) -> f64 {
     let r = pid.and_then(|p| res.get(p));
     let ix = ix.unwrap_or("");
     match r {
-        Some(r) if r.kind == ResKind::Colour && all_digits(ix) && js::str_num(ix) < r.alpha.len() as f64 => r.alpha[js::str_num(ix) as usize],
+        Some(r) if r.kind == ResKind::Colour && all_digits(ix) && js::str_num(ix) < r.alpha.len() as f64 => {
+            r.alpha[js::str_num(ix) as usize]
+        }
         _ => 1.0,
     }
 }
@@ -597,7 +629,12 @@ pub fn mesh_see_through(see: &[SeeObj], indices: &[u32], from: Option<&[i32]>, m
         }
         for t in 0..nt {
             if of[t] < 0 {
-                of[t] = at.get(&indices[t * 3]).or_else(|| at.get(&indices[t * 3 + 1])).or_else(|| at.get(&indices[t * 3 + 2])).copied().unwrap_or(0);
+                of[t] = at
+                    .get(&indices[t * 3])
+                    .or_else(|| at.get(&indices[t * 3 + 1]))
+                    .or_else(|| at.get(&indices[t * 3 + 2]))
+                    .copied()
+                    .unwrap_or(0);
             }
         }
     }

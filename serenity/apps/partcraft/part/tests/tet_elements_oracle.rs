@@ -130,7 +130,10 @@ fn static_out(r: &te::TetThermoStatic) -> Value {
         o.insert("vmElem".into(), s32(&p.vm_elem));
         o.insert("err".into(), s32(&p.err));
         o.insert("reaction".into(), arr(&p.reaction));
-        o.insert("groupReactions".into(), p.group_reactions.as_ref().map_or(Value::Null, |g| Value::Array(g.iter().map(|r| arr(r)).collect())));
+        o.insert(
+            "groupReactions".into(),
+            p.group_reactions.as_ref().map_or(Value::Null, |g| Value::Array(g.iter().map(|r| arr(r)).collect())),
+        );
         o.insert("compliance".into(), nj(p.compliance));
         o.insert("errorPct".into(), nj(p.error_pct));
         o.insert("maxVm".into(), maxat(&p.max_vm, true, false));
@@ -242,8 +245,10 @@ fn adapter_case(job: &Value) -> Result<Value, String> {
     let on2: Vec<f64> = a.facets_on(&[0.0, 5.0]).iter().map(|&v| v as f64).collect();
     let none = a.facets_on(&[99.0]);
     let act: Vec<f64> = a.active.iter().map(|&v| f64::from(v)).collect();
-    Ok(json!({"type": a.element.type_name(), "nn": a.nn, "ne": a.ne, "npe": a.npe, "volume": nj(a.volume), "area": summ(&a.facets.area), "nodes": summ(&usz(&a.facets.nodes)),
-        "npf": a.facets.npf, "on": on, "on2": summ(&on2), "onNone": none, "active": summ(&act), "x": arr(&x), "xyz": summ(&a.xyz)}))
+    Ok(
+        json!({"type": a.element.type_name(), "nn": a.nn, "ne": a.ne, "npe": a.npe, "volume": nj(a.volume), "area": summ(&a.facets.area), "nodes": summ(&usz(&a.facets.nodes)),
+        "npf": a.facets.npf, "on": on, "on2": summ(&on2), "onNone": none, "active": summ(&act), "x": arr(&x), "xyz": summ(&a.xyz)}),
+    )
 }
 
 #[test]

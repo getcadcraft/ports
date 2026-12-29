@@ -937,7 +937,18 @@ pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
         return Err(MeshError::key("mesh.err.3mf_no_items"));
     }
     let scale = unit_mm(top.unit);
-    let mut st = PlaceState { pos: Vec::new(), idx: Vec::new(), objects: 0, skipped: 0, across: 0, see: Vec::new(), floored: 0, faced: 0, tcol: Vec::new(), lost: [0; 3] };
+    let mut st = PlaceState {
+        pos: Vec::new(),
+        idx: Vec::new(),
+        objects: 0,
+        skipped: 0,
+        across: 0,
+        see: Vec::new(),
+        floored: 0,
+        faced: 0,
+        tcol: Vec::new(),
+        lost: [0; 3],
+    };
     for it in &top.build {
         let ipath = it.path.clone().unwrap_or_else(|| root.clone());
         place3(&mut ctx, &root, scale, &ipath, it.id.clone(), it.m.unwrap_or(IDENT_3MF), 0, &mut st)?;
@@ -956,7 +967,10 @@ pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
         if pk.painted > 0 {
             notes.push(Note { key: "mesh.note.3mf_colours", vars: vec![("n", pk.p.len() as f64), ("tris", pk.painted as f64)] });
             if pk.dropped > 0 {
-                notes.push(Note { key: "mesh.note.3mf_many_colours", vars: vec![("n", pk.dropped as f64), ("max", (MAX_3MF_COLORS - 1) as f64)] });
+                notes.push(Note {
+                    key: "mesh.note.3mf_many_colours",
+                    vars: vec![("n", pk.dropped as f64), ("max", (MAX_3MF_COLORS - 1) as f64)],
+                });
             }
             if st.across > 0 {
                 notes.push(Note { key: "mesh.note.3mf_across", vars: vec![("n", st.across as f64)] });
@@ -969,19 +983,31 @@ pub fn read_3mf(bytes: &[u8]) -> Result<MeshData, MeshError> {
         notes.push(Note { key: "mesh.note.3mf_see", vars: vec![("n", see_n as f64)] });
     }
     if st.floored > 0 {
-        notes.push(Note { key: "mesh.note.3mf_see_floor", vars: vec![("n", st.floored as f64), ("min", crate::js::round(ALPHA_MIN_3MF * 100.0))] });
+        notes.push(Note {
+            key: "mesh.note.3mf_see_floor",
+            vars: vec![("n", st.floored as f64), ("min", crate::js::round(ALPHA_MIN_3MF * 100.0))],
+        });
     }
     if st.faced > 0 {
         notes.push(Note { key: "mesh.note.3mf_see_faces", vars: vec![("n", st.faced as f64)] });
     }
     if st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::TEX_PROP - 1) as usize] > 0 {
-        notes.push(Note { key: "mesh.note.3mf_textures", vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::TEX_PROP - 1) as usize] as f64)] });
+        notes.push(Note {
+            key: "mesh.note.3mf_textures",
+            vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::TEX_PROP - 1) as usize] as f64)],
+        });
     }
     if st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::MIX_PROP - 1) as usize] > 0 {
-        notes.push(Note { key: "mesh.note.3mf_mixed", vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::MIX_PROP - 1) as usize] as f64)] });
+        notes.push(Note {
+            key: "mesh.note.3mf_mixed",
+            vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::MIX_PROP - 1) as usize] as f64)],
+        });
     }
     if st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::BAD_PROP - 1) as usize] > 0 {
-        notes.push(Note { key: "mesh.note.3mf_bad_colour", vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::BAD_PROP - 1) as usize] as f64)] });
+        notes.push(Note {
+            key: "mesh.note.3mf_bad_colour",
+            vars: vec![("n", st.lost[(crate::mesh_colour::NO_PROP - crate::mesh_colour::BAD_PROP - 1) as usize] as f64)],
+        });
     }
     let see = (see_n > 0).then_some(st.see);
     Ok(MeshData { positions: st.pos, indices: st.idx, unit: Some(top.unit), objects: st.objects, notes, colours, see })

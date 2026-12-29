@@ -7,9 +7,9 @@
 mod common;
 
 use cc_part::buckling::TempInfo;
-use cc_part::thermal_history_tet as hh;
 use cc_part::tet_fea as tf;
 use cc_part::thermal::{self as th, Elem, Spot};
+use cc_part::thermal_history_tet as hh;
 use common::compare;
 use serde_json::{Value, json};
 

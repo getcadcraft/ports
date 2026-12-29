@@ -68,7 +68,8 @@ fn packed(all: &[&str], t: &[i32], max: usize) -> Value {
     json!({"p": r.p, "t": r.t, "painted": r.painted, "dropped": r.dropped})
 }
 fn runs(colours: Option<&mc::Colours>, n_indices: usize, from: Option<&[i32]>) -> Value {
-    mc::mesh_colour_runs(colours, n_indices / 3, from).map_or(Value::Null, |r| json!({"solids": [{"name": "", "tris": r.tris}], "fcol": {"p": r.p, "r": r.r}}))
+    mc::mesh_colour_runs(colours, n_indices / 3, from)
+        .map_or(Value::Null, |r| json!({"solids": [{"name": "", "tris": r.tris}], "fcol": {"p": r.p, "r": r.r}}))
 }
 fn sees(see: &[(usize, f64)], indices: &[u32], from: Option<&[i32]>, max: Option<usize>) -> Value {
     let see: Vec<mc::SeeObj> = see.iter().map(|&(tris, alpha)| mc::SeeObj { tris, alpha }).collect();
@@ -89,7 +90,9 @@ fn case(op: &str, name: &str, input: &Value) -> Result<Value, String> {
             let bytes = unhex(input["hex"].as_str().unwrap_or(""));
             mi::read_mesh_file(&bytes, nm).map(|r| mesh_out(nm, &r)).map_err(|e| format!("{} {}", e.key, vars_text(&e.vars)))
         }
-        ("format", _) => Ok(json!(["a.PLY", "a.ply", "a.stl", "a.3MF", "a.obj", "a.txt", ""].iter().map(|n| mi::mesh_format(n, &[])).collect::<Vec<_>>())),
+        ("format", _) => Ok(json!(
+            ["a.PLY", "a.ply", "a.stl", "a.3MF", "a.obj", "a.txt", ""].iter().map(|n| mi::mesh_format(n, &[])).collect::<Vec<_>>()
+        )),
         ("pack", "unused removed") => Ok(packed(&["#a", "#b", "#c", "#d"], &[3, -1, 3, 1, -1], 10)),
         ("pack", "cut to max") => Ok(packed(&["#a", "#b", "#c", "#d", "#e"], &[0, 1, 1, 2, 2, 2, 3, 4, 4, 4, 4], 3)),
         ("pack", "ties go to the lower index") => Ok(packed(&["#a", "#b", "#c", "#d"], &[0, 1, 2, 3], 3)),
@@ -108,7 +111,9 @@ fn case(op: &str, name: &str, input: &Value) -> Result<Value, String> {
         ("see", "count mismatch") => Ok(sees(&[(4, 0.5), (1, 1.0)], &idx6, None, None)),
         ("see", "too many objects") => Ok(sees(&[(4, 0.5), (2, 1.0)], &idx6, None, Some(1))),
         ("see", "from reorders") => Ok(sees(&[(2, 1.0), (4, 0.3)], &idx6, Some(&[4, 0, 5, 1, 3, 2]), None)),
-        ("see", "repair made triangles") => Ok(sees(&[(2, 1.0), (2, 0.3)], &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 4, 20, 21, 22], Some(&[0, 2, 3, 1, -1, -1]), None)),
+        ("see", "repair made triangles") => {
+            Ok(sees(&[(2, 1.0), (2, 0.3)], &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 4, 20, 21, 22], Some(&[0, 2, 3, 1, -1, -1]), None))
+        }
         ("see", "object left nothing") => Ok(sees(&[(2, 1.0), (2, 0.3), (2, 0.6)], &idx6, Some(&[0, 1, 4, 5, 5, 4]), None)),
         ("see", "from wrong length") => Ok(sees(&[(2, 1.0), (4, 0.3)], &idx6, Some(&[0, 1, 2]), None)),
         ("own", "styles") => Ok(mi::step_styles(&step(&[
@@ -121,7 +126,12 @@ fn case(op: &str, name: &str, input: &Value) -> Result<Value, String> {
             json!({"colour": [1, 1]}),
         ]))
         .unwrap_or(Value::Null)),
-        ("own", "runs") => Ok(mi::step_colour_runs(&step(&[json!({"colour": grey, "alpha": 0.5}), json!({"colour": grey}), json!({"colour": [0.1, 0.2, 0.3], "alpha": 0.5})])).unwrap_or(Value::Null)),
+        ("own", "runs") => Ok(mi::step_colour_runs(&step(&[
+            json!({"colour": grey, "alpha": 0.5}),
+            json!({"colour": grey}),
+            json!({"colour": [0.1, 0.2, 0.3], "alpha": 0.5}),
+        ]))
+        .unwrap_or(Value::Null)),
         ("own", "runs none") => Ok(mi::step_colour_runs(&step(&[json!({"colour": grey, "alpha": 0})])).unwrap_or(Value::Null)),
         _ => Err(format!("unknown case {op} {name}")),
     }

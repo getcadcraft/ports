@@ -524,7 +524,7 @@ pub fn setup_tet(job: &Value, meshes: &TetMeshes, mut on_progress: Progress, can
         }
     }
     let summary = mesh_summary(&meshes.tm, &meshes.t10, model, rho);
-    if let Some(p) = on_progress.as_deref_mut() {
+    if let Some(p) = on_progress {
         p(0.4, "Preconditioner");
     }
     let sys = system(model, &asm.k, &bc.cons, None)?;
