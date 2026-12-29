@@ -89,6 +89,8 @@ pub mod brep_gtrsf;
 pub mod brep_helpers;
 pub mod brep_write;
 pub mod build_when;
+pub mod cable_parts;
+pub mod cable_path;
 pub mod cam;
 pub mod cam_2d;
 pub mod cam_adaptive;
