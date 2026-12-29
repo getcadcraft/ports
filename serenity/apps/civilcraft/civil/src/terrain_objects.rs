@@ -89,7 +89,7 @@ impl TerrainShape {
 }
 
 /// `joinParts(parts, problems, notes)`: the parts of a terrain joined into one build.
-pub fn join_parts(parts: Vec<TerrainShape>, problems: Vec<String>, notes: Vec<String>) -> TerrainShape {
+pub fn join_parts(parts: Vec<TerrainShape>, problems: Vec<String>, mut notes: Vec<String>) -> TerrainShape {
     if parts.is_empty() {
         let mut b = TerrainShape::failed(None, if problems.is_empty() { vec![t("tn.err.empty", &[])] } else { problems });
         b.notes = notes;
@@ -115,7 +115,7 @@ pub fn join_parts(parts: Vec<TerrainShape>, problems: Vec<String>, notes: Vec<St
         if let Some(s) = r.surface {
             surface = Some(s);
         } else {
-            let _ = r.report.errors;
+            notes.extend(r.report.errors.iter().cloned());
         }
     }
     let Some(s) = surface.as_ref() else {

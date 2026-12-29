@@ -1344,61 +1344,16 @@ pub fn drape_uvs(positions: &[f32], o: Origin, b: [f64; 4]) -> Vec<f32> {
     out
 }
 
-type Bands = (Vec<f64>, Vec<[f64; 3]>);
+pub type Bands = (Vec<f64>, Vec<[f64; 3]>);
 
 /// `surfaceMesh(s, O, exag, bands, single)`: smooth vertex normals (in exaggerated space); with bands each triangle is
 /// cut at the band levels into pieces of one colour.
 pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, single: [f64; 3]) -> Mesh {
     let (xs, ys, zs, tris) = (&s.x, &s.y, &s.z, &s.tris);
-    let n_v = xs.len();
     let dx = s.ox - o.x;
     let dy = s.oy - o.y;
-    let mut nn = vec![0.0f64; n_v.saturating_mul(3)];
+    let nc = crease_normals(s, exag, CREASE_DEGREES);
     let idx = |t: usize| tris.g(t) as usize;
-    let mut t = 0;
-    while t + 2 < tris.len() {
-        let (a, b, c) = (idx(t), idx(t + 1), idx(t + 2));
-        let ux = xs.g(b) - xs.g(a);
-        let uy = ys.g(b) - ys.g(a);
-        let uz = (zs.g(b) - zs.g(a)) * exag;
-        let vx = xs.g(c) - xs.g(a);
-        let vy = ys.g(c) - ys.g(a);
-        let vz = (zs.g(c) - zs.g(a)) * exag;
-        let mut nx = uy * vz - uz * vy;
-        let mut ny = uz * vx - ux * vz;
-        let mut nz = ux * vy - uy * vx;
-        if nz < 0.0 {
-            nx = -nx;
-            ny = -ny;
-            nz = -nz;
-        }
-        for v in [a, b, c] {
-            let k = v.saturating_mul(3);
-            if let Some(q) = nn.get_mut(k) {
-                *q += nx;
-            }
-            if let Some(q) = nn.get_mut(k + 1) {
-                *q += ny;
-            }
-            if let Some(q) = nn.get_mut(k + 2) {
-                *q += nz;
-            }
-        }
-        t += 3;
-    }
-    for v in 0..n_v {
-        let k = v * 3;
-        let l0 = hypot3(nn.g(k), nn.g(k + 1), nn.g(k + 2));
-        let l = if l0 != 0.0 && !l0.is_nan() { l0 } else { 1.0 };
-        for j in 0..3 {
-            if let Some(q) = nn.get_mut(k + j) {
-                *q /= l;
-            }
-        }
-        if l == 1.0 && nn.g(k + 2) == 0.0 {
-            nn.s(k + 2, 1.0);
-        }
-    }
     let mut pos: Vec<f64> = Vec::new();
     let mut nor: Vec<f64> = Vec::new();
     let mut col: Vec<f64> = Vec::new();
@@ -1424,23 +1379,19 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
         col.extend_from_slice(&c);
         u32::try_from(pos.len() / 3 - 1).unwrap_or(u32::MAX)
     };
-    let vert = |v: usize| [xs.g(v), ys.g(v), zs.g(v), nn.g(v * 3), nn.g(v * 3 + 1), nn.g(v * 3 + 2)];
+    // corner k of triangle t (t counts indices: 3 per triangle): position and the crease normal at 3t + 3k
+    let corner = |t: usize, k: usize| {
+        let v = idx(t + k);
+        let q = 3 * t + 3 * k;
+        [xs.g(v), ys.g(v), zs.g(v), nc.g(q), nc.g(q + 1), nc.g(q + 2)]
+    };
     match bands {
         None => {
-            let mut map = vec![-1i64; n_v];
-            let mg = |map: &[i64], v: usize| map.get(v).copied().unwrap_or(-1);
             let mut t = 0;
             while t + 2 < tris.len() {
                 let mut ids = [0u32; 3];
                 for (k, id) in ids.iter_mut().enumerate() {
-                    let v = idx(t + k);
-                    if mg(&map, v) < 0 {
-                        let i = push(&mut pos, &mut nor, &mut col, vert(v), single);
-                        if let Some(m) = map.get_mut(v) {
-                            *m = i64::from(i);
-                        }
-                    }
-                    *id = u32::try_from(mg(&map, v)).unwrap_or(0);
+                    *id = push(&mut pos, &mut nor, &mut col, corner(t, k), single);
                 }
                 tri(&pos, &mut ix, ids[0], ids[1], ids[2]);
                 t += 3;
@@ -1455,7 +1406,6 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
                 b
             };
             let colr = |b: usize| colors.get(b).copied().unwrap_or([f64::NAN; 3]);
-            let mut shared: HashMap<usize, u32> = HashMap::new();
             let mut t = 0;
             while t + 2 < tris.len() {
                 let vs = [idx(t), idx(t + 1), idx(t + 2)];
@@ -1464,23 +1414,14 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
                 let hi = bs.iter().copied().max().unwrap_or(0);
                 if lo == hi {
                     let mut ids = [0u32; 3];
-                    for (id, &v) in ids.iter_mut().zip(vs.iter()) {
-                        let key = v.saturating_mul(128).saturating_add(lo);
-                        let i = match shared.get(&key) {
-                            Some(i) => *i,
-                            None => {
-                                let i = push(&mut pos, &mut nor, &mut col, vert(v), colr(lo));
-                                shared.insert(key, i);
-                                i
-                            }
-                        };
-                        *id = i;
+                    for (k, id) in ids.iter_mut().enumerate() {
+                        *id = push(&mut pos, &mut nor, &mut col, corner(t, k), colr(lo));
                     }
                     tri(&pos, &mut ix, ids[0], ids[1], ids[2]);
                     t += 3;
                     continue;
                 }
-                let poly0: Vec<[f64; 6]> = vs.iter().map(|&v| vert(v)).collect();
+                let poly0: Vec<[f64; 6]> = (0..3).map(|k| corner(t, k)).collect();
                 for b in lo..=hi {
                     let mut poly = poly0.clone();
                     if b > 0 {
@@ -1509,6 +1450,205 @@ pub fn surface_mesh(s: &Surface, o: Origin, exag: f64, bands: Option<&Bands>, si
         }
     }
     Mesh { positions: f32s(&pos), normals: f32s(&nor), colors: f32s(&col), indices: ix, ..Mesh::default() }
+}
+
+/// `surfaceNormals(s, exag)`: smooth vertex normals of a TIN surface (area-weighted face normals, faces turned to face up), in
+/// exaggerated space: 3 per vertex.
+pub fn surface_normals(s: &Surface, exag: f64) -> Vec<f64> {
+    let (xs, ys, zs, tris) = (&s.x, &s.y, &s.z, &s.tris);
+    let n_v = xs.len();
+    let mut n = vec![0.0f64; n_v * 3];
+    let mut t = 0;
+    while t + 2 < tris.len() {
+        let (a, b, c) = (tris.g(t) as usize, tris.g(t + 1) as usize, tris.g(t + 2) as usize);
+        let (ux, uy, uz) = (xs.g(b) - xs.g(a), ys.g(b) - ys.g(a), (zs.g(b) - zs.g(a)) * exag);
+        let (vx, vy, vz) = (xs.g(c) - xs.g(a), ys.g(c) - ys.g(a), (zs.g(c) - zs.g(a)) * exag);
+        let (mut nx, mut ny, mut nz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+        if nz < 0.0 {
+            (nx, ny, nz) = (-nx, -ny, -nz);
+        }
+        for v in [a, b, c] {
+            if let Some(q) = n.get_mut(3 * v..3 * v + 3) {
+                q[0] += nx;
+                q[1] += ny;
+                q[2] += nz;
+            }
+        }
+        t += 3;
+    }
+    for v in 0..n_v {
+        let l = hypot3(n.g(3 * v), n.g(3 * v + 1), n.g(3 * v + 2));
+        let l = if l == 0.0 || l.is_nan() { 1.0 } else { l };
+        for j in 0..3 {
+            if let Some(q) = n.get_mut(3 * v + j) {
+                *q /= l;
+            }
+        }
+        if l == 1.0 && n.g(3 * v + 2) == 0.0 {
+            n.s(3 * v + 2, 1.0);
+        }
+    }
+    n
+}
+
+/// A face this much steeper (degrees) than its neighbour is a crease (a pad's edge, a slope's foot, a breakline): their normals are not
+/// averaged.
+pub const CREASE_DEGREES: f64 = 14.0;
+
+/// `creaseNormals(s, exag, deg)`: normals for lighting per triangle CORNER (9 numbers per triangle: corner k of triangle t at 9t + 3k):
+/// at each vertex the area-weighted average of the faces that lie within `deg` degrees of the corner's own face.
+pub fn crease_normals(s: &Surface, exag: f64, deg: f64) -> Vec<f64> {
+    let (xs, ys, zs, tris) = (&s.x, &s.y, &s.z, &s.tris);
+    let (n_t, n_v) = (tris.len() / 3, xs.len());
+    let mut f = vec![0.0f64; n_t * 3];
+    let mut u = vec![0.0f64; n_t * 3];
+    for t in 0..n_t {
+        let (a, b, c) = (tris.g(3 * t) as usize, tris.g(3 * t + 1) as usize, tris.g(3 * t + 2) as usize);
+        let (ux, uy, uz) = (xs.g(b) - xs.g(a), ys.g(b) - ys.g(a), (zs.g(b) - zs.g(a)) * exag);
+        let (vx, vy, vz) = (xs.g(c) - xs.g(a), ys.g(c) - ys.g(a), (zs.g(c) - zs.g(a)) * exag);
+        let (mut nx, mut ny, mut nz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+        if nz < 0.0 {
+            (nx, ny, nz) = (-nx, -ny, -nz);
+        }
+        f.s(3 * t, nx);
+        f.s(3 * t + 1, ny);
+        f.s(3 * t + 2, nz);
+        let l = hypot3(nx, ny, nz);
+        let l = if l == 0.0 || l.is_nan() { 1.0 } else { l };
+        u.s(3 * t, nx / l);
+        u.s(3 * t + 1, ny / l);
+        u.s(3 * t + 2, nz / l);
+    }
+    // the triangles at each vertex
+    let mut start = vec![0usize; n_v + 1];
+    for i in 0..tris.len() {
+        let v = tris.g(i) as usize;
+        if let Some(q) = start.get_mut(v + 1) {
+            *q += 1;
+        }
+    }
+    for v in 0..n_v {
+        let prev = start.g(v);
+        if let Some(q) = start.get_mut(v + 1) {
+            *q += prev;
+        }
+    }
+    let mut fill_at: Vec<usize> = start.iter().take(n_v).copied().collect();
+    let mut list = vec![0usize; tris.len()];
+    for t in 0..n_t {
+        for k in 0..3 {
+            let v = tris.g(3 * t + k) as usize;
+            if let Some(at) = fill_at.get_mut(v) {
+                if let Some(slot) = list.get_mut(*at) {
+                    *slot = t;
+                }
+                *at += 1;
+            }
+        }
+    }
+    let cos_min = (deg * std::f64::consts::PI / 180.0).cos();
+    let mut out = vec![0.0f64; n_t * 9];
+    for t in 0..n_t {
+        for k in 0..3 {
+            let v = tris.g(3 * t + k) as usize;
+            let (mut sx, mut sy, mut sz) = (0.0, 0.0, 0.0);
+            for q in start.g(v)..start.g(v + 1) {
+                let w = list.g(q);
+                if u.g(3 * t) * u.g(3 * w) + u.g(3 * t + 1) * u.g(3 * w + 1) + u.g(3 * t + 2) * u.g(3 * w + 2) >= cos_min {
+                    sx += f.g(3 * w);
+                    sy += f.g(3 * w + 1);
+                    sz += f.g(3 * w + 2);
+                }
+            }
+            let l = hypot3(sx, sy, sz);
+            let o = 9 * t + 3 * k;
+            if l > 0.0 {
+                out.s(o, sx / l);
+                out.s(o + 1, sy / l);
+                out.s(o + 2, sz / l);
+            } else {
+                out.s(o, 0.0);
+                out.s(o + 1, 0.0);
+                out.s(o + 2, 1.0);
+            }
+        }
+    }
+    out
+}
+
+/// What `cutFillFor` / `cutFillForPair` are asked for (platform-ui.js `exact3d()`): the outlines the colors stay inside (none = the
+/// whole overlap), the depth → color function, and for the pair the two surfaces' keys (`eg`, `fg` or an extra surface's id).
+pub struct CutFillSpec<'a> {
+    pub regions: Vec<Vec<(f64, f64)>>,
+    pub color_at: Option<&'a dyn Fn(f64) -> [f64; 3]>,
+    pub base: String,
+    pub comp: String,
+}
+/// The exact meshes with the keys the scene gives its surfaces.
+pub struct CutFillScene {
+    pub meshes: Vec<(String, crate::cutfill_3d::CutFillMesh)>,
+    pub result: crate::cutfill_3d::CutFillResult,
+}
+fn exag_of(exag: f64) -> f64 {
+    let e = if exag.is_nan() || exag == 0.0 { 1.0 } else { exag };
+    crate::js::min(10.0, crate::js::max(1.0, e))
+}
+/// `cutFillFor(input, exag, spec)`: the exact "Cut and fill" meshes for the existing and the proposed ground in the scene's local
+/// frame, or `None` when the exact way does not apply (a surface missing, too large) so the caller keeps the grid picture.
+pub fn cut_fill_for(input: &SiteInput, exag: f64, spec: Option<&CutFillSpec<'_>>) -> Option<CutFillScene> {
+    use crate::cutfill_3d::{CutFillOpts, EXACT_MAX_TRIANGLES, cut_fill_meshes};
+    let spec = spec?;
+    let (eg, fg) = (input.eg()?, input.fg()?);
+    if eg.tris.len() + fg.tris.len() > EXACT_MAX_TRIANGLES * 3 {
+        return None;
+    }
+    let (origin, ex) = (site_origin(input), exag_of(exag));
+    let (ne, nf) = (crease_normals(eg, ex, CREASE_DEGREES), crease_normals(fg, ex, CREASE_DEGREES));
+    let opts = CutFillOpts {
+        origin: (origin.x, origin.y, origin.z),
+        exag: ex,
+        regions: &spec.regions,
+        normals_eg: Some(&ne),
+        normals_fg: Some(&nf),
+        color_at: spec.color_at,
+    };
+    let r = cut_fill_meshes(Some(eg), Some(fg), &opts).ok()?;
+    Some(CutFillScene { meshes: vec![("eg".into(), r.eg.clone()), ("fg".into(), r.fg.clone())], result: r })
+}
+/// `cutFillForPair(input, exag, spec)`: the same exact colors for a KEPT volume surface: its own two surfaces (`eg`, `fg` or an
+/// extra surface found by `extra`), only inside its outline. The two meshes are keyed as the scene keys its surfaces (`eg`, `fg`,
+/// `xs:<id>`).
+pub fn cut_fill_for_pair<'a>(
+    input: &'a SiteInput,
+    extra: &dyn Fn(&str) -> Option<&'a Surface>,
+    exag: f64,
+    spec: Option<&CutFillSpec<'_>>,
+) -> Option<CutFillScene> {
+    use crate::cutfill_3d::{CutFillOpts, EXACT_MAX_TRIANGLES, cut_fill_meshes};
+    let spec = spec?;
+    let pick = |k: &str| match k {
+        "eg" => input.eg(),
+        "fg" => input.fg(),
+        _ => extra(k),
+    };
+    let (a, b) = (pick(&spec.base)?, pick(&spec.comp)?);
+    if a.tris.len() + b.tris.len() > EXACT_MAX_TRIANGLES * 3 {
+        return None;
+    }
+    let ex = exag_of(exag);
+    let origin = site_origin(input);
+    let (na, nb) = (crease_normals(a, ex, CREASE_DEGREES), crease_normals(b, ex, CREASE_DEGREES));
+    let opts = CutFillOpts {
+        origin: (origin.x, origin.y, origin.z),
+        exag: ex,
+        regions: &spec.regions,
+        normals_eg: Some(&na),
+        normals_fg: Some(&nb),
+        color_at: spec.color_at,
+    };
+    let r = cut_fill_meshes(Some(a), Some(b), &opts).ok()?;
+    let sk = |k: &str| if k == "eg" || k == "fg" { k.to_string() } else { format!("xs:{k}") };
+    Some(CutFillScene { meshes: vec![(sk(&spec.base), r.eg.clone()), (sk(&spec.comp), r.fg.clone())], result: r })
 }
 
 /// `clipZ(poly, level, side)`: the part with z ≥ level (side 1) or z ≤ level (side −1), attributes interpolated.
