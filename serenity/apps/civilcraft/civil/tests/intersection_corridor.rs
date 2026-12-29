@@ -14,7 +14,14 @@ fn lines(v: &Value) -> Vec<Vec<P3>> {
         .cloned()
         .unwrap_or_default()
         .iter()
-        .map(|l| l.as_array().cloned().unwrap_or_default().iter().map(|p| P3 { x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0), z: p["z"].as_f64().unwrap_or(0.0) }).collect())
+        .map(|l| {
+            l.as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .map(|p| P3 { x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0), z: p["z"].as_f64().unwrap_or(0.0) })
+                .collect()
+        })
         .collect()
 }
 fn trim(v: &Option<Vec<P3>>) -> Value {
@@ -44,7 +51,11 @@ fn outer_loops() {
         let mut found = Found::default();
         let r = outer_loop(&ls, tol, join, Some(&mut found));
         let gaps: Vec<Value> = found.gaps.iter().map(|g| json!({ "x": g.0, "y": g.1, "d": g.2 })).collect();
-        let loose = if found.loose.len() > 60 { json!({ "n": found.loose.len() }) } else { json!(found.loose.iter().map(|q| json!({ "x": q.0, "y": q.1 })).collect::<Vec<_>>()) };
+        let loose = if found.loose.len() > 60 {
+            json!({ "n": found.loose.len() })
+        } else {
+            json!(found.loose.iter().map(|q| json!({ "x": q.0, "y": q.1 })).collect::<Vec<_>>())
+        };
         assert_same(&want["loop"], &trim(&r), &format!("{name} loop"));
         assert_same(&want["gaps"], &json!(gaps), &format!("{name} gaps"));
         assert_same(&want["loose"], &loose, &format!("{name} loose"));

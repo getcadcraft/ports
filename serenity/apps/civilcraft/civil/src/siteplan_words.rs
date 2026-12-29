@@ -125,7 +125,10 @@ pub const EN: [(&str, &str); 125] = [
     ("sp.ui.none", "Tick at least one sheet with something to show."),
     ("sp.ui.missing", "{n} characters are not in the PDF font and print as \"?\"."),
     ("sp.ui.sample", "Open the sample site"),
-    ("sp.ui.sample.note", "A small site with something for every sheet. Its lighting sheet also needs the Lighting design add-on: add it, pick the parking lot area in it, choose Outdoors and Calculate."),
+    (
+        "sp.ui.sample.note",
+        "A small site with something for every sheet. Its lighting sheet also needs the Lighting design add-on: add it, pick the parking lot area in it, choose Outdoors and Calculate.",
+    ),
     ("sp.ui.help", "Help"),
     ("sp.ui.undo", "set the site plan set"),
     ("sp.ui.toomany", "That scale needs more than {n} tiles a sheet, so the set uses {scale}."),
@@ -140,4 +143,3 @@ pub fn w(key: &str, vars: &[(&str, F)]) -> String {
     let s = EN.iter().find(|(k, _)| *k == key).map_or(key, |(_, v)| *v);
     fill(s, vars)
 }
-

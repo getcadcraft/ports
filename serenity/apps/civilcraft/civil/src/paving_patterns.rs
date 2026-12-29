@@ -18,7 +18,7 @@ impl Seeded {
     pub fn new(seed: f64) -> Seeded {
         Seeded { s: int32(seed) as i32 as u32 }
     }
-    pub fn next(&mut self) -> f64 {
+    pub fn next_f64(&mut self) -> f64 {
         self.s = self.s.wrapping_add(0x6D2B_79F5);
         let mut t = self.s;
         t = imul(t ^ (t >> 15), t | 1);
@@ -39,7 +39,17 @@ fn pt(x: f64, y: f64) -> P2 {
 
 /// `pavingSegments(kind, { x0, y0, x1, y1, w, l, joint }, add)`: false when `add` said the cap is reached.
 #[allow(clippy::too_many_arguments)]
-pub fn paving_segments(kind: &str, x0: f64, y0: f64, x1: f64, y1: f64, w: f64, l: f64, joint: f64, add: &mut dyn FnMut(P2, P2) -> bool) -> bool {
+pub fn paving_segments(
+    kind: &str,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    w: f64,
+    l: f64,
+    joint: f64,
+    add: &mut dyn FnMut(P2, P2) -> bool,
+) -> bool {
     let ww = w + joint;
     let lg = l + joint;
     let eps = 1e-9 * js::max(js::max(1.0, x1 - x0), y1 - y0);
@@ -90,7 +100,11 @@ pub fn paving_segments(kind: &str, x0: f64, y0: f64, x1: f64, y1: f64, w: f64, l
                 let mut i = 0.0;
                 while x0 + i * s < x1 - eps {
                     let (bx, by) = (x0 + i * s, y0 + j * s);
-                    let ok = if (i + j) % 2.0 == 0.0 { line(bx, by + s / 2.0, bx + s, by + s / 2.0) } else { line(bx + s / 2.0, by, bx + s / 2.0, by + s) };
+                    let ok = if (i + j) % 2.0 == 0.0 {
+                        line(bx, by + s / 2.0, bx + s, by + s / 2.0)
+                    } else {
+                        line(bx + s / 2.0, by, bx + s / 2.0, by + s)
+                    };
                     if !ok {
                         return false;
                     }
@@ -110,7 +124,7 @@ pub fn paving_segments(kind: &str, x0: f64, y0: f64, x1: f64, y1: f64, w: f64, l
                     return false;
                 }
                 let mut rnd = Seeded::new(row * 7919.0 + 11.0);
-                let lens: Vec<f64> = (0..7).map(|_| lg * (0.6 + rnd.next() * 0.9)).collect();
+                let lens: Vec<f64> = (0..7).map(|_| lg * (0.6 + rnd.next_f64() * 0.9)).collect();
                 let period: f64 = lens.iter().fold(0.0, |a, b| a + b);
                 let mut x = ((x0 / period).floor() - 1.0) * period;
                 let mut k = 0usize;
@@ -158,7 +172,14 @@ pub fn paving_segments(kind: &str, x0: f64, y0: f64, x1: f64, y1: f64, w: f64, l
                 while j * 2.0 * hh < y1 + hh {
                     let cx = i * 1.5 * r;
                     let cy = (j + (((i % 2.0) + 2.0) % 2.0) * 0.5) * 2.0 * hh;
-                    let v = [pt(cx + r, cy), pt(cx + r / 2.0, cy + hh), pt(cx - r / 2.0, cy + hh), pt(cx - r, cy), pt(cx - r / 2.0, cy - hh), pt(cx + r / 2.0, cy - hh)];
+                    let v = [
+                        pt(cx + r, cy),
+                        pt(cx + r / 2.0, cy + hh),
+                        pt(cx - r / 2.0, cy + hh),
+                        pt(cx - r, cy),
+                        pt(cx - r / 2.0, cy - hh),
+                        pt(cx + r / 2.0, cy - hh),
+                    ];
                     if !(cx + r < x0 || cx - r > x1 || cy + hh < y0 || cy - hh > y1) {
                         for e in [[1usize, 2usize], [2, 3], [3, 4]] {
                             if !add(v[e[0]], v[e[1]]) {

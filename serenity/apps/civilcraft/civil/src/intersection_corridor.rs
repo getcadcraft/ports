@@ -114,7 +114,11 @@ pub fn outer_loop(lines: &[Vec<P3>], tol: f64, join: f64, mut found: Option<&mut
             let mut on = |p: P3, q: P3, wx: f64, wy: f64, l: f64, k: usize| {
                 let u = ((p.x - q.x) * wx + (p.y - q.y) * wy) / (l * l);
                 let off = ((p.x - q.x) * wy - (p.y - q.y) * wx).abs() / l;
-                if off <= tol && u > 0.0 && u < 1.0 && let Some(c) = cuts.get_mut(k) {
+                if off <= tol
+                    && u > 0.0
+                    && u < 1.0
+                    && let Some(c) = cuts.get_mut(k)
+                {
                     c.push(u);
                 }
             };
@@ -152,7 +156,7 @@ pub fn outer_loop(lines: &[Vec<P3>], tol: f64, join: f64, mut found: Option<&mut
     if join > 0.0 {
         close_gaps(&mut g, join, found.as_deref_mut());
     }
-    if let Some(f) = found.as_deref_mut() {
+    if let Some(f) = found {
         f.loose = g.n.iter().filter(|q| q.e.len() == 1).map(|q| (q.x, q.y)).collect();
     }
     // loose ends go
@@ -241,7 +245,14 @@ pub fn outer_loop(lines: &[Vec<P3>], tol: f64, join: f64, mut found: Option<&mut
         uniq.dedup();
         if area.abs() / 2.0 > best_a && uniq.len() == lp.len() {
             best_a = area.abs() / 2.0;
-            best = Some(lp.iter().map(|i| { let q = g.at(*i); P3 { x: q.x, y: q.y, z: q.z } }).collect());
+            best = Some(
+                lp.iter()
+                    .map(|i| {
+                        let q = g.at(*i);
+                        P3 { x: q.x, y: q.y, z: q.z }
+                    })
+                    .collect(),
+            );
         }
     }
     best
@@ -314,7 +325,8 @@ fn close_gaps(g: &mut Graph, join: f64, mut found: Option<&mut Found>) {
                 let r = g.at(*b);
                 let (dx, dy) = (r.x - q.x, r.y - q.y);
                 let den = dx * dx + dy * dy;
-                let u = js::max(0.0, js::min(1.0, ((p.x - q.x) * dx + (p.y - q.y) * dy) / if den == 0.0 || den.is_nan() { 1.0 } else { den }));
+                let u =
+                    js::max(0.0, js::min(1.0, ((p.x - q.x) * dx + (p.y - q.y) * dy) / if den == 0.0 || den.is_nan() { 1.0 } else { den }));
                 let d = js::hypot(p.x - q.x - dx * u, p.y - q.y - dy * u);
                 if d <= join && best.is_none_or(|bst| d < bst.0) {
                     best = Some((d, a, *b, u));

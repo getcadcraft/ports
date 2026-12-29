@@ -12,7 +12,9 @@ pub const LABEL_STYLES: [&str; 4] = ["text", "keycount", "botanical", "keyleader
 
 /// `styleOf(item, ls)`: the style an object uses: its own, else the project's, else `text`.
 pub fn style_of(item: Option<&Value>, ls: Option<&Value>) -> String {
-    let pick = |v: Option<&Value>| v.and_then(|o| o.get("labelStyle")).and_then(Value::as_str).filter(|s| LABEL_STYLES.contains(s)).map(str::to_string);
+    let pick = |v: Option<&Value>| {
+        v.and_then(|o| o.get("labelStyle")).and_then(Value::as_str).filter(|s| LABEL_STYLES.contains(s)).map(str::to_string)
+    };
     pick(item).or_else(|| pick(ls)).unwrap_or_else(|| "text".to_string())
 }
 
@@ -104,21 +106,32 @@ fn dirs() -> [(f64, f64); 8] {
 pub fn place_labels(requests: &[Request], h: f64, fixed: &[Box4], max: usize) -> Vec<Placed> {
     let g = h * GAP;
     let mut order: Vec<&Request> = requests.iter().collect();
-    order.sort_by(|a, b| {
-        js::ord(b.ay - a.ay)
-            .then_with(|| js::ord(a.ax - b.ax))
-            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
-    });
+    order.sort_by(|a, b| js::ord(b.ay - a.ay).then_with(|| js::ord(a.ax - b.ax)).then_with(|| a.id.to_string().cmp(&b.id.to_string())));
     let mut taken: Vec<Box4> = fixed.to_vec();
     let mut out: Vec<(usize, Placed)> = Vec::new();
-    let mut n = 0usize;
     let ds = dirs();
-    for q in order {
+    for (n, q) in order.into_iter().enumerate() {
         let lines = &q.lines;
         let at = |dx: f64, dy: f64| -> Pick {
             let align = if dx < -0.3 { "right" } else { "left" };
-            let px = q.ax + dx * (q.r + h * 0.4) + if dx < -0.3 { -h * 0.3 } else if dx > 0.3 { h * 0.3 } else { 0.0 };
-            let py = q.ay + dy * (q.r + h * 0.4) + if dy > 0.3 { 0.0 } else if dy < -0.3 { -h * 1.0 } else { 0.0 };
+            let px = q.ax
+                + dx * (q.r + h * 0.4)
+                + if dx < -0.3 {
+                    -h * 0.3
+                } else if dx > 0.3 {
+                    h * 0.3
+                } else {
+                    0.0
+                };
+            let py = q.ay
+                + dy * (q.r + h * 0.4)
+                + if dy > 0.3 {
+                    0.0
+                } else if dy < -0.3 {
+                    -h * 1.0
+                } else {
+                    0.0
+                };
             Pick { x: px, y: py, align, bx: label_box(lines, h, px, py, align) }
         };
         let home_x = q.ax + q.r * 0.75;
@@ -143,7 +156,6 @@ pub fn place_labels(requests: &[Request], h: f64, fixed: &[Box4], max: usize) ->
             }
             found.unwrap_or_else(|| at(1.0, 1.0))
         };
-        n += 1;
         taken.push(pick.bx);
         let mut leader = None;
         if moved || q.leader {

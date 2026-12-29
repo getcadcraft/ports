@@ -25,7 +25,10 @@ fn pts(v: &Value) -> Vec<P2> {
     list(v).iter().map(|p| P2 { x: p["x"].as_f64().unwrap_or(0.0), y: p["y"].as_f64().unwrap_or(0.0) }).collect()
 }
 fn contours(v: &Value) -> Vec<Contour> {
-    list(v).iter().map(|c| Contour { z: c["z"].as_f64().unwrap_or(0.0), pts: pts(&c["pts"]), closed: c["closed"].as_bool().unwrap_or(false) }).collect()
+    list(v)
+        .iter()
+        .map(|c| Contour { z: c["z"].as_f64().unwrap_or(0.0), pts: pts(&c["pts"]), closed: c["closed"].as_bool().unwrap_or(false) })
+        .collect()
 }
 fn elev(x: f64, y: f64) -> f64 {
     if x > 150.0 { f64::NAN } else { 100.0 + x * 0.01 + y * 0.02 }
@@ -52,14 +55,26 @@ fn check() -> Analysis {
         sump: None,
     };
     Analysis {
-        structs: vec![("s1".into(), st(Some(100.2), &[], &["q1"])), ("s2".into(), st(None, &["q1"], &["q2", "zz"])), ("s3".into(), st(None, &["q2"], &[]))],
+        structs: vec![
+            ("s1".into(), st(Some(100.2), &[], &["q1"])),
+            ("s2".into(), st(None, &["q1"], &["q2", "zz"])),
+            ("s3".into(), st(None, &["q2"], &[])),
+        ],
         pipes: vec![("q1".into(), pipe(Some(0.005))), ("q2".into(), pipe(None)), ("q3".into(), pipe(Some(0.01)))],
         problems: vec![],
     }
 }
 fn sum_item(it: &Value) -> Value {
     if let Some(segs) = it.get("segs").and_then(Value::as_array) {
-        let s: f64 = segs.iter().map(|q| q[0].as_f64().unwrap_or(0.0) + q[1].as_f64().unwrap_or(0.0) * 3.0 + q[2].as_f64().unwrap_or(0.0) * 5.0 + q[3].as_f64().unwrap_or(0.0) * 7.0).sum();
+        let s: f64 = segs
+            .iter()
+            .map(|q| {
+                q[0].as_f64().unwrap_or(0.0)
+                    + q[1].as_f64().unwrap_or(0.0) * 3.0
+                    + q[2].as_f64().unwrap_or(0.0) * 5.0
+                    + q[3].as_f64().unwrap_or(0.0) * 7.0
+            })
+            .sum();
         return json!({ "layer": it["layer"], "kind": it["kind"], "n": segs.len(), "sum": s, "first": segs.first(), "last": segs.last() });
     }
     it.clone()
@@ -81,8 +96,16 @@ fn drop_nulls(v: &Value) -> Value {
 fn words() {
     let o = oracle();
     use cc_civil::i18n::F;
-    let vars: Vec<(&str, F)> = vec![("z", F::from("1.00")), ("n", F::from(3.0)), ("a", F::from(1.0)), ("total", F::from(9.0)), ("file", F::from("f")), ("scale", F::from("s"))];
-    let got: Vec<String> = ["sp.why.site", "sp.padz", "sp.stalls", "sp.tb.of", "sp.nope", "sp.ui.done"].iter().map(|k| w(k, &vars)).collect();
+    let vars: Vec<(&str, F)> = vec![
+        ("z", F::from("1.00")),
+        ("n", F::from(3.0)),
+        ("a", F::from(1.0)),
+        ("total", F::from(9.0)),
+        ("file", F::from("f")),
+        ("scale", F::from("s")),
+    ];
+    let got: Vec<String> =
+        ["sp.why.site", "sp.padz", "sp.stalls", "sp.tb.of", "sp.nope", "sp.ui.done"].iter().map(|k| w(k, &vars)).collect();
     assert_same(&o["words"], &json!(got), "words");
 }
 
@@ -121,11 +144,35 @@ fn extents_tiles_lighting_plan() {
     };
     let lp = vec![
         sp::lighting_plan(base, raw, e0),
-        sp::lighting_plan(base, &{ let mut r = raw.clone(); r["origin"] = json!({ "x": 10, "y": 20, "units": "m" }); r }, e0),
-        sp::lighting_plan(base, &{ let mut r = raw.clone(); r["origin"] = json!({ "x": 5000, "y": 5000, "units": "ft" }); r }, e0),
+        sp::lighting_plan(
+            base,
+            &{
+                let mut r = raw.clone();
+                r["origin"] = json!({ "x": 10, "y": 20, "units": "m" });
+                r
+            },
+            e0,
+        ),
+        sp::lighting_plan(
+            base,
+            &{
+                let mut r = raw.clone();
+                r["origin"] = json!({ "x": 5000, "y": 5000, "units": "ft" });
+                r
+            },
+            e0,
+        ),
         sp::lighting_plan(base, &Value::Null, e0),
         sp::lighting_plan(base, &json!({ "origin": raw["origin"], "luminaires": [] }), e0),
-        sp::lighting_plan(&metric, &{ let mut r = raw.clone(); r["origin"] = json!({ "x": 10, "y": 20, "units": "m" }); r }, e0),
+        sp::lighting_plan(
+            &metric,
+            &{
+                let mut r = raw.clone();
+                r["origin"] = json!({ "x": 10, "y": 20, "units": "m" });
+                r
+            },
+            e0,
+        ),
     ];
     let got: Vec<Value> = lp.into_iter().map(|p| p.unwrap_or(Value::Null)).collect();
     assert_same(&o["lp"], &json!(got), "lighting plan");
@@ -145,9 +192,17 @@ fn extents_tiles_lighting_plan() {
     assert_same(&o["ext"], &json!(got), "extents");
     for (i, t) in list(&o["tiles"]).iter().enumerate() {
         let b = &t["in"][0];
-        let e = sp::Extents { min_x: b["minX"].as_f64().unwrap_or(0.0), max_x: b["maxX"].as_f64().unwrap_or(0.0), min_y: b["minY"].as_f64().unwrap_or(0.0), max_y: b["maxY"].as_f64().unwrap_or(0.0) };
+        let e = sp::Extents {
+            min_x: b["minX"].as_f64().unwrap_or(0.0),
+            max_x: b["maxX"].as_f64().unwrap_or(0.0),
+            min_y: b["minY"].as_f64().unwrap_or(0.0),
+            max_y: b["maxY"].as_f64().unwrap_or(0.0),
+        };
         let (cols, rows, tiles) = sp::tile_grid(&e, t["in"][1].as_f64().unwrap_or(1.0), t["in"][2].as_f64().unwrap_or(1.0));
-        let tv: Vec<Value> = tiles.iter().map(|q| json!({ "index": q.index, "r": q.r, "c": q.c, "minX": q.min_x, "maxX": q.max_x, "minY": q.min_y, "maxY": q.max_y })).collect();
+        let tv: Vec<Value> = tiles
+            .iter()
+            .map(|q| json!({ "index": q.index, "r": q.r, "c": q.c, "minX": q.min_x, "maxX": q.max_x, "minY": q.min_y, "maxY": q.max_y }))
+            .collect();
         assert_same(&t["out"], &json!({ "cols": cols, "rows": rows, "tiles": tv }), &format!("tiles {i}"));
     }
     let _ = drop_nulls(&Value::Null);
@@ -168,9 +223,26 @@ fn path_and_labels() {
         ],
     });
     assert_same(&o["path"], &got, "path");
-    let rd: Vec<f64> = [0.0, 1.0, 2.0, 3.2, -std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2, -3.0, 4.7, std::f64::consts::PI, -std::f64::consts::FRAC_PI_2 + 1e-12].iter().map(|a| sp::readable(*a)).collect();
+    let rd: Vec<f64> = [
+        0.0,
+        1.0,
+        2.0,
+        3.2,
+        -std::f64::consts::FRAC_PI_2,
+        std::f64::consts::FRAC_PI_2,
+        -3.0,
+        4.7,
+        std::f64::consts::PI,
+        -std::f64::consts::FRAC_PI_2 + 1e-12,
+    ]
+    .iter()
+    .map(|a| sp::readable(*a))
+    .collect();
     assert_same(&o["readable"], &json!(rd), "readable");
-    let rb: Vec<Value> = [(0.0, 0.0, 0.0, 10.0, 2.0), (5.0, 5.0, 0.5, 4.0, 1.0), (1.0, 1.0, std::f64::consts::FRAC_PI_2, 3.0, 3.0)].iter().map(|a| bx(&sp::rot_box(a.0, a.1, a.2, a.3, a.4))).collect();
+    let rb: Vec<Value> = [(0.0, 0.0, 0.0, 10.0, 2.0), (5.0, 5.0, 0.5, 4.0, 1.0), (1.0, 1.0, std::f64::consts::FRAC_PI_2, 3.0, 3.0)]
+        .iter()
+        .map(|a| bx(&sp::rot_box(a.0, a.1, a.2, a.3, a.4)))
+        .collect();
     assert_same(&o["rotBox"], &json!(rb), "rotBox");
     let mut taken: Vec<Box4> = Vec::new();
     let mut got: Vec<Value> = Vec::new();
@@ -190,9 +262,18 @@ fn path_and_labels() {
     let mut tk = vec![Box4 { x0: 0.0, y0: 0.0, x1: 3.0, y1: 2.0 }];
     let reqs: Vec<sp::PointReq> = list(&o["in"]["reqs"])
         .iter()
-        .map(|r| sp::PointReq { x: r["x"].as_f64().unwrap_or(0.0), y: r["y"].as_f64().unwrap_or(0.0), r: r["r"].as_f64(), lines: list(&r["lines"]).iter().map(|s| s.as_str().unwrap_or("").to_string()).collect() })
+        .map(|r| sp::PointReq {
+            x: r["x"].as_f64().unwrap_or(0.0),
+            y: r["y"].as_f64().unwrap_or(0.0),
+            r: r["r"].as_f64(),
+            lines: list(&r["lines"]).iter().map(|s| s.as_str().unwrap_or("").to_string()).collect(),
+        })
         .collect();
-    let got = json!([sp::point_labels(&reqs, 1.0, 1.8, &mut tk, "T", "#222"), boxes(&tk), sp::point_labels(&[], 1.0, 1.8, &mut Vec::new(), "T", "#000000")]);
+    let got = json!([
+        sp::point_labels(&reqs, 1.0, 1.8, &mut tk, "T", "#222"),
+        boxes(&tk),
+        sp::point_labels(&[], 1.0, 1.8, &mut Vec::new(), "T", "#000000")
+    ]);
     assert_same(&o["plabels"], &got, "plabels");
 }
 
@@ -202,7 +283,9 @@ fn contours_and_items() {
     let base = o["in"]["base"].clone();
     let ex = contours(&o["in"]["exCont"]);
     let fg = contours(&o["in"]["fgCont"]);
-    let rj = |r: Vec<Vec<P2>>| -> Value { Value::Array(r.iter().map(|x| Value::Array(x.iter().map(|p| json!({ "x": p.x, "y": p.y })).collect())).collect()) };
+    let rj = |r: Vec<Vec<P2>>| -> Value {
+        Value::Array(r.iter().map(|x| Value::Array(x.iter().map(|p| json!({ "x": p.x, "y": p.y })).collect())).collect())
+    };
     let mut runs: Vec<Value> = fg.iter().map(|c| rj(sp::changed_runs(&c.pts, c.closed, c.z, &elev, 0.02))).collect();
     runs.push(rj(sp::changed_runs(&[P2 { x: 0.0, y: 0.0 }, P2 { x: 1.0, y: 0.0 }, P2 { x: 2.0, y: 0.0 }], true, 100.0, &elev, 1000.0)));
     assert_same(&o["runs"], &json!(runs), "runs");
@@ -276,7 +359,10 @@ fn erosion_lighting_sheet() {
     let mut lc: Vec<(String, String)> = sp::layer_colors(&base).into_iter().collect();
     lc.sort();
     let want: Vec<(String, String)> = {
-        let mut v: Vec<(String, String)> = list(&o["lcolors"]).iter().map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string())).collect();
+        let mut v: Vec<(String, String)> = list(&o["lcolors"])
+            .iter()
+            .map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string()))
+            .collect();
         v.sort();
         v.dedup_by(|a, b| a.0 == b.0);
         v
@@ -288,13 +374,17 @@ fn erosion_lighting_sheet() {
     assert_same(&o["eplan"], &json!(got), "erosion plan");
     assert_same(&o["plant"], &summ(&sp::planting_items(&base, vec![])), "planting items");
     let plan = o["in"]["plan"].clone();
-    let got = vec![summ(&sp::lighting_items(&base, &plan, 0.5, 2.0)), summ(&sp::lighting_items(&base, &json!({ "luminaires": [], "iso": [], "grid": [], "outline": [] }), 1.0, 1.0))];
+    let got = vec![
+        summ(&sp::lighting_items(&base, &plan, 0.5, 2.0)),
+        summ(&sp::lighting_items(&base, &json!({ "luminaires": [], "iso": [], "grid": [], "outline": [] }), 1.0, 1.0)),
+    ];
     assert_same(&o["light"], &json!(got), "lighting items");
     let mut sh = sp::Sheet::default();
     sp::north_arrow(&mut sh, 10.0, 20.0);
     sp::box_(&mut sh, 1.0, 2.0, 3.0, 4.0, 0.25, "#000000");
     sp::box_(&mut sh, 1.0, 2.0, 3.0, 4.0, 0.5, "#fff");
-    let colors: std::collections::HashMap<String, String> = [("A", "#aa0000"), ("Z", "#00ff00")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let colors: std::collections::HashMap<String, String> =
+        [("A", "#aa0000"), ("Z", "#00ff00")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     sp::mm_items(&mut sh, &list(&o["in"]["mi"]), &colors);
     assert_same(&o["sheet"], &json!({ "chrome": sh.chrome, "chromeTexts": sh.chrome_texts }), "sheet");
 }

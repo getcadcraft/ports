@@ -37,7 +37,13 @@ fn styles_and_lines() {
     let mut lines = Vec::new();
     for st in ["text", "keycount", "botanical", "keyleader", "zz"] {
         for v in o["in"]["vs"].as_array().cloned().unwrap_or_default() {
-            let f = LabelFields { key: s(&v["key"]), name: s(&v["name"]), botanical: s(&v["botanical"]), qty: s(&v["qty"]), text: s(&v["text"]) };
+            let f = LabelFields {
+                key: s(&v["key"]),
+                name: s(&v["name"]),
+                botanical: s(&v["botanical"]),
+                qty: s(&v["qty"]),
+                text: s(&v["text"]),
+            };
             lines.push(json!(pl::style_lines(st, &f)));
         }
     }
@@ -85,7 +91,12 @@ fn placement() {
             .cloned()
             .unwrap_or_default()
             .iter()
-            .map(|b| Box4 { x0: b["x0"].as_f64().unwrap_or(0.0), y0: b["y0"].as_f64().unwrap_or(0.0), x1: b["x1"].as_f64().unwrap_or(0.0), y1: b["y1"].as_f64().unwrap_or(0.0) })
+            .map(|b| Box4 {
+                x0: b["x0"].as_f64().unwrap_or(0.0),
+                y0: b["y0"].as_f64().unwrap_or(0.0),
+                x1: b["x1"].as_f64().unwrap_or(0.0),
+                y1: b["y1"].as_f64().unwrap_or(0.0),
+            })
             .collect();
         let placed = pl::place_labels(&reqs, inp["h"].as_f64().unwrap_or(1.0), &fixed, inp["max"].as_u64().unwrap_or(500) as usize);
         let got: Vec<Value> = placed

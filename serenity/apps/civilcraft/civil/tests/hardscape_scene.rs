@@ -13,6 +13,8 @@ use cc_civil::paving_patterns as pp;
 use oracle_util::assert_same;
 use serde_json::{Value, json};
 
+type Surf<'a> = Option<&'a dyn Fn(f64, f64) -> Option<f64>>;
+
 fn oracle() -> Value {
     serde_json::from_str(include_str!("data/hardscape_scene_oracle.json")).expect("oracle")
 }
@@ -96,12 +98,14 @@ fn lines_inset_scene_grade() {
         let road = || vec![sq(&[(10.0, 15.0), (14.0, 15.0), (14.0, 40.0), (10.0, 40.0)])];
         let fixed1 = |v: f64| to_fixed(v, 1);
         let fixed2 = |v: f64| to_fixed(v, 2);
-        let surfs: [Option<&dyn Fn(f64, f64) -> Option<f64>>; 2] = [Some(&hill), None];
+        let surfs: [Surf; 2] = [Some(&hill), None];
         for s in surfs {
             scene.push(json!(hs::hard_scene_items(Some(&ls), s, units, 0.05, &fixed2)));
             scene.push(json!(hs::hard_scene_items(Some(&ls), s, units, 5.0, &fixed1)));
             let items = hs::hard_grade_items(Some(&ls), units, Some(&road));
-            grade.push(json!(items.iter().map(|it| json!({ "id": it.id, "kind": it.kind, "name": it.name, "patch": (it.patch)(s) })).collect::<Vec<_>>()));
+            grade.push(json!(
+                items.iter().map(|it| json!({ "id": it.id, "kind": it.kind, "name": it.name, "patch": (it.patch)(s) })).collect::<Vec<_>>()
+            ));
             let items = hs::hard_grade_items(Some(&ls), units, None);
             grade.push(json!(items.iter().map(|it| json!({ "id": it.id, "kind": it.kind, "patch": (it.patch)(s) })).collect::<Vec<_>>()));
         }

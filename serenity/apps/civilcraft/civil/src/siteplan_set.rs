@@ -120,7 +120,14 @@ pub fn lighting_plan(state: &Value, raw: &Value, ext: Option<Extents>) -> Option
         char::from(65 + (i % 26) as u8).to_string()
     };
     let pair = |p: &Value| (js::numf(p.get(0)), js::numf(p.get(1)));
-    let outline: Vec<Value> = arr(raw.get("outline")).iter().map(|p| { let (x, y) = pair(p); let (a, b) = at(x, y); xy(a, b) }).collect();
+    let outline: Vec<Value> = arr(raw.get("outline"))
+        .iter()
+        .map(|p| {
+            let (x, y) = pair(p);
+            let (a, b) = at(x, y);
+            xy(a, b)
+        })
+        .collect();
     let luminaires: Vec<Value> = lums
         .iter()
         .map(|l| {
@@ -155,7 +162,18 @@ pub fn lighting_plan(state: &Value, raw: &Value, ext: Option<Extents>) -> Option
         .map(|i| {
             let lines: Vec<Value> = arr(i.get("segments"))
                 .iter()
-                .map(|g| Value::Array(arr(Some(g)).iter().map(|p| { let (x, y) = pair(p); let (a, b) = at(x, y); xy(a, b) }).collect()))
+                .map(|g| {
+                    Value::Array(
+                        arr(Some(g))
+                            .iter()
+                            .map(|p| {
+                                let (x, y) = pair(p);
+                                let (a, b) = at(x, y);
+                                xy(a, b)
+                            })
+                            .collect(),
+                    )
+                })
                 .collect();
             let mut m = Map::new();
             if let Some(v) = i.get("level") {
@@ -402,7 +420,14 @@ pub fn mm_items(sh: &mut Sheet, items: &[Value], colors: &HashMap<String, String
 // ------------------------------------------------------------------ items (ground units) for each plan
 /// `byPrefix(items, list)`: the items whose layer starts with one of the prefixes.
 pub fn by_prefix(items: &[Value], list: &[&str]) -> Vec<Value> {
-    items.iter().filter(|it| { let l = string_of(it.get("layer")); list.iter().any(|p| l.starts_with(p)) }).cloned().collect()
+    items
+        .iter()
+        .filter(|it| {
+            let l = string_of(it.get("layer"));
+            list.iter().any(|p| l.starts_with(p))
+        })
+        .cloned()
+        .collect()
 }
 fn merge(m: &mut Map<String, Value>, extra: &[(&str, Value)]) {
     for (k, v) in extra {
@@ -421,7 +446,18 @@ pub fn poly(layer: &str, pts: Value, extra: &[(&str, Value)]) -> Value {
 /// `word(layer, x, y, s, extra)`.
 pub fn word(layer: &str, x: f64, y: f64, s: &str, extra: &[(&str, Value)]) -> Value {
     let mut m = Map::new();
-    for (k, v) in [("layer", json!(layer)), ("kind", json!("text")), ("x", js::jnum(x)), ("y", js::jnum(y)), ("rot", json!(0.0)), ("mm", json!(1.8)), ("align", json!("center")), ("middle", json!(true)), ("text", json!(s)), ("color", json!(INK))] {
+    for (k, v) in [
+        ("layer", json!(layer)),
+        ("kind", json!("text")),
+        ("x", js::jnum(x)),
+        ("y", js::jnum(y)),
+        ("rot", json!(0.0)),
+        ("mm", json!(1.8)),
+        ("align", json!("center")),
+        ("middle", json!(true)),
+        ("text", json!(s)),
+        ("color", json!(INK)),
+    ] {
         m.insert(k.into(), v);
     }
     merge(&mut m, extra);
@@ -429,7 +465,14 @@ pub fn word(layer: &str, x: f64, y: f64, s: &str, extra: &[(&str, Value)]) -> Va
 }
 /// `circlePts(c, r, n)`.
 pub fn circle_pts(c: &P2, r: f64, n: usize) -> Value {
-    Value::Array((0..n).map(|i| { let a = 2.0 * std::f64::consts::PI * i as f64 / n as f64; xy(c.x + r * a.jcos(), c.y + r * a.jsin()) }).collect())
+    Value::Array(
+        (0..n)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
+                xy(c.x + r * a.jcos(), c.y + r * a.jsin())
+            })
+            .collect(),
+    )
 }
 /// `readable(a)`: the angle turned so that text along it reads left to right.
 pub fn readable(a: f64) -> f64 {
@@ -519,11 +562,21 @@ pub fn point_labels(reqs: &[PointReq], u: f64, mm: f64, taken: &mut Vec<Box4>, l
     if reqs.is_empty() {
         return out;
     }
-    let rs: Vec<Request> = reqs.iter().enumerate().map(|(i, r)| Request { id: i, ax: r.x, ay: r.y, r: r.r.unwrap_or(1.2 * u), lines: r.lines.clone(), leader: false }).collect();
+    let rs: Vec<Request> = reqs
+        .iter()
+        .enumerate()
+        .map(|(i, r)| Request { id: i, ax: r.x, ay: r.y, r: r.r.unwrap_or(1.2 * u), lines: r.lines.clone(), leader: false })
+        .collect();
     for p in place_labels(&rs, h, taken, 500) {
         taken.push(p.bx);
         for (k, l) in p.lines.iter().enumerate() {
-            out.push(word(layer, p.x, p.y - k as f64 * h * 1.25, l, &[("mm", js::jnum(mm)), ("align", json!(p.align)), ("middle", json!(false)), ("color", json!(color))]));
+            out.push(word(
+                layer,
+                p.x,
+                p.y - k as f64 * h * 1.25,
+                l,
+                &[("mm", js::jnum(mm)), ("align", json!(p.align)), ("middle", json!(false)), ("color", json!(color))],
+            ));
         }
         if let Some((from, to)) = p.leader {
             out.push(poly(layer, json!([xy(from.0, from.1), xy(to.0, to.1)]), &[("color", json!(GREY)), ("width", json!(0.1))]));
@@ -534,7 +587,13 @@ pub fn point_labels(reqs: &[PointReq], u: f64, mm: f64, taken: &mut Vec<Box4>, l
 
 /// `landscapeItems(project, u, index, { plants, paving })`: the paving's and the planting's scene items. The two lists are the
 /// hardscape module's `hardSceneItems` and the planting module's `sceneItems`, given by the caller (computed there).
-pub fn landscape_items(state: &Value, paving: bool, plants: bool, hard: &dyn Fn() -> Vec<Value>, plant: &dyn Fn() -> Vec<Value>) -> Vec<Value> {
+pub fn landscape_items(
+    state: &Value,
+    paving: bool,
+    plants: bool,
+    hard: &dyn Fn() -> Vec<Value>,
+    plant: &dyn Fn() -> Vec<Value>,
+) -> Vec<Value> {
     let mut items = Vec::new();
     if !state.get("landscape").is_some_and(|l| truthy(Some(l))) {
         return items;
@@ -592,16 +651,27 @@ pub fn compute_lot(rec: &Value, units: &str) -> Value {
             Some(f) if truthy(Some(f)) => number(Some(f)),
             _ => number(d.get("fallPct")),
         };
-        crate::parking::dish_grade(boundary.unwrap_or(&Value::Null), &drains, None, Some(&json!({ "fallPct": fall, "units": u, "maxFallPct": max_slope * 100.0 })))
+        crate::parking::dish_grade(
+            boundary.unwrap_or(&Value::Null),
+            &drains,
+            None,
+            Some(&json!({ "fallPct": fall, "units": u, "maxFallPct": max_slope * 100.0 })),
+        )
     };
     let acc = number_or0(layout.get("counts").and_then(|c| c.get("accessible")));
     let have = number(grade.get("fallPct"));
-    if grade.is_object() && acc != 0.0 && have > max_slope * 100.0 + 1e-9 && !arr(grade.get("problems")).iter().any(|p| p.get("code").and_then(Value::as_str) == Some("fall.steep")) {
+    if grade.is_object()
+        && acc != 0.0
+        && have > max_slope * 100.0 + 1e-9
+        && !arr(grade.get("problems")).iter().any(|p| p.get("code").and_then(Value::as_str) == Some("fall.steep"))
+    {
         if let Some(ps) = grade.get_mut("problems").and_then(Value::as_array_mut) {
             ps.push(json!({ "code": "fall.steep", "have": have, "limit": max_slope * 100.0 }));
         }
     }
-    if truthy(reg.get("unread")) && !arr(layout.get("problems")).iter().any(|p| p.get("code").and_then(Value::as_str) == Some("region.unread")) {
+    if truthy(reg.get("unread"))
+        && !arr(layout.get("problems")).iter().any(|p| p.get("code").and_then(Value::as_str) == Some("region.unread"))
+    {
         let src = reg.get("source").cloned().unwrap_or(Value::Null);
         if let Some(ns) = layout.get_mut("notes").and_then(Value::as_array_mut) {
             ns.push(json!({ "code": "region.unread", "source": src }));
@@ -617,7 +687,11 @@ pub fn parking_items(state: &Value, u: f64) -> Vec<Value> {
     for rec in arr(state.get("parking")) {
         let r = compute_lot(rec, units);
         out.extend(crate::parking::scene_items(r.get("layout").unwrap_or(&Value::Null), r.get("drains").unwrap_or(&Value::Null), 1.0 / u));
-        out.push(poly("C-SITE-PARK", rec.get("boundary").cloned().unwrap_or(Value::Null), &[("closed", json!(true)), ("width", json!(0.35))]));
+        out.push(poly(
+            "C-SITE-PARK",
+            rec.get("boundary").cloned().unwrap_or(Value::Null),
+            &[("closed", json!(true)), ("width", json!(0.35))],
+        ));
     }
     out
 }
@@ -633,7 +707,8 @@ pub fn lot_stalls(state: &Value) -> Vec<Value> {
             Some(v) if !v.is_null() => number(Some(v)),
             _ => len_of(layout.get("stalls")) as f64,
         };
-        let corners: Vec<Corner> = arr(rec.get("boundary")).iter().map(|p| Corner { x: js::numf(p.get("x")), y: js::numf(p.get("y")), b: None }).collect();
+        let corners: Vec<Corner> =
+            arr(rec.get("boundary")).iter().map(|p| Corner { x: js::numf(p.get("x")), y: js::numf(p.get("y")), b: None }).collect();
         let at = centroid(&corners);
         let name = match rec.get("name") {
             Some(v) if truthy(Some(v)) => v.clone(),
@@ -651,7 +726,15 @@ fn pad_name(p: &Value) -> String {
     }
 }
 fn recolor(items: Vec<Value>, color: &str) -> Vec<Value> {
-    items.into_iter().map(|mut it| { if let Some(o) = it.as_object_mut() { o.insert("color".into(), json!(color)); } it }).collect()
+    items
+        .into_iter()
+        .map(|mut it| {
+            if let Some(o) = it.as_object_mut() {
+                o.insert("color".into(), json!(color));
+            }
+            it
+        })
+        .collect()
 }
 fn ink_default(items: Vec<Value>) -> Vec<Value> {
     items
@@ -671,7 +754,11 @@ fn is_pad_text(it: &Value) -> bool {
 }
 fn parcel_outlines(state: &Value, items: &mut Vec<Value>) {
     for p in arr(state.get("parcels")) {
-        items.push(poly("V-PROP", p.get("pts").cloned().unwrap_or(Value::Null), &[("closed", json!(true)), ("color", json!(GREY)), ("width", json!(0.3))]));
+        items.push(poly(
+            "V-PROP",
+            p.get("pts").cloned().unwrap_or(Value::Null),
+            &[("closed", json!(true)), ("color", json!(GREY)), ("width", json!(0.3))],
+        ));
     }
 }
 fn pad_outlines(state: &Value, items: &mut Vec<Value>, width: Option<f64>) {
@@ -688,11 +775,13 @@ fn pad_outlines(state: &Value, items: &mut Vec<Value>, width: Option<f64>) {
 /// `landscape` is `landscapeItems(..., { plants: false })`.
 pub fn site_items(state: &Value, scene_items: &[Value], u: f64, landscape: Vec<Value>) -> Vec<Value> {
     let units = if state.get("units").and_then(Value::as_str) == Some("m") { "m" } else { "ft" };
-    let mut items: Vec<Value> = ink_default(by_prefix(scene_items, &["C-GRAD-PADS", "C-GRAD-WALL", "C-ROAD-"]).into_iter().filter(|it| !is_pad_text(it)).collect());
+    let mut items: Vec<Value> =
+        ink_default(by_prefix(scene_items, &["C-GRAD-PADS", "C-GRAD-WALL", "C-ROAD-"]).into_iter().filter(|it| !is_pad_text(it)).collect());
     items.extend(recolor(landscape, "#555555"));
     items.extend(recolor(parking_items(state, u), "#444444"));
     for p in arr(state.get("pads")) {
-        let corners: Vec<Corner> = arr(p.get("pts")).iter().map(|q| Corner { x: js::numf(q.get("x")), y: js::numf(q.get("y")), b: None }).collect();
+        let corners: Vec<Corner> =
+            arr(p.get("pts")).iter().map(|q| Corner { x: js::numf(q.get("x")), y: js::numf(q.get("y")), b: None }).collect();
         let c = centroid(&corners);
         let low = corners.iter().fold(f64::INFINITY, |m, q| js::min(m, q.y));
         let text = format!("{}  {}", pad_name(p), w("sp.padz", &[("z", F::from(fixed(Some(number(p.get("z"))), 2)))]));
@@ -720,9 +809,19 @@ pub fn site_items(state: &Value, scene_items: &[Value], u: f64, landscape: Vec<V
         let env = crate::zoning::envelope(&pc.pts, &zone);
         let Some(poly_pts) = env.poly.filter(|q| q.len() >= 3) else { continue };
         let pv: Vec<Value> = poly_pts.iter().map(pxy).collect();
-        items.push(poly("C-SITE-SETB", Value::Array(pv), &[("closed", json!(true)), ("dash", json!([2.5, 1.5])), ("color", json!("#7a1f7a")), ("width", json!(0.3))]));
+        items.push(poly(
+            "C-SITE-SETB",
+            Value::Array(pv),
+            &[("closed", json!(true)), ("dash", json!([2.5, 1.5])), ("color", json!("#7a1f7a")), ("width", json!(0.3))],
+        ));
         if let Some(q) = point_at(&poly_pts[..2], 0.5) {
-            items.push(word("C-SITE-SETB", q.x, q.y + 1.2 * u, &w("sp.setback", &[]), &[("mm", json!(1.5)), ("rot", js::jnum(readable(q.dir))), ("color", json!("#7a1f7a"))]));
+            items.push(word(
+                "C-SITE-SETB",
+                q.x,
+                q.y + 1.2 * u,
+                &w("sp.setback", &[]),
+                &[("mm", json!(1.5)), ("rot", js::jnum(readable(q.dir))), ("color", json!("#7a1f7a"))],
+            ));
         }
     }
     for m in arr(state.get("masses")) {
@@ -781,15 +880,21 @@ pub fn changed_runs(pts_in: &[P2], closed: bool, z: f64, elev: &dyn Fn(f64, f64)
 /// `graded` the graded ground's when it is not the existing ground; `elev` is the existing ground's `elevationAt`.
 pub fn contour_sets(display: &Value, existing: Option<&[Contour]>, graded: Option<&[Contour]>, elev: &dyn Fn(f64, f64) -> f64) -> Value {
     let interval = match number_or0(display.get("interval")) {
-        i if i == 0.0 => 1.0,
+        0.0 => 1.0,
         i => i,
     };
-    let major = interval * match number_or0(display.get("major")) { m if m == 0.0 => 5.0, m => m };
+    let major = interval
+        * match number_or0(display.get("major")) {
+            0.0 => 5.0,
+            m => m,
+        };
     let is_major = |z: f64| (z / major - js::round(z / major)).abs() < 1e-6;
     let mut ex = Vec::new();
     if let Some(list) = existing {
         for c in list {
-            ex.push(json!({ "z": js::jnum(c.z), "pts": c.pts.iter().map(pxy).collect::<Vec<_>>(), "closed": c.closed, "major": is_major(c.z) }));
+            ex.push(
+                json!({ "z": js::jnum(c.z), "pts": c.pts.iter().map(pxy).collect::<Vec<_>>(), "closed": c.closed, "major": is_major(c.z) }),
+            );
         }
     }
     let mut proposed = Vec::new();
@@ -821,21 +926,41 @@ pub fn grading_items(state: &Value, scene_items: &[Value], u: f64, sets: Value) 
         for c in arr(list) {
             let is_major = truthy(c.get("major"));
             let layer = if ex { "C-TOPO-EXST" } else { "C-TOPO-PROP" };
-            let width = if is_major { if ex { 0.3 } else { 0.55 } } else if ex { 0.13 } else { 0.22 };
-            let mut extra = vec![("closed", json!(truthy(c.get("closed")) && ex)), ("color", json!(if ex { "#808080" } else { INK })), ("width", json!(width))];
+            let width = if is_major {
+                if ex { 0.3 } else { 0.55 }
+            } else if ex {
+                0.13
+            } else {
+                0.22
+            };
+            let mut extra = vec![
+                ("closed", json!(truthy(c.get("closed")) && ex)),
+                ("color", json!(if ex { "#808080" } else { INK })),
+                ("width", json!(width)),
+            ];
             if ex {
                 extra.push(("dash", json!([1.6, 1])));
             }
             items.push(poly(layer, c.get("pts").cloned().unwrap_or(Value::Null), &extra));
             let pts = value_pts(c.get("pts"));
             if is_major && path_len(&pts) > 25.0 * u {
-                items.push(along_label(&pts, &fixed(Some(number(c.get("z"))), dec), u, 1.8, -0.9, &mut taken, layer, if ex { "#606060" } else { INK }));
+                items.push(along_label(
+                    &pts,
+                    &fixed(Some(number(c.get("z"))), dec),
+                    u,
+                    1.8,
+                    -0.9,
+                    &mut taken,
+                    layer,
+                    if ex { "#606060" } else { INK },
+                ));
             }
         }
     }
     let mut spots: Vec<PointReq> = Vec::new();
     for p in arr(state.get("pads")) {
-        let corners: Vec<Corner> = arr(p.get("pts")).iter().map(|q| Corner { x: js::numf(q.get("x")), y: js::numf(q.get("y")), b: None }).collect();
+        let corners: Vec<Corner> =
+            arr(p.get("pts")).iter().map(|q| Corner { x: js::numf(q.get("x")), y: js::numf(q.get("y")), b: None }).collect();
         let c = centroid(&corners);
         items.push(word("C-GRAD-PADS", c.x, c.y + 1.4 * u, &pad_name(p), &[("mm", json!(2.2)), ("mask", json!(true))]));
         let zt = w("sp.padz", &[("z", F::from(fixed(Some(number(p.get("z"))), 2)))]);
@@ -910,12 +1035,22 @@ pub fn utility_data(state: &Value, check: Option<&Analysis>) -> Value {
         for x in arr(net.get("structures")) {
             let st = check.and_then(|c| c.structs.iter().find(|(k, _)| *k == id_key(x.get("id")))).map(|(_, s)| s);
             let pi = |pid: &str| pipes.iter().find(|p| id_key(p.get("id")) == pid);
-            let ins: Vec<f64> = st.map(|s| s.ins.iter().filter_map(|i| pi(i).and_then(|p| fin(p.get("invDn")))).collect()).unwrap_or_default();
-            let outs: Vec<f64> = st.map(|s| s.outs.iter().filter_map(|i| pi(i).and_then(|p| fin(p.get("invUp")))).collect()).unwrap_or_default();
+            let ins: Vec<f64> =
+                st.map(|s| s.ins.iter().filter_map(|i| pi(i).and_then(|p| fin(p.get("invDn")))).collect()).unwrap_or_default();
+            let outs: Vec<f64> =
+                st.map(|s| s.outs.iter().filter_map(|i| pi(i).and_then(|p| fin(p.get("invUp")))).collect()).unwrap_or_default();
             points.push(json!({ "kind": kind, "x": x.get("x").cloned().unwrap_or(Value::Null), "y": x.get("y").cloned().unwrap_or(Value::Null), "name": x.get("name").cloned().unwrap_or(Value::Null), "structure": true }));
             let rim = st.and_then(|s| s.rim).or_else(|| fin(x.get("rim")));
-            let join = |v: &[f64]| if v.is_empty() { "-".to_string() } else { v.iter().map(|q| fixed(Some(*q), 2)).collect::<Vec<_>>().join(", ") };
-            rows.push(json!([x.get("name").cloned().unwrap_or(Value::Null), format!("{} ({})", w("sp.type.structure", &[]), letter_of(kind)), fixed(rim, 2), join(&ins), join(&outs)]));
+            let join = |v: &[f64]| {
+                if v.is_empty() { "-".to_string() } else { v.iter().map(|q| fixed(Some(*q), 2)).collect::<Vec<_>>().join(", ") }
+            };
+            rows.push(json!([
+                x.get("name").cloned().unwrap_or(Value::Null),
+                format!("{} ({})", w("sp.type.structure", &[]), letter_of(kind)),
+                fixed(rim, 2),
+                join(&ins),
+                join(&outs)
+            ]));
         }
     }
     let water = state.get("water");
@@ -998,7 +1133,10 @@ pub fn utility_items(state: &Value, scene_items: &[Value], u: f64, data: Value) 
     let mut items: Vec<Value> = Vec::new();
     let mut taken: Vec<Box4> = Vec::new();
     parcel_outlines(state, &mut items);
-    for mut it in by_prefix(scene_items, &["C-ROAD-CORR", "C-GRAD-PADS"]).into_iter().filter(|it| it.get("kind").and_then(Value::as_str) != Some("text")) {
+    for mut it in by_prefix(scene_items, &["C-ROAD-CORR", "C-GRAD-PADS"])
+        .into_iter()
+        .filter(|it| it.get("kind").and_then(Value::as_str) != Some("text"))
+    {
         if let Some(o) = it.as_object_mut() {
             o.insert("color".into(), json!("#9a9a9a"));
             o.insert("width".into(), json!(0.2));
@@ -1029,7 +1167,13 @@ pub fn utility_items(state: &Value, scene_items: &[Value], u: f64, data: Value) 
         let mut d = 22.0 * u;
         while d < l - 12.0 * u && !letter.is_empty() {
             if let Some(q) = point_at(&pts, d / l) {
-                items.push(word("C-UTIL-RUN", q.x, q.y, letter, &[("mm", json!(1.7)), ("color", json!(color)), ("rot", js::jnum(readable(q.dir))), ("mask", json!(true))]));
+                items.push(word(
+                    "C-UTIL-RUN",
+                    q.x,
+                    q.y,
+                    letter,
+                    &[("mm", json!(1.7)), ("color", json!(color)), ("rot", js::jnum(readable(q.dir))), ("mask", json!(true))],
+                ));
             }
             d += 60.0 * u;
         }
@@ -1037,7 +1181,12 @@ pub fn utility_items(state: &Value, scene_items: &[Value], u: f64, data: Value) 
     }
     let reqs: Vec<PointReq> = arr(data.get("points"))
         .iter()
-        .map(|p| PointReq { x: js::numf(p.get("x")), y: js::numf(p.get("y")), r: Some(if truthy(p.get("structure")) { 1.4 } else { 0.6 } * u), lines: vec![string_of(p.get("name"))] })
+        .map(|p| PointReq {
+            x: js::numf(p.get("x")),
+            y: js::numf(p.get("y")),
+            r: Some(if truthy(p.get("structure")) { 1.4 } else { 0.6 } * u),
+            lines: vec![string_of(p.get("name"))],
+        })
         .collect();
     items.extend(point_labels(&reqs, u, 1.8, &mut taken, "C-UTIL-TEXT", INK));
     (items, data)
@@ -1088,10 +1237,18 @@ pub fn lighting_items(state: &Value, plan: &Value, u: f64, mm_per_unit: f64) -> 
     parcel_outlines(state, &mut items);
     pad_outlines(state, &mut items, None);
     for r in arr(state.get("parking")) {
-        items.push(poly("C-SITE-PARK", r.get("boundary").cloned().unwrap_or(Value::Null), &[("closed", json!(true)), ("color", json!("#9a9a9a"))]));
+        items.push(poly(
+            "C-SITE-PARK",
+            r.get("boundary").cloned().unwrap_or(Value::Null),
+            &[("closed", json!(true)), ("color", json!("#9a9a9a"))],
+        ));
     }
     if len_of(plan.get("outline")) > 0 {
-        items.push(poly("E-LITE-AREA", plan.get("outline").cloned().unwrap_or(Value::Null), &[("closed", json!(true)), ("color", json!(GREY)), ("width", json!(0.25)), ("dash", json!([3, 1.5]))]));
+        items.push(poly(
+            "E-LITE-AREA",
+            plan.get("outline").cloned().unwrap_or(Value::Null),
+            &[("closed", json!(true)), ("color", json!(GREY)), ("width", json!(0.25)), ("dash", json!([3, 1.5]))],
+        ));
     }
     let pts = arr(plan.get("grid"));
     if !pts.is_empty() {
@@ -1132,7 +1289,13 @@ pub fn lighting_items(state: &Value, plan: &Value, u: f64, mm_per_unit: f64) -> 
         if let Some(b) = best.filter(|_| far > 5.0 * u) {
             placed.push(b);
             let lv = js::round(number(iso.get("level")) * 10.0) / 10.0;
-            items.push(word("E-LITE-ISO", b.x, b.y, &js::num_to_string(lv), &[("mm", json!(1.6)), ("color", json!("#c05000")), ("rot", js::jnum(readable(b.dir))), ("mask", json!(true))]));
+            items.push(word(
+                "E-LITE-ISO",
+                b.x,
+                b.y,
+                &js::num_to_string(lv),
+                &[("mm", json!(1.6)), ("color", json!("#c05000")), ("rot", js::jnum(readable(b.dir))), ("mask", json!(true))],
+            ));
         }
     }
     for l in arr(plan.get("luminaires")) {
@@ -1141,7 +1304,13 @@ pub fn lighting_items(state: &Value, plan: &Value, u: f64, mm_per_unit: f64) -> 
         items.push(poly("E-LITE-LUM", circle_pts(&c, r, 16), &[("closed", json!(true)), ("color", json!(INK)), ("width", json!(0.4))]));
         items.push(poly("E-LITE-LUM", json!([xy(c.x - r, c.y), xy(c.x + r, c.y)]), &[("color", json!(INK)), ("width", json!(0.4))]));
         items.push(poly("E-LITE-LUM", json!([xy(c.x, c.y - r), xy(c.x, c.y + r)]), &[("color", json!(INK)), ("width", json!(0.4))]));
-        items.push(word("E-LITE-LUM", c.x + 2.0 * u, c.y + 2.0 * u, &string_of(l.get("tag")), &[("mm", json!(1.8)), ("align", json!("left"))]));
+        items.push(word(
+            "E-LITE-LUM",
+            c.x + 2.0 * u,
+            c.y + 2.0 * u,
+            &string_of(l.get("tag")),
+            &[("mm", json!(1.8)), ("align", json!("left"))],
+        ));
     }
     items
 }

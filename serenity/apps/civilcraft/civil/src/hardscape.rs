@@ -16,7 +16,8 @@ pub type Elev<'a> = Option<&'a dyn Fn(f64, f64) -> Option<f64>>;
 
 pub const HARD_KINDS: [&str; 6] = ["paving", "path", "wall", "kerb", "ramp", "steps"];
 pub const NEW_KINDS: [&str; 6] = ["bond3", "basketweave", "ashlar", "flagstone", "setts", "hexagon"];
-pub const PATTERNS: [&str; 10] = ["none", "grid", "stretcher", "herringbone", "bond3", "basketweave", "ashlar", "flagstone", "setts", "hexagon"];
+pub const PATTERNS: [&str; 10] =
+    ["none", "grid", "stretcher", "herringbone", "bond3", "basketweave", "ashlar", "flagstone", "setts", "hexagon"];
 
 fn finv(v: Option<&Value>) -> Option<f64> {
     fin(v)
@@ -198,12 +199,16 @@ pub fn clean_hardscape(list: Option<&Value>, units: &str) -> Vec<Value> {
                 put(&mut m, "level", nz(h.get("level")));
                 put(&mut m, "falls", falls);
                 put(&mut m, "edge", n(between(h.get("edge"), 0.0, 100.0, false, dn(&d, &["paving", "edge"]))));
-                put(&mut m, "pattern", json!({
+                put(
+                    &mut m,
+                    "pattern",
+                    json!({
                     "kind": pk.unwrap_or("stretcher"),
                     "w": n(pos(p.get("w"), dn(&d, &["paving", "pattern", "w"]), 100.0, 0.0)),
                     "l": n(pos(p.get("l"), dn(&d, &["paving", "pattern", "l"]), 100.0, 0.0)),
                     "joint": n(between(p.get("joint"), 0.0, 10.0, false, dn(&d, &["paving", "pattern", "joint"]))),
-                    "angle": angle }));
+                    "angle": angle }),
+                );
                 put(&mut m, "layers", clean_layers(h.get("layers"), &d["paving"]["layers"]));
                 put(&mut m, "grade", json!(grade_not_false));
                 out.push(Value::Object(m));
@@ -229,13 +234,21 @@ pub fn clean_hardscape(list: Option<&Value>, units: &str) -> Vec<Value> {
                 put(&mut m, "top", nz(h.get("top")));
                 put(&mut m, "height", n(pos(h.get("height"), dn(&d, &["wall", "height"]), 1000.0, 0.0)));
                 put(&mut m, "batter", n(between(h.get("batter"), 0.0, 45.0, false, 0.0)));
-                put(&mut m, "footing", json!({
+                put(
+                    &mut m,
+                    "footing",
+                    json!({
                     "width": n(pos(fo.get("width"), dn(&d, &["wall", "footing", "width"]), 100.0, 0.0)),
                     "depth": n(pos(fo.get("depth"), dn(&d, &["wall", "footing", "depth"]), 100.0, 0.0)),
-                    "step": n(pos(fo.get("step"), dn(&d, &["wall", "footing", "step"]), 100.0, 0.0)) }));
-                put(&mut m, "coping", json!({
+                    "step": n(pos(fo.get("step"), dn(&d, &["wall", "footing", "step"]), 100.0, 0.0)) }),
+                );
+                put(
+                    &mut m,
+                    "coping",
+                    json!({
                     "overhang": n(between(co.get("overhang"), 0.0, 10.0, false, dn(&d, &["wall", "coping", "overhang"]))),
-                    "thickness": n(between(co.get("thickness"), 0.0, 10.0, false, dn(&d, &["wall", "coping", "thickness"]))) }));
+                    "thickness": n(between(co.get("thickness"), 0.0, 10.0, false, dn(&d, &["wall", "coping", "thickness"]))) }),
+                );
                 put(&mut m, "drain", n(between(h.get("drain"), 0.0, 100.0, false, dn(&d, &["wall", "drain"]))));
                 let mat = str_n(h.get("material"), 60);
                 put(&mut m, "material", json!(if mat.is_empty() { t("ls.h.m.wall", &[]) } else { mat }));
@@ -333,7 +346,12 @@ impl Walk {
         match g {
             Some(g) => {
                 let f = (s - g.s0) / g.l;
-                WalkAt { x: g.a.x + f * (g.b.x - g.a.x), y: g.a.y + f * (g.b.y - g.a.y), ux: (g.b.x - g.a.x) / g.l, uy: (g.b.y - g.a.y) / g.l }
+                WalkAt {
+                    x: g.a.x + f * (g.b.x - g.a.x),
+                    y: g.a.y + f * (g.b.y - g.a.y),
+                    ux: (g.b.x - g.a.x) / g.l,
+                    uy: (g.b.y - g.a.y) / g.l,
+                }
             }
             None => WalkAt { x: f64::NAN, y: f64::NAN, ux: f64::NAN, uy: f64::NAN },
         }
@@ -694,7 +712,8 @@ pub fn wall_layout(wl: &Value, surface: Elev, units: &str) -> WallLayout {
     let height_p = num(wl, "height");
     let top_p = finv(wl.get("top"));
     let coping_t = js::number(wl.get("coping").and_then(|c| c.get("thickness")));
-    let (f_depth, f_step) = (js::number(wl.get("footing").and_then(|c| c.get("depth"))), js::number(wl.get("footing").and_then(|c| c.get("step"))));
+    let (f_depth, f_step) =
+        (js::number(wl.get("footing").and_then(|c| c.get("depth"))), js::number(wl.get("footing").and_then(|c| c.get("step"))));
     let step = js::max(if units == "m" { 0.25 } else { 0.75 }, w.l / 400.0);
     let mut last_foot: Option<f64> = None;
     for s in stations(&w, step) {
@@ -711,7 +730,10 @@ pub fn wall_layout(wl: &Value, surface: Elev, units: &str) -> WallLayout {
                 top = top_p.unwrap_or(js::max(gl, gr) + coping_t);
                 g = js::min(gl, gr);
             }
-        } else if truthy(wl.get("retain")) && top_p.is_none() && let (Some(gl), Some(gr)) = sides() {
+        } else if truthy(wl.get("retain"))
+            && top_p.is_none()
+            && let (Some(gl), Some(gr)) = sides()
+        {
             top = js::max(gl, gr) + coping_t;
             g = js::min(gl, gr);
         }
@@ -744,7 +766,8 @@ pub fn ramp_layout(r: &Value, surface: Elev, units: &str) -> Value {
     let d = hard_defaults(units);
     let pts = pts_v(r.get("pts"));
     let w = Walk::new(&pts);
-    let (a, b) = (pts.first().copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }), pts.last().copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }));
+    let (a, b) =
+        (pts.first().copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }), pts.last().copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }));
     let zs = finv(r.get("zStart")).or_else(|| ground(surface, a.x, a.y)).unwrap_or(0.0);
     let ze = finv(r.get("zEnd")).or_else(|| ground(surface, b.x, b.y)).unwrap_or(0.0);
     let rise = (ze - zs).abs();
@@ -768,7 +791,8 @@ pub fn ramp_layout(r: &Value, surface: Elev, units: &str) -> Value {
 pub fn steps_layout(st: &Value, surface: Elev, units: &str) -> Value {
     let d = hard_defaults(units);
     let pts = pts_v(st.get("pts"));
-    let (a, b) = (pts.first().copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }), pts.get(1).copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }));
+    let (a, b) =
+        (pts.first().copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }), pts.get(1).copied().unwrap_or(P2 { x: f64::NAN, y: f64::NAN }));
     let l = js::hypot(b.x - a.x, b.y - a.y);
     let zb = finv(st.get("zBottom")).or_else(|| ground(surface, a.x, a.y)).unwrap_or(0.0);
     let zt = finv(st.get("zTop")).or_else(|| ground(surface, b.x, b.y)).unwrap_or(0.0);
@@ -777,7 +801,8 @@ pub fn steps_layout(st: &Value, surface: Elev, units: &str) -> Value {
         return json!({ "H": js::jnum(h), "n": 0, "riser": 0, "going": 0, "treads": 0, "flights": 0, "run": 0, "length": js::jnum(l), "fits": false, "need": 0,
             "checks": [{ "key": "height", "ok": false, "value": js::jnum(h) }], "treadLines": [], "zB": zb, "zT": zt });
     }
-    let (riser_max, going_min, max_risers, landing_len, width) = (num(st, "riserMax"), num(st, "goingMin"), num(st, "maxRisers"), num(st, "landing"), num(st, "width"));
+    let (riser_max, going_min, max_risers, landing_len, width) =
+        (num(st, "riserMax"), num(st, "goingMin"), num(st, "maxRisers"), num(st, "landing"), num(st, "width"));
     let n = (h / riser_max - 1e-9).ceil();
     let riser = h / n;
     let going = js::max(going_min, dn(&d, &["steps", "comfort"]) - 2.0 * riser);
@@ -852,11 +877,23 @@ pub fn wall_patch(h: &Value, surf: Elev, units: &str) -> Value {
     for r in &rows {
         let hi = match top {
             Some(t0) => t0 - coping_t,
-            None => if hi_left { r.gl } else { r.gr },
+            None => {
+                if hi_left {
+                    r.gl
+                } else {
+                    r.gr
+                }
+            }
         };
         let lo = match foot {
             Some(f) => f,
-            None => if hi_left { r.gr } else { r.gl },
+            None => {
+                if hi_left {
+                    r.gr
+                } else {
+                    r.gl
+                }
+            }
         };
         left.push(P3 { x: r.q.x + r.nx * hw, y: r.q.y + r.ny * hw, z: if hi_left { hi } else { lo } });
         right.push(P3 { x: r.q.x - r.nx * hw, y: r.q.y - r.ny * hw, z: if hi_left { lo } else { hi } });
@@ -952,7 +989,9 @@ pub fn hard_elements(ls: Option<&Value>, surface: Elev, units: &str) -> Vec<Valu
                     list.push(json!({ "pts": rel(&quad, &P2 { x: o.x, y: o.y }), "z0": js::min(a.footing, b.footing) - o.ground, "z1": js::max(a.top, b.top) - o.ground }));
                 }
                 let retaining = h.get("wall").and_then(Value::as_str) == Some("retaining");
-                let mut layers = vec![json!({ "name": h.get("material").cloned().unwrap_or(Value::Null), "thickness": h.get("thickness").cloned().unwrap_or(Value::Null) })];
+                let mut layers = vec![
+                    json!({ "name": h.get("material").cloned().unwrap_or(Value::Null), "thickness": h.get("thickness").cloned().unwrap_or(Value::Null) }),
+                ];
                 if retaining && num(h, "drain") > 0.0 {
                     layers.push(json!({ "name": t("ls.h.m.drain", &[]), "thickness": h.get("drain").cloned().unwrap_or(Value::Null) }));
                 }
@@ -1049,7 +1088,9 @@ pub fn hard_quantities(ls: Option<&Value>, surface: Elev, units: &str) -> Vec<Va
                 out.push(json!({ "key": format!("hard:{id}:face"), "name": nm("ls.h.q.wallface"), "unit": a_u, "qty": r2(w.face_area) }));
                 out.push(json!({ "key": format!("hard:{id}:len"), "name": nm("ls.h.q.walllen"), "unit": l_u, "qty": r2(w.length) }));
             }
-            "kerb" => out.push(json!({ "key": format!("hard:{id}:len"), "name": nm("ls.h.q.kerb"), "unit": l_u, "qty": r2(Walk::new(&hpts).l) })),
+            "kerb" => {
+                out.push(json!({ "key": format!("hard:{id}:len"), "name": nm("ls.h.q.kerb"), "unit": l_u, "qty": r2(Walk::new(&hpts).l) }))
+            }
             "steps" => {
                 let s = steps_layout(h, surface, units);
                 out.push(json!({ "key": format!("hard:{id}:risers"), "name": nm("ls.h.q.steps"), "unit": "EA", "qty": s["n"].clone() }));
@@ -1252,7 +1293,11 @@ pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per
         Value::Object(m)
     };
     let pl = |layer: &str, pts: Vec<P2>, closed: bool| -> Value {
-        if closed { json!({ "layer": layer, "kind": "poly", "pts": pv(&pts), "closed": true }) } else { json!({ "layer": layer, "kind": "poly", "pts": pv(&pts) }) }
+        if closed {
+            json!({ "layer": layer, "kind": "poly", "pts": pv(&pts), "closed": true })
+        } else {
+            json!({ "layer": layer, "kind": "poly", "pts": pv(&pts) })
+        }
     };
     for h in arr(ls.and_then(|l| l.get("hardscape"))) {
         let hp = pts_v(h.get("pts"));
@@ -1273,7 +1318,16 @@ pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per
                 let falls = h.get("falls").cloned().unwrap_or(Value::Null);
                 if let Some(d) = ps.drain {
                     let r = 1.2 * unit_per_mm;
-                    items.push(pl("L-HARD-PAVE", vec![P2 { x: d.x - r, y: d.y - r }, P2 { x: d.x + r, y: d.y - r }, P2 { x: d.x + r, y: d.y + r }, P2 { x: d.x - r, y: d.y + r }], true));
+                    items.push(pl(
+                        "L-HARD-PAVE",
+                        vec![
+                            P2 { x: d.x - r, y: d.y - r },
+                            P2 { x: d.x + r, y: d.y - r },
+                            P2 { x: d.x + r, y: d.y + r },
+                            P2 { x: d.x - r, y: d.y + r },
+                        ],
+                        true,
+                    ));
                     for c in &ps.corners {
                         items.extend(arrow(&pj3(c), &pj3(&d), unit_per_mm, "L-HARD-PAVE"));
                     }
@@ -1283,11 +1337,30 @@ pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per
                     let cy = hp.iter().fold(0.0, |v, q| v + q.y) / n;
                     let a = (num(&falls, "dir") * std::f64::consts::PI) / 180.0;
                     let l = 8.0 * unit_per_mm;
-                    items.extend(arrow(&json!({ "x": cx - a.jcos() * l / 2.0, "y": cy - a.jsin() * l / 2.0 }), &json!({ "x": cx + a.jcos() * l / 2.0, "y": cy + a.jsin() * l / 2.0 }), unit_per_mm, "L-HARD-PAVE"));
-                    items.push(text("L-HARD-TEXT", cx, cy - 2.5 * unit_per_mm, t("ls.h.fall.label", &[("pct", F::from(num(&falls, "pct")))]), "center", false));
+                    items.extend(arrow(
+                        &json!({ "x": cx - a.jcos() * l / 2.0, "y": cy - a.jsin() * l / 2.0 }),
+                        &json!({ "x": cx + a.jcos() * l / 2.0, "y": cy + a.jsin() * l / 2.0 }),
+                        unit_per_mm,
+                        "L-HARD-PAVE",
+                    ));
+                    items.push(text(
+                        "L-HARD-TEXT",
+                        cx,
+                        cy - 2.5 * unit_per_mm,
+                        t("ls.h.fall.label", &[("pct", F::from(num(&falls, "pct")))]),
+                        "center",
+                        false,
+                    ));
                 }
                 let o = hp[0];
-                items.push(text("L-HARD-TEXT", o.x + unit_per_mm, o.y + unit_per_mm, t("ls.h.level.label", &[("z", F::from(fixed(ps.z0)))]), "left", false));
+                items.push(text(
+                    "L-HARD-TEXT",
+                    o.x + unit_per_mm,
+                    o.y + unit_per_mm,
+                    t("ls.h.level.label", &[("z", F::from(fixed(ps.z0)))]),
+                    "left",
+                    false,
+                ));
             }
             "path" => {
                 let hw = num(h, "width") / 2.0;
@@ -1324,8 +1397,14 @@ pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per
                 let ends = [(lay.stations.first(), -1.0, "right"), (lay.stations.last(), 1.0, "left")];
                 for (s, dir, align) in ends {
                     if let Some(s) = s {
-                        items.push(text("L-HARD-TEXT", s.x + dir * s.ux * 1.5 * unit_per_mm, s.y + dir * s.uy * 1.5 * unit_per_mm,
-                            t("ls.h.tw.bw", &[("tw", F::from(fixed(s.top))), ("bw", F::from(fixed(s.ground)))]), align, true));
+                        items.push(text(
+                            "L-HARD-TEXT",
+                            s.x + dir * s.ux * 1.5 * unit_per_mm,
+                            s.y + dir * s.uy * 1.5 * unit_per_mm,
+                            t("ls.h.tw.bw", &[("tw", F::from(fixed(s.top))), ("bw", F::from(fixed(s.ground)))]),
+                            align,
+                            true,
+                        ));
                     }
                 }
             }
@@ -1345,8 +1424,14 @@ pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per
                 let to = w.at(js::min(w.l, w.l / 2.0 + 4.0 * unit_per_mm));
                 items.extend(arrow(&at_json(&from), &at_json(&to), unit_per_mm, "L-HARD-STEP"));
                 let ok = r["ok"] == json!(true);
-                items.push(text("L-HARD-TEXT", m.x + (hw + 2.0 * unit_per_mm) * -m.uy, m.y + (hw + 2.0 * unit_per_mm) * m.ux,
-                    t("ls.h.ramp.label", &[("g", F::from(fixed(num(&r, "grade")))), ("ok", F::from(if ok { "" } else { " !" }))]), "center", false));
+                items.push(text(
+                    "L-HARD-TEXT",
+                    m.x + (hw + 2.0 * unit_per_mm) * -m.uy,
+                    m.y + (hw + 2.0 * unit_per_mm) * m.ux,
+                    t("ls.h.ramp.label", &[("g", F::from(fixed(num(&r, "grade")))), ("ok", F::from(if ok { "" } else { " !" }))]),
+                    "center",
+                    false,
+                ));
             }
             "steps" => {
                 let s = steps_layout(h, surface, units);
@@ -1358,13 +1443,35 @@ pub fn hard_scene_items(ls: Option<&Value>, surface: Elev, units: &str, unit_per
                 let orz = |v: f64| if v == 0.0 || v.is_nan() { 0.0 } else { v };
                 let run = num(&s, "run");
                 let end = P2 { x: a.x + orz(js::number(s.get("ux"))) * run, y: a.y + orz(js::number(s.get("uy"))) * run };
-                items.push(pl("L-HARD-STEP", vec![P2 { x: a.x + nx * hw, y: a.y + ny * hw }, P2 { x: end.x + nx * hw, y: end.y + ny * hw }, P2 { x: end.x - nx * hw, y: end.y - ny * hw }, P2 { x: a.x - nx * hw, y: a.y - ny * hw }], true));
+                items.push(pl(
+                    "L-HARD-STEP",
+                    vec![
+                        P2 { x: a.x + nx * hw, y: a.y + ny * hw },
+                        P2 { x: end.x + nx * hw, y: end.y + ny * hw },
+                        P2 { x: end.x - nx * hw, y: end.y - ny * hw },
+                        P2 { x: a.x - nx * hw, y: a.y - ny * hw },
+                    ],
+                    true,
+                ));
                 for l in arr(s.get("treadLines")) {
                     items.push(json!({ "layer": "L-HARD-STEP", "kind": "poly", "pts": l }));
                 }
                 if num(&s, "n") != 0.0 {
-                    items.push(text("L-HARD-TEXT", a.x - nx * (hw + 2.0 * unit_per_mm), a.y - ny * (hw + 2.0 * unit_per_mm),
-                        t("ls.h.steps.label", &[("n", F::from(num(&s, "n"))), ("r", F::from(fixed(num(&s, "riser")))), ("g", F::from(fixed(num(&s, "going"))))]), "center", false));
+                    items.push(text(
+                        "L-HARD-TEXT",
+                        a.x - nx * (hw + 2.0 * unit_per_mm),
+                        a.y - ny * (hw + 2.0 * unit_per_mm),
+                        t(
+                            "ls.h.steps.label",
+                            &[
+                                ("n", F::from(num(&s, "n"))),
+                                ("r", F::from(fixed(num(&s, "riser")))),
+                                ("g", F::from(fixed(num(&s, "going")))),
+                            ],
+                        ),
+                        "center",
+                        false,
+                    ));
                 }
             }
             _ => {}
@@ -1453,7 +1560,12 @@ pub fn hard_grade_items<'a>(ls: Option<&'a Value>, units: &'a str, roads: Option
             }) });
         }
         if kind == "wall" && grade && h.get("wall").and_then(Value::as_str) == Some("retaining") {
-            late.push(GradeItem { id: id.clone(), kind: "ls-wall", name: name.clone(), patch: Box::new(move |surf| wall_patch(h, surf, units)) });
+            late.push(GradeItem {
+                id: id.clone(),
+                kind: "ls-wall",
+                name: name.clone(),
+                patch: Box::new(move |surf| wall_patch(h, surf, units)),
+            });
         }
         if kind == "path" && grade {
             let nm = nm.clone();

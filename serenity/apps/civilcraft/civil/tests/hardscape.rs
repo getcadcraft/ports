@@ -49,6 +49,8 @@ fn pv(v: &[P2]) -> Value {
     Value::Array(v.iter().map(|p| json!({ "x": p.x, "y": p.y })).collect())
 }
 
+type Surf<'a> = Option<&'a dyn Fn(f64, f64) -> Option<f64>>;
+
 #[test]
 fn clean_and_defaults() {
     let o = oracle();
@@ -69,8 +71,9 @@ fn layouts() {
     let o = oracle();
     let raw = o["in"]["raw"].clone();
     let sets = [(hs::clean_hardscape(Some(&raw), "ft"), "ft"), (hs::clean_hardscape(Some(&raw), "m"), "m")];
-    let surfs: [(&str, Option<&dyn Fn(f64, f64) -> Option<f64>>); 3] = [("hill", Some(&hill)), ("flat", Some(&flat)), ("none", None)];
-    let (mut paving, mut wall, mut ramp, mut steps, mut strip, mut patch, mut elements, mut qty) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let surfs: [(&str, Surf); 3] = [("hill", Some(&hill)), ("flat", Some(&flat)), ("none", None)];
+    let (mut paving, mut wall, mut ramp, mut steps, mut strip, mut patch, mut elements, mut qty) =
+        (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     for (_, s) in surfs {
         for (c, u) in &sets {
             let of = |k: &str| -> Vec<&Value> { c.iter().filter(|h| h["kind"] == json!(k)).collect() };
@@ -87,7 +90,16 @@ fn layouts() {
     }
     elements.push(json!(hs::hard_elements(None, Some(&hill), "ft")));
     elements.push(json!(hs::hard_quantities(None, Some(&hill), "ft")));
-    for (name, got) in [("paving", paving), ("wall", wall), ("ramp", ramp), ("steps", steps), ("strip", strip), ("patch", patch), ("elements", elements), ("qty", qty)] {
+    for (name, got) in [
+        ("paving", paving),
+        ("wall", wall),
+        ("ramp", ramp),
+        ("steps", steps),
+        ("strip", strip),
+        ("patch", patch),
+        ("elements", elements),
+        ("qty", qty),
+    ] {
         assert_same(&sm(&o[name]), &sm(&Value::Array(got)), name);
     }
 }
@@ -96,7 +108,10 @@ fn layouts() {
 fn walls_roads_helpers() {
     let o = oracle();
     let w2 = hs::clean_hardscape(Some(&o["in"]["w2"]), "ft");
-    let got: Vec<Value> = w2.iter().map(|w| json!({ "lay": hs::wall_layout(w, Some(&hill), "ft").to_json(), "patch": hs::wall_patch(w, Some(&hill), "ft") })).collect();
+    let got: Vec<Value> = w2
+        .iter()
+        .map(|w| json!({ "lay": hs::wall_layout(w, Some(&hill), "ft").to_json(), "patch": hs::wall_patch(w, Some(&hill), "ft") }))
+        .collect();
     assert_same(&sm(&o["wall2"]), &sm(&json!(got)), "wall2");
     let roads: Vec<Vec<P2>> = list(&o["in"]["roads"]).iter().map(|r| pts(&r["poly"])).collect();
     let pth = o["in"]["pth"].clone();
@@ -117,10 +132,16 @@ fn walls_roads_helpers() {
     let far = vec![P2 { x: 600.0, y: 0.0 }, P2 { x: 700.0, y: 0.0 }];
     let off = vec![P2 { x: 0.0, y: 0.0 }, P2 { x: 600.0, y: 0.0 }];
     let n = |x: Option<f64>| x.map_or(Value::Null, |v| json!(v));
-    let mean = json!([n(hs::mean_ground(Some(&hill), &sq)), n(hs::mean_ground(None, &sq)), n(hs::mean_ground(Some(&hill), &far)), n(hs::mean_ground(Some(&hill), &off))]);
+    let mean = json!([
+        n(hs::mean_ground(Some(&hill), &sq)),
+        n(hs::mean_ground(None, &sq)),
+        n(hs::mean_ground(Some(&hill), &far)),
+        n(hs::mean_ground(Some(&hill), &off))
+    ]);
     assert_same(&o["mean"], &mean, "mean");
     let p3 = |v: Vec<cc_civil::geo::P3>| Value::Array(v.iter().map(|p| json!({ "x": p.x, "y": p.y, "z": p.z })).collect());
-    let plane = json!([p3(hs::plane_z(&sq, 5.0, None)), p3(hs::plane_z(&sq, 5.0, Some((2.0, 30.0)))), p3(hs::plane_z(&sq, 5.0, Some((0.0, 0.0))))]);
+    let plane =
+        json!([p3(hs::plane_z(&sq, 5.0, None)), p3(hs::plane_z(&sq, 5.0, Some((2.0, 30.0)))), p3(hs::plane_z(&sq, 5.0, Some((0.0, 0.0))))]);
     assert_same(&o["planeZ"], &plane, "planeZ");
     let p = |a: &[(f64, f64)]| a.iter().map(|q| P2 { x: q.0, y: q.1 }).collect::<Vec<_>>();
     let offs = json!([
@@ -132,6 +153,9 @@ fn walls_roads_helpers() {
         "throws",
     ]);
     assert_same(&o["offset"], &offs, "offset");
-    let ins: Vec<bool> = [(5.0, 5.0), (15.0, 5.0), (0.0, 5.0), (10.0, 10.0), (5.0, -1.0), (f64::NAN, 0.0)].iter().map(|(x, y)| hs::inside(*x, *y, &sq)).collect();
+    let ins: Vec<bool> = [(5.0, 5.0), (15.0, 5.0), (0.0, 5.0), (10.0, 10.0), (5.0, -1.0), (f64::NAN, 0.0)]
+        .iter()
+        .map(|(x, y)| hs::inside(*x, *y, &sq))
+        .collect();
     assert_same(&o["inside"], &json!(ins), "inside");
 }
