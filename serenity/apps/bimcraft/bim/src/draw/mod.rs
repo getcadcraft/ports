@@ -59,6 +59,7 @@ pub mod roof_outline;
 pub mod room_bounds;
 pub mod rooms;
 pub mod scale_members;
+pub mod scale_walls;
 pub mod schedule;
 pub mod section_cut_priority;
 pub mod sheet_content_read;
