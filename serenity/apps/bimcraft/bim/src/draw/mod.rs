@@ -82,6 +82,7 @@ pub mod wall_model;
 pub mod wall_openings;
 pub mod wall_ops;
 pub mod wall_outlines;
+pub mod wall_plan_graphics;
 pub mod wall_shape;
 pub mod wall_shape_write;
 pub mod wall_square;
