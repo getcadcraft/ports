@@ -272,6 +272,7 @@ pub mod speed_meter;
 pub mod subdiv;
 pub mod textures;
 pub mod tool_tray;
+pub mod trace_frames;
 pub mod undo_report;
 pub mod unit_prefs;
 pub mod unit_table;

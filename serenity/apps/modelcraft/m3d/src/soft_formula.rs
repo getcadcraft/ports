@@ -145,7 +145,7 @@ impl Formula {
                 HUGE
             } else if v < -HUGE {
                 -HUGE
-            } else if v == v {
+            } else if !v.is_nan() {
                 v
             } else {
                 HUGE
