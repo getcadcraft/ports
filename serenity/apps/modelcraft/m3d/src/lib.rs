@@ -147,6 +147,7 @@ pub mod model;
 pub mod model_extra;
 pub mod model_info;
 pub mod model_kernel;
+pub mod mtlx;
 pub mod myobjects_folders;
 pub mod near_mc;
 pub mod nurbs_analysis;
