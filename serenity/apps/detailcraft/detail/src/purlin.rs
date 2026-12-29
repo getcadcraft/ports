@@ -1,8 +1,8 @@
 //! purlin.js, where a tube or channel rests on a beam: `purlinCrossings`, `freeCrossings`, `similarCrossings` (a connection is
 //! `{ type: 'purlin', purlin, support }`: the place follows from the two members). The cleat itself (`buildPurlinCleat`) is a connection generator and
-//! is not in this file.
+//! is `conn_build::build_purlin_cleat`.
 
-use crate::geom::{Frame, dot, frame, mul, sub, to_world, voff_for};
+use crate::geom::{Frame, V3, dot, frame, mul, sub, to_world, voff_for};
 use crate::profiles::{P, get_profile_str};
 use crate::state::Mem;
 use serde_json::Value;
@@ -24,13 +24,27 @@ struct Beam {
     y1: f64,
 }
 
-/// Where P passes over S: how far its section is from standing square on the beam is in `turn`.
-struct Crossing {
-    gap: f64,
+/// Where P passes over S: `s` along P and `k` along S, the point `q` on P's line over S, `up`, the gap between them and how far P's section is from
+/// standing square on S (`turn`).
+#[derive(Clone, Copy, Debug)]
+pub struct Crossing {
+    pub s: f64,
+    pub k: f64,
+    pub q: V3,
+    pub up: V3,
+    pub gap: f64,
+    pub turn: f64,
+}
+
+/// A beam as `crossing` reads it: its section, its frame and where the section sits on the line.
+pub struct Over<'a> {
+    pub profile: &'a P,
+    pub frame: &'a Frame,
+    pub voff: f64,
 }
 
 /// `crossing(P, S)`: where P passes over S, or none.
-fn crossing(p: &Beam, s: &Beam) -> Option<Crossing> {
+pub fn crossing_of(p: &Over, s: &Over) -> Option<Crossing> {
     let up = if s.frame.v[2] >= 0.0 { s.frame.v } else { mul(s.frame.v, -1.0) };
     let den = dot(p.frame.x, s.frame.u);
     if up[2] < 0.7 || den.abs() < 0.5 {
@@ -40,7 +54,7 @@ fn crossing(p: &Beam, s: &Beam) -> Option<Crossing> {
     if along < -1.0 || along > p.frame.len + 1.0 {
         return None;
     }
-    let q = to_world(&p.frame, along, 0.0, 0.0, p.voff);
+    let q = to_world(p.frame, along, 0.0, 0.0, p.voff);
     let rel = sub(q, s.frame.o);
     let k = dot(rel, s.frame.x);
     if k < -1.0 || k > s.frame.len + 1.0 {
@@ -54,12 +68,16 @@ fn crossing(p: &Beam, s: &Beam) -> Option<Crossing> {
     } else {
         turn
     };
+    // measured as if it stood square, so one still to be turned to the slope is found and told so
     let across = if off.abs() > 45.0 { p.profile.width } else { p.profile.depth };
     let gap = dot(rel, up) - crate::js::sign(dot(s.frame.v, up)) * s.voff - s.profile.depth / 2.0 - across / 2.0;
     if gap < -1.5 || gap > REST {
         return None;
     }
-    Some(Crossing { gap })
+    Some(Crossing { s: along, k, q, up, gap, turn: off })
+}
+fn crossing(p: &Beam, s: &Beam) -> Option<Crossing> {
+    crossing_of(&Over { profile: &p.profile, frame: &p.frame, voff: p.voff }, &Over { profile: &s.profile, frame: &s.frame, voff: s.voff })
 }
 
 /// What `purlinCrossings` gives: a purlin resting on a support.

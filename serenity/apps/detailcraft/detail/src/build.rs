@@ -404,6 +404,7 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
             "gusset" if v017 => crate::conn_build::build_gusset_017(c, &drafts, &conns),
             "gusset" => build_gusset(c, &drafts, &conns),
             "mitre" => build_mitre(c, &drafts),
+            "purlin" if v017 => crate::conn_build::build_purlin_cleat(c, c.purlin.as_deref().unwrap_or(""), &drafts),
             _ => Made { built: false, problems: vec![t0("build.err.connection")], ..Made::default() },
         })
     });
@@ -798,6 +799,7 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
                     && q.face.as_str() == h.face
                     && q.d == h.d
                     && q.wall == 0.0
+                    && h.wall.is_none()
                     && (q.x - l.x).abs() < SAME
                     && (q.y - y).abs() < SAME
             })
@@ -819,7 +821,7 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
             conn: Some(cid.clone()),
             cone: None,
             slot,
-            wall: 0.0,
+            wall: h.wall.map_or(0.0, |w| if dot(w, part.frame.u) < 0.0 { -1.0 } else { 1.0 }),
         });
     }
     for p in &mut out.parts {

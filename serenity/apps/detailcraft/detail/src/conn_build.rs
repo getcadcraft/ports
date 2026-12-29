@@ -443,8 +443,9 @@ pub fn build_end_plate_017(conn: &Conn, parts: &Drafts) -> Made {
                 face: "plate",
                 d: p("hole"),
                 slot: None,
+                wall: None,
             });
-            holes.push(WHole { target: col.clone(), world: on_face, face: face_name, d: p("hole"), slot: None });
+            holes.push(WHole { target: col.clone(), world: on_face, face: face_name, d: p("hole"), slot: None, wall: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -841,13 +842,20 @@ pub fn build_shear_tab_017(conn: &Conn, parts: &Drafts) -> Made {
         if plumb {
             nearest = min(nearest, dot(sub(on(0.0), n0), dir));
         }
-        holes.push(WHole { target: beam.clone(), world: on(u_web - sd * bp.tw() / 2.0), face: "web", d: p("hole"), slot: None });
+        holes.push(WHole {
+            target: beam.clone(),
+            world: on(u_web - sd * bp.tw() / 2.0),
+            face: "web",
+            d: p("hole"),
+            slot: None,
+            wall: None,
+        });
         let slot = if big(run) {
             Some((run, if p("slotUp") != 0.0 && !p("slotUp").is_nan() { if plumb { [0.0, 0.0, 1.0] } else { bb.frame.v } } else { dir }))
         } else {
             None
         };
-        holes.push(WHole { target: plate.key.clone(), world: on(u_mid), face: "plate", d: p("hole"), slot });
+        holes.push(WHole { target: plate.key.clone(), world: on(u_mid), face: "plate", d: p("hole"), slot, wall: None });
         bolts.push(Bolt {
             conn: Some(conn.id.clone()),
             loose: None,
@@ -1095,6 +1103,7 @@ pub fn build_clip_angles(conn: &Conn, parts: &Drafts) -> Made {
                     face: if legs { "bottom" } else { "web" },
                     d: p("hole"),
                     slot: None,
+                    wall: None,
                 });
             }
             if col_weld {
@@ -1108,8 +1117,9 @@ pub fn build_clip_angles(conn: &Conn, parts: &Drafts) -> Made {
                 face: if legs { "web" } else { "bottom" },
                 d: p("hole"),
                 slot,
+                wall: None,
             });
-            holes.push(WHole { target: colid.clone(), world: at(face, s0, zz), face: face_name, d: p("hole"), slot: None });
+            holes.push(WHole { target: colid.clone(), world: at(face, s0, zz), face: face_name, d: p("hole"), slot: None, wall: None });
             let grip = a.t() + t_col;
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
@@ -1141,7 +1151,14 @@ pub fn build_clip_angles(conn: &Conn, parts: &Drafts) -> Made {
     if !web_weld {
         for &zz in &vs {
             let grip = bp.tw() + a.t() * sides.len() as f64;
-            holes.push(WHole { target: beam.clone(), world: at(face + p("gWeb"), 0.0, zz), face: "web", d: p("hole"), slot: None });
+            holes.push(WHole {
+                target: beam.clone(),
+                world: at(face + p("gWeb"), 0.0, zz),
+                face: "web",
+                d: p("hole"),
+                slot: None,
+                wall: None,
+            });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -1362,8 +1379,8 @@ pub fn build_seat(conn: &Conn, bb: &Draft, cc: &Draft) -> Made {
             for e in [-1.0, 1.0] {
                 let zz = sg * (d2 + g + r * p("pitch"));
                 let w = e * across / 2.0;
-                holes.push(WHole { target: key.clone(), world: at(face + a.t() / 2.0, w, zz), face: "web", d: d0, slot: None });
-                holes.push(WHole { target: colid.clone(), world: at(face, w, zz), face: face_name, d: d0, slot: None });
+                holes.push(WHole { target: key.clone(), world: at(face + a.t() / 2.0, w, zz), face: "web", d: d0, slot: None, wall: None });
+                holes.push(WHole { target: colid.clone(), world: at(face, w, zz), face: face_name, d: d0, slot: None, wall: None });
                 push_bolt(at(face + a.t(), w, zz), mul(dir, -1.0), a.t() + t_col, false);
             }
             r += 1.0;
@@ -1374,13 +1391,14 @@ pub fn build_seat(conn: &Conn, bb: &Draft, cc: &Draft) -> Made {
             let s0 = face + g;
             let w = e * g_b / 2.0;
             let slot = if big(sl.run) { Some((sl.run, dir)) } else { None };
-            holes.push(WHole { target: key.clone(), world: at(s0, w, sg * (d2 + a.t() / 2.0)), face: "bottom", d: d0, slot });
+            holes.push(WHole { target: key.clone(), world: at(s0, w, sg * (d2 + a.t() / 2.0)), face: "bottom", d: d0, slot, wall: None });
             holes.push(WHole {
                 target: beam.clone(),
                 world: at(s0, w, sg * (d2 - bp.tf() / 2.0)),
                 face: if sg < 0.0 { "bottom" } else { "top" },
                 d: d0,
                 slot: None,
+                wall: None,
             });
             push_bolt(at(s0, w, sg * (d2 + a.t())), mul(vv, -sg), a.t() + bp.tf(), false);
         }
@@ -1569,13 +1587,14 @@ pub fn build_moment(conn: &Conn, parts: &Drafts) -> Made {
             for e in [1.0, -1.0] {
                 let s = s0 + first + i as f64 * p("fpPitch");
                 let u = e * p("fpGauge") / 2.0;
-                holes.push(WHole { target: key.clone(), world: at(s, u, v), face: "plate", d: p("fpHole"), slot: None });
+                holes.push(WHole { target: key.clone(), world: at(s, u, v), face: "plate", d: p("fpHole"), slot: None, wall: None });
                 holes.push(WHole {
                     target: beam.clone(),
                     world: at(s, u, sg * (d2 - bp.tf() / 2.0)),
                     face: if sg > 0.0 { "top" } else { "bottom" },
                     d: p("fpHole"),
                     slot: None,
+                    wall: None,
                 });
                 bolts.push(Bolt {
                     conn: Some(conn.id.clone()),
@@ -1724,8 +1743,15 @@ pub fn bolt_tube_plate(conn: &Conn, tb: &TubePlate, at: &dyn Fn(f64) -> V3, acro
     for i in 0..rows {
         for k in 0..cols {
             let q = add(at(-p("tubeEnd") - i as f64 * p("bracePitch")), mul(across, (k as f64 - (tb.cols - 1.0) / 2.0) * p("tubeGauge")));
-            holes.push(WHole { target: key.clone(), world: q, face: "plate", d: p("hole"), slot: None });
-            holes.push(WHole { target: target.to_string(), world: add(q, mul(n, grip / 2.0)), face: "plate", d: p("hole"), slot: None });
+            holes.push(WHole { target: key.clone(), world: q, face: "plate", d: p("hole"), slot: None, wall: None });
+            holes.push(WHole {
+                target: target.to_string(),
+                world: add(q, mul(n, grip / 2.0)),
+                face: "plate",
+                d: p("hole"),
+                slot: None,
+                wall: None,
+            });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -2006,8 +2032,8 @@ pub fn build_gusset_017(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             let s_k = setback + p("braceEdge") + k * p("bracePitch");
             let pp = at(s_k, hl.1, hl.2);
             let q = on_plane(pp);
-            holes.push(WHole { target: brace.clone(), world: pp, face: hl.0, d: p("hole"), slot: None });
-            holes.push(WHole { target: gkey.clone(), world: q, face: "plate", d: p("hole"), slot: None });
+            holes.push(WHole { target: brace.clone(), world: pp, face: hl.0, d: p("hole"), slot: None, wall: None });
+            holes.push(WHole { target: gkey.clone(), world: q, face: "plate", d: p("hole"), slot: None, wall: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -2152,6 +2178,186 @@ pub fn build_gusset_017(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
         welds,
         problems: uniq(problems),
         info: Some(Obj::new().set("mode", mode_s).set("setback", setback).done()),
+        bevels: vec![],
+    }
+}
+
+/// `buildPurlinCleat(conn, { parts })` (purlin.js, 0.17): a purlin that runs over a beam, held by a plate shop-welded to the beam's top and bolted to
+/// the purlin's side. The plate belongs to the beam; the purlin only has holes. It stands on the beam's top flange, square to it on a slope too, flat
+/// against the purlin's side: the downhill side, where the purlin leans on it, unless `side` says the other (a channel: its back).
+/// `purlin`: the member the cleat holds (the connection's `support` is the beam under it).
+pub fn build_purlin_cleat(conn: &Conn, purlin: &str, parts: &Drafts) -> Made {
+    use crate::purlin::{Over, crossing_of};
+    let (Some(pd), Some(sd)) = (parts.get(Some(purlin)), parts.get(conn.support.as_deref())) else {
+        return fail(vec![t0("conn.err.part-missing")]);
+    };
+    let p = |k: &str| conn.p(k);
+    let (pp, sp) = (&pd.profile, &sd.profile);
+    if pp.kind != "RHS" && pp.kind != "C" {
+        return fail(vec![t0("conn.err.pu-kind")]);
+    }
+    if !matches!(sp.kind.as_str(), "I" | "RHS" | "C") {
+        return fail(vec![t0("conn.err.pu-support")]);
+    }
+    let Some(c) =
+        crossing_of(&Over { profile: pp, frame: &pd.frame, voff: pd.voff }, &Over { profile: sp, frame: &sd.frame, voff: sd.voff })
+    else {
+        return fail(vec![t0("conn.err.pu-off")]);
+    };
+    if c.turn.abs() > 2.0 {
+        let rot = (((pd.m.rotation + c.turn + 180.0) % 360.0) + 360.0) % 360.0 - 180.0;
+        return fail(vec![t("conn.err.pu-turn", &[("deg", fs(c.turn.abs())), ("rot", fs(rot))])]);
+    }
+    let mut problems: Vec<String> = Vec::new();
+    let tube = pp.kind == "RHS";
+    let (x, up) = (pd.frame.x, c.up);
+    // along the beam, downhill
+    let down = mul(sd.frame.x, if sd.frame.x[2] > 1e-6 { -1.0 } else { 1.0 });
+    let w = if !tube {
+        mul(pd.frame.u, -1.0)
+    } else {
+        mul(pd.frame.u, (if dot(pd.frame.u, down) >= 0.0 { 1.0 } else { -1.0 }) * (if big(p("side")) { -1.0 } else { 1.0 }))
+    };
+    // on the beam's top, under the purlin's middle
+    let base = add(c.q, mul(up, -(c.gap + pp.depth / 2.0)));
+    let at = |along: f64, out: f64, high: f64| add(base, add(mul(x, along), add(mul(w, out), mul(up, high))));
+    let face = pp.width / 2.0;
+    let rows = crate::js::max(1.0, round(p("rows")));
+    let cols = crate::js::max(1.0, round(p("cols")));
+    let c0 = at(0.0, face + p("tp") / 2.0, 0.0);
+    let c1 = at(0.0, face + p("tp") / 2.0, p("height"));
+    let f0 = frame(c0, c1, 0.0);
+    let key = format!("{}.plate", conn.id);
+    let plate = PlateDraft {
+        key: key.clone(),
+        role: t0("conn.role.purlin"),
+        profile_name: format!("PL{}x{}", num1(p("tp")), num1(p("width"))),
+        material: {
+            let g = conn.ps("plateGrade", "");
+            if g.is_empty() { "A36".into() } else { g }
+        },
+        start: c0,
+        end: c1,
+        rotation: atan2(-dot(w, f0.u), dot(w, f0.v)) * 180.0 / PI,
+        attach_to: conn.support.clone(),
+        loose: false,
+        outline: None,
+        preps: vec![],
+        kind: None,
+    };
+    let wall = if tube { pp.t.unwrap_or(f64::NAN) } else { pp.tw.unwrap_or(f64::NAN) };
+    let through = tube && p("walls") != 0.0;
+    let grip = p("tp") + if through { pp.b.unwrap_or(f64::NAN) } else { wall };
+    let length = ceil5(grip + p("allowance"));
+    let slot_edge = p("width") / 2.0 - (cols - 1.0) / 2.0 * p("gauge");
+    let sl = crate::slot::slot_check(
+        p("slotPu"),
+        p("hole"),
+        p("boltD"),
+        slot_edge,
+        min(p("height") - p("edge") - (rows - 1.0) * p("pitch"), p("edge")),
+        &num1,
+    );
+    for q in &sl.warn {
+        problems.push(q.text());
+    }
+    let (mut holes, mut bolts): (Vec<WHole>, Vec<Bolt>) = (Vec::new(), Vec::new());
+    let us: Vec<f64> = (0..cols as usize).map(|i| ((cols - 1.0) / 2.0 - i as f64) * p("gauge")).collect();
+    for i in 0..rows as usize {
+        for &a in &us {
+            let high = p("edge") + i as f64 * p("pitch");
+            holes.push(WHole {
+                target: key.clone(),
+                world: at(a, face + p("tp") / 2.0, high),
+                face: "plate",
+                d: p("hole"),
+                slot: if big(sl.run) { Some((sl.run, x)) } else { None },
+                wall: None,
+            });
+            holes.push(WHole {
+                target: purlin.to_string(),
+                world: at(a, if through { 0.0 } else { face - wall / 2.0 }, high),
+                face: "web",
+                d: p("hole"),
+                slot: None,
+                wall: if tube && !through { Some(w) } else { None },
+            });
+            bolts.push(Bolt {
+                conn: Some(conn.id.clone()),
+                loose: None,
+                d: p("boltD"),
+                length,
+                grip,
+                grade: conn.pv("grade"),
+                head: at(a, face + p("tp"), high),
+                axis: mul(w, -1.0),
+                kind: "BOLT".into(),
+                phase: f64::NAN,
+                also: None,
+                shop: false,
+            });
+        }
+    }
+    // checks (warnings; EN 1993-1-8 Table 3.3 minimums as for the other connections)
+    let d0 = p("hole");
+    let last = p("edge") + (rows - 1.0) * p("pitch");
+    let reach = (cols - 1.0) / 2.0 * p("gauge");
+    let e2 = p("width") / 2.0 - reach;
+    let e1 = min(p("height") - last, p("edge") - c.gap);
+    if e1 < en_edge(1.2, p("boltD"), d0) {
+        problems.push(t("conn.warn.e1", &[("e", fs(e1)), ("min", fs(1.2 * d0))]));
+    }
+    if e2 < en_edge(1.2, p("boltD"), d0) {
+        problems.push(t("conn.warn.pu-side", &[("e", fs(e2)), ("min", fs(1.2 * d0))]));
+    }
+    if rows > 1.0 && p("pitch") < en_min(2.2, d0) {
+        problems.push(t("conn.warn.pitch", &[("pitch", fs(p("pitch"))), ("min", fs(2.2 * d0))]));
+    }
+    if cols > 1.0 && p("gauge") - sl.run < en_min(2.2, d0) {
+        problems.push(t("conn.warn.pitch", &[("pitch", fs(p("gauge") - sl.run)), ("min", fs(2.2 * d0))]));
+    }
+    // the flat of the purlin's side
+    let flat = if tube { pp.ro.unwrap_or(0.0) } else { pp.tf.unwrap_or(f64::NAN) + pp.r.unwrap_or(0.0) };
+    if p("edge") - c.gap - d0 / 2.0 < flat || last - c.gap + d0 / 2.0 > pp.depth - flat {
+        problems.push(t("conn.warn.pu-flat", &[("lo", fs(flat)), ("hi", fs(pp.depth - flat))]));
+    }
+    if c.gap > 3.0 {
+        problems.push(t("conn.warn.pu-gap", &[("gap", fs(c.gap))]));
+    }
+    if p("width") * dot(x, sd.frame.u).abs() > sp.width + 1e-6 {
+        problems.push(t("conn.warn.pu-wide", &[("w", fs(p("width"))), ("b", fs(sp.width))]));
+    }
+    if min(c.s, pd.frame.len - c.s) < reach + 1.2 * d0 {
+        problems.push(t("conn.warn.pu-end", &[("e", fs(max(0.0, min(c.s, pd.frame.len - c.s) - reach)))]));
+    }
+    let weld = Weld {
+        conn: Some(conn.id.clone()),
+        stair: None,
+        kind: "fillet",
+        size: p("weld"),
+        between: [conn.support.clone().unwrap_or_default(), key],
+        length: 2.0 * p("width"),
+        r#where: t0("conn.weld.purlin"),
+        all_round: false,
+        open: false,
+        both: false,
+        groove: None,
+        pending: false,
+        x: WeldX::default(),
+    };
+    Made {
+        built: true,
+        setbacks: vec![],
+        planes: vec![],
+        plates: vec![plate],
+        holes,
+        bolts,
+        welds: vec![weld],
+        problems: uniq(problems),
+        info: Some(
+            Obj::new().set("face", "top").set("gap", c.gap).set("slope", f64::asin(sd.frame.x[2].abs().min(1.0)) * 180.0 / PI).done(),
+        ),
+        cuts: vec![],
         bevels: vec![],
     }
 }

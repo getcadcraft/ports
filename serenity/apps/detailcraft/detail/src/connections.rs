@@ -44,6 +44,9 @@ pub fn defaults_of(kind: &str) -> Option<Value> {
         "gusset" => {
             serde_json::json!({ "tp": 12, "braceGap": 25, "boltD": 20, "hole": 22, "grade": "A325", "bolts": 3, "bracePitch": 75, "braceEdge": 40, "braceGauge": 0, "allowance": 30, "lap": 200, "weld": 6, "plateGrade": "A36" })
         }
+        "purlin" => {
+            serde_json::json!({ "tp": 6, "width": 100, "height": 125, "boltD": 12, "hole": 14, "grade": "A325", "rows": 2, "pitch": 50, "cols": 2, "gauge": 50, "edge": 38, "slotPu": 0, "walls": 1, "side": 0, "weld": 5, "allowance": 20, "plateGrade": "A36" })
+        }
         "mitre" => {
             serde_json::json!({ "mGap": 0, "plates": 1, "tp": 20, "mWidth": 0, "extOuter": 0, "extInner": 0, "boltD": 20, "hole": 22, "grade": "A325", "rows": 4, "mPitch": 0, "mGauge": 0, "outRow": 0, "allowance": 30, "weld": 8, "stiffs": 0, "stiffT": 10, "stiffDist": 50, "plateGrade": "A36" })
         }
@@ -168,6 +171,8 @@ pub struct WHole {
     pub d: f64,
     /// a slotted hole's run and the way it runs in the model (`slot: { run, dir }`)
     pub slot: Option<(f64, V3)>,
+    /// a tube drilled through one wall only: the way that wall faces in the model (`wall`)
+    pub wall: Option<V3>,
 }
 /// A bolt or anchor rod.
 #[derive(Clone, Debug)]
@@ -857,8 +862,9 @@ pub fn build_end_plate(conn: &Conn, parts: &Drafts) -> Made {
                 face: "plate",
                 d: p("hole"),
                 slot: None,
+                wall: None,
             });
-            holes.push(WHole { target: col.clone(), world: on_face, face: face_name, d: p("hole"), slot: None });
+            holes.push(WHole { target: col.clone(), world: on_face, face: face_name, d: p("hole"), slot: None, wall: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -1047,8 +1053,15 @@ pub fn build_shear_tab(conn: &Conn, parts: &Drafts) -> Made {
     let mut i = 0.0;
     while i < rows && i < MAX_N {
         let v = vc + ((rows - 1.0) / 2.0 - i) * p("pitch");
-        holes.push(WHole { target: beam.clone(), world: at(s_bolt, u_web - bp.tw() / 2.0, v), face: "web", d: p("hole"), slot: None });
-        holes.push(WHole { target: plate.key.clone(), world: at(s_bolt, u_mid, v), face: "plate", d: p("hole"), slot: None });
+        holes.push(WHole {
+            target: beam.clone(),
+            world: at(s_bolt, u_web - bp.tw() / 2.0, v),
+            face: "web",
+            d: p("hole"),
+            slot: None,
+            wall: None,
+        });
+        holes.push(WHole { target: plate.key.clone(), world: at(s_bolt, u_mid, v), face: "plate", d: p("hole"), slot: None, wall: None });
         bolts.push(Bolt {
             conn: Some(conn.id.clone()),
             loose: None,
@@ -1157,7 +1170,7 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
     for a in [-1.0, 1.0] {
         for b in [-1.0, 1.0] {
             let pt = add(add(bn, mul(cv, a * p("sx") / 2.0)), mul(cu, b * p("sy") / 2.0));
-            holes.push(WHole { target: plate.key.clone(), world: [pt[0], pt[1], zc], face: "plate", d: p("hole"), slot: None });
+            holes.push(WHole { target: plate.key.clone(), world: [pt[0], pt[1], zc], face: "plate", d: p("hole"), slot: None, wall: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -1318,6 +1331,7 @@ pub fn build_base_plate(conn: &Conn, parts: &Drafts) -> Made {
                     face: "plate",
                     d: p("rodD") + 25.4 / 16.0,
                     slot: None,
+                    wall: None,
                 });
                 plates.push(w);
             }
@@ -1449,6 +1463,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         face: face_of(part, mul(vv, sg)),
                         d: p("hole"),
                         slot: None,
+                        wall: None,
                     });
                     holes.push(WHole {
                         target: key.clone(),
@@ -1456,6 +1471,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         face: "plate",
                         d: p("hole"),
                         slot: None,
+                        wall: None,
                     });
                     bolts.push(Bolt {
                         conn: Some(conn.id.clone()),
@@ -1515,6 +1531,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                     face: "web",
                     d: p("hole"),
                     slot: None,
+                    wall: None,
                 });
                 for (k, key) in wps.iter().enumerate() {
                     let sgn = if k == 0 { 1.0 } else { -1.0 };
@@ -1524,6 +1541,7 @@ pub fn build_splice(conn: &Conn, parts: &Drafts) -> Made {
                         face: "plate",
                         d: p("hole"),
                         slot: None,
+                        wall: None,
                     });
                 }
                 bolts.push(Bolt {
@@ -1718,8 +1736,8 @@ pub fn build_gusset(conn: &Conn, parts: &Drafts, conns: &[Conn]) -> Made {
             let s_k = setback + p("braceEdge") + k * p("bracePitch");
             let pp = at(s_k, hu, hv);
             let qq = on_plane(pp);
-            holes.push(WHole { target: brace_id.clone(), world: pp, face: hface, d: p("hole"), slot: None });
-            holes.push(WHole { target: gkey.clone(), world: qq, face: "plate", d: p("hole"), slot: None });
+            holes.push(WHole { target: brace_id.clone(), world: pp, face: hface, d: p("hole"), slot: None, wall: None });
+            holes.push(WHole { target: gkey.clone(), world: qq, face: "plate", d: p("hole"), slot: None, wall: None });
             bolts.push(Bolt {
                 conn: Some(conn.id.clone()),
                 loose: None,
@@ -2070,6 +2088,7 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     face: "plate",
                     d: d0,
                     slot: None,
+                    wall: None,
                 });
                 out.holes.push(WHole {
                     target: key_b.clone(),
@@ -2077,6 +2096,7 @@ pub fn build_mitre(conn: &Conn, parts: &Drafts) -> Made {
                     face: "plate",
                     d: d0,
                     slot: None,
+                    wall: None,
                 });
                 out.bolts.push(Bolt {
                     conn: Some(conn.id.clone()),

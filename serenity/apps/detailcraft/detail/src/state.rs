@@ -196,6 +196,8 @@ pub struct Conn {
     pub b_end: String,
     pub brace: Option<String>,
     pub support: Option<String>,
+    /// a purlin cleat (purlin.js): the purlin it holds; `support` is the beam under it
+    pub purlin: Option<String>,
     pub params: Params,
 }
 
@@ -340,6 +342,7 @@ impl Conn {
             b_end: s(v.get("bEnd")).into(),
             brace: o("brace"),
             support: o("support"),
+            purlin: o("purlin"),
             params: v.get("params").and_then(JVal::as_object).map(Params::of).unwrap_or_default(),
         }
     }
@@ -367,6 +370,7 @@ impl Conn {
         match self.kind.as_str() {
             "splice" | "mitre" => vec![self.a.as_deref(), self.b.as_deref()],
             "gusset" => vec![self.support.as_deref(), self.brace.as_deref()],
+            "purlin" => vec![self.support.as_deref(), self.purlin.as_deref()],
             _ if self.is_beam_end() => vec![self.beam.as_deref(), self.column.as_deref()],
             _ => vec![self.column.as_deref()],
         }
