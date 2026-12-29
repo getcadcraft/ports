@@ -1272,6 +1272,9 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                     &mut g,
                     vec![("op", fv("op")), ("end", fv("end")), ("depth", fv("depth")), ("reverse", jv::is_true(f.get("reverse")).into())],
                 );
+                if jv::is_true(f.get("keepRemoved")) && jv::is_str(f.get("op"), "cut") {
+                    jv::set(&mut g, "keepRemoved", true.into());
+                }
                 rd::read_design(f, &mut g, &c)?;
             }
             "revolve" => {
@@ -1289,6 +1292,12 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                     _ => Value::Null,
                 };
                 set_all(&mut g, vec![("op", fv("op")), ("angle", fv("angle")), ("axis", axis)]);
+                if jv::is_true(f.get("keepRemoved")) && jv::is_str(f.get("op"), "cut") {
+                    jv::set(&mut g, "keepRemoved", true.into());
+                }
+                rd::read_start(f, &mut g, &c, &fname, true, false)?;
+                crate::design_features::read_thin(f, &mut g)?;
+                crate::design_features::read_revolve_end(f, &mut g, &c)?;
             }
             "hole" => {
                 let sk = sketch_ref(&out_feats)?;
