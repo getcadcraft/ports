@@ -68,6 +68,7 @@ pub mod drawing_content;
 pub mod dyn_eval;
 pub mod earcut;
 pub mod edit;
+pub mod edit_depth;
 pub mod fcf;
 pub mod fills_store;
 pub mod font;
