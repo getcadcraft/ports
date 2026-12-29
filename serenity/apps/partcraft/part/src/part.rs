@@ -508,6 +508,13 @@ pub fn add_feature(part: &mut Value, ty: &str, props: &Value) -> Result<Value, S
             jv::set(&mut f, k, v.clone());
         }
     }
+    // 0.17: a body from a mesh carries no STEP text (D7.49); a moveface by a vector is the vector (MW.1672)
+    if ty == "import" && (jv::truthy(f.get("mesh")) || jv::truthy(f.get("lref"))) && !jv::truthy(f.get("step")) {
+        jv::del(&mut f, "step");
+    }
+    if ty == "moveface" && f.get("dir").and_then(|d| d.get("v")).is_some_and(|v| jv::truthy(Some(v))) {
+        jv::del(&mut f, "distance");
+    }
     let at = built_count(part);
     let len = features(part).len();
     let pos = splice_at(at, len);
