@@ -1,0 +1,14 @@
+ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('x'),'2;1');
+FILE_NAME('t','2020',('a'),('b'),'c','d','e');
+FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));
+ENDSEC;
+DATA;
+#1=COORDINATES_LIST('',4,((0.,0.,0.),(10.,0.,0.),(0.,10.,0.),(0.,0.,10.)));
+#2=TRIANGULATED_FACE('f1',#1,4,(),$,(1,2,3,4),((1,3,2),(1,2,4),(2,3,4),(3,1,4)));
+#3=TRIANGULATED_FACE('f2',#1,4,(),$,(),((1,2,9)));
+#4=TESSELLATED_SHELL('sh',(#2));
+#5=TESSELLATED_SOLID('ts',(#2,#3),$);
+ENDSEC;
+END-ISO-10303-21;
