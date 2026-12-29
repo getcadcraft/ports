@@ -229,3 +229,7 @@ pub mod viewport_types;
 pub mod views_model;
 pub mod views_model_pure;
 pub mod work_status_read;
+
+// FP19 wave 3 slice b3
+pub mod plan_dxf;
+pub mod load_takedown;
