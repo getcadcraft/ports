@@ -52,7 +52,7 @@ fn pw(key: &'static str, mut vars: Vec<(&'static str, f64)>, extra: Vec<(&'stati
     Some(Problem { key, vars: o })
 }
 
-pub const HARDWARE_KINDS: [&str; 16] = [
+pub const HARDWARE_KINDS: [&str; 17] = [
     "standoff",
     "clip",
     "hinge",
@@ -60,6 +60,7 @@ pub const HARDWARE_KINDS: [&str; 16] = [
     "bracket",
     "hook",
     "bearing",
+    "plainbearing",
     "pulley",
     "spline",
     "cableclip",
@@ -71,7 +72,7 @@ pub const HARDWARE_KINDS: [&str; 16] = [
     "seatpad",
 ];
 /// The kinds other modules add to `HARDWARE_KINDS` (wallmount.js, fanplate.js, cable-parts.js, nfc-pocket.js, spring.js).
-pub const EXTRA_KINDS: [&str; 14] = [
+pub const EXTRA_KINDS: [&str; 20] = [
     "keyhole",
     "cleat",
     "adhesive",
@@ -80,19 +81,26 @@ pub const EXTRA_KINDS: [&str; 14] = [
     "boardpegs",
     "boardjoiner",
     "boardpanel",
+    "slotback",
+    "wallpeg",
+    "slotpeg",
     "fanmount",
     "fanblank",
     "monitorplate",
     "cablechannel",
     "cablechain",
     "nfcpocket",
+    "drawerbox",
+    "adapter",
+    "tray",
 ];
 /// `HARDWARE_KINDS` as the JS builds it: the sixteen, then wall mounts, fan plates, cable parts, NFC and spring kinds.
 pub fn is_hardware_kind(k: &str) -> bool {
     HARDWARE_KINDS.contains(&k) || EXTRA_KINDS.contains(&k) || k == "spring"
 }
 fn ported_kind(k: &str) -> bool {
-    HARDWARE_KINDS.contains(&k) && !matches!(k, "pulley" | "seatpad")
+    (HARDWARE_KINDS.contains(&k) && !matches!(k, "pulley" | "seatpad"))
+        || matches!(k, "slotback" | "wallpeg" | "slotpeg" | "drawerbox" | "adapter" | "tray")
 }
 pub const CLAMP_PIECES: [f64; 2] = [1.0, 2.0];
 pub const CLAMP_STYLES: [&str; 3] = ["ring", "strap", "pclip"];
@@ -176,7 +184,7 @@ const PULLEY_NUMBERS: [&str; 25] = [
     "tipR",
 ];
 /// wallmount.js `WALLMOUNT_NUMBERS`, `CLEAT_SIDES`, `ZIP_STYLES`, `BEVEL_MIN`, `BEVEL_MAX`.
-const WALLMOUNT_NUMBERS: [&str; 25] = [
+const WALLMOUNT_NUMBERS: [&str; 37] = [
     "keyD",
     "keyS",
     "travel",
@@ -202,6 +210,18 @@ const WALLMOUNT_NUMBERS: [&str; 25] = [
     "tongueT",
     "tongueW",
     "turnL",
+    "headD",
+    "neckD",
+    "baseD",
+    "flangeT",
+    "legT",
+    "legL",
+    "catchH",
+    "pegD",
+    "pegLen",
+    "pegTilt",
+    "lipD",
+    "lipT",
 ];
 const CLEAT_SIDES: [&str; 3] = ["both", "wall", "part"];
 const ZIP_STYLES: [&str; 2] = ["slots", "bridge"];
@@ -330,6 +350,7 @@ const F_MAGNET: [&str; 7] = ["magnetD", "magnetH", "clearance", "wellD", "wellH"
 const F_HONEY: [&str; 7] = ["length", "width", "thick", "cell", "cellWall", "rim", "skin"];
 const F_OPENBOX: [&str; 13] =
     ["boxD", "boxFlat", "length", "width", "height", "wall", "radius", "bottom", "labelW", "labelH", "labelT", "gripW", "gripD"];
+const F_PLAIN: [&str; 7] = ["bore", "od", "width", "clearance", "ridge", "chamfer", "wall"];
 const F_BEARING: [&str; 8] = ["bore", "od", "width", "balls", "ball", "clearance", "chamfer", "wall"];
 const F_SPLINE: [&str; 11] = ["root", "teeth", "toothH", "toothW", "length", "clearance", "entry", "hubOd", "hubLen", "gap", "wall"];
 const F_STANDOFF: [&str; 15] =
@@ -411,6 +432,13 @@ pub fn hardware_fields(kind: &str) -> Result<&'static [&'static str], Unported> 
         "hook" => &F_HOOK,
         "bracket" => &F_BRACKET,
         "knob" => &F_KNOB,
+        "plainbearing" => &F_PLAIN,
+        "tray" => &crate::tray::TRAY_NUMBERS,
+        "slotback" => &crate::slotback::SLOTBACK_FIELDS,
+        "wallpeg" => &crate::slotback::WALLPEG_FIELDS,
+        "slotpeg" => &crate::slotpeg::SLOTPEG_FIELDS,
+        "drawerbox" => &crate::drawerbox::DRAWER_NUMBERS,
+        "adapter" => &crate::adapter::ADAPTER_FIELDS,
         "pulley" | "seatpad" | "cablechannel" | "cablechain" | "nfcpocket" | "spring" => {
             return Err(Unported(format!("hardwareFields({kind}): the list is in another module")));
         }
@@ -714,6 +742,20 @@ pub fn hardware_defaults(kind: &str) -> Result<Value, Unported> {
         return Err(Unported(format!("HARDWARE_DEFAULTS.hardware({kind}): the kind's starting values are in another module")));
     }
     let mut o = base_defaults(kind);
+    // the starting values the kinds of 0.16 and 0.17 keep in modules of their own
+    let own: Value = match kind {
+        "plainbearing" => crate::plainbearing::plain_defaults(),
+        "tray" => crate::tray::tray_defaults(),
+        "slotback" => crate::slotback::slotback_defaults(),
+        "wallpeg" => crate::slotback::wallpeg_defaults(),
+        "slotpeg" => crate::slotpeg::slotpeg_defaults(),
+        "drawerbox" => crate::drawerbox::drawer_defaults(),
+        "adapter" => crate::adapter::adapter_defaults(),
+        _ => Value::Null,
+    };
+    let own_pairs: Vec<(&str, Value)> =
+        own.as_object().map(|m| m.iter().map(|(k, x)| (k.as_str(), x.clone())).collect()).unwrap_or_default();
+    set_all(&mut o, own_pairs);
     let over: Vec<(&str, Value)> = match kind {
         "clamp" => vec![("wall", nv(3.0)), ("width", nv(15.0)), ("gap", nv(2.0)), ("screw", sv("M4")), ("clearance", nv(0.2))],
         "handle" => vec![("width", nv(80.0)), ("wall", nv(1.2)), ("clearance", nv(0.3)), ("pin", nv(3.0))],
@@ -3024,6 +3066,24 @@ pub fn handle_facts(f: &Value) -> Value {
     g
 }
 
+/// A refusal the modules of the 0.16 kinds answer (`[key, values]`) as a [`Problem`].
+fn own_problem(r: Option<(&'static str, Value)>) -> Option<Problem> {
+    let (key, vars) = r?;
+    let names: [&'static str; 24] = [
+        "min", "max", "w", "h", "d", "t", "c", "e", "a", "l", "r", "m", "fit", "wall", "gap", "need", "has", "depth", "end", "size", "deg",
+        "thin", "screw", "lo",
+    ];
+    let mut out: Vec<(&'static str, Value)> = Vec::new();
+    if let Some(m) = vars.as_object() {
+        for nm in names.iter().copied().chain(["hi", "inner"]) {
+            if let Some(x) = m.get(nm) {
+                out.push((nm, x.clone()));
+            }
+        }
+    }
+    Some(Problem { key, vars: out })
+}
+
 // ---------------------------------------------------------------- the refusal of a feature
 /// `hardwareProblem(f)`: `[message key, values]` when the sizes cannot make the hardware, else `None`. `Err` for a kind (or a
 /// part of the open box) that stands on a module this tree lacks.
@@ -3050,6 +3110,21 @@ pub fn hardware_problem(f: &Value) -> Result<Option<Problem>, Unported> {
         "standoff" => standoff_problem(f),
         "clip" => clip_problem(f),
         "hinge" => hinge_problem(f),
+        "plainbearing" => own_problem(crate::plainbearing::plain_problem(f)),
+        "tray" => own_problem(crate::tray::tray_problem(f)),
+        "drawerbox" => own_problem(crate::drawerbox::drawer_problem(f)),
+        "adapter" => own_problem(crate::adapter::adapter_problem(f)),
+        "slotback" | "wallpeg" | "slotpeg" => {
+            if !is_in(f, "op", if kind == "slotback" { &["cut"] } else { &["add", "new"] }) {
+                p("hardware.err.mount_op")
+            } else {
+                own_problem(match kind {
+                    "slotback" => crate::slotback::slotback_problem(f),
+                    "wallpeg" => crate::slotback::wallpeg_problem(f),
+                    _ => crate::slotpeg::slot_peg_problem(f),
+                })
+            }
+        }
         other => return Err(Unported(format!("hardwareProblem({other}): the kind's refusals are in another module"))),
     })
 }
@@ -3093,7 +3168,7 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
         let k = "hardware.file.bad.boardpegs";
         need(opt_in("pegStyle", &PEG_STYLES), k)?;
         need(opt_bool("lower"), k)?;
-        need(opt_int("columns", 1.0, 12.0), k)?;
+        need(opt_int("columns", 1.0, 6.0), k)?;
         for kk in ["holeD", "spacing", "boardT", "clearance", "tipH", "wireD", "width", "wall"] {
             need(opt(kk, 0.0, BIG), k)?;
         }
@@ -3125,7 +3200,7 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
     if kind == "boardjoiner" {
         let k = "hardware.file.bad.boardjoiner";
         need(opt_in("joinStyle", &JOIN_STYLES), k)?;
-        need(opt_int("rows", 1.0, 2.0), k)?;
+        need(opt_int("rows", 1.0, 6.0), k)?;
         for kk in [
             "holeD",
             "spacing",
@@ -3288,8 +3363,9 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
     need(opt_in("mode", &HARDWARE_MODES), choice_k)?;
     need(opt_in("relief", &HINGE_RELIEFS), choice_k)?;
     for kk in ["snap", "strip", "stripW", "nozzle", "layer"] {
-        need(opt(kk, 0.0, BIG), size_k)?;
+        need(opt(kk, 0.0, BIG) || (kk == "strip" && kind == "wallpeg" && f.get(kk).is_some_and(Value::is_boolean)), size_k)?;
     }
+    need(opt("ridge", 0.0, BIG), size_k)?;
     need(opt("fold", 1.0, 360.0), size_k)?;
     need(opt("overhang", 1.0, 89.0), size_k)?;
     need(undef("screw") || jv::as_str(f.get("screw")).is_some_and(|s| screw(s).is_some()), choice_k)?;
@@ -3304,7 +3380,15 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
     need(opt("gussetSize", 0.2, 1.0), size_k)?;
     need(opt_int("holesA", 0.0, 6.0), size_k)?;
     need(opt_int("holesB", 0.0, 6.0), size_k)?;
-    need(undef("rows") || n(f, "rows") == 1.0 || n(f, "rows") == 2.0 || kind == "boardjoiner", size_k)?;
+    need(
+        undef("rows")
+            || n(f, "rows") == 1.0
+            || n(f, "rows") == 2.0
+            || kind == "boardjoiner"
+            || kind == "slotback"
+            || (kind == "boardpegs" && matches!(f.get("rows"), Some(Value::Number(_)))),
+        size_k,
+    )?;
     need(opt_in("holeShape", &BRACKET_SHAPES), choice_k)?;
     need(opt_in("gusset", &BRACKET_GUSSETS), choice_k)?;
     need((kind != "bracket" && kind != "hook") || opt_in("holeMode", &BRACKET_MODES), choice_k)?;
@@ -3319,7 +3403,27 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
     need(opt_in("beltForm", &PULLEY_BELT_FORMS), pk)?;
     need(opt_in("race", &BEARING_RACES), choice_k)?;
     need(opt_in("piece", &SPLINE_PIECES), choice_k)?;
-    need(opt_int("count", 1.0, 6.0), size_k)?;
+    need(opt_int("count", 1.0, if kind == "wallpeg" { 12.0 } else { 6.0 }), size_k)?;
+    if kind == "slotback" || kind == "wallpeg" {
+        for kk in ["columns", "rows", "count"] {
+            need(opt_int(kk, 1.0, 12.0), size_k)?;
+        }
+        need(
+            kind != "wallpeg"
+                || ((undef("strip") || f.get("strip").is_some_and(Value::is_boolean))
+                    && (undef("screw") || jv::as_str(f.get("screw")).is_some_and(|s| screw(s).is_some()))),
+            choice_k,
+        )?;
+    }
+    if kind == "slotpeg" {
+        need(
+            (undef("legs") || n(f, "legs") == 1.0 || n(f, "legs") == 2.0)
+                && opt_in("front", &crate::slotpeg::SLOTPEG_FRONTS)
+                && (undef("flatSide") || f.get("flatSide").is_some_and(Value::is_boolean)),
+            choice_k,
+        )?;
+        need(opt("pegTilt", 0.0, 90.0), size_k)?;
+    }
     need(opt("mouth", 0.3, 0.95), size_k)?;
     need(opt_in("baseStyle", &CLIP_BASES), choice_k)?;
     need(opt_nin("pieces", &CLAMP_PIECES), choice_k)?;
@@ -3392,6 +3496,14 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
         jv::set(&mut out, "corners", true.into());
         jv::set(&mut out, "cornerU", f.get("cornerU").cloned().unwrap_or(Value::Null));
         jv::set(&mut out, "cornerV", f.get("cornerV").cloned().unwrap_or(Value::Null));
+    }
+    need(opt_in("pocketShape", &["round", "hex"]), choice_k)?;
+    need(opt("pocketTurn", -360.0, 360.0), size_k)?;
+    if kind == "magnetpocket" && jv::is_str(f.get("pocketShape"), "hex") {
+        jv::set(&mut out, "pocketShape", sv("hex"));
+        if jv::truthy(f.get("pocketTurn")) {
+            jv::set(&mut out, "pocketTurn", f.get("pocketTurn").cloned().unwrap_or(Value::Null));
+        }
     }
     need(opt("pipe2", 0.0, BIG), size_k)?;
     need(opt_nin("screws", &CLAMP_SCREWS), size_k)?;
@@ -3529,6 +3641,15 @@ pub fn read_hardware(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), ReadError>
             take(&mut out, &[("gripWall", sv("front")), ("gripW", nv(30.0)), ("gripD", nv(12.0))]);
             need(jv::as_str(out.get("gripWall")).is_some_and(|s| walls.contains(&s)), choice_k)?;
         }
+    }
+    if kind == "drawerbox" {
+        need(crate::drawerbox::read_drawer(f, &mut out, &size).is_some(), choice_k)?;
+    }
+    if kind == "tray" {
+        need(crate::tray::read_tray(f, &mut out, &size).is_some(), choice_k)?;
+    }
+    if kind == "adapter" {
+        need(crate::adapter::read_adapter(f, &mut out, &size).is_some(), "hardware.file.bad.adapter")?;
     }
     if let Some(u) = unported {
         return Err(ReadError::Unported(u));

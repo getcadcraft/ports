@@ -178,7 +178,7 @@ pub fn read_contact_sets(raw: Option<&Value>, inst_ids: &HashSet<String>) -> Vec
             }
         };
         seen.insert(id.to_string());
-        let name = clean(r.get("name").and_then(Value::as_str).unwrap_or(""));
+        let name = clean(&js::str_of(r.get("name")));
         let mut o = jv::obj(vec![
             ("id", id.into()),
             ("name", (if name.is_empty() { "Contact set".to_string() } else { name }).into()),

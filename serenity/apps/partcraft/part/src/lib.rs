@@ -27,6 +27,7 @@
 // the JS's shapes are kept (closures over the document, many small arguments)
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+pub mod adapter;
 #[allow(unused_imports)]
 pub mod analysis;
 pub mod asm;
@@ -162,6 +163,7 @@ pub mod deform_body;
 pub mod dim_figures;
 pub mod display_units;
 pub mod dome;
+pub mod drawerbox;
 pub mod drawing;
 pub mod drawing_anchors;
 pub mod drawing_body_hide;
@@ -172,6 +174,7 @@ pub mod drawing_dims;
 pub mod drawing_dims_rows;
 pub mod drawing_ends;
 pub mod drawing_map;
+pub mod drawing_model_uses;
 pub mod drawing_units;
 pub mod emboss;
 pub mod expect;
@@ -186,10 +189,10 @@ pub mod fdlibm;
 pub mod fillet_second_words;
 pub mod font;
 pub mod form;
-pub mod form_report;
 pub mod form_cage;
 pub mod form_circ;
 pub mod form_edit;
+pub mod form_report;
 pub mod form_sym;
 pub mod gdt;
 pub mod gear;
@@ -285,6 +288,8 @@ pub mod sketch_dims;
 pub mod sketch_intersect;
 pub mod sketch_text;
 pub mod sketch_tools;
+pub mod slotback;
+pub mod slotpeg;
 pub mod solver;
 pub mod spline;
 pub mod stackup;
@@ -295,8 +300,8 @@ pub mod taper_mesh;
 pub mod text_font;
 pub mod thin_region;
 pub mod threads;
-pub mod tool_sweep;
 pub mod threads_inch;
+pub mod tool_sweep;
 pub mod topo_refs;
 pub mod tray;
 pub mod twist_mesh;

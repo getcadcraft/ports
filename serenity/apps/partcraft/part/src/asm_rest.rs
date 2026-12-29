@@ -14,7 +14,7 @@ fn num_ok(v: Option<&Value>) -> bool {
 }
 
 fn value_unit_deg(key: &str) -> bool {
-    matches!(key, "angle" | "tiltX" | "tiltY" | "slotDir")
+    matches!(key, "angle" | "tiltX" | "tiltY" | "slotDir" | "roll" | "swing" | "around" | "rise")
 }
 
 /// `restOf(j, key = JOINT_DOF[j.type]?.[0])`: a joint's rest value for one of its values (a number) or null.

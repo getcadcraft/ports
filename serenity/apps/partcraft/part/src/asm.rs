@@ -19,8 +19,8 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 pub const FORMAT: &str = "partcraft-assembly";
-pub const VERSION: f64 = 17.0;
-pub const JOINT_TYPES: [(&str, &str); 7] = [
+pub const VERSION: f64 = 48.0;
+pub const JOINT_TYPES: [(&str, &str); 8] = [
     ("rigid", "Rigid"),
     ("revolute", "Revolute"),
     ("slider", "Slider"),
@@ -28,10 +28,12 @@ pub const JOINT_TYPES: [(&str, &str); 7] = [
     ("planar", "Planar"),
     ("ball", "Ball"),
     ("pinslot", "PinSlot"),
+    ("tangent", "Tangent"),
 ];
+pub const DRAG_MOVES: [&str; 3] = ["follow", "only", "none"];
 pub const CLASH_KINDS: [&str; 4] = ["overlap", "thread-depth", "thread", "touch"];
 const NEW_TYPES: [&str; 4] = ["cylindrical", "planar", "ball", "pinslot"];
-const EXTRA_VALUES: [&str; 6] = ["dx", "dy", "tiltX", "tiltY", "slide", "slotDir"];
+const EXTRA_VALUES: [&str; 11] = ["dx", "dy", "tiltX", "tiltY", "slide", "slotDir", "roll", "swing", "around", "along", "rise"];
 const IDENT: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 const FLIP: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
@@ -48,11 +50,12 @@ pub fn joint_dof(ty: &str) -> Option<&'static [&'static str]> {
         "planar" => &["dx", "dy", "angle"],
         "ball" => &["angle", "tiltX", "tiltY"],
         "pinslot" => &["slide", "angle"],
+        "tangent" => &crate::asm_tangent::TANGENT_ALL,
         _ => return None,
     })
 }
 fn value_unit_deg(key: &str) -> bool {
-    matches!(key, "angle" | "tiltX" | "tiltY" | "slotDir")
+    matches!(key, "angle" | "tiltX" | "tiltY" | "slotDir" | "roll" | "swing" | "around" | "rise")
 }
 
 fn m4(v: Option<&Value>) -> M4 {
@@ -883,10 +886,54 @@ pub fn read_limits(l: &Value, ty: &str) -> Result<Option<Value>, String> {
     Ok(if out.as_object().is_some_and(|o| !o.is_empty()) { Some(out) } else { None })
 }
 
-/// `fileVersion(asm)`.
+/// `fileVersion(asm)` (0.17.0): the oldest file version that holds what the assembly uses.
 pub fn file_version(asm: &Value) -> f64 {
+    use crate::{asm_connectors, asm_frames, asm_glue, asm_origin, asm_params_read, asm_rows, drawing_model_uses as dm, drawing_units};
     let parts_any = |f: &dyn Fn(&Value) -> bool| -> bool { asm.get("parts").and_then(Value::as_object).is_some_and(|o| o.values().any(f)) };
-    // the JS `fileVersion` ladder, as far as the fields this reader carries
+    let list_any = |k: &str, f: &dyn Fn(&Value) -> bool| -> bool { jv::arr(asm.get(k)).iter().any(f) };
+    let drawing = asm.get("drawing");
+    let set_len = |k: &str| -> usize { jv::arr(asm.get(k).and_then(|x| x.get("list"))).len() };
+    let order_edited = asm.get("order").is_some_and(|o| jv::truthy(o.get("edited")));
+    let ladder: [(f64, bool); 31] = [
+        (48.0, asm_rows::uses_stack_turns(asm)),
+        (47.0, asm_glue::uses_glue(asm)),
+        (46.0, asm_rows::uses_line_choices(asm)),
+        (45.0, asm_origin::uses_ring_origins(asm)),
+        (44.0, asm_rows::uses_drawing_lines(asm)),
+        (43.0, list_any("subs", &|g| jv::truthy(g.get("gen")))),
+        (42.0, order_edited && asm.get("order").is_some_and(|o| jv::arr(o.get("steps")).iter().any(|s| jv::truthy(s.get("how"))))),
+        (41.0, asm_rows::uses_weld_standard(asm)),
+        (40.0, asm_rows::uses_flush_faces(asm)),
+        (39.0, order_edited),
+        (38.0, asm.get("exportOnSave").is_some_and(|e| jv::truthy(e.get("on")))),
+        (37.0, joints(asm).iter().any(|j| jv::truthy(j.get("from")))),
+        (36.0, asm_origin::uses_origins(asm)),
+        (35.0, set_len("drawingSet") > 1),
+        (34.0, !jv::arr(asm.get("motions")).is_empty()),
+        (33.0, drawing.is_some_and(|d| jv::truthy(d.get("revTable")))),
+        (32.0, dm::uses_typed_scale(drawing)),
+        (31.0, asm_connectors::uses_connector_joints(asm)),
+        (30.0, joints(asm).iter().any(|j| jv::is_str(j.get("type"), "tangent"))),
+        (29.0, !jv::arr(asm.get("cuts")).is_empty()),
+        (28.0, asm_frames::uses_frame_places(asm)),
+        (27.0, asm_rows::uses_joint_xy(asm)),
+        (26.0, dm::uses_sheet_copy_grid(drawing)),
+        (25.0, asm_params_read::uses_asm_params(asm)),
+        (24.0, asm.get("envelope").is_some_and(|e| jv::truthy(Some(e)))),
+        (23.0, drawing_units::drawing_uses_metric(drawing)),
+        (
+            22.0,
+            !jv::arr(asm.get("attachments")).is_empty()
+                || parts_any(&|p| !jv::arr(p.get("part").and_then(|q| q.get("attachments"))).is_empty()),
+        ),
+        (21.0, dm::uses_free_views(drawing)),
+        (20.0, drawing.is_some_and(|d| jv::truthy(d.get("border")))),
+        (19.0, dm::uses_detail_shapes(drawing)),
+        (18.0, !jv::arr(asm.get("table").and_then(|t| t.get("rows"))).is_empty() || list_any("instances", &|i| jv::truthy(i.get("out")))),
+    ];
+    if let Some((v, _)) = ladder.iter().find(|(_, on)| *on) {
+        return *v;
+    }
     if jv::arr(asm.get("states")).iter().any(|s| matches!(s.get("colors"), Some(Value::Bool(true)))) {
         return 17.0;
     }
@@ -898,7 +945,7 @@ pub fn file_version(asm: &Value) -> f64 {
     }
     if joints(asm)
         .iter()
-        .any(|j| j.get("a").is_some_and(|a| a.get("plane2").is_some()) || j.get("b").is_some_and(|b| b.get("plane2").is_some()))
+        .any(|j| jv::truthy(j.get("a").and_then(|a| a.get("plane2"))) || jv::truthy(j.get("b").and_then(|b| b.get("plane2"))))
     {
         return 15.0;
     }
@@ -915,16 +962,16 @@ pub fn file_version(asm: &Value) -> f64 {
     {
         return 12.0;
     }
-    if asm.get("clearance").and_then(|c| c.get("pairs")).is_some_and(|p| !jv::arr(Some(p)).is_empty()) {
+    if !jv::arr(asm.get("clearance").and_then(|c| c.get("pairs"))).is_empty() {
         return 11.0;
     }
     if !jv::arr(asm.get("states")).is_empty() || !jv::arr(asm.get("patterns")).is_empty() {
         return 10.0;
     }
-    if asm.get("drawing").is_some_and(|d| jv::truthy(Some(d))) {
+    if drawing.is_some_and(|d| jv::truthy(Some(d))) {
         return 9.0;
     }
-    if joints(asm).iter().any(|j| j.get("a").is_some_and(|a| a.get("at").is_some()) || j.get("b").is_some_and(|b| b.get("at").is_some()))
+    if joints(asm).iter().any(|j| jv::truthy(j.get("a").and_then(|a| a.get("at"))) || jv::truthy(j.get("b").and_then(|b| b.get("at"))))
         || parts_any(&|p| jv::truthy(p.get("part").and_then(|q| q.get("mate"))) || jv::truthy(p.get("part").and_then(|q| q.get("stdPart"))))
     {
         return 8.0;
@@ -932,7 +979,11 @@ pub fn file_version(asm: &Value) -> f64 {
     if !jv::arr(asm.get("subs")).is_empty() || !jv::arr(asm.get("couplings")).is_empty() {
         return 7.0;
     }
-    if !jv::arr(asm.get("stackups")).is_empty() {
+    let stacks = jv::arr(asm.get("stackups"));
+    if stacks.iter().any(crate::stackup::is_vector) {
+        return 6.0;
+    }
+    if !stacks.is_empty() {
         return 5.0;
     }
     if asm.get("clashFilter").is_some_and(|c| jv::truthy(Some(c))) {
@@ -953,8 +1004,95 @@ pub fn to_json(asm: &Value) -> String {
     jv::stringify_pretty(&o, 1)
 }
 
-/// `readAssembly(raw)`.
+thread_local! {
+    static SAVED_VIEWS_DROPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static HOME_VIEW_DROPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ATTACH_DROPPED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    static LAYOUTS_DROPPED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+/// `lastSavedViewsDropped()` (0.14 MW.160): whether the last `read_assembly` left a broken list of saved views out.
+pub fn last_saved_views_dropped() -> bool {
+    SAVED_VIEWS_DROPPED.with(std::cell::Cell::get)
+}
+/// `lastHomeViewDropped()`: whether the last `read_assembly` left a broken home view out.
+pub fn last_home_view_dropped() -> bool {
+    HOME_VIEW_DROPPED.with(std::cell::Cell::get)
+}
+/// `lastAttachDropped()` (0.15 MW.691): how many attachments the last `read_assembly` left out.
+pub fn last_attach_dropped() -> f64 {
+    ATTACH_DROPPED.with(std::cell::Cell::get)
+}
+/// `lastLayoutsDropped()` (0.14 MW.232): how many patterns, mirrors or hole sets the last `read_assembly` could not read.
+pub fn last_layouts_dropped() -> f64 {
+    LAYOUTS_DROPPED.with(std::cell::Cell::get)
+}
+
+/// What one assembly file may hold (`MAX_INSTANCES`, `MAX_JOINTS`) and how many parts.
+pub const MAX_INSTANCES: usize = 50000;
+pub const MAX_JOINTS: usize = 100000;
+pub const MAX_PARTS: usize = 2000;
+
+/// `n.toLocaleString('en-US')` of a count.
+fn commas(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn base36(mut n: u64) -> String {
+    if n == 0 {
+        return "0".into();
+    }
+    let mut out: Vec<u8> = Vec::new();
+    while n > 0 {
+        out.push(b"0123456789abcdefghijklmnopqrstuvwxyz"[(n % 36) as usize]);
+        n /= 36;
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// `Math.random()` from the clock (std only): a xorshift of the nanoseconds, fresh on every call.
+fn random() -> f64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static STATE: AtomicU64 = AtomicU64::new(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+    let mut x = STATE.load(Ordering::Relaxed) ^ now ^ 0x9E37_79B9_7F4A_7C15;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    STATE.store(x, Ordering::Relaxed);
+    ((x >> 11) as f64) / ((1u64 << 53) as f64)
+}
+
+/// `new Date().getTime()` in milliseconds.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// `readAssembly(raw)` (0.17.0): a checked assembly from an opened file, or the message of the first problem.
 pub fn read_assembly(raw: &Value) -> Result<Value, String> {
+    read_assembly_with(raw, &mut random)
+}
+
+/// The JS `typeof x === 'object'` for a JSON value that is not null.
+fn obj_typed(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Object(_) | Value::Array(_)))
+}
+/// The TypeError V8 raises on `null.<key>`.
+fn null_read(key: &str) -> String {
+    format!("Cannot read properties of null (reading '{key}')")
+}
+
+/// `readAssembly` with the random source (`Math.random`) the ids of kept talk turns are drawn from.
+pub fn read_assembly_with(raw: &Value, rng: &mut dyn FnMut() -> f64) -> Result<Value, String> {
+    use crate::{asm_files17 as f17, asm_read17 as r17};
     let parsed;
     let j = match raw {
         Value::String(s) => {
@@ -963,6 +1101,9 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         }
         x => x,
     };
+    if jv::is_str(j.get("format"), "partcraft-drawing") {
+        return Err(t("mw1433.err.is_drawing", &[]));
+    }
     if !jv::truthy(Some(j)) || !jv::is_str(j.get("format"), FORMAT) {
         return Err(t("model.assembly.file.not_asm", &[]));
     }
@@ -975,8 +1116,21 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
     }
     let name = text(j.get("name"), 120);
     let mut asm = new_assembly(if name.is_empty() { "Assembly1" } else { &name });
+    r17::read_info(Some(j), &mut asm);
+    if jv::is_str(j.get("designKind"), "both") {
+        jv::set(&mut asm, "designKind", "both".into());
+    }
+    if let Some(dc) = r17::clean_deck_choices(j.get("pptx")) {
+        jv::set(&mut asm, "pptx", dc);
+    }
+    if let Some(eos) = r17::clean_export_on_save(j.get("exportOnSave"))
+        && jv::truthy(eos.get("on"))
+    {
+        jv::set(&mut asm, "exportOnSave", eos);
+    }
     let mut ids: HashSet<String> = HashSet::new();
     let mut max_n: f64 = 0.0;
+    let mut extra_max: f64 = 0.0;
     let mut take = |id: Option<&Value>, prefix: char| -> Result<String, String> {
         let s = id.and_then(Value::as_str).filter(|s| crate::re::prefixed_id(s, prefix) && !ids.contains(*s));
         let Some(s) = s else { return Err(t("model.assembly.file.bad_id", &[])) };
@@ -984,18 +1138,20 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         max_n = js::max(max_n, js::str_num(s.get(1..).unwrap_or("")));
         Ok(s.to_string())
     };
-    let parts = j.get("parts").filter(|p| jv::truthy(Some(p)) && jv::is_obj_like(Some(p)));
-    let pobj = parts.and_then(Value::as_object);
+    let parts = j.get("parts").filter(|p| jv::truthy(Some(p)) && obj_typed(Some(p)));
     let plen = parts.map_or(0, |p| p.as_object().map_or_else(|| jv::arr(Some(p)).len(), serde_json::Map::len));
-    if parts.is_none() || plen > 200 {
+    if parts.is_none() || plen > MAX_PARTS {
         return Err(t("model.assembly.file.no_parts", &[]));
     }
     if parts.is_some_and(|p| p.as_array().is_some_and(|a| !a.is_empty())) {
         // Object.entries of an array: index keys, never a part id
         return Err(t("model.assembly.file.bad_id", &[]));
     }
-    for (pid, p) in pobj.into_iter().flatten() {
+    for (pid, p) in parts.and_then(Value::as_object).into_iter().flatten() {
         take(Some(&Value::String(pid.clone())), 'p')?;
+        if p.is_null() {
+            return Err(null_read("name"));
+        }
         let pname = text(p.get("name"), 120);
         let r = part::read_part(p.get("part").unwrap_or(&Value::Null)).and_then(|pt| bom::read_part_props(Some(p)).map(|pr| (pt, pr)));
         let (mut pt, props) = r.map_err(|e| {
@@ -1030,10 +1186,7 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         }
         if mirrored
             && let Some(h) = p.get("handedOf").and_then(Value::as_str)
-            && h.len() >= 2
-            && h.len() <= 10
-            && h.starts_with('p')
-            && h[1..].bytes().all(|c| c.is_ascii_digit())
+            && crate::re::prefixed_id(h, 'p')
         {
             jv::set(&mut entry, "handedOf", h.into());
         }
@@ -1042,12 +1195,22 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         }
     }
     let ins = j.get("instances");
-    if !ins.is_some_and(Value::is_array) || jv::arr(ins).len() > 500 {
+    if !ins.is_some_and(Value::is_array) {
         return Err(t("model.assembly.file.no_instances", &[]));
     }
+    if jv::arr(ins).len() > MAX_INSTANCES {
+        return Err(t(
+            "model.assembly.file.too_many_instances",
+            &[("n", F::S(commas(jv::arr(ins).len()))), ("max", F::S(commas(MAX_INSTANCES)))],
+        ));
+    }
     for i in jv::arr(ins) {
-        let pid = js::str_of(i.get("part"));
-        if !i.get("part").is_some_and(|p| p.as_str().is_some_and(|s| asm.get("parts").and_then(|ps| ps.get(s)).is_some())) {
+        if i.is_null() {
+            return Err(null_read("part"));
+        }
+        let key = js::string_of(i.get("part"));
+        let known = asm.get("parts").and_then(|ps| ps.get(&key)).is_some() || crate::sketch::proto_key(&key);
+        if !known {
             return Err(t("model.assembly.file.inst_missing_part", &[]));
         }
         let place_ok = jv::as_arr(i.get("place")).is_some_and(|a| a.len() == 16 && a.iter().all(|x| num_ok(Some(x))));
@@ -1058,11 +1221,11 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         let nm = text(i.get("name"), 80);
         let mut inst = jv::obj(vec![
             ("id", id.as_str().into()),
-            ("part", pid.into()),
+            ("part", i.get("part").cloned().unwrap_or(Value::Null)),
             ("name", (if nm.is_empty() { id.clone() } else { nm }).into()),
             ("place", Value::Array(jv::arr(i.get("place")).to_vec())),
         ]);
-        if let Some(sub) = i.get("sub").filter(|_| i.get("sub").is_some()) {
+        if let Some(sub) = i.get("sub") {
             jv::set(&mut inst, "sub", sub.clone());
         }
         if let Some(color) = i
@@ -1072,7 +1235,7 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         {
             jv::set(&mut inst, "color", color.into());
         }
-        for k in ["hidden", "nopick", "unloaded"] {
+        for k in ["hidden", "nopick", "unloaded", "out"] {
             if matches!(i.get(k), Some(Value::Bool(true))) {
                 jv::set(&mut inst, k, true.into());
             }
@@ -1082,28 +1245,76 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         }
     }
     let js_ = j.get("joints");
-    if !js_.is_some_and(Value::is_array) || jv::arr(js_).len() > 1000 {
+    if !js_.is_some_and(Value::is_array) {
         return Err(t("model.assembly.file.no_joints", &[]));
+    }
+    if jv::arr(js_).len() > MAX_JOINTS {
+        return Err(t(
+            "model.assembly.file.too_many_joints",
+            &[("n", F::S(commas(jv::arr(js_).len()))), ("max", F::S(commas(MAX_JOINTS)))],
+        ));
     }
     let inst_ids: HashSet<String> = insts(&asm).iter().map(|i| js::str_of(i.get("id"))).collect();
     let empty_ids = HashSet::new();
     let empty_types = HashMap::new();
     let ctx = Ctx { ids: &empty_ids, types: &empty_types, any_id: true };
-    let end = |e: Option<&Value>| -> Result<Value, String> {
+    let bad_face = || t("model.assembly.file.joint_bad_face", &[]);
+    let end = |e: Option<&Value>, round: bool| -> Result<Value, String> {
         let e = e.filter(|e| jv::truthy(Some(e)) && e.get("inst").and_then(Value::as_str).is_some_and(|s| inst_ids.contains(s)));
         let Some(e) = e else { return Err(t("model.assembly.file.joint_missing_part", &[])) };
-        let pl = e.get("plane").filter(|p| jv::truthy(Some(p)) && jv::is_obj_like(Some(p)));
+        let pl = e.get("plane").filter(|p| jv::truthy(Some(p)) && obj_typed(Some(p)));
         let Some(pl) = pl else { return Err(t("model.assembly.file.joint_no_face", &[])) };
-        let plane = readers::read_plane(Some(pl), &ctx, false).map_err(|_| t("model.assembly.file.joint_bad_face", &[]))?;
-        let mut out = jv::obj(vec![("inst", e.get("inst").cloned().unwrap_or(Value::Null)), ("plane", plane)]);
-        if let Some(p2) = e.get("plane2").filter(|_| e.get("plane2").is_some()) {
-            let pl2 = p2.get("plane").filter(|p| jv::truthy(Some(p)) && jv::is_obj_like(Some(p)));
-            let Some(pl2) = pl2 else { return Err(t("model.assembly.file.joint_bad_face", &[])) };
-            let plane2 = readers::read_plane(Some(pl2), &ctx, false).map_err(|_| t("model.assembly.file.joint_bad_face", &[]))?;
+        let mut out = jv::obj(vec![("inst", e.get("inst").cloned().unwrap_or(Value::Null)), ("plane", Value::Null)]);
+        if round && jv::is_str(pl.get("kind"), "round") {
+            let name = pl.get("name").and_then(Value::as_str);
+            let at = pl.get("at").and_then(Value::as_array);
+            let name_ok = name.is_some_and(|n| {
+                let b = n.as_bytes();
+                let d = b.iter().skip(1).take_while(|c| c.is_ascii_digit()).count();
+                b.first() == Some(&b'f')
+                    && (1..=16).contains(&d)
+                    && b.len() - 1 - d <= 200
+                    && b[1 + d..].iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b':' | b'-'))
+            });
+            if !name_ok || !at.is_some_and(|a| a.len() == 3 && a.iter().all(|x| num_ok(Some(x)))) {
+                return Err(bad_face());
+            }
+            jv::set(
+                &mut out,
+                "plane",
+                jv::obj(vec![
+                    ("kind", "round".into()),
+                    ("name", name.unwrap_or("").into()),
+                    ("at", Value::Array(at.cloned().unwrap_or_default())),
+                ]),
+            );
+            return Ok(out);
+        }
+        if let Some(con) = e.get("con") {
+            let ok = con.as_str().is_some_and(|c| crate::re::prefixed_id(c, 'c'));
+            if !ok {
+                return Err(bad_face());
+            }
+            jv::set(&mut out, "con", con.clone());
+            let cn = text(e.get("conName"), 80);
+            let con_name = if cn.is_empty() { jv::s(&out, "con").to_string() } else { cn };
+            jv::set(&mut out, "conName", con_name.into());
+        }
+        let plane = readers::read_plane(Some(pl), &ctx, false).map_err(|_| bad_face())?;
+        jv::set(&mut out, "plane", plane);
+        if let Some(p2) = e.get("plane2") {
+            if !jv::truthy(Some(p2)) || !obj_typed(Some(p2)) {
+                return Err(bad_face());
+            }
+            let plane2 = readers::read_plane(Some(p2), &ctx, false).map_err(|_| bad_face())?;
             jv::set(&mut out, "plane2", plane2);
         }
+        if let Some(o) = e.get("origin") {
+            let Some(o) = crate::asm_origin::read_origin(Some(o)) else { return Err(bad_face()) };
+            jv::set(&mut out, "origin", o);
+        }
         if let Some(ax) = e.get("axis").filter(|a| jv::truthy(Some(a))) {
-            let feat_ok = ax.get("feature").map(|f| crate::re::feature_id16(&js::string_of(Some(f)))).unwrap_or(false);
+            let feat_ok = crate::re::feature_id16(&js::string_of(ax.get("feature")));
             let idx = ax.get("index");
             let idx_ok = idx.is_none() || jv::int(idx).is_some_and(|n| (0.0..10000.0).contains(&n));
             if !feat_ok || !idx_ok {
@@ -1115,10 +1326,13 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
             }
             jv::set(&mut out, "axis", a2);
         }
-        if let Some(at) = e.get("at").filter(|_| e.get("at").is_some())
+        if matches!(e.get("center"), Some(Value::Bool(true))) && e.get("con").is_none() {
+            jv::set(&mut out, "center", true.into());
+        }
+        if let Some(at) = e.get("at")
             && out.get("axis").is_none()
         {
-            let ok = at.as_array().is_some_and(|a| a.len() == 3 && a.iter().all(|x| jv::as_num(Some(x)).is_some()));
+            let ok = at.as_array().is_some_and(|a| a.len() == 3 && a.iter().all(|x| num_ok(Some(x))));
             if !ok {
                 return Err(t("model.assembly.file.joint_bad_axis", &[]));
             }
@@ -1127,19 +1341,34 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         Ok(out)
     };
     for jt in jv::arr(js_) {
-        let ty = js::str_of(jt.get("type"));
-        if joint_label(&ty).is_none() || !jt.get("type").is_some_and(Value::is_string) {
+        if jt.is_null() {
+            return Err(null_read("type"));
+        }
+        let ty_key = js::string_of(jt.get("type"));
+        if joint_label(&ty_key).is_none() && !crate::sketch::proto_key(&ty_key) {
             return Err(t("model.assembly.file.joint_unknown", &[]));
         }
         let nz = |k: &str| match jt.get(k) {
             None | Some(Value::Null) => true,
             x => num_ok(x),
         };
-        if !nz("angle") || !nz("offset") || EXTRA_VALUES.iter().any(|k| jt.get(*k).is_some() && !num_ok(jt.get(*k))) {
-            return Err(t("model.assembly.file.joint_bad_value", &[]));
+        let bad_value = || t("model.assembly.file.joint_bad_value", &[]);
+        if !nz("angle")
+            || !nz("offset")
+            || EXTRA_VALUES.iter().chain(["ox", "oy"].iter()).any(|k| jt.get(*k).is_some() && !num_ok(jt.get(*k)))
+        {
+            return Err(bad_value());
         }
-        let a = end(jt.get("a"))?;
-        let b = end(jt.get("b"))?;
+        let ty = ty_key.as_str();
+        let tan = jv::is_str(jt.get("type"), "tangent");
+        let a = end(jt.get("a"), tan)?;
+        let b = end(jt.get("b"), tan)?;
+        if tan
+            && (a.get("plane").and_then(|p| p.get("kind")).and_then(Value::as_str) != Some("round")
+                || !crate::asm_tangent::PAIRS.contains(&jv::s(jt, "pair")))
+        {
+            return Err(bad_face());
+        }
         if jv::strict_eq(a.get("inst"), b.get("inst")) {
             return Err(t("model.assembly.file.joint_self", &[]));
         }
@@ -1152,7 +1381,7 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
         let mut jj = jv::obj(vec![
             ("id", id.as_str().into()),
             ("name", (if nm.is_empty() { id.clone() } else { nm }).into()),
-            ("type", ty.as_str().into()),
+            ("type", jt.get("type").cloned().unwrap_or(Value::Null)),
             ("a", a),
             ("b", b),
             ("angle", dflt("angle")),
@@ -1163,109 +1392,190 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
                 jv::set(&mut jj, k, x.clone());
             }
         }
+        if matches!(ty, "rigid" | "revolute" | "slider" | "cylindrical") {
+            for k in ["ox", "oy"] {
+                if jv::truthy(jt.get(k)) {
+                    jv::set(&mut jj, k, jt.get(k).cloned().unwrap_or(Value::Null));
+                }
+            }
+        }
+        if let Some(f) = jt.get("from").filter(|f| !f.is_null()) {
+            let Some(fr) = crate::asm_from::read_from(Some(f)) else { return Err(bad_value()) };
+            jv::set(&mut jj, "from", fr);
+        }
+        if matches!(jt.get("level"), Some(Value::Bool(true))) && ty == "planar" {
+            jv::set(&mut jj, "level", true.into());
+        }
+        if matches!(jt.get("glued"), Some(Value::Bool(true))) {
+            crate::asm_glue::set_glue(&mut jj, Some(true), jt.get("glue"), jt.get("glueNote"));
+        }
+        if tan {
+            jv::set(&mut jj, "pair", jt.get("pair").cloned().unwrap_or(Value::Null));
+            for k in ["inside", "flip"] {
+                if matches!(jt.get(k), Some(Value::Bool(true))) {
+                    jv::set(&mut jj, k, true.into());
+                }
+            }
+        }
         if let Some(l) = jt.get("limits").filter(|l| !l.is_null())
-            && let Some(lim) = read_limits(l, &ty)?
+            && let Some(lim) = read_limits(l, ty)?
         {
             jv::set(&mut jj, "limits", lim);
         }
         if let Some(rest) = jt.get("rest").filter(|r| !r.is_null())
-            && let Some(r) = crate::asm_rest::read_rest_safe(Some(rest), &ty, None)
+            && let Some(r) = crate::asm_rest::read_rest_safe(Some(rest), ty, None)
         {
             jv::set(&mut jj, "rest", r);
             if matches!(jt.get("restReturn"), Some(Value::Bool(true))) {
                 jv::set(&mut jj, "restReturn", true.into());
             }
         }
-        if let Some(sub) = jt.get("sub").filter(|_| jt.get("sub").is_some()) {
+        if let Some(sub) = jt.get("sub") {
             jv::set(&mut jj, "sub", sub.clone());
+        }
+        if let Some(x) = crate::asm_params_read::clean_expr(jt.get("expr"), &crate::asm_params_read::JOINT_KEYS) {
+            jv::set(&mut jj, "expr", x);
         }
         if let Some(a) = asm.get_mut("joints").and_then(Value::as_array_mut) {
             a.push(jj);
         }
     }
-    let views = explode::read_views(j.get("views"), &inst_ids, &mut take)?;
-    jv::set(&mut asm, "views", views);
-    if let Some(cf) = read_clash_filter(j.get("clashFilter"), &inst_ids)? {
-        jv::set(&mut asm, "clashFilter", cf);
+    let subs = crate::asm_sub::read_subs(j.get("subs"), &asm, &mut take)?;
+    if !subs.is_empty() {
+        jv::set(&mut asm, "subs", Value::Array(subs));
     }
-    let ids: Vec<String> = inst_ids.iter().cloned().collect();
-    if let Some(cs) = crate::asm_contact::read_contact(j.get("contactStudy"), &ids) {
-        jv::set(&mut asm, "contactStudy", cs);
+    let empties = f17::read_empty_subs(j.get("emptySubs"), &asm, &mut take)?;
+    if !empties.is_empty() {
+        jv::set(&mut asm, "emptySubs", Value::Array(empties));
     }
-    if let Some(cg) = crate::asm_clearance::read_clearance(j.get("clearance"), &ids) {
-        jv::set(&mut asm, "clearance", cg);
+    let groups = crate::asm_groups::read_groups(j.get("groups"), &asm, &mut take)?;
+    if !groups.is_empty() {
+        jv::set(&mut asm, "groups", Value::Array(groups));
     }
     let sets = crate::asm_contactset::read_contact_sets(j.get("contactSets"), &inst_ids);
     if !sets.is_empty() {
         jv::set(&mut asm, "contactSets", Value::Array(sets));
     }
-    let joint_ids: HashSet<String> = joints(&asm).iter().map(|j| jv::s(j, "id").to_string()).collect();
-    let groups = crate::asm_groups::read_groups(j.get("groups"), &asm, &mut take)?;
-    if !groups.is_empty() {
-        jv::set(&mut asm, "groups", Value::Array(groups));
+    let grids = crate::asm_place::read_grids(j.get("grids"), &inst_ids, &mut take);
+    if !grids.is_empty() {
+        jv::set(&mut asm, "grids", Value::Array(grids));
     }
     let couplings = crate::asm_couple::read_couplings(j.get("couplings"), &asm, &mut take)?;
     if !couplings.is_empty() {
         jv::set(&mut asm, "couplings", Value::Array(couplings));
         crate::asm_couple::apply_couplings(&mut asm);
     }
-    let subs = crate::asm_sub::read_subs(j.get("subs"), &asm, &mut take)?;
-    if !subs.is_empty() {
-        jv::set(&mut asm, "subs", Value::Array(subs));
+    let views = explode::read_views(j.get("views"), &inst_ids, &mut take)?;
+    jv::set(&mut asm, "views", views);
+    if let Some(ord) = r17::read_order(j.get("order"), &inst_ids) {
+        jv::set(&mut asm, "order", ord);
     }
-    let states = crate::asm_states::read_states(j.get("states"), &inst_ids, &joint_ids, &mut take)?;
-    if !states.is_empty() {
-        jv::set(&mut asm, "states", Value::Array(states));
-    }
-    if let Some(nm) = crate::asm_numbering::read_numbering(j.get("numbering")) {
-        jv::set(&mut asm, "numbering", nm);
-    }
-    if let Some(u) = crate::drawing_units::read_units(j.get("measureUnits")) {
+    if let Some(u) = crate::drawing_units::read_units_with(j.get("measureUnits"), true) {
         jv::set(&mut asm, "measureUnits", u.to_json());
     }
-    if let Some(prt) = {
-        let ids: HashSet<String> = asm.get("parts").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
-        crate::asm_print::read_print(j.get("print"), Some(&ids))
-    } {
-        jv::set(&mut asm, "print", prt);
+    if let Some(ws) = f17::read_weld_standard(j.get("weldStandard")) {
+        jv::set(&mut asm, "weldStandard", ws.into());
     }
-    if let Some(pck) = {
-        let ids: HashSet<String> = asm.get("parts").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
-        crate::asm_pack::read_pack(j.get("pack"), Some(&ids))
-    } {
-        jv::set(&mut asm, "pack", pck);
+    if let Some(u) = crate::drawing_units::read_units_with(j.get("sizeUnits"), true)
+        && (u.unit != "mm" || u.places.is_some())
+    {
+        jv::set(&mut asm, "sizeUnits", u.to_json());
+    }
+    if let Some(o) = crate::drawing_units::read_own_unit(j.get("ownUnit")) {
+        jv::set(&mut asm, "ownUnit", jv::obj(vec![("name", o.name.into()), ("mark", o.mark.into()), ("mm", jv::num(o.mm))]));
+    }
+    let sv = crate::named_views::read_views(j.get("savedViews"));
+    SAVED_VIEWS_DROPPED.with(|c| c.set(jv::is_true(sv.get("bad"))));
+    let sv_views = jv::arr(sv.get("views")).to_vec();
+    if !sv_views.is_empty() {
+        jv::set(&mut asm, "savedViews", Value::Array(sv_views));
+        let body_set = inst_ids.clone();
+        crate::named_views::clean_views(&mut asm, Some(&|id| body_set.contains(id)), None);
+    }
+    if let Some(v) = j.get("exportSavedView").and_then(Value::as_str)
+        && v.starts_with('v')
+        && (2..=10).contains(&v.len())
+        && v.as_bytes()[1] != b'0'
+        && v.bytes().skip(1).all(|c| c.is_ascii_digit())
+    {
+        jv::set(&mut asm, "exportSavedView", v.into());
+    }
+    let home = f17::read_home(j.get("homeView"), &asm);
+    HOME_VIEW_DROPPED.with(|c| c.set(jv::is_true(home.get("bad"))));
+    if let Some(h) = home.get("home").filter(|h| jv::truthy(Some(h))) {
+        jv::set(&mut asm, "homeView", h.clone());
+    }
+    let ss = f17::read_sets(j.get("selSets"));
+    if !jv::arr(ss.get("sets")).is_empty() {
+        jv::set(&mut asm, "selSets", ss.get("sets").cloned().unwrap_or(Value::Null));
     }
     let mut pat_notes = 0usize;
-    let pts = crate::asm_pattern::read_patterns(j.get("patterns"), &mut asm, &mut take, Some(&mut pat_notes))?;
+    let mut pts = crate::asm_pattern::read_patterns(j.get("patterns"), &mut asm, &mut take, Some(&mut pat_notes))?;
+    for x in &mut pts {
+        let raw_p = jv::arr(j.get("patterns")).iter().find(|r| jv::strict_eq(r.get("id"), x.get("id")));
+        if let Some(e) = crate::asm_params_read::clean_expr(raw_p.and_then(|r| r.get("expr")), &crate::asm_params_read::PATTERN_KEYS) {
+            jv::set(x, "expr", e);
+        }
+    }
     if !pts.is_empty() {
         jv::set(&mut asm, "patterns", Value::Array(pts));
     }
+    crate::asm_params_read::read_asm_link(j, &mut asm)?;
     let mut mir_notes = 0usize;
     let mrs = crate::asm_mirror::read_mirrors(j.get("mirrors"), &mut asm, &mut take, Some(&mut mir_notes));
     if !mrs.is_empty() {
         jv::set(&mut asm, "mirrors", Value::Array(mrs));
     }
-    let (hss, _hs_dropped) = crate::asm_holeset::read_hole_sets(j.get("holeSets"), &mut asm, &mut take);
+    let (hss, hs_dropped) = crate::asm_holeset::read_hole_sets(j.get("holeSets"), &mut asm, &mut take);
     if !hss.is_empty() {
         jv::set(&mut asm, "holeSets", Value::Array(hss));
     }
-    // The 0.12–0.14 blocks whose own readers are not ported yet (drawing):
-    // kept verbatim so a save keeps them; their checking and the behaviours that use them stay open.
-    for k in ["drawing"] {
-        if let Some(v) = j.get(k).filter(|v| !v.is_null() && jv::truthy(Some(v))) {
-            jv::set(&mut asm, k, v.clone());
+    LAYOUTS_DROPPED.with(|c| c.set((pat_notes + mir_notes + hs_dropped) as f64));
+    for jt in joints(&asm) {
+        for e in [jt.get("a"), jt.get("b")] {
+            let id = e.and_then(|e| e.get("inst")).and_then(Value::as_str).unwrap_or("");
+            if inst_ids.contains(id) && insts(&asm).iter().find(|x| jv::is_str(x.get("id"), id)).is_some_and(|x| jv::truthy(x.get("pat"))) {
+                return Err(t("model.assembly.file.joint_missing_part", &[]));
+            }
         }
     }
-    let nts = crate::part_notes::clean_asm_notes(j.get("notes"));
-    if !nts.is_empty() {
-        jv::set(&mut asm, "notes", Value::Array(nts));
+    let fps = crate::asm_frames::read_frame_places(j.get("framePlaces"), &inst_ids, &mut take)?;
+    if !fps.is_empty() {
+        jv::set(&mut asm, "framePlaces", Value::Array(fps));
     }
-    let grids = crate::asm_place::read_grids(j.get("grids"), &inst_ids, &mut take);
-    if !grids.is_empty() {
-        jv::set(&mut asm, "grids", Value::Array(grids));
+    let joint_ids: HashSet<String> = joints(&asm).iter().map(|x| js::str_of(x.get("id"))).collect();
+    let states = crate::asm_states::read_states(j.get("states"), &inst_ids, &joint_ids, &mut take)?;
+    if !states.is_empty() {
+        jv::set(&mut asm, "states", Value::Array(states));
     }
-    let inst_list: Vec<String> = jv::arr(asm.get("instances")).iter().map(|i| js::str_of(i.get("id"))).collect();
-    let su = crate::stackup::read_stackups(j.get("stackups"), &inst_list);
+    let part_ids: HashSet<String> = asm.get("parts").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    if let Some(prt) = crate::asm_print::read_print(j.get("print"), Some(&part_ids)) {
+        jv::set(&mut asm, "print", prt);
+    }
+    if let Some(d) = j.get("dragMoves").and_then(Value::as_str).filter(|d| DRAG_MOVES.contains(d)) {
+        jv::set(&mut asm, "dragMoves", d.into());
+    }
+    if let Some(pck) = crate::asm_pack::read_pack(j.get("pack"), Some(&part_ids)) {
+        jv::set(&mut asm, "pack", pck);
+    }
+    if let Some(nm) = crate::asm_numbering::read_numbering(j.get("numbering")) {
+        jv::set(&mut asm, "numbering", nm);
+    }
+    let ex = f17::clean_extra(j.get("bomExtra"));
+    if !ex.is_empty() {
+        jv::set(&mut asm, "bomExtra", Value::Array(ex));
+    }
+    if j.get("codeTemplates").is_some_and(Value::is_array) {
+        let ct = crate::code_template::read_templates(j.get("codeTemplates"));
+        if !ct.is_empty() {
+            jv::set(&mut asm, "codeTemplates", Value::Array(ct));
+        }
+    }
+    if let Some(cf) = read_clash_filter(j.get("clashFilter"), &inst_ids)? {
+        jv::set(&mut asm, "clashFilter", cf);
+    }
+    let all_insts: Vec<String> = insts(&asm).iter().map(|i| js::str_of(i.get("id"))).collect();
+    let su = crate::stackup::read_stackups(j.get("stackups"), &all_insts);
     if !su.is_empty() {
         jv::set(&mut asm, "stackups", Value::Array(su));
     }
@@ -1275,36 +1585,52 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
             jv::set(&mut asm, "stock", st);
         }
     }
-    if j.get("codeTemplates").is_some_and(Value::is_array) {
-        let ct = crate::code_template::read_templates(j.get("codeTemplates"));
-        if !ct.is_empty() {
-            jv::set(&mut asm, "codeTemplates", Value::Array(ct));
-        }
-    }
     if !jv::nullish(j.get("laser")) {
         let lj = crate::laser::clean_job(j.get("laser"));
         if !jv::arr(lj.get("layers")).is_empty() {
             jv::set(&mut asm, "laser", lj);
         }
     }
-    let sv = crate::named_views::read_views(j.get("savedViews"));
-    let sv_views = jv::arr(sv.get("views")).to_vec();
-    if !sv_views.is_empty() {
-        jv::set(&mut asm, "savedViews", Value::Array(sv_views));
-        let body_set = inst_ids.clone();
-        crate::named_views::clean_views(&mut asm, Some(&|id| body_set.contains(id)), None);
-    }
-    let inst_ids_vec: Vec<String> = jv::arr(asm.get("instances")).iter().map(|i| js::str_of(i.get("id"))).collect();
-    let joint_ids_vec: Vec<String> = jv::arr(asm.get("joints")).iter().map(|x| js::str_of(x.get("id"))).collect();
-    if let Some(mo) = crate::asm_motion::read_motion_spec(j.get("motion"), &inst_ids_vec, &joint_ids_vec) {
+    let joint_list: Vec<String> = joints(&asm).iter().map(|x| js::str_of(x.get("id"))).collect();
+    if let Some(mo) = crate::asm_motion::read_motion_spec(j.get("motion"), &all_insts, &joint_list) {
         jv::set(&mut asm, "motion", mo);
     }
-    let (traces, max_ref) = crate::motion_trace_read::read_traces(j.get("traces"), &mut take)?;
+    let many = crate::asm_rows::read_motion_studies(j.get("motions"), j.get("motionAt"), &all_insts);
+    let many_list = jv::arr(many.get("list")).to_vec();
+    if !many_list.is_empty() {
+        let at = jv::n(&many, "at");
+        let first = many_list.get(at as usize).cloned().unwrap_or(Value::Null);
+        jv::set(&mut asm, "motions", Value::Array(many_list));
+        jv::set(&mut asm, "motionAt", jv::num(at));
+        jv::set(&mut asm, "motion", first);
+        extra_max = js::max(extra_max, jv::n(&many, "maxRef"));
+    }
+    if let Some(cs) = crate::asm_contact::read_contact(j.get("contactStudy"), &all_insts) {
+        jv::set(&mut asm, "contactStudy", cs);
+    }
+    if let Some(cg) = crate::asm_clearance::read_clearance(j.get("clearance"), &all_insts) {
+        jv::set(&mut asm, "clearance", cg);
+    }
+    if !jv::nullish(j.get("drawing")) {
+        let d = part::read_drawing(j.get("drawing"))?;
+        jv::set(&mut asm, "drawing", d);
+    }
+    if !jv::nullish(j.get("drawingSet")) {
+        let ds = f17::read_drawing_set(j.get("drawingSet"), &|d| part::read_drawing(Some(d)), &t("file.drawing.set_bad", &[]))?;
+        jv::set(&mut asm, "drawingSet", ds);
+    }
+    if let Some(ad) = r17::read_addon_data(j.get("addonData")) {
+        jv::set(&mut asm, "addonData", ad);
+    }
+    if matches!(j.get("harnessRows"), Some(Value::Bool(false))) {
+        jv::set(&mut asm, "harnessRows", false.into());
+    }
+    let (traces, tc_max) = crate::motion_trace_read::read_traces(j.get("traces"), &mut take)?;
     if !traces.is_empty() {
         jv::set(&mut asm, "traces", Value::Array(traces));
     }
     if let Some(pl) = j.get("pins").and_then(Value::as_array) {
-        let jid: HashSet<String> = jv::arr(asm.get("joints")).iter().map(|x| js::str_of(x.get("id"))).collect();
+        let jid: HashSet<String> = joint_list.iter().cloned().collect();
         let mut seen = HashSet::new();
         let mut pins = Vec::new();
         for x in pl {
@@ -1319,7 +1645,49 @@ pub fn read_assembly(raw: &Value) -> Result<Value, String> {
             jv::set(&mut asm, "pins", Value::Array(pins));
         }
     }
-    jv::set(&mut asm, "seq", jv::num(js::max(max_n, max_ref) + 1.0));
+    if let Some(cn) = r17::read_asm_code_notes(j.get("codeNotes")) {
+        jv::set(&mut asm, "codeNotes", cn);
+    }
+    let (at_list, at_dropped) = crate::attachments::clean(j.get("attachments"), rng);
+    if !at_list.is_empty() {
+        jv::set(&mut asm, "attachments", Value::Array(at_list));
+    }
+    ATTACH_DROPPED.with(|c| c.set(at_dropped));
+    if let Some(env) = f17::read_envelope(j.get("envelope")) {
+        jv::set(&mut asm, "envelope", env);
+    }
+    let cuts = f17::read_cuts(j.get("cuts"), &inst_ids, &|p| readers::read_plane(p, &ctx, false).map(Some), &mut take);
+    if !cuts.is_empty() {
+        jv::set(&mut asm, "cuts", Value::Array(cuts));
+    }
+    let ms = f17::read_mounts(j.get("mounts"), &asm, &mut take);
+    if !ms.is_empty() {
+        jv::set(&mut asm, "mounts", Value::Array(ms));
+    }
+    let nts = crate::part_notes::clean_asm_notes(j.get("notes"));
+    if !nts.is_empty() {
+        jv::set(&mut asm, "notes", Value::Array(nts));
+    }
+    if let Some(st) = f17::clean_steps(j.get("assistSteps")) {
+        jv::set(&mut asm, "assistSteps", st);
+    }
+    if jv::truthy(j.get("talk")) {
+        let mut new_id = || format!("t{}{}", base36(now_ms()), base36((rng() * 46656.0).floor() as u64));
+        if let Some(tk) = f17::clean_talk(j.get("talk"), &mut new_id) {
+            jv::set(&mut asm, "talk", tk);
+        }
+    }
+    let inst_now: HashSet<String> = all_insts.iter().cloned().collect();
+    let joint_now: HashSet<String> = joint_list.iter().cloned().collect();
+    if let Some(tbl) = crate::asm_out::read_table(j.get("table"), &inst_now, &joint_now, 500, 400) {
+        for k in ["cols", "rows"] {
+            for c in jv::arr(tbl.get(k)) {
+                extra_max = js::max(extra_max, js::str_num(jv::s(c, "id").get(1..).unwrap_or("")));
+            }
+        }
+        jv::set(&mut asm, "table", tbl);
+    }
+    jv::set(&mut asm, "seq", jv::num(js::max(js::max(max_n, extra_max), tc_max) + 1.0));
     let fv = file_version(&asm);
     jv::set(&mut asm, "version", jv::num(fv));
     Ok(asm)

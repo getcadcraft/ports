@@ -16,7 +16,10 @@ pub const LIMITS_TOL: f64 = 1e4;
 pub const LIMITS_LABEL: usize = 80;
 pub const LIMITS_NAME: usize = 60;
 pub const LIMITS_OUTPUTS: usize = 8;
-pub const SOURCES: [&str; 5] = ["typed", "gdt", "general", "interface", "measured"];
+pub const SOURCES: [&str; 6] = ["typed", "gdt", "general", "interface", "measured", "dim"];
+/// `MARGIN`: percent of the guaranteed range that may be slack (min, max).
+pub const MARGIN_MIN: f64 = 0.01;
+pub const MARGIN_MAX: f64 = 50.0;
 
 /// `unit(v)`: the direction of a vector, or +X for a zero-length one.
 pub fn unit(v: V3) -> V3 {
@@ -108,6 +111,47 @@ pub fn read_stackups(raw: Option<&Value>, inst_ids: &[String]) -> Vec<Value> {
             if !l.is_object() {
                 continue;
             }
+            if let Some(q) = l.get("turn") {
+                // MW.1798: a turn link moves nothing itself
+                let axis = if q.is_object() { vec3(q.get("axis")) } else { None };
+                let (Some(axis), Some(angle), Some(tup), Some(tlo)) =
+                    (axis, num(q.get("angle"), -360.0, 360.0), num(q.get("up"), -180.0, 180.0), num(q.get("lo"), -180.0, 180.0))
+                else {
+                    continue;
+                };
+                if tup < tlo {
+                    continue;
+                }
+                let lid = match l.get("id").and_then(Value::as_str).filter(|s| id6('l', s)) {
+                    Some(_) => l.get("id").cloned().unwrap_or(Value::Null),
+                    None => format!("l{}", links.len() + 1).into(),
+                };
+                let inst = match l.get("inst").and_then(Value::as_str).filter(|s| ids.contains(*s)) {
+                    Some(_) => l.get("inst").cloned().unwrap_or(Value::Null),
+                    None => Value::Null,
+                };
+                links.push(jv::obj(vec![
+                    ("id", lid),
+                    ("label", text(l.get("label"), LIMITS_LABEL).into()),
+                    ("inst", inst),
+                    ("sign", 1.into()),
+                    ("nominal", 0.into()),
+                    ("up", 0.into()),
+                    ("lo", 0.into()),
+                    ("sens", 1.into()),
+                    ("source", "typed".into()),
+                    (
+                        "turn",
+                        jv::obj(vec![
+                            ("axis", jv::nums(&unit(axis))),
+                            ("angle", jv::num(angle)),
+                            ("up", jv::num(tup)),
+                            ("lo", jv::num(tlo)),
+                        ]),
+                    ),
+                ]));
+                continue;
+            }
             let (Some(nominal), Some(up), Some(lo)) = (
                 num(l.get("nominal"), 0.0, LIMITS_MM),
                 num(l.get("up"), -LIMITS_TOL, LIMITS_TOL),
@@ -141,7 +185,18 @@ pub fn read_stackups(raw: Option<&Value>, inst_ids: &[String]) -> Vec<Value> {
                 None => Value::Null,
             };
             let sign = if l.get("sign").and_then(Value::as_f64) == Some(-1.0) { -1.0 } else { 1.0 };
-            let source = match l.get("source").and_then(Value::as_str).filter(|s| SOURCES.contains(s)) {
+            let dim_ref_ok = |r: Option<&str>| {
+                r.is_some_and(|r| {
+                    r.strip_prefix('m')
+                        .is_some_and(|d| (1..=6).contains(&d.len()) && !d.starts_with('0') && d.bytes().all(|c| c.is_ascii_digit()))
+                })
+            };
+            let is_dim = l.get("source").and_then(Value::as_str) == Some("dim");
+            let source = match l
+                .get("source")
+                .and_then(Value::as_str)
+                .filter(|s| SOURCES.contains(s) && (*s != "dim" || dim_ref_ok(l.get("ref").and_then(Value::as_str))))
+            {
                 Some(_) => l.get("source").cloned().unwrap_or(Value::Null),
                 None => "typed".into(),
             };
@@ -156,7 +211,9 @@ pub fn read_stackups(raw: Option<&Value>, inst_ids: &[String]) -> Vec<Value> {
                 ("sens", jv::num(sens)),
                 ("source", source),
             ]);
-            if let Some(_r) = l.get("ref").and_then(Value::as_str) {
+            if let Some(r) = l.get("ref").and_then(Value::as_str)
+                && (!is_dim || dim_ref_ok(Some(r)))
+            {
                 jv::set(&mut link, "ref", text(l.get("ref"), 60).into());
             }
             if let Some(d) = vec3(l.get("dir")) {
@@ -209,6 +266,11 @@ pub fn read_stackups(raw: Option<&Value>, inst_ids: &[String]) -> Vec<Value> {
         let mut stack = jv::obj(vec![("id", sid), ("name", name.into()), ("dir", dir)]);
         if !outputs.is_empty() {
             jv::set(&mut stack, "outputs", Value::Array(outputs));
+        }
+        if links.iter().any(|l| l.get("turn").is_some())
+            && let Some(m) = num(s.get("margin"), MARGIN_MIN, MARGIN_MAX)
+        {
+            jv::set(&mut stack, "margin", jv::num(m));
         }
         jv::set(&mut stack, "spec", spec_json(spec));
         jv::set(&mut stack, "links", Value::Array(links));
@@ -1155,7 +1217,7 @@ mod tests {
         check(
             "consts",
             &jv::obj(vec![("LIMITS", limits), ("SOURCES", Value::Array(SOURCES.iter().map(|s| (*s).into()).collect()))]),
-            "06fe43514a5b1665",
+            "b3c29118921c2a33",
         );
         check(
             "unit",

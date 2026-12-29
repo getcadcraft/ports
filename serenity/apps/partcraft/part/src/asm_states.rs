@@ -41,7 +41,7 @@ pub fn read_states(
             return Err(t("mw8.err_file", &[]));
         }
         let id = take(s.get("id"), 'q')?;
-        let name = clean(s.get("name").and_then(Value::as_str).unwrap_or(""));
+        let name = clean(&js::str_of(s.get("name")));
         let name = if name.is_empty() { t("mw8.name_fallback", &[]) } else { name };
         let name =
             if names.iter().any(|n| n.to_lowercase() == name.to_lowercase()) { format!("{} ({id})", js::slice16(&name, 50)) } else { name };
@@ -69,7 +69,7 @@ pub fn read_states(
                 if !joint_ids.contains(jid) {
                     continue;
                 }
-                if !v.is_object() {
+                if !jv::truthy(Some(v)) || !jv::is_obj_like(Some(v)) {
                     return Err(t("mw8.err_file", &[]));
                 }
                 let mut jo = jv::Obj::new();

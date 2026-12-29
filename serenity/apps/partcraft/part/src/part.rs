@@ -24,6 +24,9 @@ use std::collections::{HashMap, HashSet};
 
 pub const FORMAT: &str = "partcraft";
 pub const VERSION: f64 = 3.0;
+/// The newest file version `read_part` opens (`VERSION` of part.js, 0.17.0). A file above it says it is newer; the version a part is
+/// written as (`fileVersion`) is not ported whole: `VERSION` above is what the writers here use.
+pub const MAX_FILE_VERSION: f64 = 278.0;
 pub const DRAWING_VIEWS: [&str; 3] = ["front", "top", "right"];
 pub const SHEET_KEYS: [&str; 10] = ["a4", "a3", "a2", "a1", "a0", "ansi-a", "ansi-b", "ansi-c", "ansi-d", "ansi-e"];
 pub const TITLE_FIELDS: [(&str, usize); 10] = [
@@ -1184,8 +1187,8 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
         Some(v) if v >= 1.0 => v,
         _ => return Err(t("model.part.file.no_version", &[])),
     };
-    if ver > VERSION {
-        return Err(t("model.part.file.newer", &[("v", F::N(ver)), ("max", F::N(VERSION))]));
+    if ver > MAX_FILE_VERSION {
+        return Err(t("model.part.file.newer", &[("v", F::N(ver)), ("max", F::N(MAX_FILE_VERSION))]));
     }
     let Some(feats) = jv::as_arr(j.get("features")).filter(|a| a.len() <= 2000) else { return Err(t("model.part.file.no_features", &[])) };
     let name = js::text(j.get("name"), 120);
@@ -1251,7 +1254,7 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
         let fv = |k: &str| f.get(k).cloned().unwrap_or(Value::Null);
         match ty.as_str() {
             "sketch" => {
-                let pl = rd::read_plane(f.get("plane"), &c, true)?;
+                let pl = rd::read_plane_round(f.get("plane"), &c, true, true)?;
                 jv::set(&mut g, "plane", pl);
                 let sk = sketch::read_sketch(f.get("sketch"))?;
                 jv::set(&mut g, "sketch", sk);

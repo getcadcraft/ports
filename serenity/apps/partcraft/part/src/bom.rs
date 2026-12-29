@@ -54,6 +54,9 @@ fn clean(v: Option<&Value>, max: usize) -> String {
     js::slice16(js::trim(&js::strip_ctrl(&js::str_of(v))), max)
 }
 
+/// `FASTENER_KINDS` (bom.js).
+pub const FASTENER_KINDS: [&str; 3] = ["screw", "nut", "washer"];
+
 /// `readMaterial(m)`: None for null / absent.
 pub fn read_material(m: Option<&Value>) -> Result<Option<Value>, String> {
     let Some(m) = m.filter(|m| !m.is_null()) else { return Ok(None) };
@@ -86,8 +89,32 @@ pub fn read_part_props(p: Option<&Value>) -> Result<Value, String> {
             jv::set(&mut out, "description", v.into());
         }
     }
+    if p.get("supplier").is_some() {
+        let v = clean(p.get("supplier"), 60);
+        if !v.is_empty() {
+            jv::set(&mut out, "supplier", v.into());
+        }
+    }
+    if p.get("orderNo").is_some() {
+        let v = clean(p.get("orderNo"), 60);
+        if !v.is_empty() {
+            jv::set(&mut out, "orderNo", v.into());
+        }
+    }
+    if matches!(p.get("bought"), Some(Value::Bool(true))) {
+        jv::set(&mut out, "bought", true.into());
+    }
     if let Some(m) = read_material(p.get("material"))? {
         jv::set(&mut out, "material", m);
+    }
+    if matches!(p.get("bomOut"), Some(Value::Bool(true))) {
+        jv::set(&mut out, "bomOut", true.into());
+    }
+    if let Some(f) = p.get("fastener").filter(|f| f.is_object())
+        && let Some(kind) = f.get("kind").and_then(Value::as_str).filter(|k| FASTENER_KINDS.contains(k))
+    {
+        let by = if f.get("by").and_then(Value::as_str) == Some("found") { "found" } else { "hand" };
+        jv::set(&mut out, "fastener", jv::obj(vec![("kind", kind.into()), ("by", by.into())]));
     }
     Ok(out)
 }

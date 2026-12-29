@@ -15,6 +15,10 @@ const json014 = JSON.parse(readFileSync(new URL('0.14.0/en.json', langDir), 'utf
 I18N.init({ locale: 'en', strings: { ...json014, ...json05 } });
 const H = await import(new URL('hardware.js', appDir).href);
 const P = await import(new URL('part.js', appDir).href);
+const WM = await import(new URL('wallmount.js', appDir).href);
+const SP = await import(new URL('slotpeg.js', appDir).href);
+const DB = await import(new URL('drawerbox.js', appDir).href);
+const AD = await import(new URL('adapter.js', appDir).href);
 
 // JSON with the numbers JSON lacks spelled "$NaN", "$Inf", "$-Inf" (the Rust side spells its result the same way)
 const enc = (v) => JSON.parse(JSON.stringify(v, (k, x) => (typeof x === 'number' && !Number.isFinite(x) ? (Number.isNaN(x) ? '$NaN' : x > 0 ? '$Inf' : '$-Inf') : x)) ?? 'null');
@@ -23,7 +27,7 @@ const cases = [];
 const add = (fn, input, out, extra = {}) => cases.push({ fn, input: enc(input), out: enc(out === undefined ? null : out), ...extra });
 const tryit = (f) => { try { return f(); } catch (e) { return { error: e.message }; } };
 const D = (kind) => H.HARDWARE_DEFAULTS.hardware(kind);
-const KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'spline', 'cableclip', 'magnetpocket', 'honeypanel', 'openbox', 'clamp', 'handle'];
+const KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'spline', 'cableclip', 'magnetpocket', 'honeypanel', 'openbox', 'clamp', 'handle', 'plainbearing', 'tray', 'slotback', 'wallpeg', 'slotpeg', 'drawerbox', 'adapter'];
 
 // ---- tables
 add('screws', null, { names: H.SCREW_NAMES, screws: H.SCREWS, nuts: H.NUTS });
@@ -59,6 +63,15 @@ const choices = {
     { clampStyle: 'strap', earLen: 3 }, { clampStyle: 'strap', cbore: true, cboreD: 2 }, { clampStyle: 'strap', cbore: true, cboreDepth: 5, thick: 3 }, { clampStyle: 'strap', screw: 'M2', holeMode: 'clear' }, { clampStyle: 'strap', pipe2: -1 }, { clampStyle: 'pclip', thick: 0.5 }, { clampStyle: 'pclip', earLen: 3 }, { clampStyle: 'pclip', width: 6 }, { clampStyle: 'pclip', pipe2: 20 }, { clampStyle: 'pclip', cbore: true }],
   handle: [...grid({ mount: ['face', 'recess', 'z'], op: ['add', 'cut'] }), { clearance: 0.05 }, { pin: 1 }, { bar: 2, pin: 3 }, { bar: 8, gripLen: 10 }, { wall: 3, pin: 5, bar: 6 }, { notch: -1 }, { width: 0 }],
 };
+Object.assign(choices, {
+  plainbearing: [{ bore: 10, od: 26, width: 8 }, { clearance: 0.05 }, { ridge: 0.2 }, { ridge: 5 }, { chamfer: 3 }, { od: 12 }, { wall: 5 }, { width: 2 }],
+  tray: [{ trFor: 'x' }, { trFor: 'rim', trRim: { name: 'f1', at: [0, 0, 0] } }, { trFor: 'rim' }, { trL: 13 }, { trW: 0 }, { trL: 2.5 }, { trNotch: 'two' }, { trNotch: 'q' }, { trDiv: 0 }, { trShow: true }],
+  slotback: [{ columns: 1, rows: 1 }, { columns: 13 }, { rows: 0 }, { rows: 3, columns: 3 }, { neckD: 9.5 }, { headD: 7 }, { travel: 2 }, { spacing: 5 }, { rows: 2, spacing: 12 }, { op: 'add' }, { clearance: 0 }, { wall: 5 }, { columns: 2.5 }],
+  wallpeg: [{ count: 2 }, { count: 13 }, { count: 3, spacing: 15 }, { strip: true, count: 2, spacing: 11 }, { strip: 1 }, { screw: 'M9' }, { screw: 'M5' }, { screw: 'M2' }, { baseD: 5 }, { neckD: 9.5 }, { pocket: 1 }, { headD: 6 }, { op: 'cut' }, { wall: 3 }],
+  slotpeg: [...grid({ front: ['peg', 'hook', 'none', 'x'], legs: [1, 2, 3], op: ['new', 'add'], flatSide: [true, false] }), { clearance: 0 }, { slotH: 4 }, { slotW: 2 }, { boardT: 40 }, { boardT: 0.5 }, { legT: 0.5 }, { catchH: 0.2 }, { catchH: 5 }, { legL: 2 }, { legT: 4 }, { allow: 0 }, { allow: 0.1 }, { allow: -1 }, { margin: 0.3 }, { flangeT: 0.3 }, { pegD: 1 }, { lipD: 4 }, { pegTilt: 40 }, { pegTilt: 20, flangeT: 1 }, { front: 'hook', arm: 1 }, { front: 'hook', width: 1 }, { front: 'hook', reach: 0 }, { allow: 1, legL: 6 }, { allow: 0.3, legL: 30, legT: 1 }],
+  drawerbox: [...grid({ rails: ['under', 'sides', 'x'], frontStyle: ['flat', 'bevel', 'frame', 'x'], pull: ['none', 'knob', 'bar', 'bow', 'cup', 'notch', 'x'], overlap: [0, 2] }), { dbShow: 'x' }, { railW: 1 }, { railW: 11 }, { clearance: 0.01 }, { overlap: 21 }, { overlap: 0.1 }, { radius: 40 }, { radius: 1.9 }, { drStop: false }, { drFloor: 1 }, { drWall: 1, rails: 'sides' }, { railW: 10, rails: 'sides', height: 30 }, { railW: 10, width: 30 }, { frontT: 1, frontStyle: 'bevel', bevelW: 2 }, { frontStyle: 'frame', frameD: 5 }, { frontStyle: 'frame', frameW: 60 }, { pull: 'notch', notchW: 80 }, { pull: 'notch', notchD: 90 }, { pull: 'knob', knobD: 5 }, { pull: 'bar', pullClear: 3 }, { pull: 'bar', pullLen: 100 }, { pull: 'bow', pullClear: 40 }, { pull: 'cup', frontT: 3, cupDepth: 5 }, { pull: 'cup', cupW: 8 }, { pull: 'knob', pullZ: 20 }, { pull: 'knob', knobD: 40 }, { pull: 'bar', pullZ: -30 }, { width: 20 }, { length: 20 }, { pullZ: NaN }],
+  adapter: [...grid({ adA: ['circle', 'rect', 'rounded', 'polygon'], adB: ['circle', 'rect', 'rounded', 'polygon'], adSizes: ['inside', 'outside'] }), { adASides: 2 }, { adA: 'polygon', adASides: 65 }, { adA: 'polygon', adB: 'polygon', adBSides: 6 }, { adA: 'polygon', adB: 'polygon', adBSides: 5, adTurn: 15 }, { adA: 'rect', adB: 'rect' }, { adA: 'rect', adB: 'rect', adTurn: 30 }, { adA: 'rounded', adARad: 30 }, { adB: 'rounded', adBRad: 3 }, { height: 0 }, { height: 0, adA: 'rect', adB: 'rect', adBLen: 40, adBWid: 40, adALen: 40, adAWid: 40 }, { height: 0, adACol: 0, adBCol: 0 }, { height: 5 }, { height: 200, adBDia: 5 }, { wall: 30 }, { wall: 25 }, { wall: 0.2 }, { adOffX: 30 }, { adOffX: 10, adOffY: -10, adTurn: 45 }, { adBCol: 0 }, { adACol: 0, adBCol: 0 }, { adA: 'circle', adB: 'circle', adBDia: 80 }, { adA: 'circle', adB: 'circle', adBDia: 80, adACol: 0, adBCol: 0, adSizes: 'outside' }, { adA: 'circle', adB: 'circle', adBDia: 20, adBCol: 0 }, { adB: 'rect', adBLen: 200, adBWid: 10, height: 10 }, { adTurn: 90 }, { adASides: 3.5 }],
+});
 const nums = (kind) => Object.keys(D(kind)).filter((k) => typeof D(kind)[k] === 'number');
 const hostile = (v) => [...new Set([0, -1, 1e6])];
 const base = (kind, patch = {}) => ({ ...D(kind), ...patch, ...(patch.kind ? {} : {}) });
@@ -79,6 +92,11 @@ const factsFor = {
   openbox: [['openboxGeometry', H.openboxGeometry], ['openboxFacts', H.openboxFacts]],
   clamp: [['clampFacts', H.clampFacts], ['clampGeometry', H.clampGeometry], ['clampSecond', H.clampSecond], ['strapGeometry', H.strapGeometry], ['pclipGeometry', H.pclipGeometry], ['slotPlaces', (f) => H.slotPlaces(f, (f.pipe + f.play) / 2, (f.pipe + f.play) / 2 + f.wall)]],
   handle: [['handleGeometry', H.handleGeometry], ['handleFacts', H.handleFacts]],
+  slotback: [['slotGeometry', WM.slotGeometry]],
+  wallpeg: [['wallPegGeometry', (f) => WM.wallPegGeometry(f, H.SCREWS)]],
+  slotpeg: [['slotPegGeometry', SP.slotPegGeometry]],
+  drawerbox: [['drawerGeometry', DB.drawerGeometry], ['pullPlace', (f) => DB.pullPlace(f)], ['knobShape', DB.knobShape]],
+  adapter: [['adapterBuild16', (f) => { const b = AD.adapterBuild(f, 16); return { problem: b.problem ?? null, facts: b.facts ?? null, n: b.positions?.length ?? 0, ni: b.indices?.length ?? 0, sum: b.positions ? b.positions.reduce((a, x) => a + x, 0) : 0, sumAbs: b.positions ? b.positions.reduce((a, x, i) => a + Math.abs(x) * (1 + (i % 7)), 0) : 0, isum: b.indices ? b.indices.reduce((a, x, i) => a + x * (1 + (i % 5)), 0) : 0 }; }], ['adapterBuild64', (f) => { const b = AD.adapterBuild(f, 64); return { problem: b.problem ?? null, facts: b.facts ?? null, n: b.positions?.length ?? 0 }; }]],
 };
 const addK = (fn, kind, patch, del, out, extra = {}) => cases.push({ fn, kind, patch: encP(patch), del, out: enc(out === undefined ? null : out), ...extra });
 const mk = (kind, patch, del) => { const f = { ...D(kind), ...patch }; for (const k of del || []) delete f[k]; return f; };
@@ -111,7 +129,7 @@ for (const [a, b] of [[0, 1], [1e-4, 1], [1.1e-4, 1], [0.99e-4, 1], [5, 5], [5, 
 for (const kind of KINDS) {
   const f = D(kind);
   const ks = Object.keys(f).concat(['slotW', 'slotPitch', 'slotDepth', 'standoffT', 'cboreD', 'cboreDepth', 'earLen']);
-  const shows = { knob: H.knobShows, bracket: H.bracketShows, hook: H.hookShows, spline: H.splineShows, cableclip: H.cableclipShows, clamp: H.clampShows, hinge: H.hingeShows }[kind];
+  const shows = { knob: H.knobShows, bracket: H.bracketShows, hook: H.hookShows, spline: H.splineShows, cableclip: H.cableclipShows, clamp: H.clampShows, hinge: H.hingeShows, drawerbox: DB.drawerShows, slotpeg: SP.slotPegShows, adapter: H.adapterShows, tray: undefined }[kind];
   if (!shows) continue;
   const out = [];
   for (const patch of [{}, ...(choices[kind] || []).slice(0, 40)]) { const ff = { ...f, ...patch }; out.push([encP(patch), ks.map((k) => shows(ff, k))]); }
@@ -179,7 +197,7 @@ add('uses', null, Object.fromEntries(['usesHardware', 'usesBandClip'].map((n) =>
 for (const f of [{ pipe2: 1 }, { pieces: 2 }, { foot: true }, { standoff: true }, { slots: true }, { cbore: true }, {}, { pipe2: 0, pieces: 1 }, { foot: 1 }]) add('pclipStrays', f, H.pclipStrays(f));
 for (const [ks, f] of [[[], {}], [['ribH'], { ribH: 0, height: 12 }], [['ribH'], { ribH: 5, height: 12 }], [['ribDraft'], { ribT: 2, ribH: 6, height: 12, ribDraft: 5 }], [['ribDraft'], { ribT: 2, ribH: 6, height: 12 }]]) { add('ribHeight', f, H.ribHeight(f)); add('ribTopT', f, H.ribTopT(f)); }
 // 0.17 added these kinds to hardware.js; the Rust port does not cover them yet (listed in kindsNotPorted, not asserted)
-const NOT_PORTED_KINDS = ['plainbearing', 'slotback', 'wallpeg', 'slotpeg', 'drawerbox', 'adapter', 'tray'];
+const NOT_PORTED_KINDS = [];
 add('consts', null, { CLAMP_LENGTHS: H.CLAMP_LENGTHS, RIB_COUNTS: H.RIB_COUNTS, STRAP_DEFAULTS: H.STRAP_DEFAULTS, SLOT_BORE_DEFAULTS: H.SLOT_BORE_DEFAULTS, kinds: H.HARDWARE_KINDS.filter((k) => !NOT_PORTED_KINDS.includes(k)), kindsNotPorted: H.HARDWARE_KINDS.filter((k) => NOT_PORTED_KINDS.includes(k)) });
 writeFileSync(new URL(outArg, 'file://' + process.cwd() + '/').pathname, JSON.stringify({ n: cases.length, cases }));
 console.log('cases', cases.length);

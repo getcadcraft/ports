@@ -100,16 +100,12 @@ pub fn clean_choice(raw: Option<&Value>) -> Option<Value> {
     out.as_object().is_some_and(|o| !o.is_empty()).then_some(out)
 }
 
-fn round_dir(v: &[f64; 3]) -> Option<[f64; 3]> {
-    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if l <= 0.0 {
-        return None;
-    }
-    Some([v[0] / l, v[1] / l, v[2] / l])
-}
+/// `EXTRA_MAX`: the most copies of a part past the placed ones (asm-print-plate.js).
+pub const EXTRA_MAX: f64 = 999.0;
 
-/// `readPrint(raw, partIds)`: the assembly print settings, cleaned; defaults when nothing is given.
+/// `readPrint(raw, partIds)` (0.17.0): the assembly print settings, cleaned; defaults when nothing is given.
 pub fn read_print(raw: Option<&Value>, part_ids: Option<&HashSet<String>>) -> Option<Value> {
+    use crate::print_lists as pl;
     let raw = raw.filter(|r| r.is_object())?;
     let mut o =
         jv::obj(vec![("bed", jv::nums(&[220.0, 220.0])), ("gap", jv::num(5.0)), ("copies", "placed".into()), ("parts", jv::obj(vec![]))]);
@@ -125,35 +121,53 @@ pub fn read_print(raw: Option<&Value>, part_ids: Option<&HashSet<String>>) -> Op
     if raw.get("copies").and_then(Value::as_str) == Some("one") {
         jv::set(&mut o, "copies", "one".into());
     }
-    if let Some(c) = clean_choice(raw.get("choice")) {
+    if let Some(n) = jv::int(raw.get("plates")).filter(|n| (1.0..=9999.0).contains(n)) {
+        jv::set(&mut o, "plates", jv::num(n));
+    }
+    let c = pl::clean_choice(raw.get("choice"));
+    if !c.is_null() {
         jv::set(&mut o, "choice", c);
     }
     if let Some(parts) = raw.get("parts").and_then(Value::as_object) {
         let mut out = jv::Obj::new();
         for (k, v) in parts.iter().take(2000) {
-            let pid_ok = k.strip_prefix('p').is_some_and(|n| (1..=9).contains(&n.len()) && n.chars().all(|c| c.is_ascii_digit()));
+            let pid_ok = crate::re::prefixed_id(k, 'p');
             if !pid_ok || part_ids.is_some_and(|ids| !ids.contains(k)) || !v.is_object() {
                 continue;
             }
             let mut e = jv::obj(vec![]);
+            let mut has_down = false;
             if let Some(d) = v
                 .get("down")
                 .and_then(Value::as_array)
                 .filter(|a| a.len() == 3 && a.iter().all(|x| finite(Some(x), -1.0000001, 1.0000001).is_some()))
                 && let (Some(x), Some(y), Some(z)) = (d[0].as_f64(), d[1].as_f64(), d[2].as_f64())
-                && x * x + y * y + z * z > 0.25
+                && js::hypot(&[x, y, z]) > 0.5
             {
-                jv::set(&mut e, "down", jv::nums(&round_dir(&[x, y, z]).unwrap_or([0.0, 0.0, 0.0])));
+                // `norm`: the length, or 1 when it is 0 (it is not: it is over 0.5)
+                let l = js::hypot(&[x, y, z]);
+                jv::set(&mut e, "down", jv::nums(&[x / l, y / l, z / l]));
+                has_down = true;
             }
-            if let Some(t) = v.get("turns").and_then(Value::as_f64).filter(|t| t.fract() == 0.0 && (t % 4.0) != 0.0) {
-                let turns = ((t % 4.0) + 4.0) % 4.0;
-                jv::set(&mut e, "turns", jv::num(turns));
+            if has_down && matches!(v.get("auto"), Some(Value::Bool(true))) {
+                jv::set(&mut e, "auto", true.into());
+            }
+            if let Some(t) = jv::int(v.get("turns")).filter(|t| t % 4.0 != 0.0) {
+                jv::set(&mut e, "turns", jv::num(((t % 4.0) + 4.0) % 4.0));
             }
             if matches!(v.get("skip"), Some(Value::Bool(true))) {
                 jv::set(&mut e, "skip", true.into());
             }
-            if let Some(m) = clean_material(v.get("material")) {
+            if let Some(x) = jv::int(v.get("extra")).filter(|x| (1.0..=EXTRA_MAX).contains(x)) {
+                jv::set(&mut e, "extra", jv::num(x));
+            }
+            let m = pl::clean_material(v.get("material"));
+            if !m.is_null() {
                 jv::set(&mut e, "material", m);
+            }
+            let p = pl::clean_printer(v.get("printer"));
+            if !p.is_null() {
+                jv::set(&mut e, "printer", p);
             }
             if e.as_object().is_some_and(|x| !x.is_empty()) {
                 out.insert(k.clone(), e);
