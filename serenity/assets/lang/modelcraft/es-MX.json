@@ -8404,5 +8404,13 @@
   "nas.err.no_grid": "No se encontraron nodos (tarjetas GRID) en el archivo.",
   "nas.err.no_elements": "No se encontraron elementos que esta app lea.",
   "nas.err.not_finite": "Una coordenada no es un número.",
-  "nas.err.element": "No se puede escribir un elemento con {n} nodos."
+  "nas.err.element": "No se puede escribir un elemento con {n} nodos.",
+  "sh.stud.made": {
+    "=1": "Se volvió a crear con {across} × {along} espigas, 1 placa.",
+    "other": "Se volvió a crear con {across} × {along} espigas, {n} placas."
+  },
+  "sh.stud.plain": "Esto gira o deforma el ladrillo, así que ahora es una malla simple y ya no cambia de tamaño por espigas.",
+  "sh.stud.group": "Ladrillos recreados en espigas y placas enteras: {n}.",
+  "sh.stud.copies": "Ladrillos estirados con su componente ({n}), porque sus copias no todas se escalan igual.",
+  "sh.stud.worked": "Ladrillos estirados con su grupo ({n}), porque el grupo se calcula a partir de los ajustes."
 }
