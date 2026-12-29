@@ -50,6 +50,7 @@ pub mod place;
 pub mod plan;
 pub mod projecting_window;
 pub mod qty_rules;
+pub mod rail_types;
 pub mod res;
 pub mod res_roofcurved;
 pub mod res_roofshape;
