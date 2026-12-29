@@ -78,7 +78,9 @@ fn slim(c: &cf::CornerPoint) -> Value {
 fn shape_json(s: &cf::Shape) -> Value {
     match s {
         cf::Shape::Error(e) => json!({"error": e}),
-        cf::Shape::Ok { p, edges } => json!({"p": p, "edges": edges.iter().map(|e| json!({"ei": e.ei, "u": e.u, "len": e.len})).collect::<Vec<_>>()}),
+        cf::Shape::Ok { p, edges } => {
+            json!({"p": p, "edges": edges.iter().map(|e| json!({"ei": e.ei, "u": e.u, "len": e.len})).collect::<Vec<_>>()})
+        }
     }
 }
 fn exit_json(e: Option<cf::Exit>) -> Value {
@@ -119,7 +121,8 @@ fn answer(op: &str, a: &Value) -> Result<Value, String> {
         "near" => cf::corner_near(&points, v3(&a["p"]), a["tol"].as_f64().unwrap_or(1e-4)).map_or(Value::Null, slim),
         "ref" => cf::corner_ref(&points[at]),
         "find" => {
-            let faces: Vec<String> = a["ref"]["faces"].as_array().map(|x| x.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            let faces: Vec<String> =
+                a["ref"]["faces"].as_array().map(|x| x.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
             let pos = a["ref"].get("at").filter(|x| !x.is_null()).map(v3);
             match cf::find_corner_point(&points, &faces, pos) {
                 None => Value::Null,
@@ -135,7 +138,11 @@ fn answer(op: &str, a: &Value) -> Result<Value, String> {
             let (q, hull) = cf::corner_tool(p, &edges, &[d[0], d[1], d[2]]);
             json!({"q": q, "points": hull})
         }
-        "sink" => json!(cf::sink_depth(a["D"].as_f64().unwrap_or(f64::NAN), a["d"].as_f64().unwrap_or(f64::NAN), a["angle"].as_f64().unwrap_or(f64::NAN))),
+        "sink" => json!(cf::sink_depth(
+            a["D"].as_f64().unwrap_or(f64::NAN),
+            a["d"].as_f64().unwrap_or(f64::NAN),
+            a["angle"].as_f64().unwrap_or(f64::NAN)
+        )),
         "applies" => json!(cf::far_applies(&a["f"])),
         "uses" => json!(cf::uses_far_side(&a["part"])),
         "read" => {
@@ -160,7 +167,23 @@ fn answer(op: &str, a: &Value) -> Result<Value, String> {
             let r = raw(&a["mesh"]);
             let m = cf::RayMesh { vert_properties: &r.vp, num_prop: r.np, tri_verts: &r.tv };
             let h = cf::ray_hits(&m, v3(&a["o"]), [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], a["R"].as_f64().unwrap_or(0.0));
-            Value::Array(a["uv"].as_array().map(|x| x.iter().map(|q| Value::Array(h.at(q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0)).into_iter().map(|(d, o)| json!([d, o])).collect())).collect()).unwrap_or_default())
+            Value::Array(
+                a["uv"]
+                    .as_array()
+                    .map(|x| {
+                        x.iter()
+                            .map(|q| {
+                                Value::Array(
+                                    h.at(q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0))
+                                        .into_iter()
+                                        .map(|(d, o)| json!([d, o]))
+                                        .collect(),
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            )
         }
         other => return Err(format!("unknown op {other}")),
     })

@@ -77,6 +77,8 @@ pub struct Out {
     pub solve: Option<Value>,
     /// `out.info`: what a feature tells about itself (sheet metal legs, up-to lengths, formed shapes).
     pub info: Option<Value>,
+    /// `out.corners` (MW.769): where each cut corner was and which way its edges ran.
+    pub corners: Option<Value>,
     /// A tool made from a mesh with a face id per triangle (D7.49: `tool.oid` and `tool.faceHint`): the number of surfaces of
     /// the flat faces it lists. Its tools are kept as they are (not made original again) so that the face ids stay.
     pub face_hint: Option<usize>,
@@ -112,6 +114,8 @@ pub struct Ctx<'a> {
     pub face_hints: HashMap<i32, usize>,
     pub edge_surfs: Vec<Value>,
     pub solve_info: Option<Value>,
+    /// What the JS puts on a feature error besides its message (`FeatureError.info`, e.g. `{ code, ratio }`): the result's `info`.
+    pub fail_info: Option<Value>,
     tool_count: usize,
 }
 
@@ -141,6 +145,7 @@ impl<'a> Ctx<'a> {
             face_hints: HashMap::new(),
             edge_surfs: Vec::new(),
             solve_info: None,
+            fail_info: None,
             tool_count: 0,
             solved: OMap::new(),
             last_named: core::cell::RefCell::new(None),
@@ -1767,6 +1772,7 @@ pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
             continue;
         }
         ctx.solve_info = None;
+        ctx.fail_info = None;
         let ty = js::str_of(f.get("type"));
         if part::exact_only(&ty) && !MESH_BUILT.contains(&ty.as_str()) && !(ty == "import" && jv::truthy(f.get("mesh"))) {
             jv::set(&mut r, "status", "skipped".into());
@@ -1778,6 +1784,9 @@ pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
         if let Err(msg) = res {
             jv::set(&mut r, "status", "error".into());
             jv::set(&mut r, "message", msg.into());
+            if let Some(i) = ctx.fail_info.take() {
+                jv::set(&mut r, "info", i);
+            }
             if ty == "sketch"
                 && let Some(s) = &ctx.solve_info
             {
@@ -1842,6 +1851,9 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
     }
     if let Some(c) = out.count.filter(|&c| c > 0) {
         jv::set(r, "count", jv::unum(c));
+    }
+    if let Some(c) = out.corners {
+        jv::set(r, "corners", c);
     }
     if let Some(i) = out.info {
         jv::set(r, "info", i);

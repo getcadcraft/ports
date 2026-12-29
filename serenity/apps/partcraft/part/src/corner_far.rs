@@ -97,7 +97,8 @@ pub fn find_corner_point<'a, 'b>(points: &'b [CornerPoint<'a>], ref_faces: &[Str
         }
         best
     };
-    pick(&|n| n.len() == 3 && n.iter().zip(&want).all(|(a, b)| a == b)).or_else(|| pick(&|n| n.len() > 3 && want.iter().all(|x| n.contains(x))))
+    pick(&|n| n.len() == 3 && n.iter().zip(&want).all(|(a, b)| a == b))
+        .or_else(|| pick(&|n| n.len() > 3 && want.iter().all(|x| n.contains(x))))
 }
 
 /// The body a corner is measured on: the named faces and edges, and the mesh with each triangle's face (the kernel's).
@@ -230,7 +231,9 @@ pub fn far_applies(f: &Value) -> bool {
 }
 /// `usesFarSide(part)`.
 pub fn uses_far_side(part: &Value) -> bool {
-    jv::arr(part.get("features")).iter().any(|f| jv::is_str(f.get("type"), "hole") && (jv::is_str(f.get("far"), "cbore") || jv::is_str(f.get("far"), "csink")))
+    jv::arr(part.get("features"))
+        .iter()
+        .any(|f| jv::is_str(f.get("type"), "hole") && (jv::is_str(f.get("far"), "cbore") || jv::is_str(f.get("far"), "csink")))
 }
 /// `sinkDepth(D, d, angle)`: how deep a countersink of diameter D with the angle goes into a hole of diameter d.
 pub fn sink_depth(big: f64, d: f64, angle: f64) -> f64 {
@@ -241,7 +244,8 @@ pub fn sink_depth(big: f64, d: f64, angle: f64) -> f64 {
 pub fn read_far(f: &Value, g: &mut Value) -> Result<(), &'static str> {
     const KEY: &str = "model.file.bad.the_far_side";
     let opt = |k: &str| !jv::nullish(f.get(k));
-    let len = |k: &str| matches!(f.get(k), Some(Value::Number(n)) if n.as_f64().is_some_and(|x| x.is_finite() && (1e-6..=1e6).contains(&x)));
+    let len =
+        |k: &str| matches!(f.get(k), Some(Value::Number(n)) if n.as_f64().is_some_and(|x| x.is_finite() && (1e-6..=1e6).contains(&x)));
     if opt("far") && !f.get("far").and_then(Value::as_str).is_some_and(|s| FAR_KINDS.contains(&s)) {
         return Err(KEY);
     }
@@ -389,7 +393,8 @@ pub fn far_exit(mesh: &RayMesh, o: V3, ex: V3, ey: V3, din: V3, radii: &[f64], b
     for &r in radii {
         for k in 0..RING {
             let a = 2.0 * std::f64::consts::PI * k as f64 / RING as f64;
-            let list: Vec<f64> = hits.at(r * js::cos(a), r * js::sin(a)).into_iter().filter(|(w, out)| *out && *w > 1e-6).map(|x| x.0).collect();
+            let list: Vec<f64> =
+                hits.at(r * js::cos(a), r * js::sin(a)).into_iter().filter(|(w, out)| *out && *w > 1e-6).map(|x| x.0).collect();
             if list.is_empty() {
                 continue;
             }
