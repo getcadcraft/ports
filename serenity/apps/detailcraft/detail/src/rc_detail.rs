@@ -119,14 +119,20 @@ pub fn merge_schedule(foot: &Value, rcs: &Value) -> Value {
     let rc_rows = rcs.get("schedule").and_then(|s| s.get("rows")).and_then(Value::as_array).cloned().unwrap_or_default();
     let mut rows = foot_rows.clone();
     rows.extend(rc_rows.clone());
-    json!({
+    let mut o = json!({
         "rows": rows,
         "byFooting": foot.get("byFooting").cloned().unwrap_or(Value::Null),
         "byElement": rcs.get("schedule").and_then(|s| s.get("byElement")).cloned().unwrap_or(Value::Null),
-        "fittings": rcs.get("schedule").and_then(|s| s.get("fittings")).cloned().unwrap_or(Value::Null),
-        "footRows": foot_rows,
-        "rcRows": rc_rows
-    })
+    });
+    // an undefined `fittings` is not there at all
+    if let (Some(m), Some(f)) = (o.as_object_mut(), rcs.get("schedule").and_then(|s| s.get("fittings"))) {
+        m.insert("fittings".into(), f.clone());
+    }
+    if let Some(m) = o.as_object_mut() {
+        m.insert("footRows".into(), Value::Array(foot_rows));
+        m.insert("rcRows".into(), Value::Array(rc_rows));
+    }
+    o
 }
 /// `meshTable(mesh)`: the mesh list as a table (header, rows, total): sizes in mm, areas in m², weight in kg.
 pub fn mesh_table(mesh: &Value, t: &dyn Fn(&str, Option<&Value>) -> String) -> Value {

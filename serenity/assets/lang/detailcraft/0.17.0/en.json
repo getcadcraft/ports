@@ -77,6 +77,7 @@
   "conn.weld.seat-stiff": "seat stiffener to both legs of the seat angle, both sides",
   "conn.weld.tube-plate": "plate in the tube's slots, four lines",
   "model.err.curve-rise": "The rise of a curved member must be less than half its length (a half circle).",
+  "model.err.purlin-taken": "This purlin already has a cleat on that beam.",
   "nc.read.bad-line": "NC1: bad line in {block}: {line}",
   "nc.read.fields": "NC1: the ST block has {n} fields, expected at least {min}.",
   "nc.read.length": "NC1: the length in the ST block is not a number above zero: “{value}”.",

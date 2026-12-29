@@ -82,7 +82,7 @@ pub fn defaults_of_016(kind: &str) -> Option<Value> {
 pub fn defaults_ref(kind: &str) -> Option<&'static Value> {
     static KINDS: std::sync::OnceLock<Vec<(&'static str, Value)>> = std::sync::OnceLock::new();
     let all = KINDS.get_or_init(|| {
-        ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "mitre"]
+        ["endplate", "sheartab", "clipangle", "moment", "baseplate", "splice", "gusset", "purlin", "mitre"]
             .into_iter()
             .filter_map(|k| defaults_of(k).map(|v| (k, v)))
             .collect()
