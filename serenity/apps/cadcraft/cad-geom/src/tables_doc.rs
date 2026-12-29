@@ -406,3 +406,16 @@ pub fn install() {
 pub fn text_measure(s: &str, h: f64) -> f64 {
     measure(s, h)
 }
+
+/// `tableShown(doc, e)` of a reference in the drawing (fields and formulas worked out), or None when it is not a table.
+pub fn table_shown_of(doc: &Doc, e: &Entity) -> Option<Vec<Vec<String>>> {
+    let rec = table_of(e, Some(doc))?;
+    let f = field_of(doc, e);
+    Some(crate::tables_rec::table_shown(&rec, f.as_deref()))
+}
+/// `cellAtPoint(doc, e, p)` for a reference in the drawing.
+pub fn cell_at_point_of(doc: &Doc, e: &Entity, p: P2) -> Option<(usize, usize)> {
+    let rec = table_of(e, Some(doc))?;
+    let f = field_of(doc, e);
+    crate::tables_rec::cell_at_point(&rec, e, p, f.as_deref())
+}
