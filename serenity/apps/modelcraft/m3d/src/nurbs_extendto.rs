@@ -50,7 +50,7 @@ fn dist(a: P3, b: P3) -> f64 {
 }
 fn norm(a: P3) -> P3 {
     let l = len(a);
-    if l > 0.0 { mul(a, 1.0 / l) } else { a }
+    if l > 1e-300 { mul(a, 1.0 / l) } else { [0.0; 3] }
 }
 fn vlerp(a: P3, b: P3, x: f64) -> P3 {
     add(a, mul(sub(b, a), x))

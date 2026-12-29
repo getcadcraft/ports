@@ -153,6 +153,7 @@ pub mod near_mc;
 pub mod nurbs_analysis;
 pub mod nurbs_analytic;
 pub mod nurbs_basis;
+pub mod nurbs_blend;
 pub mod nurbs_brep;
 pub mod nurbs_cage;
 pub mod nurbs_construct;
