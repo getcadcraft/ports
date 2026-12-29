@@ -89,6 +89,7 @@ pub mod linetypes;
 pub mod linfile;
 pub mod lisp_curve;
 pub mod mleaderstyle;
+pub mod mline_edit;
 pub mod mtext;
 pub mod mtext_draw;
 pub mod mtext_edit;
