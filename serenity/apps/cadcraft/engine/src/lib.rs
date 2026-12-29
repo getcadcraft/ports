@@ -38,6 +38,7 @@ pub mod backup_save;
 pub mod clip;
 pub mod cloud;
 pub mod cmd;
+pub mod cmdline_keys;
 pub mod compare;
 pub mod cuix;
 pub mod dims_solid;
