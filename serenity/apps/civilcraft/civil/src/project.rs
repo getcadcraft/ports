@@ -705,7 +705,7 @@ impl Project {
                 {
                     pts.push(p0);
                 }
-                out.push(Breakline { name: f.code.clone(), pts, from_group: true });
+                out.push(Breakline { name: f.code.clone(), pts, from_group: true, terrain_support: false });
             }
         }
         for b in arr(sget(&self.state, &["surface", "breaklines"])) {
@@ -1378,9 +1378,7 @@ impl Project {
                         Item::Patch(Box::new(move |_s: &Surface| featureline::outline_patch(&name, &pts)))
                     }
                     SpecItem::Terrain(t, b) => {
-                        let t = t.clone();
-                        let b = b.clone();
-                        Item::Patch(Box::new(move |surf: &Surface| crate::terrains::terrain_patch(&t, &b, surf)))
+                        crate::terrains::terrain_item(t, (**b).clone())
                     }
                     SpecItem::Corridor(al, prof, asm) => {
                         let lo = &lines_out;

@@ -704,14 +704,14 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
         .map(|(name, pts)| Breakline {
             name: name.clone(),
             pts: pts.iter().map(|q| P3 { x: q.x, y: q.y, z: q.z }).collect(),
-            from_group: false,
+            from_group: false, terrain_support: false,
         })
         .collect();
     // every section across (so the triangles follow the sections, and the ends close the corridor)
     for s in &sections {
         let mut pts: Vec<P3> = s.l.iter().rev().map(|q| P3 { x: q.x, y: q.y, z: q.z }).collect();
         pts.extend(s.r.iter().skip(1).map(|q| P3 { x: q.x, y: q.y, z: q.z }));
-        breaklines.push(Breakline { name: "section".into(), pts, from_group: false });
+        breaklines.push(Breakline { name: "section".into(), pts, from_group: false, terrain_support: false });
     }
     let components = if tpl_on { component_quantities(&sections) } else { Vec::new() };
     let controls = if log.borrow().is_empty() { None } else { Some(crate::point_controls::log_rows(&log.borrow())) };

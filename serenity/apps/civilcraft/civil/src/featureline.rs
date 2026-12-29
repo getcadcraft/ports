@@ -366,7 +366,7 @@ pub fn feature_breaklines(features: &[Feature], use_: &str) -> Vec<(Breakline, O
             {
                 pts.push(*p0);
             }
-            (Breakline { name: f.name.clone(), pts, from_group: false }, f.id.clone())
+            (Breakline { name: f.name.clone(), pts, from_group: false, terrain_support: false }, f.id.clone())
         })
         .collect()
 }
@@ -407,7 +407,7 @@ pub fn outline_patch(name: &str, pts: &[P3]) -> Patch {
         problems: Vec::new(),
         region: Some(pts.to_vec()),
         points: Vec::new(),
-        breaklines: vec![Breakline { name: name.to_string(), pts: bl, from_group: false }],
+        breaklines: vec![Breakline { name: name.to_string(), pts: bl, from_group: false, terrain_support: false }],
         info: crate::jo! { "poly" => pts.to_vec() },
         ..Patch::default()
     }

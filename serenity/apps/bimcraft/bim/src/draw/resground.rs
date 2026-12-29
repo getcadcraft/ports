@@ -332,7 +332,7 @@ pub fn place_terrain(w: &mut W<'_>, spec: &mut J) -> R<Out> {
     let lines: Vec<Breakline> = spec
         .get("lines")
         .and_then(J::as_array)
-        .map(|a| a.iter().take(100_000).map(|l| Breakline { name: String::new(), pts: pts3(Some(l)), from_group: false }).collect())
+        .map(|a| a.iter().take(100_000).map(|l| Breakline { name: String::new(), pts: pts3(Some(l)), from_group: false, terrain_support: false }).collect())
         .unwrap_or_default();
     let boundary: Option<Vec<P2>> = spec
         .get("boundary")

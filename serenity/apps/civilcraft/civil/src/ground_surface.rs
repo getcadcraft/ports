@@ -463,6 +463,7 @@ pub fn read_breakline(v: &Value) -> Breakline {
         name: crate::js::string_or_empty(v.get("name")),
         pts: arr(v.get("pts")).iter().map(crate::geo::read_p3).collect(),
         from_group: v.get("fromGroup").and_then(Value::as_bool).unwrap_or(false),
+        terrain_support: v.get("terrainSupport").and_then(Value::as_bool).unwrap_or(false),
     }
 }
 
@@ -756,7 +757,7 @@ pub fn ground_from_contours(lines: &[Value], o: &ContourOpts) -> Result<ContourG
             .map(|v| string_of(Some(v)))
             .unwrap_or_else(|| format!("contour {}", i + 1));
         break_json.push(json!({ "name": name, "pts": pts.j() }));
-        breaklines.push(Breakline { name, pts, from_group: false });
+        breaklines.push(Breakline { name, pts, from_group: false, terrain_support: false });
         used.push(i);
     }
     let ground = build_ground(

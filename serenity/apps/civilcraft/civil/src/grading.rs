@@ -5,7 +5,9 @@ use crate::i18n::t;
 use crate::js::{J, JsMath, Obj, hypot, log10, max, min, pow, sign};
 use crate::tin::{Breakline, Built, Surface, ZPt, ccw, point_in_poly, poly_area};
 use crate::tr;
+use crate::grading_runs::{keep_terrain_support, near_line, outside_runs};
 use serde_json::Value;
+use std::rc::Rc;
 use std::f64::consts::PI;
 
 /// One slope line's result (`castSlope`).
@@ -369,6 +371,29 @@ pub fn daylight_pad(surface: &Surface, pad: &Pad) -> Daylight {
     Daylight { rays, daylight, problems, poly, walls, warnings, has_sides }
 }
 
+/// `inside(p)` of a patch piece (a hook the piece carries: which ground points its region replaces).
+#[derive(Clone)]
+pub struct InsideFn(pub Rc<dyn Fn(&P3) -> bool>);
+impl std::fmt::Debug for InsideFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InsideFn")
+    }
+}
+/// `baseRuns(b)` of a patch piece: what is left of an old breakline when the piece replaces the surface there.
+#[derive(Clone)]
+pub struct BaseRunsFn(pub Rc<dyn Fn(&Breakline) -> Vec<Breakline>>);
+impl std::fmt::Debug for BaseRunsFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("BaseRunsFn")
+    }
+}
+/// A terrain piece's facts `priorBreaklines` reads (terrains.js `piecePatch`: `rings`, `sourceSurface`).
+#[derive(Clone, Debug)]
+pub struct PieceSource {
+    pub rings: Vec<Vec<P3>>,
+    pub source_surface: Rc<Surface>,
+}
+
 /// What a graded item puts into the surface (`padPatch` / `corridorPatch` / feature-line patches).
 #[derive(Clone, Debug, Default)]
 pub struct Patch {
@@ -378,16 +403,27 @@ pub struct Patch {
     pub breaklines: Vec<Breakline>,
     /// the item's own facts (daylightPad result, corridor info …) as JSON
     pub info: Value,
-    /// interior openings (terrains): the surface inside them is cut out and the old ground inside them stays
+    /// (before 0.17 terrains) interior openings; kept for callers that still fill it, `graded_surface` no longer reads it
     pub holes: Vec<Vec<P3>>,
-    /// how far the old ground's breaklines stop short of the outer edge (0 = the whole line outside is kept)
+    /// (before 0.17 terrains) how far the old ground's breaklines stop short of the edge; no longer read
     pub base_gap: f64,
     /// further pieces of the same item (a terrain of several objects): each is laid in like the first
     pub more: Vec<Patch>,
     /// a clipPatch piece: its rings (outer + holes); the item's points inside it are dropped and the old ground's
     /// breaklines are cut GAP short of it (surface-merge.js `inside` / `baseRuns`)
     pub clip_rings: Option<Vec<Vec<P3>>>,
+    /// 0.10.1 #1970: `overlay: true`: breaklines laid into the surface as it stands (an open design feature line)
+    pub overlay: bool,
+    /// `piece.inside` (0.12 #2167 / terrains): which old ground points the piece replaces (default: in or on the region)
+    pub inside: Option<InsideFn>,
+    /// `piece.baseRuns` (0.12 #2167 / terrains): what stays of an old breakline (default `outsideRuns`)
+    pub base_runs: Option<BaseRunsFn>,
+    /// a terrain piece's rings and source surface (for `priorBreaklines`)
+    pub source: Option<PieceSource>,
 }
+
+/// `item.priorBreaklines(surf, piece, hasEarlier)`.
+pub type PriorFn = Rc<dyn Fn(&Surface, &Patch, bool) -> Vec<Breakline>>;
 
 /// A graded item: a pad, or anything that patches the surface.
 pub enum Item<'a> {
@@ -397,21 +433,38 @@ pub enum Item<'a> {
     InfoOnly(Box<Item<'a>>),
     /// an item whose patch is cut to its clip shapes (surface-merge.js `clipPatch`)
     Clipped(Box<Item<'a>>, crate::surface_merge::Clips),
+    /// an item with `priorBreaklines` (a terrain: it holds the elevations on the old side of each piece's boundary)
+    WithPrior(Box<Item<'a>>, PriorFn),
 }
 
-fn item_patch<'a>(item: &'a Item<'a>, cur: &Surface) -> Patch {
+/// What an item is, with its wrappers taken off: (the item that makes the patch, info only, clip shapes, priorBreaklines).
+type Peeled<'a, 'b> = (&'b Item<'a>, bool, Option<&'b crate::surface_merge::Clips>, Option<&'b PriorFn>);
+fn peel<'a, 'b>(item: &'b Item<'a>) -> Peeled<'a, 'b> {
+    let (mut cur, mut info_only, mut clip, mut prior) = (item, false, None, None);
+    loop {
+        match cur {
+            Item::InfoOnly(i) => {
+                info_only = true;
+                cur = i;
+            }
+            Item::Clipped(i, c) => {
+                clip = clip.or(Some(c));
+                cur = i;
+            }
+            Item::WithPrior(i, p) => {
+                prior = prior.or(Some(p));
+                cur = i;
+            }
+            _ => return (cur, info_only, clip, prior),
+        }
+    }
+}
+
+fn base_patch(item: &Item, cur: &Surface) -> Patch {
     match item {
         Item::Patch(f) => f(cur),
         Item::Pad(p) => pad_patch(cur, p),
-        Item::InfoOnly(inner) => item_patch(inner, cur),
-        Item::Clipped(inner, clip) => {
-            let pt = item_patch(inner, cur);
-            if pt.problems.is_empty() && pt.region.as_ref().is_some_and(|r| r.len() >= 3) && pt.more.is_empty() {
-                crate::surface_merge::clip_patch(cur, pt, clip)
-            } else {
-                pt
-            }
-        }
+        _ => Patch::default(),
     }
 }
 
@@ -429,6 +482,18 @@ pub struct Graded {
     pub infos: Vec<Value>,
     /// the further pieces' regions with the index of the item they belong to (0.12 #2167 `extra` / `extraOwner`)
     pub extra: Vec<(usize, Vec<P3>)>,
+    /// 0.13 FX.845 `final`: the points and breaklines the surface ended with (None when the grading failed)
+    pub final_pts: Option<(Vec<ZPt>, Vec<Breakline>)>,
+}
+impl Graded {
+    /// `owners` (0.12 #2167): which item each outline of `regions` then `extra` belongs to.
+    pub fn owners(&self) -> Vec<usize> {
+        (0..self.regions.len()).chain(self.extra.iter().map(|(o, _)| *o)).collect()
+    }
+}
+
+fn p3z(p: &ZPt) -> P3 {
+    P3 { x: p.x, y: p.y, z: p.z.unwrap_or(0.0) }
 }
 
 /// `gradedSurface(base, basePoints, baseBreaklines, items, build)`; `names` are the items' names (report).
@@ -447,18 +512,72 @@ pub fn graded_surface(
         regions: Vec::new(),
         infos: Vec::new(),
         extra: Vec::new(),
+        final_pts: None,
     };
     let mut points: Vec<ZPt> = base_points.to_vec();
     let mut breaklines: Vec<Breakline> = base_breaklines.to_vec();
     let mut surf: Option<Surface> = None;
+    let mut any = false;
     for (name, item) in items {
+        let (core, info_only, clip, prior) = peel(item);
         let cur: &Surface = surf.as_ref().unwrap_or(base);
-        let info_only = matches!(item, Item::InfoOnly(_));
-        let pt = item_patch(item, cur);
+        let mut pt = base_patch(core, cur);
+        // 0.13 FX.778: with the proposed surface made from terrains only, a design object is worked out but not laid in
+        if info_only {
+            out.items_report.push((name.clone(), pt.problems.clone()));
+            out.infos.push(pt.info.clone());
+            out.regions.push(None);
+            continue;
+        }
+        // 0.12 #2167: a clip boundary cuts the item to a shape
+        if let Some(c) = clip {
+            if !pt.overlay && pt.problems.is_empty() && pt.region.as_ref().is_some_and(|r| r.len() >= 3) && pt.more.is_empty() {
+                pt = crate::surface_merge::clip_patch(cur, pt, c);
+            }
+        }
         out.items_report.push((name.clone(), pt.problems.clone()));
         out.infos.push(pt.info.clone());
-        if info_only {
-            out.regions.push(None);
+        let item_ix = out.infos.len().saturating_sub(1);
+        if pt.overlay {
+            // 0.10.1 #1970: breaklines laid INTO the surface as it stands: nothing is cut out
+            if !pt.problems.is_empty() || pt.breaklines.is_empty() {
+                out.regions.push(None);
+                continue;
+            }
+            let on = |p: &P3| pt.breaklines.iter().any(|b| near_line(p, &b.pts, 1e-3));
+            let pts2: Vec<ZPt> = points.iter().filter(|p| !on(&p3z(p))).cloned().collect();
+            let mut bl2: Vec<Breakline> = Vec::new();
+            for b in &breaklines {
+                if b.terrain_support {
+                    bl2.extend(keep_terrain_support(b, &pt.breaklines, &on));
+                } else {
+                    bl2.push(b.clone());
+                }
+            }
+            bl2.extend(pt.breaklines.iter().cloned());
+            let built = build(&pts2, &bl2);
+            let Some(s) = built.surface else {
+                let add: Vec<String> = if built.report.errors.is_empty() { vec![t("grade.none", &[])] } else { built.report.errors.clone() };
+                if let Some(r) = out.items_report.last_mut() {
+                    r.1.extend(add);
+                }
+                out.regions.push(None);
+                continue;
+            };
+            points = pts2;
+            breaklines = bl2;
+            any = true;
+            let region = crate::grading_runs::star_region(&s, &pt.breaklines);
+            if let Some(o) = out.infos.get_mut(item_ix).and_then(Value::as_object_mut) {
+                let inside = region.as_ref().is_some_and(|reg| {
+                    out.regions.iter().flatten().any(|r| {
+                        reg.iter().all(|p| point_in_poly(p.x, p.y, r) || near_poly(p.x, p.y, r, 1e-6))
+                    })
+                });
+                o.insert("inside".into(), Value::Bool(inside));
+            }
+            surf = Some(s);
+            out.regions.push(region.map(|r| r.iter().map(|p| P3 { x: p.x, y: p.y, z: 0.0 }).collect()));
             continue;
         }
         let Some(first_region) = pt.region.clone().filter(|r| pt.problems.is_empty() && r.len() >= 3) else {
@@ -466,55 +585,42 @@ pub fn graded_surface(
             continue;
         };
         out.regions.push(Some(first_region));
-        let mut pieces: Vec<Patch> = vec![pt.clone()];
-        pieces.extend(pt.more.iter().cloned());
+        // 0.10.1 #1977: a patch may come in more pieces; each is laid in like the first
+        let mut pieces: Vec<&Patch> = vec![&pt];
+        pieces.extend(pt.more.iter());
         let mut failed = false;
         for (pi, piece) in pieces.iter().enumerate() {
-            let Some(region) = piece.region.clone().filter(|r| r.len() >= 3 && (pi == 0 || piece.problems.is_empty())) else { continue };
+            let Some(region) = piece.region.clone().filter(|r| r.len() >= 3) else { continue };
             if pi > 0 {
-                out.extra.push((out.infos.len().saturating_sub(1), region.clone()));
+                out.extra.push((item_ix, region.clone()));
             }
-            let holes = piece.holes.clone();
-            let clip_rings = piece.clip_rings.clone();
-            let inside = |x: f64, y: f64| {
-                if let Some(rings) = &clip_rings {
-                    return crate::surface_merge::clip_inside(rings, x, y);
-                }
-                if piece.base_gap > 0.0 {
-                    if holes.iter().any(|h| near_poly(x, y, h, piece.base_gap * 1.5)) {
-                        return true;
-                    }
-                    if holes.iter().any(|h| point_in_poly(x, y, h)) {
-                        return false;
-                    }
-                    return point_in_poly(x, y, &region) || near_poly(x, y, &region, 1e-6);
-                }
-                point_in_poly(x, y, &region) || near_poly(x, y, &region, 1e-6)
-            };
-            points.retain(|p| !inside(p.x, p.y));
-            if let Some(rings) = &clip_rings {
-                breaklines = breaklines.iter().flat_map(|b| crate::surface_merge::clip_base_runs(b, rings)).collect();
-            } else if piece.base_gap > 0.0 {
-                let rings: Vec<Vec<P3>> = std::iter::once(region.clone()).chain(holes.iter().cloned()).collect();
-                let keep = |x: f64, y: f64| {
-                    !(point_in_poly(x, y, &region) || near_poly(x, y, &region, 1e-6)) || holes.iter().any(|h| point_in_poly(x, y, h))
-                };
-                let mut kept: Vec<Breakline> = Vec::new();
-                for b in breaklines {
-                    for r in crate::terrains::clip_runs(&b.pts, &rings, &keep, piece.base_gap) {
-                        if r.len() >= 2 {
-                            let mut nb = b.clone();
-                            nb.pts = r;
-                            kept.push(nb);
-                        }
-                    }
-                }
-                breaklines = kept;
+            // inside the region or on its edge (a ground point on the edge would pin the new surface to the old ground)
+            let inside: Rc<dyn Fn(&P3) -> bool> = if let Some(f) = &piece.inside {
+                f.0.clone()
+            } else if let Some(rings) = piece.clip_rings.clone() {
+                Rc::new(move |p: &P3| crate::surface_merge::clip_inside(&rings, p.x, p.y))
             } else {
-                breaklines.retain(|b| b.pts.iter().all(|p| !inside(p.x, p.y)) && !crosses_poly(&b.pts, &region));
+                let reg = region.clone();
+                Rc::new(move |p: &P3| point_in_poly(p.x, p.y, &reg) || near_poly(p.x, p.y, &reg, 1e-6))
+            };
+            points.retain(|p| !inside(&p3z(p)));
+            let mut kept: Vec<Breakline> = Vec::new();
+            for b in &breaklines {
+                if let Some(f) = &piece.base_runs {
+                    kept.extend((f.0)(b));
+                } else if let Some(rings) = &piece.clip_rings {
+                    kept.extend(crate::surface_merge::clip_base_runs(b, rings));
+                } else {
+                    kept.extend(outside_runs(b, &*inside, &region));
+                }
             }
+            breaklines = kept;
             points.extend(piece.points.iter().map(|p| ZPt { x: p.x, y: p.y, z: Some(p.z) }));
-            breaklines.extend(piece.breaklines.clone());
+            if let Some(f) = prior {
+                let cur2: &Surface = surf.as_ref().unwrap_or(base);
+                breaklines.extend(f(cur2, piece, any));
+            }
+            breaklines.extend(piece.breaklines.iter().cloned());
             let built = build(&points, &breaklines);
             match built.surface {
                 None => {
@@ -523,6 +629,7 @@ pub fn graded_surface(
                     break;
                 }
                 Some(s) => {
+                    any = true;
                     out.notes.extend(built.report.notes);
                     surf = Some(s);
                 }
@@ -533,7 +640,8 @@ pub fn graded_surface(
             return out;
         }
     }
-    out.surface = surf;
+    out.surface = if any { surf } else { None };
+    out.final_pts = Some((points, breaklines));
     out
 }
 
@@ -552,18 +660,18 @@ pub fn pad_patch(surf: &Surface, pad: &Pad) -> Patch {
     if let Some(f) = edge.first().copied() {
         edge.push(f);
     }
-    bl.push(Breakline { name: tr!("grade.bl.edge", name = pname.as_str()), pts: edge, from_group: false });
+    bl.push(Breakline { name: tr!("grade.bl.edge", name = pname.as_str()), pts: edge, from_group: false, terrain_support: false });
     let mut day = region.clone();
     if let Some(f) = day.first().copied() {
         day.push(f);
     }
-    bl.push(Breakline { name: tr!("grade.bl.daylight", name = pname.as_str()), pts: day, from_group: false });
+    bl.push(Breakline { name: tr!("grade.bl.daylight", name = pname.as_str()), pts: day, from_group: false, terrain_support: false });
     for r in &dl.rays {
         if r.d > 1e-6 {
             bl.push(Breakline {
                 name: "slope".into(),
                 pts: vec![P3 { x: r.x0, y: r.y0, z: r.z0.unwrap_or(pad_z) }, P3 { x: r.x, y: r.y, z: r.z }],
-                from_group: false,
+                from_group: false, terrain_support: false,
             });
         }
     }

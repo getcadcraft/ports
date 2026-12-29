@@ -21,7 +21,7 @@ fn pts(v: &Value) -> Vec<P3> {
     list(v).iter().map(p3).collect()
 }
 fn bl(v: &Value) -> Breakline {
-    Breakline { name: v["name"].as_str().unwrap_or("").to_string(), pts: pts(&v["pts"]), from_group: false }
+    Breakline { name: v["name"].as_str().unwrap_or("").to_string(), pts: pts(&v["pts"]), from_group: false, terrain_support: false }
 }
 fn bl_json(b: &Breakline) -> Value {
     json!({ "pts": b.pts.iter().map(|p| json!({ "x": p.x, "y": p.y, "z": p.z })).collect::<Vec<_>>() })

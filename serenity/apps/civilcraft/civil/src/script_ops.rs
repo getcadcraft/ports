@@ -88,6 +88,7 @@ pub fn read_breakline(b: &Value) -> Breakline {
         name: crate::js::string_or_empty(b.get("name")),
         pts: arr(b.get("pts")).iter().map(read_p3).collect(),
         from_group: b.get("fromGroup").and_then(Value::as_bool).unwrap_or(false),
+        terrain_support: b.get("terrainSupport").and_then(Value::as_bool).unwrap_or(false),
     }
 }
 
