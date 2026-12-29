@@ -161,13 +161,16 @@ fn coped_solid(part: &Part, copes: &[&crate::state::Cut]) -> Solid {
     xs.push(l);
     let top = |c: &crate::state::Cut| c.side == "top";
     let cut_v = |c: &crate::state::Cut, x: f64| -> f64 {
-        (if top(c) { h } else { -h }) - (if top(c) { 1.0 } else { -1.0 }) * crate::cope::cope_depth_at(&cope_of(c), if c.end == "start" { x } else { l - x })
+        (if top(c) { h } else { -h })
+            - (if top(c) { 1.0 } else { -1.0 }) * crate::cope::cope_depth_at(&cope_of(c), if c.end == "start" { x } else { l - x })
     };
     let in_cope = |c: &crate::state::Cut, x: f64| if c.end == "start" { x < c.length } else { x > l - c.length };
     let rings: Vec<Vec<[f64; 2]>> = (0..xs.len().saturating_sub(1))
         .map(|i| {
             let mid = (xs[i] + xs[i + 1]) / 2.0;
-            copes.iter().fold(ring.clone(), |r, c| if in_cope(c, mid) { keep_side(&r, cut_v(c, mid), if top(c) { -1.0 } else { 1.0 }) } else { r })
+            copes
+                .iter()
+                .fold(ring.clone(), |r, c| if in_cope(c, mid) { keep_side(&r, cut_v(c, mid), if top(c) { -1.0 } else { 1.0 }) } else { r })
         })
         .collect();
     // each piece's ring at its two ends: a sloped cut's points slid to where the cut is there
@@ -222,7 +225,11 @@ fn rolled_solid(part: &Part, c: &crate::curve::PartCurve) -> Solid {
     let xs = crate::curve::stations(c, 0.0, part.length);
     let end_x = |e: &str, u: f64, v: f64| part.end_x(e, u, v);
     let ring = |x: f64| -> Vec<Vec<V3>> {
-        part.profile.loops.iter().map(|l| l.iter().map(|&[u, v]| crate::curve::rolled_point(c, &part.frame, part.voff, &end_x, x, u, v)).collect()).collect()
+        part.profile
+            .loops
+            .iter()
+            .map(|l| l.iter().map(|&[u, v]| crate::curve::rolled_point(c, &part.frame, part.voff, &end_x, x, u, v)).collect())
+            .collect()
     };
     let last = xs.len().saturating_sub(2);
     let (mut faces, mut edges): (Vec<Face>, Vec<Edge>) = (Vec::new(), Vec::new());
@@ -242,7 +249,13 @@ fn rolled_solid(part: &Part, c: &crate::curve::PartCurve) -> Solid {
             }
         }
         for (k, e) in s.edges.iter().enumerate() {
-            let on = if k % 3 == 0 { i == 0 } else if k % 3 == 1 { i == last } else { e.sharp };
+            let on = if k % 3 == 0 {
+                i == 0
+            } else if k % 3 == 1 {
+                i == last
+            } else {
+                e.sharp
+            };
             if on && let (Some(Some(a)), Some(Some(b))) = (map.get(e.f[0]), map.get(e.f[1])) {
                 edges.push(Edge { f: [*a, *b], ..e.clone() });
             }
@@ -285,7 +298,11 @@ pub fn part_solid(part: &Part) -> Solid {
         return coped_solid(part, &copes);
     }
     let end = |e: &str| -> Vec<Vec<V3>> {
-        part.profile.loops.iter().map(|l| l.iter().map(|&[u, v]| to_world(&part.frame, part.end_x(e, u, v), u, v, part.voff)).collect()).collect()
+        part.profile
+            .loops
+            .iter()
+            .map(|l| l.iter().map(|&[u, v]| to_world(&part.frame, part.end_x(e, u, v), u, v, part.voff)).collect())
+            .collect()
     };
     extrude(&end("start"), &end("end"), false, true, false)
 }

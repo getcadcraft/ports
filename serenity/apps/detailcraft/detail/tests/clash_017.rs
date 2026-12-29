@@ -18,7 +18,10 @@ fn v3(v: &Value) -> [f64; 3] {
 
 #[test]
 fn clashes_say_what_the_js_says() {
-    let cases: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/clash_017_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let cases: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/clash_017_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert!(cases.len() >= 100, "{}", cases.len());
     let (mut clashes, mut hits) = (0usize, 0usize);
     for c in &cases {
@@ -49,7 +52,8 @@ fn clashes_say_what_the_js_says() {
         }
         let mut ok: Vec<String> = intended(state.list("connections"), &built).into_iter().collect();
         ok.sort();
-        let want_ok: Vec<String> = c["intended"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(str::to_string)).collect();
+        let want_ok: Vec<String> =
+            c["intended"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(str::to_string)).collect();
         // JS sorts by UTF-16 units, as the byte order of these ASCII ids is
         assert_eq!(ok, want_ok, "{name}: intended");
         let s = solids(&state, &built, None);

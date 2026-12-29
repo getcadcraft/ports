@@ -34,7 +34,10 @@ fn same(a: &Value, b: &Value, path: &str) {
 
 #[test]
 fn clash_fixes_say_what_the_js_says() {
-    let cases: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/clash_fix_017_oracle.json")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let cases: Vec<Value> = serde_json::from_str::<Value>(include_str!("data/clash_fix_017_oracle.json"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
     assert!(cases.len() >= 18, "{}", cases.len());
     let (mut fixes_seen, mut bolts_seen) = (0usize, 0usize);
     for c in &cases {
@@ -64,7 +67,17 @@ fn clash_fixes_say_what_the_js_says() {
         assert_eq!(review.groups.len(), want_g.len(), "{name}: groups");
         let mut places = Vec::new();
         for (g, w) in review.groups.iter().zip(&want_g) {
-            assert_eq!(g.marks, w["marks"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>(), "{name}: marks");
+            assert_eq!(
+                g.marks,
+                w["marks"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect::<Vec<_>>(),
+                "{name}: marks"
+            );
             assert_eq!(g.cause, w["cause"].as_str().unwrap_or(""), "{name}: cause");
             assert_eq!(g.count as u64, w["count"].as_u64().unwrap_or(0), "{name}: count");
             assert!(close(g.depth, n(&w["depth"])), "{name}: depth");

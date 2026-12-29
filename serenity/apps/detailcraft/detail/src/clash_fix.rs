@@ -208,7 +208,11 @@ pub fn bolt_clashes(state: &State, built: &Built, tol: f64, phases: Option<&[f64
     let lines: RefCell<HashMap<String, Vec<HoleLine>>> = RefCell::new(HashMap::new());
     let mut out: Vec<FClash> = Vec::new();
     // `all`: the index the loose bolts look in: of every part when only some are shown
-    let ix_all = if whole.is_none() && phases.is_some() && built.bolts.iter().any(|b| b.loose.is_some()) { Some(Ix::new(solids(&steel, built, None), 3.0)) } else { None };
+    let ix_all = if whole.is_none() && phases.is_some() && built.bolts.iter().any(|b| b.loose.is_some()) {
+        Some(Ix::new(solids(&steel, built, None), 3.0))
+    } else {
+        None
+    };
     let own_whole;
     let all: &Whole = match whole {
         Some(w) => w,
@@ -233,17 +237,18 @@ pub fn bolt_clashes(state: &State, built: &Built, tol: f64, phases: Option<&[f64
         // part id -> its deepest clash with this bolt; the parts it has a hole in
         let mut worst: Vec<(String, f64, V3, &'static str)> = Vec::new();
         let mut own: Vec<String> = Vec::new();
-        let put = |worst: &mut Vec<(String, f64, V3, &'static str)>, id: &str, depth: f64, at: V3, how: &'static str| {
-            match worst.iter_mut().find(|w| w.0 == id) {
-                Some(w) => {
-                    if depth > w.1 {
-                        *w = (id.to_string(), depth, at, how);
-                    }
+        let put = |worst: &mut Vec<(String, f64, V3, &'static str)>, id: &str, depth: f64, at: V3, how: &'static str| match worst
+            .iter_mut()
+            .find(|w| w.0 == id)
+        {
+            Some(w) => {
+                if depth > w.1 {
+                    *w = (id.to_string(), depth, at, how);
                 }
-                None => {
-                    if depth > 0.0 {
-                        worst.push((id.to_string(), depth, at, how));
-                    }
+            }
+            None => {
+                if depth > 0.0 {
+                    worst.push((id.to_string(), depth, at, how));
                 }
             }
         };
@@ -422,7 +427,9 @@ pub fn review_clashes<'a>(
     gap: f64,
 ) -> Review<'a> {
     let ctx = context(state, built, marks, tol, gap);
-    let asm_of = |id: &str| -> String { if id.starts_with("footing:") { id.to_string() } else { marks.asm_of(id).map_or_else(|| id.to_string(), str::to_string) } };
+    let asm_of = |id: &str| -> String {
+        if id.starts_with("footing:") { id.to_string() } else { marks.asm_of(id).map_or_else(|| id.to_string(), str::to_string) }
+    };
     let part_name = |id: Option<&str>| -> String {
         match id {
             None | Some("") => String::new(),
@@ -481,16 +488,16 @@ pub fn review_clashes<'a>(
             }
             None => {
                 let parts: Vec<[String; 2]> = pairs.iter().filter_map(|p| serde_json::from_str::<[String; 2]>(p).ok()).collect();
-                groups.push((key, Group { marks: names, cause, places: vec![place], count: n, depth: max(0.0, depth_here), parts, at: hit.0.at }));
+                groups.push((
+                    key,
+                    Group { marks: names, cause, places: vec![place], count: n, depth: max(0.0, depth_here), parts, at: hit.0.at },
+                ));
             }
         }
     }
     let mut gs: Vec<Group> = groups.into_iter().map(|g| g.1).collect();
     gs.sort_by(|x, y| {
-        (grave(x.cause) - grave(y.cause))
-            .cmp(&0)
-            .then_with(|| crate::js::ord(y.depth - x.depth))
-            .then_with(|| y.count.cmp(&x.count))
+        (grave(x.cause) - grave(y.cause)).cmp(&0).then_with(|| crate::js::ord(y.depth - x.depth)).then_with(|| y.count.cmp(&x.count))
     });
     Review { groups: gs, ctx }
 }
@@ -607,7 +614,9 @@ fn cause_of(ctx: &Ctx, c: &FClash) -> Cause {
     if c.kind == "bolt" {
         return Cause::of("bolt");
     }
-    let (Some(a), Some(b)) = (c.a_part.as_deref().and_then(|i| ctx.built.get(i)), ctx.built.get(&c.b_part)) else { return Cause::of("concrete") };
+    let (Some(a), Some(b)) = (c.a_part.as_deref().and_then(|i| ctx.built.get(i)), ctx.built.get(&c.b_part)) else {
+        return Cause::of("concrete");
+    };
     let at_a = if loose(a) { end_at(a, c.at) } else { None };
     let at_b = if loose(b) { end_at(b, c.at) } else { None };
     if a.kind == "brace" && b.kind == "brace" && at_a.is_none() && at_b.is_none() {
@@ -624,7 +633,11 @@ fn cause_of(ctx: &Ctx, c: &FClash) -> Cause {
     ends.sort_by_key(|x| i32::from(x.0.kind != "brace"));
     let free: Vec<&(&Part, &'static str, &Part)> = ends.iter().filter(|x| !made(ctx, x.0, x.1)).collect();
     if !free.is_empty() {
-        return Cause { cause: "end", pair: None, ends: free.iter().map(|x| EndRef { part: x.0.id.clone(), end: x.1, other: x.2.id.clone() }).collect() };
+        return Cause {
+            cause: "end",
+            pair: None,
+            ends: free.iter().map(|x| EndRef { part: x.0.id.clone(), end: x.1, other: x.2.id.clone() }).collect(),
+        };
     }
     if ends.iter().any(|x| x.2.kind == "column" && square_end(ctx, x.0, x.1)) {
         return Cause::of("square");
@@ -738,7 +751,11 @@ fn shift(ctx: &Ctx, place: &Place) -> Option<Fix> {
     let n = norm(n0);
     let round_ = a.profile.kind == "CHS" && b.profile.kind == "CHS";
     let half = |p: &Part| -> f64 {
-        if round_ { p.profile.dd.unwrap_or(f64::NAN) / 2.0 } else { dot(p.frame.u, n).abs() * p.profile.width / 2.0 + dot(p.frame.v, n).abs() * p.profile.depth / 2.0 }
+        if round_ {
+            p.profile.dd.unwrap_or(f64::NAN) / 2.0
+        } else {
+            dot(p.frame.u, n).abs() * p.profile.width / 2.0 + dot(p.frame.v, n).abs() * p.profile.depth / 2.0
+        }
     };
     // what is measured across them is to the middle of their boxes
     let mid = |p: &Part| add(p.frame.o, mul(p.frame.v, p.voff));
@@ -802,7 +819,9 @@ fn connect(ctx: &Ctx, place: &Place) -> Option<Fix> {
     let free = |id: &str, end: &str| built.get(id).is_some_and(|p| !made(ctx, p, end));
     let tab = beam.iter().find(|j| ids.contains(&j.beam) && ids.contains(&j.column) && free(&j.beam, j.end));
     let gu = if tab.is_none() {
-        brace.iter().find(|j| ids.contains(&j.brace) && ids.contains(&j.support) && free(&j.brace, j.end) && built.get(&j.brace).is_some_and(gussetable))
+        brace.iter().find(|j| {
+            ids.contains(&j.brace) && ids.contains(&j.support) && free(&j.brace, j.end) && built.get(&j.brace).is_some_and(gussetable)
+        })
     } else {
         None
     };
@@ -844,7 +863,12 @@ fn connect(ctx: &Ctx, place: &Place) -> Option<Fix> {
         }
     }
     let mut few = state.clone();
-    let members: Vec<_> = state.list("members").iter().filter(|m| m.get("id").and_then(crate::jv::JVal::as_str).is_some_and(|i| near.contains(i))).cloned().collect();
+    let members: Vec<_> = state
+        .list("members")
+        .iter()
+        .filter(|m| m.get("id").and_then(crate::jv::JVal::as_str).is_some_and(|i| near.contains(i)))
+        .cloned()
+        .collect();
     few.set_records("members", members);
     let conns: Vec<_> = state
         .list("connections")
@@ -883,12 +907,17 @@ fn connect(ctx: &Ctx, place: &Place) -> Option<Fix> {
         k.sort();
         k.join("|")
     };
-    let side = |x: &str| -> Option<String> { if x.starts_with("footing:") { Some(x.to_string()) } else { ctx.marks.asm_of(x).map(str::to_string) } };
+    let side = |x: &str| -> Option<String> {
+        if x.starts_with("footing:") { Some(x.to_string()) } else { ctx.marks.asm_of(x).map(str::to_string) }
+    };
     let mut only: HashSet<String> = HashSet::new();
     only.insert(mine.clone());
     only.extend(now.parts.iter().filter(|p| p.conn.as_deref() == Some("try")).map(|p| p.id.clone()));
     let left = clash_check_only(&model, &now, tol, None, Some(&only)).0;
-    if left.iter().any(|c| place.asm.iter().all(|a| side(&c.a_part).as_deref() == Some(a.as_str()) || side(&c.b_part).as_deref() == Some(a.as_str()))) {
+    if left
+        .iter()
+        .any(|c| place.asm.iter().all(|a| side(&c.a_part).as_deref() == Some(a.as_str()) || side(&c.b_part).as_deref() == Some(a.as_str())))
+    {
         return None;
     }
     if !left.is_empty() {
@@ -899,7 +928,11 @@ fn connect(ctx: &Ctx, place: &Place) -> Option<Fix> {
         }
     }
     // nor may its bolts be in the way of anything, or anything in theirs
-    if bolt_clashes(&model, &now, tol, None, None).len() > bolt_clashes(&few, &was, tol, None, None).len() { None } else { Some(Fix::Connect { conn }) }
+    if bolt_clashes(&model, &now, tol, None, None).len() > bolt_clashes(&few, &was, tol, None, None).len() {
+        None
+    } else {
+        Some(Fix::Connect { conn })
+    }
 }
 
 /// `applyFixes(tx, fixes)`: in one edit.

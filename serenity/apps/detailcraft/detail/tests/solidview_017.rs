@@ -50,12 +50,23 @@ fn check(file: &str, min_parts: usize) {
             for (i, (g, e)) in s.edges.iter().zip(&we).enumerate() {
                 let (a, b) = (v3(&e["a"]), v3(&e["b"]));
                 for k in 0..3 {
-                    assert!((g.a[k] - a[k]).abs() <= 1e-8 * (1.0 + a[k].abs()) && (g.b[k] - b[k]).abs() <= 1e-8 * (1.0 + b[k].abs()), "{name} {id}: edge {i}");
+                    assert!(
+                        (g.a[k] - a[k]).abs() <= 1e-8 * (1.0 + a[k].abs()) && (g.b[k] - b[k]).abs() <= 1e-8 * (1.0 + b[k].abs()),
+                        "{name} {id}: edge {i}"
+                    );
                 }
-                assert_eq!((g.f[0] as i64, g.f[1] as i64), (e["f"][0].as_i64().unwrap_or(-9), e["f"][1].as_i64().unwrap_or(-9)), "{name} {id}: edge {i} faces");
+                assert_eq!(
+                    (g.f[0] as i64, g.f[1] as i64),
+                    (e["f"][0].as_i64().unwrap_or(-9), e["f"][1].as_i64().unwrap_or(-9)),
+                    "{name} {id}: edge {i} faces"
+                );
                 assert_eq!(g.sharp, e["sharp"].as_bool().unwrap_or(false), "{name} {id}: edge {i} sharp");
             }
-            assert_eq!((s.has_part, s.plate), (w["part"].as_bool().unwrap_or(false), w["plate"].as_bool().unwrap_or(false)), "{name} {id}: kind");
+            assert_eq!(
+                (s.has_part, s.plate),
+                (w["part"].as_bool().unwrap_or(false), w["plate"].as_bool().unwrap_or(false)),
+                "{name} {id}: kind"
+            );
             seen += 1;
         }
     }

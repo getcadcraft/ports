@@ -135,7 +135,11 @@ pub fn solids(state: &crate::store::State, built: &Built, phases: Option<&[f64]>
                 .cuts
                 .iter()
                 .filter(|k| k.kind == "cope")
-                .map(|k| SolidCope { at_start: k.end == "start", top: k.side == "top", c: Cope { length: k.length, depth: k.depth, depth_in: k.depth_in, r: k.r } })
+                .map(|k| SolidCope {
+                    at_start: k.end == "start",
+                    top: k.side == "top",
+                    c: Cope { length: k.length, depth: k.depth, depth_in: k.depth_in, r: k.r },
+                })
                 .collect(),
             depth: d,
             lug: p.conn.as_ref().is_some_and(|c| p.id == format!("{c}.lug")),
@@ -555,7 +559,8 @@ pub fn deepest_on(p: &Solid, q: &Solid, a: V3, b: V3, tol: f64) -> Option<(f64, 
             for end in ["start", "end"] {
                 let c = if end == "start" { e.0.start.as_ref() } else { e.0.end.as_ref() };
                 if let Some(c) = c {
-                    put(((if end == "start" { 0.0 } else { s.l - e.1 }) + c.x0 + c.ku * pl.u + c.kv * pl.v - pl.x) / (dx - c.ku * du - c.kv * dv));
+                    put(((if end == "start" { 0.0 } else { s.l - e.1 }) + c.x0 + c.ku * pl.u + c.kv * pl.v - pl.x)
+                        / (dx - c.ku * du - c.kv * dv));
                 }
             }
         }
