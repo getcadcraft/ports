@@ -197,6 +197,7 @@ pub mod part;
 pub mod photo_match;
 pub mod picture_solid;
 pub mod pictureframe;
+pub mod pictureframe_two;
 pub mod pinned_sizes;
 pub mod pivot;
 pub mod plants;

@@ -377,7 +377,7 @@ pub struct Geom {
     pub yc: f64,
 }
 
-fn geom(o: &FrameOpts) -> Res<Geom> {
+pub fn geom(o: &FrameOpts) -> Res<Geom> {
     let a = o.pic_w / 2.0;
     let b = o.pic_h / 2.0;
     let lip = o.lip;
@@ -804,7 +804,7 @@ pub fn cylinder(p0: [f64; 3], p1: [f64; 3], r: f64, seg: usize) -> Vec<Tri> {
 }
 
 /// Where turn-tab recesses go at ring offset t: the recesses with the outward normal.
-fn tab_spots(g: &Geom, o: &FrameOpts, t: f64, cnt: i64, wtab: f64) -> Res<Vec<TabSpot>> {
+pub fn tab_spots(g: &Geom, o: &FrameOpts, t: f64, cnt: i64, wtab: f64) -> Res<Vec<TabSpot>> {
     let mut out: Vec<TabSpot> = Vec::new();
     let mut line = |len: f64, mk: &dyn Fn(f64) -> TabSpot| -> Res<()> {
         let u = len - wtab / 2.0 - 3.0;
