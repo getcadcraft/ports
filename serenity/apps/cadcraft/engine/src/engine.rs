@@ -614,6 +614,8 @@ pub struct State {
     pub(crate) waiting: Option<Waiting>,
     reply: Option<(Reply, IdSet)>,
     pub running: Option<&'static str>,
+    /// the reactors' callbacks are running for the command that just ended (react-watch.js `deliver`)
+    reacting: bool,
     keep_selection: bool,
     /// the last command, for Enter-to-repeat
     pub last: Option<&'static str>,
@@ -1202,10 +1204,41 @@ impl Engine {
             return;
         }
         let Some(name) = self.sh.st.borrow().running else { return };
-        match self.runner.last_result.take() {
-            Some(Err(CmdError::Cancelled)) => self.sh.print("*Cancel*"),
-            Some(Err(CmdError::Msg(m))) => self.sh.print(&format!("Error: {m}")),
-            _ => {}
+        let ended = match self.runner.last_result.take() {
+            Some(Err(CmdError::Cancelled)) => {
+                self.sh.print("*Cancel*");
+                crate::lisp::react_watch::Ended::Cancelled
+            }
+            Some(Err(CmdError::Msg(m))) => {
+                self.sh.print(&format!("Error: {m}"));
+                crate::lisp::react_watch::Ended::Failed
+            }
+            _ => crate::lisp::react_watch::Ended::Ended,
+        };
+        // reactors (react-watch.js `after`): the callbacks run now, inside the command's own undo step; what they change joins it
+        if self.sh.st.borrow().reacting {
+            self.sh.st.borrow_mut().reacting = false;
+            let sess = self.sh.st.borrow().lisp.clone();
+            if let Some(s) = sess {
+                s.reactions_done();
+            }
+        } else {
+            let sess = self.sh.st.borrow().lisp.clone();
+            if let Some(s) = sess {
+                let events = s.events_after(name, ended);
+                if !events.is_empty() {
+                    self.sh.st.borrow_mut().reacting = true;
+                    let fut: crate::prompt::CmdFuture = Box::pin(async move {
+                        s.react(events).await;
+                        Ok(())
+                    });
+                    self.runner.start(fut);
+                    if self.runner.running() {
+                        return;
+                    }
+                    return self.after_poll();
+                }
+            }
         }
         let (mark, keep) = {
             let st = self.sh.st.borrow();

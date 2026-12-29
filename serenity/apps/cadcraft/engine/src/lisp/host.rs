@@ -1179,7 +1179,26 @@ pub fn lasso_hits(entities: &[Entity], pts: &[P2], mode: &str, doc: &Doc) -> Vec
 
 // ---- the drawing side cc-lisp calls ----
 
+/// Which drawing this is (host-cad.js `drawingKey`): one window shows one drawing here.
+const DRAWING_KEY: u64 = 1;
+
+impl CadHost {
+    /// `drawingKey()`.
+    pub fn drawing_key_value(&self) -> Option<u64> {
+        Some(DRAWING_KEY)
+    }
+}
+
 impl cc_lisp::Host for CadHost {
+    fn reactors_changed(&self, command: usize, acdb: usize, object: usize) {
+        let (Some(s), Some(sh)) = (self.session.upgrade(), self.sh.upgrade()) else { return };
+        let busy = sh.st.borrow().running.is_some();
+        let doc = sh.doc.borrow();
+        s.watch.borrow_mut().set(&doc, [command, acdb, object], busy);
+    }
+    fn drawing_key(&self) -> HR<Option<u64>> {
+        Ok(self.drawing_key_value())
+    }
     fn get(&self, kind: GetKind, o: GetOpts) -> LFut<HR<GetAns>> {
         let me = self.me.clone();
         Box::pin(async move {
