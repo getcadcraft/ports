@@ -11,7 +11,7 @@
 //! an earlier put's load out of the settings by value, where the JavaScript compares `JSON.stringify` text (key order too);
 //! the loads it writes ([`Load`]) keep the JavaScript's key order in the text.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use cc_io_ifc::model::Id;
 use serde_json::{Value as J, json};
@@ -350,7 +350,8 @@ pub fn write_put(w: &mut W<'_>, analysis_json: &str, put: &[PutEntry]) -> R<OpDo
     project_done(w)
 }
 
-/// `JSON.stringify(v)` (numbers as `String(n)`; keys in the order the value holds them).
+/// `JSON.stringify(v)` (numbers as `String(n)`; keys in the order the value holds them: the crate keeps JSON objects in
+/// insertion order, array-index-like keys are not moved first).
 pub fn js_stringify(v: &J) -> String {
     match v {
         J::Null => "null".into(),
@@ -362,11 +363,9 @@ pub fn js_stringify(v: &J) -> String {
         J::String(s) => serde_json::to_string(s).unwrap_or_default(),
         J::Array(a) => format!("[{}]", a.iter().map(js_stringify).collect::<Vec<_>>().join(",")),
         J::Object(m) => {
-            let sorted: BTreeMap<&String, &J> = m.iter().collect();
             format!(
                 "{{{}}}",
-                sorted
-                    .iter()
+                m.iter()
                     .map(|(k, x)| format!("{}:{}", serde_json::to_string(k).unwrap_or_default(), js_stringify(x)))
                     .collect::<Vec<_>>()
                     .join(",")
