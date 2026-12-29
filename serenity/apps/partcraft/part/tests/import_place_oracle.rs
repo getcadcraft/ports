@@ -30,7 +30,12 @@ fn run(c: &Value) -> Value {
         "point" => {
             let p = pl(&a["p"]);
             let q = v3(&a["q"]);
-            json!([arr(&ip::point(p.as_ref(), q)), arr(&ip::direction(p.as_ref(), q)), arr(&ip::point(Some(&ip::no_place()), q)), arr(&ip::direction(None, q))])
+            json!([
+                arr(&ip::point(p.as_ref(), q)),
+                arr(&ip::direction(p.as_ref(), q)),
+                arr(&ip::point(Some(&ip::no_place()), q)),
+                arr(&ip::direction(None, q))
+            ])
         }
         "maps" => {
             let mut out = Vec::new();
@@ -53,7 +58,14 @@ fn run(c: &Value) -> Value {
         }
         "compose" => {
             let (x, y) = (pl(&a["a"]).expect("a"), pl(&a["b"]).expect("b"));
-            json!([pl_json(&ip::compose(&x, &y)), pl_json(&ip::compose(&y, &x)), pl_json(&ip::inverse(&x)), pl_json(&ip::compose(&x, &ip::inverse(&x))), arr(&ip::matrix4(&x)), arr(&ip::transpose(&x.r))])
+            json!([
+                pl_json(&ip::compose(&x, &y)),
+                pl_json(&ip::compose(&y, &x)),
+                pl_json(&ip::inverse(&x)),
+                pl_json(&ip::compose(&x, &ip::inverse(&x))),
+                arr(&ip::matrix4(&x)),
+                arr(&ip::transpose(&x.r))
+            ])
         }
         "uses" => {
             let p1 = json!({"r": [0.8660254037844387, -0.49999999999999994, 0, 0.49999999999999994, 0.8660254037844387, 0, 0, 0, 1], "t": [1, 2, 3]});
@@ -66,7 +78,9 @@ fn run(c: &Value) -> Value {
             ])
         }
         "move" => {
-            let p1 = ip::clean_place(&json!({"r": [0.8660254037844387, -0.49999999999999994, 0, 0.49999999999999994, 0.8660254037844387, 0, 0, 0, 1], "t": [1, 2, 3]}));
+            let p1 = ip::clean_place(
+                &json!({"r": [0.8660254037844387, -0.49999999999999994, 0, 0.49999999999999994, 0.8660254037844387, 0, 0, 0, 1], "t": [1, 2, 3]}),
+            );
             let mut x = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.5];
             ip::move_positions(&mut x, p1.as_ref());
             let mut y = [1.0f32, 2.0, 3.0];
@@ -94,7 +108,8 @@ fn run(c: &Value) -> Value {
             json!([r, ip::in_line(&f), ip::in_line(&t)])
         }
         "flat" => {
-            let p: Vec<f64> = a["P"].as_array().map(|x| x.iter().map(|y| f64::from(y.as_f64().unwrap_or(0.0) as f32)).collect()).unwrap_or_default();
+            let p: Vec<f64> =
+                a["P"].as_array().map(|x| x.iter().map(|y| f64::from(y.as_f64().unwrap_or(0.0) as f32)).collect()).unwrap_or_default();
             let i: Vec<u32> = a["I"].as_array().map(|x| x.iter().map(|y| y.as_u64().unwrap_or(0) as u32).collect()).unwrap_or_default();
             let angle = a["angle"].as_f64().unwrap_or(3.0);
             match ip::flat_region(&p, &i, a["seed"].as_f64().unwrap_or(f64::NAN), angle) {
@@ -105,7 +120,12 @@ fn run(c: &Value) -> Value {
         "onto" => arr(&ip::turn_onto(v3(&a["a"]), v3(&a["b"]))),
         "plane" => {
             let o = &a["opt"];
-            let p = ip::onto_plane((v3(&a["area"]["o"]), v3(&a["area"]["n"])), (v3(&a["plane"]["o"]), v3(&a["plane"]["n"])), o["toward"] == "plane", o["flip"] == true);
+            let p = ip::onto_plane(
+                (v3(&a["area"]["o"]), v3(&a["area"]["n"])),
+                (v3(&a["plane"]["o"]), v3(&a["plane"]["n"])),
+                o["toward"] == "plane",
+                o["flip"] == true,
+            );
             pl_json(&p)
         }
         "fit" => {

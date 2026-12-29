@@ -1826,7 +1826,11 @@ pub fn decode_mesh(m: &serde_json::Value) -> Result<DecodedMesh, MeshError> {
             (0..nt).map(|k| i64::from(i32::from_le_bytes([fb[k * 4], fb[k * 4 + 1], fb[k * 4 + 2], fb[k * 4 + 3]]))).collect();
         round = read_round(sv, nt, &tf);
     }
-    let tol = if round.is_some() { m.get("t").and_then(serde_json::Value::as_f64).filter(|x| x.is_finite() && *x > 0.0 && *x < 1e12) } else { None };
+    let tol = if round.is_some() {
+        m.get("t").and_then(serde_json::Value::as_f64).filter(|x| x.is_finite() && *x > 0.0 && *x < 1e12)
+    } else {
+        None
+    };
     Ok(DecodedMesh { positions, indices, round, tol })
 }
 

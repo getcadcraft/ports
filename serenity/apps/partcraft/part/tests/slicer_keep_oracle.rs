@@ -53,15 +53,27 @@ fn run(c: &Value) -> Value {
             }
         }
         "cleanBig" => {
-            let files: Vec<Value> = a["b"].as_array().map(|b| b.iter().map(|p| json!({"name": p[0], "text": "x".repeat(p[1].as_u64().unwrap_or(0) as usize)})).collect()).unwrap_or_default();
+            let files: Vec<Value> = a["b"]
+                .as_array()
+                .map(|b| b.iter().map(|p| json!({"name": p[0], "text": "x".repeat(p[1].as_u64().unwrap_or(0) as usize)})).collect())
+                .unwrap_or_default();
             match sk::clean_kept(&json!({"files": files})) {
-                Some(k) => Value::Array(k["files"].as_array().map(|f| f.iter().map(|q| json!([q["name"], cc_part::js::len16(s(&q["text"]))])).collect()).unwrap_or_default()),
+                Some(k) => Value::Array(
+                    k["files"]
+                        .as_array()
+                        .map(|f| f.iter().map(|q| json!([q["name"], cc_part::js::len16(s(&q["text"]))])).collect())
+                        .unwrap_or_default(),
+                ),
                 None => Value::Null,
             }
         }
         "lines" => {
             let r = sk::clean_lines(a);
-            if r.len() > 20 { json!({"n": r.len(), "last": r.last().map(|(k, v)| json!([k, v]))}) } else { Value::Array(r.iter().map(|(k, v)| json!([k, v])).collect()) }
+            if r.len() > 20 {
+                json!({"n": r.len(), "last": r.last().map(|(k, v)| json!([k, v]))})
+            } else {
+                Value::Array(r.iter().map(|(k, v)| json!([k, v])).collect())
+            }
         }
         "ini" if name.starts_with("mergeIni") => json!(sk::merge_ini(
             INI_TEXT,
@@ -82,7 +94,10 @@ fn run(c: &Value) -> Value {
         "json" if name == "setJson" => {
             let t = |r: Result<String, ()>| json!(r.unwrap_or_default());
             json!([
-                t(sk::set_json(JSON_TEXT, &json!({"layer_height": "0.12", "brand_new": 1, "wall_loops": "3", "nested": {"a": [1, 2, {"b": "}"}], "c": null}}))),
+                t(sk::set_json(
+                    JSON_TEXT,
+                    &json!({"layer_height": "0.12", "brand_new": 1, "wall_loops": "3", "nested": {"a": [1, 2, {"b": "}"}], "c": null}})
+                )),
                 t(sk::set_json("{\n}\n", &json!({"a": 1, "b": [1, 2], "c": "x\"y"}))),
                 t(sk::set_json("{\"a\":1}", &json!({"b": 2}))),
                 t(sk::set_json("{}", &json!({}))),
@@ -108,7 +123,8 @@ fn run(c: &Value) -> Value {
                 a.clone()
             };
             let r = sk::rows_of(&kept);
-            let rows: Vec<Value> = if r.len() > 400 { r.iter().take(30).chain(r.iter().skip(r.len() - 30)).cloned().collect() } else { r.clone() };
+            let rows: Vec<Value> =
+                if r.len() > 400 { r.iter().take(30).chain(r.iter().skip(r.len() - 30)).cloned().collect() } else { r.clone() };
             json!({"n": r.len(), "rows": rows, "count": sk::count_of(&kept)})
         }
         "objects" if name == "mergeObjects" => {
@@ -133,24 +149,91 @@ fn run(c: &Value) -> Value {
             json!([
                 o(sk::merge_objects(t, Some(o2), &v(&["a", "b", "c"]))),
                 o(sk::merge_objects(t, Some(o2), &v(&["c", "a", "b"]))),
-                o(sk::merge_objects("<object id=\"1\"><part id=\"1\"/></object><object id=\"2\"></object>", Some("<object id=\"1\"><metadata key=\"extruder\" value=\"2\"/></object><object id=\"2\"><metadata key=\"extruder\" value=\"x\"/></object>"), &v(&["1", "2"]))),
-                o(sk::merge_objects("<object id=\"1\">\n<metadata key=\"name\" value=\"n\"/><volume/></object>", Some("<object id=\"1\"><metadata key=\"extruder\" value=\"2\"/></object>"), &v(&["1"])))
+                o(sk::merge_objects(
+                    "<object id=\"1\"><part id=\"1\"/></object><object id=\"2\"></object>",
+                    Some(
+                        "<object id=\"1\"><metadata key=\"extruder\" value=\"2\"/></object><object id=\"2\"><metadata key=\"extruder\" value=\"x\"/></object>"
+                    ),
+                    &v(&["1", "2"])
+                )),
+                o(sk::merge_objects(
+                    "<object id=\"1\">\n<metadata key=\"name\" value=\"n\"/><volume/></object>",
+                    Some("<object id=\"1\"><metadata key=\"extruder\" value=\"2\"/></object>"),
+                    &v(&["1"])
+                ))
             ])
         }
         "parts" if name == "mergeParts no kept" => {
             let ours = parts_of(&a["ours"]);
-            json!([merged_json(sk::merge_parts(&ours, &Value::Null, &Value::Null, None, false, None)), merged_json(sk::merge_parts(&ours, &json!({}), &json!([["a", "b"]]), None, false, None)),
-                merged_json(sk::merge_parts(&[], &json!({"files": [{"name": "Metadata/q", "text": "x"}]}), &Value::Null, None, false, None))])
+            json!([
+                merged_json(sk::merge_parts(&ours, &Value::Null, &Value::Null, None, false, None)),
+                merged_json(sk::merge_parts(&ours, &json!({}), &json!([["a", "b"]]), None, false, None)),
+                merged_json(sk::merge_parts(
+                    &[],
+                    &json!({"files": [{"name": "Metadata/q", "text": "x"}]}),
+                    &Value::Null,
+                    None,
+                    false,
+                    None
+                ))
+            ])
         }
-        "parts" if name == "mergeParts bad kept json" => merged_json(sk::merge_parts(&parts_of(&a["ours"]), &json!({"files": [{"name": sk::JSONC, "text": "{\"a\":"}]}), &Value::Null, None, false, None)),
+        "parts" if name == "mergeParts bad kept json" => merged_json(sk::merge_parts(
+            &parts_of(&a["ours"]),
+            &json!({"files": [{"name": sk::JSONC, "text": "{\"a\":"}]}),
+            &Value::Null,
+            None,
+            false,
+            None,
+        )),
         "parts" => {
             let o = &a["o"];
             let objs: Option<Vec<Value>> = o.get("objects").and_then(Value::as_array).cloned();
-            merged_json(sk::merge_parts(&parts_of(&a["ours"]), &a["kept"], o.get("lines").unwrap_or(&Value::Null), o.get("force"), o.get("only") == Some(&Value::Bool(true)), objs.as_deref()))
+            merged_json(sk::merge_parts(
+                &parts_of(&a["ours"]),
+                &a["kept"],
+                o.get("lines").unwrap_or(&Value::Null),
+                o.get("force"),
+                o.get("only") == Some(&Value::Bool(true)),
+                objs.as_deref(),
+            ))
         }
         "const" => {
-            let names = ["layer", "quality", "walls", "top", "bottom", "infill", "supports", "supportStyle", "skirt", "brim", "bridges", "seam", "nozzle_temp", "bed_temp", "fan", "material", "retract", "speed",
-                "outerSpeed", "infillSpeed", "firstSpeed", "travel", "retractSpeed", "zhop", "lineWidth", "infillAngle", "printer", "nozzle", "start", "end", "pauses", "pauseGcode", "vase"];
+            let names = [
+                "layer",
+                "quality",
+                "walls",
+                "top",
+                "bottom",
+                "infill",
+                "supports",
+                "supportStyle",
+                "skirt",
+                "brim",
+                "bridges",
+                "seam",
+                "nozzle_temp",
+                "bed_temp",
+                "fan",
+                "material",
+                "retract",
+                "speed",
+                "outerSpeed",
+                "infillSpeed",
+                "firstSpeed",
+                "travel",
+                "retractSpeed",
+                "zhop",
+                "lineWidth",
+                "infillAngle",
+                "printer",
+                "nozzle",
+                "start",
+                "end",
+                "pauses",
+                "pauseGcode",
+                "vase",
+            ];
             let mut o = serde_json::Map::new();
             for n in names {
                 o.insert(n.to_string(), json!(sk::field_keys(n)));

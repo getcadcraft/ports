@@ -86,7 +86,10 @@ pub fn read_refs(raw: &Value) -> Option<Value> {
         o.insert("n".into(), c["n"].clone());
         if count(c.get("of")) {
             o.insert("of".into(), c["of"].clone());
-            let tag = c.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty() && t.len() <= 90 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
+            let tag = c
+                .get("tag")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty() && t.len() <= 90 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
             o.insert("tag".into(), tag.map_or_else(|| curves.len().to_string(), str::to_string).into());
         }
         o.insert("label".into(), st(c.get("label"), 200).into());

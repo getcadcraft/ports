@@ -52,8 +52,20 @@ pub fn rim_kind(e: &Value, fa: Option<&Value>, fb: Option<&Value>) -> Option<Rim
     if et != "circle" && et != "curve" {
         return None;
     }
-    let plane = if ty(fa) == "plane" { fa } else if ty(fb) == "plane" { fb } else { None };
-    let round = if ty(fa) == "cylinder" { fa } else if ty(fb) == "cylinder" { fb } else { None };
+    let plane = if ty(fa) == "plane" {
+        fa
+    } else if ty(fb) == "plane" {
+        fb
+    } else {
+        None
+    };
+    let round = if ty(fa) == "cylinder" {
+        fa
+    } else if ty(fb) == "cylinder" {
+        fb
+    } else {
+        None
+    };
     let faces = RimKind { ok: false, why: Some("faces"), plane: None, round: None };
     let (Some(plane), Some(round)) = (plane, round) else { return Some(faces) };
     let circ = e.get("circ").filter(|c| jv::truthy(Some(c)));
@@ -68,7 +80,11 @@ pub fn rim_kind(e: &Value, fa: Option<&Value>, fb: Option<&Value>) -> Option<Rim
     let off = v::sub(rel, v::mul(ad, v::dot(rel, ad)));
     let tol = 1e-4 * js::max(1.0, r);
     let (pn, po) = (p3(plane.get("n")), p3(plane.get("o")));
-    if v::dot(pn, ad).abs() < 1.0 - 1e-7 || v::len(off) > tol || v::dot(v::sub(c, po), pn).abs() > tol || (r - jv::n(round, "r")).abs() > tol {
+    if v::dot(pn, ad).abs() < 1.0 - 1e-7
+        || v::len(off) > tol
+        || v::dot(v::sub(c, po), pn).abs() > tol
+        || (r - jv::n(round, "r")).abs() > tol
+    {
         return Some(faces);
     }
     // closed: the edge starts where it ends (an arc does not)
@@ -121,7 +137,11 @@ impl RimShape {
 fn border(b: &RimBody, set: &[i32]) -> Vec<[V3; 2]> {
     let pt = |i: u32| {
         let k = i as usize * 3;
-        [b.positions.get(k).copied().unwrap_or(f64::NAN), b.positions.get(k + 1).copied().unwrap_or(f64::NAN), b.positions.get(k + 2).copied().unwrap_or(f64::NAN)]
+        [
+            b.positions.get(k).copied().unwrap_or(f64::NAN),
+            b.positions.get(k + 1).copied().unwrap_or(f64::NAN),
+            b.positions.get(k + 2).copied().unwrap_or(f64::NAN),
+        ]
     };
     let mut slot: HashMap<(u32, u32), usize> = HashMap::new();
     let mut list: Vec<Option<[V3; 2]>> = Vec::new();
@@ -154,7 +174,11 @@ pub fn rim_shape(b: &RimBody, e: &Value, rim: &RimKind, segments: f64, partial: 
     let nt = b.indices.len() / 3;
     let pt = |i: u32| {
         let k = i as usize * 3;
-        [b.positions.get(k).copied().unwrap_or(f64::NAN), b.positions.get(k + 1).copied().unwrap_or(f64::NAN), b.positions.get(k + 2).copied().unwrap_or(f64::NAN)]
+        [
+            b.positions.get(k).copied().unwrap_or(f64::NAN),
+            b.positions.get(k + 1).copied().unwrap_or(f64::NAN),
+            b.positions.get(k + 2).copied().unwrap_or(f64::NAN),
+        ]
     };
     let zt = 2e-5 * js::max(js::max(1.0, r), v::len(c));
     let rt = r * (1.0 - js::cos(std::f64::consts::PI / js::max(8.0, segments))) * 1.6 + zt;
@@ -271,7 +295,8 @@ pub fn rim_shape(b: &RimBody, e: &Value, rim: &RimKind, segments: f64, partial: 
         let k = if l2 > 0.0 { js::max(0.0, js::min(1.0, -v::dot(qa.w, d) / l2)) } else { 0.0 };
         room = js::min(room, v::len(v::add(qa.w, v::mul(d, k))) - r);
     }
-    let mut out = RimShape { r, c, n, ur, uz, wall, room: js::max(0.0, room), wall_face: wall_set[0], plane_face: plane_set[0], phase, angles: None };
+    let mut out =
+        RimShape { r, c, n, ur, uz, wall, room: js::max(0.0, room), wall_face: wall_set[0], plane_face: plane_set[0], phase, angles: None };
     let Some(sp) = span else { return Some(out) };
     out.wall = 0.0;
     for seg in border(b, &wall_set) {
@@ -296,7 +321,10 @@ pub fn rim_shape(b: &RimBody, e: &Value, rim: &RimKind, segments: f64, partial: 
         }
     }
     angles.sort_by(|x, y| (x - y).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
-    let kept: Vec<f64> = (0..angles.len()).filter(|&i| i == 0 || (angles[i] - angles[i - 1] > 1e-3 && (sp.sweep - angles[i] > 1e-3 || angles[i] == sp.sweep))).map(|i| angles[i]).collect();
+    let kept: Vec<f64> = (0..angles.len())
+        .filter(|&i| i == 0 || (angles[i] - angles[i - 1] > 1e-3 && (sp.sweep - angles[i] > 1e-3 || angles[i] == sp.sweep)))
+        .map(|i| angles[i])
+        .collect();
     out.phase = sp.d0;
     out.angles = Some(kept);
     Some(out)

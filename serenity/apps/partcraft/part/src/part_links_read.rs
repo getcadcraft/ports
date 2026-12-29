@@ -8,7 +8,9 @@ fn is_hex16(s: &str) -> bool {
 }
 fn names(a: Option<&Value>) -> Value {
     match a.and_then(Value::as_array) {
-        Some(a) => Value::Array(a.iter().filter(|x| x.is_string()).take(500).map(|x| Value::String(js::slice16(x.as_str().unwrap_or(""), 1010))).collect()),
+        Some(a) => Value::Array(
+            a.iter().filter(|x| x.is_string()).take(500).map(|x| Value::String(js::slice16(x.as_str().unwrap_or(""), 1010))).collect(),
+        ),
         None => json!([]),
     }
 }
@@ -93,7 +95,12 @@ pub fn read_place(raw: Option<&Value>) -> Option<Value> {
     let lr = raw.get("last").and_then(|l| l.get("r")).and_then(Value::as_array);
     let lt = raw.get("last").and_then(|l| l.get("t")).and_then(Value::as_array);
     let last = match (lr, lt) {
-        (Some(r), Some(t)) if r.len() == 9 && r.iter().all(|v| v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= 1.000001)) && t.len() == 3 && t.iter().all(|v| v.as_f64().is_some_and(|x| x.is_finite() && x.abs() < 1e9)) => {
+        (Some(r), Some(t))
+            if r.len() == 9
+                && r.iter().all(|v| v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= 1.000001))
+                && t.len() == 3
+                && t.iter().all(|v| v.as_f64().is_some_and(|x| x.is_finite() && x.abs() < 1e9)) =>
+        {
             Some(json!({"r": r, "t": t}))
         }
         _ => None,
@@ -124,7 +131,11 @@ pub fn read_layout_links(raw: Option<&Value>, features: &[Value]) -> Vec<Value> 
     let map = |m: Option<&Value>| -> Value {
         let mut o = Map::new();
         if let Some(m) = m.and_then(Value::as_object) {
-            for (k, v) in m.iter().filter(|(k, v)| k.starts_with('f') && digits(&k[1..], 16) && v.as_str().is_some_and(|s| ids.contains(s))).take(2000) {
+            for (k, v) in m
+                .iter()
+                .filter(|(k, v)| k.starts_with('f') && digits(&k[1..], 16) && v.as_str().is_some_and(|s| ids.contains(s)))
+                .take(2000)
+            {
                 o.insert(k.clone(), v.clone());
             }
         }

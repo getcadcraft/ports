@@ -23,7 +23,11 @@ pub const OBJ_PRUSA: &str = "Metadata/Slic3r_PE_model.config";
 
 /// JS `\s`.
 fn sp(c: char) -> bool {
-    matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+    )
 }
 /// JS `\w`.
 fn wd(c: char) -> bool {
@@ -104,7 +108,17 @@ pub fn field_keys(name: &str) -> Option<Vec<&'static str>> {
         "zhop" => vec!["retract_lift", "z_hop"],
         "lineWidth" => vec!["extrusion_width", "line_width"],
         "infillAngle" => vec!["fill_angle"],
-        "printer" => vec!["bed_shape", "max_print_height", "printable_area", "printable_height", "nozzle_diameter", "start_gcode", "end_gcode", "machine_start_gcode", "machine_end_gcode"],
+        "printer" => vec![
+            "bed_shape",
+            "max_print_height",
+            "printable_area",
+            "printable_height",
+            "nozzle_diameter",
+            "start_gcode",
+            "end_gcode",
+            "machine_start_gcode",
+            "machine_end_gcode",
+        ],
         "nozzle" => vec!["nozzle_diameter"],
         "start" => vec!["start_gcode", "machine_start_gcode"],
         "end" => vec!["end_gcode", "machine_end_gcode"],
@@ -281,7 +295,8 @@ pub fn merge_ini(theirs: &str, ours: &str, wins: &dyn Fn(&str) -> bool) -> Strin
 }
 /// `setIni(text, pairs)`: these keys, always. A value that is not a string is written as the JS writes it.
 pub fn set_ini(text: &str, pairs: &Value) -> String {
-    let list: Vec<Pair> = pairs.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), js::str_of(Some(v)), v.is_string())).collect()).unwrap_or_default();
+    let list: Vec<Pair> =
+        pairs.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), js::str_of(Some(v)), v.is_string())).collect()).unwrap_or_default();
     ini_put(text, &list, &|_| true)
 }
 
@@ -311,6 +326,7 @@ pub struct Member {
 }
 
 /// `jsonSpans(s)`: the top-level members of a JSON object (spans in characters of `s`), and where the closing brace is.
+#[allow(clippy::result_unit_err)] // the JS answers null: there is nothing more to say
 pub fn json_spans(text: &str) -> Result<(Vec<Member>, usize), ()> {
     let s: Vec<char> = text.chars().collect();
     spans_of(&s)
@@ -397,7 +413,11 @@ fn json_put(text: &str, obj: &Map<String, Value>, over: &dyn Fn(&str) -> bool) -
         out.push_str(&jv::stringify(v));
         at = m.to;
     }
-    let add: Vec<String> = obj.iter().filter(|(k, _)| !have.contains(k.as_str())).map(|(k, v)| format!(" {}: {}", jv::stringify(&Value::String(k.clone())), jv::stringify(v))).collect();
+    let add: Vec<String> = obj
+        .iter()
+        .filter(|(k, _)| !have.contains(k.as_str()))
+        .map(|(k, v)| format!(" {}: {}", jv::stringify(&Value::String(k.clone())), jv::stringify(v)))
+        .collect();
     if add.is_empty() {
         return Ok(out + &part(at, s.len()));
     }
@@ -408,18 +428,22 @@ fn json_put(text: &str, obj: &Map<String, Value>, over: &dyn Fn(&str) -> bool) -
     Ok(out + &part(at, e) + if members.is_empty() { "\n" } else { ",\n" } + &add.join(",\n") + "\n" + &part(end, s.len()))
 }
 /// `mergeJson(theirs, ours, wins)`; Err when either is not the JSON object it should be (the JS throws).
+#[allow(clippy::result_unit_err)] // the JS answers null: there is nothing more to say
 pub fn merge_json(theirs: &str, ours: &str, wins: &dyn Fn(&str) -> bool) -> Result<String, ()> {
     // `Object.entries` of whatever the JSON is: an object, an array (index keys), a string (its characters); null throws
     let map: Map<String, Value> = match parse_json(ours)? {
         Value::Object(o) => o,
         Value::Array(a) => a.into_iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect(),
-        Value::String(t) => t.encode_utf16().enumerate().map(|(i, u)| (i.to_string(), Value::String(String::from_utf16_lossy(&[u])))).collect(),
+        Value::String(t) => {
+            t.encode_utf16().enumerate().map(|(i, u)| (i.to_string(), Value::String(String::from_utf16_lossy(&[u])))).collect()
+        }
         Value::Null => return Err(()),
         _ => Map::new(),
     };
     json_put(theirs, &map, wins)
 }
 /// `setJson(text, pairs)`.
+#[allow(clippy::result_unit_err)] // the JS answers null: there is nothing more to say
 pub fn set_json(text: &str, pairs: &Value) -> Result<String, ()> {
     json_put(text, pairs.as_object().unwrap_or(&Map::new()), &|_| true)
 }
@@ -663,7 +687,10 @@ pub fn merge_objects(theirs: &str, ours: Option<&str>, ids: &[Value]) -> Option<
         let mut body: String = s[gt + 1..e].iter().collect();
         if let Some(v) = v {
             let b: Vec<char> = body.chars().collect();
-            let head = (0..b.len()).find(|&k| (b[k..].starts_with(&['<', 'p', 'a', 'r', 't']) && !b.get(k + 5).is_some_and(|c| wd(*c))) || (b[k..].starts_with(&['<', 'v', 'o', 'l', 'u', 'm', 'e']) && !b.get(k + 7).is_some_and(|c| wd(*c))));
+            let head = (0..b.len()).find(|&k| {
+                (b[k..].starts_with(&['<', 'p', 'a', 'r', 't']) && !b.get(k + 5).is_some_and(|c| wd(*c)))
+                    || (b[k..].starts_with(&['<', 'v', 'o', 'l', 'u', 'm', 'e']) && !b.get(k + 7).is_some_and(|c| wd(*c)))
+            });
             let (top, rest) = match head {
                 Some(h) => (b[..h].to_vec(), b[h..].to_vec()),
                 None => (b.clone(), Vec::new()),
@@ -723,7 +750,14 @@ pub struct Merged {
 
 /// `mergeParts(ours, kept, { lines, force, only, objects })`. `ours`: the parts we write (`name`, `data`); `lines`: `[[name, value]]`
 /// own lines; `force`: `{ ini: {}, json: {} }`; `only`: supports only where marked; `objects`: the ids of the model's objects.
-pub fn merge_parts(ours: &[(String, String)], kept: &Value, lines: &Value, force: Option<&Value>, only: bool, objects: Option<&[Value]>) -> Merged {
+pub fn merge_parts(
+    ours: &[(String, String)],
+    kept: &Value,
+    lines: &Value,
+    force: Option<&Value>,
+    only: bool,
+    objects: Option<&[Value]>,
+) -> Merged {
     let mut map: Vec<(String, String)> = Vec::new();
     for (n, d) in ours {
         match map.iter_mut().find(|p| &p.0 == n) {
@@ -741,7 +775,8 @@ pub fn merge_parts(ours: &[(String, String)], kept: &Value, lines: &Value, force
         map.iter().find(|p| p.0 == n).map(|p| p.1.as_str())
     }
     let mut dropped: Vec<String> = Vec::new();
-    let touched: HashSet<&'static str> = jv::arr(kept.get("touched")).iter().filter_map(Value::as_str).filter_map(field_keys).flatten().collect();
+    let touched: HashSet<&'static str> =
+        jv::arr(kept.get("touched")).iter().filter_map(Value::as_str).filter_map(field_keys).flatten().collect();
     let wins = |k: &str| touched.contains(k);
     for f in jv::arr(kept.get("files")) {
         let name = js::str_of(f.get("name"));
@@ -776,7 +811,11 @@ pub fn merge_parts(ours: &[(String, String)], kept: &Value, lines: &Value, force
     if only {
         let cur = get(&map, JSONC).unwrap_or("");
         let style = if tree_support(cur) { "tree(manual)" } else { "normal(manual)" };
-        put(&mut map, &json!({"support_material": "1", "support_material_auto": "0"}), &json!({"enable_support": "1", "support_type": style}));
+        put(
+            &mut map,
+            &json!({"support_material": "1", "support_material_auto": "0"}),
+            &json!({"enable_support": "1", "support_type": style}),
+        );
     }
     if let Some(f) = force {
         put(&mut map, f.get("ini").unwrap_or(&Value::Null), f.get("json").unwrap_or(&Value::Null));

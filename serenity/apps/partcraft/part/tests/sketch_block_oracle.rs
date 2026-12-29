@@ -11,7 +11,9 @@ const DATA: &str = include_str!("data/sketch_block_oracle.json");
 
 fn remove(s: &mut Value, ids: &[String]) {
     let has = |v: &Value| ids.iter().any(|i| v.as_str() == Some(i.as_str()));
-    let keep = |list: Option<&Value>, f: &dyn Fn(&Value) -> bool| -> Vec<Value> { list.and_then(Value::as_array).map(|a| a.iter().filter(|x| f(x)).cloned().collect()).unwrap_or_default() };
+    let keep = |list: Option<&Value>, f: &dyn Fn(&Value) -> bool| -> Vec<Value> {
+        list.and_then(Value::as_array).map(|a| a.iter().filter(|x| f(x)).cloned().collect()).unwrap_or_default()
+    };
     let ents = keep(s.get("entities"), &|e| !has(&e["id"]));
     s["entities"] = Value::Array(ents);
     if s.get("texts").is_some_and(|t| !t.is_null()) {
@@ -51,7 +53,9 @@ fn run(c: &Value) -> Value {
             })
         }
         "inst" => match c["name"].as_str().unwrap_or("") {
-            "splines and texts" => json!({"ents": b::instance_entities(a, &a["blocks"][0]), "texts": b::instance_texts(a, &a["blocks"][0]), "wd": b::with_derived(a)}),
+            "splines and texts" => {
+                json!({"ents": b::instance_entities(a, &a["blocks"][0]), "texts": b::instance_texts(a, &a["blocks"][0]), "wd": b::with_derived(a)})
+            }
             "no texts" => {
                 let mut x = a.clone();
                 x["blockDefs"] = json!([{"id": "B1", "name": "Slot", "base": [0, 0], "entities": []}]);
@@ -72,13 +76,24 @@ fn run(c: &Value) -> Value {
             let mut blocks = list(&a["blocks"]);
             let ids: Vec<String> = list(&a["ids"]).iter().map(|x| x.as_str().unwrap_or("").to_string()).collect();
             let r = made(b::make_block(&mut s, &mut blocks, &ids, &a["name"], a.get("base").filter(|x| !x.is_null()), &remove));
-            if c["name"].as_str().is_some_and(|n| n == "too many" || n == "origin-like") { r } else { json!({"r": r, "s": s, "blocks": blocks}) }
+            if c["name"].as_str().is_some_and(|n| n == "too many" || n == "origin-like") {
+                r
+            } else {
+                json!({"r": r, "s": s, "blocks": blocks})
+            }
         }
         "insert" => {
             let mut s = a["s"].clone();
             let blocks = list(&a["blocks"]);
             if c["name"] == "insert" {
-                let r = made(b::insert_block(&mut s, &blocks, "B1", &list(&a["at"]), a["angle"].as_f64().unwrap_or(0.0), a["scale"].as_f64().unwrap_or(1.0)));
+                let r = made(b::insert_block(
+                    &mut s,
+                    &blocks,
+                    "B1",
+                    &list(&a["at"]),
+                    a["angle"].as_f64().unwrap_or(0.0),
+                    a["scale"].as_f64().unwrap_or(1.0),
+                ));
                 json!({"r": r, "s": s})
             } else {
                 let at0 = [json!(0), json!(0)];
@@ -105,7 +120,13 @@ fn run(c: &Value) -> Value {
         }
         "explode" => {
             let mut x = a.clone();
-            let id = if c["name"] == "explode missing" { "zz" } else if c["name"].as_str().is_some_and(|n| n.contains("splines")) { "k2" } else { "k1" };
+            let id = if c["name"] == "explode missing" {
+                "zz"
+            } else if c["name"].as_str().is_some_and(|n| n.contains("splines")) {
+                "k2"
+            } else {
+                "k1"
+            };
             let r = match b::explode(&mut x, id) {
                 Ok(n) => json!({"entities": n}),
                 Err(e) => json!({"error": e}),
@@ -141,7 +162,9 @@ fn run(c: &Value) -> Value {
                 v.push(json!({"id": "c9", "type": "distance", "refs": ["k1:c", "p7"], "value": 2}));
             }
             match b::write_back(&mut blocks, "B1", &edited, &mut sketches) {
-                Ok((lost, dropped)) => json!({"r": {"lost": lost, "dropped": dropped.iter().map(|(at, c)| json!({"at": at, "c": c})).collect::<Vec<_>>()}, "x": {"sketches": sketches, "blocks": blocks}}),
+                Ok((lost, dropped)) => {
+                    json!({"r": {"lost": lost, "dropped": dropped.iter().map(|(at, c)| json!({"at": at, "c": c})).collect::<Vec<_>>()}, "x": {"sketches": sketches, "blocks": blocks}})
+                }
                 Err(e) => json!({"error": e}),
             }
         }
@@ -152,7 +175,9 @@ fn run(c: &Value) -> Value {
         },
         "insts" => {
             let mut s = json!({"seq": 3, "entities": [{"id": "p1", "type": "point", "x": 1, "y": 1}], "constraints": []});
-            let blocks = vec![json!({"id": "B1", "name": "n", "base": [0, 0], "seq": 1, "entities": [{"id": "a", "type": "point", "x": 0, "y": 0}], "constraints": []})];
+            let blocks = vec![
+                json!({"id": "B1", "name": "n", "base": [0, 0], "seq": 1, "entities": [{"id": "a", "type": "point", "x": 0, "y": 0}], "constraints": []}),
+            ];
             let e = b::read_instances(&mut s, Some(a), &blocks).err();
             json!({"e": e, "s": s})
         }
@@ -164,7 +189,9 @@ fn run(c: &Value) -> Value {
                 b::uses_block_parts(&json!({"sketchBlocks": [def_t], "features": []})),
                 b::uses_block_parts(&json!({"sketchBlocks": [def1], "features": []})),
                 b::uses_block_parts(&json!({"sketchBlocks": [], "features": [{"type": "sketch", "sketch": inst_sk}]})),
-                b::uses_block_parts(&json!({"features": [{"type": "sketch", "sketch": {"blocks": [{"id": "k"}], "constraints": [{"refs": ["a"]}]}}, {"type": "extrude"}]})),
+                b::uses_block_parts(
+                    &json!({"features": [{"type": "sketch", "sketch": {"blocks": [{"id": "k"}], "constraints": [{"refs": ["a"]}]}}, {"type": "extrude"}]})
+                ),
                 b::uses_block_parts(&json!({"features": []}))
             ])
         }
@@ -172,7 +199,15 @@ fn run(c: &Value) -> Value {
             let g = json!({"id": "B1", "name": "n", "base": [0, 0], "seq": 1, "entities": [{"id": "a", "type": "point", "x": 0, "y": 0}], "constraints": []});
             let f = b::block_to_file(&g);
             let mut out = vec![f.clone(), b::block_from_file(&f).unwrap_or(Value::Null)];
-            let bads = [json!({}), json!({}), json!({"format": "x"}), json!({"format": b::FILE_FORMAT, "version": 2, "block": g}), json!({"format": b::FILE_FORMAT, "version": 1.5, "block": g}), json!({"format": b::FILE_FORMAT, "version": 1}), json!({"format": b::FILE_FORMAT, "version": 1, "block": {"id": "!"}})];
+            let bads = [
+                json!({}),
+                json!({}),
+                json!({"format": "x"}),
+                json!({"format": b::FILE_FORMAT, "version": 2, "block": g}),
+                json!({"format": b::FILE_FORMAT, "version": 1.5, "block": g}),
+                json!({"format": b::FILE_FORMAT, "version": 1}),
+                json!({"format": b::FILE_FORMAT, "version": 1, "block": {"id": "!"}}),
+            ];
             for x in &bads {
                 out.push(match b::block_from_file(x) {
                     Ok(v) => v,
@@ -186,7 +221,9 @@ fn run(c: &Value) -> Value {
             let p = cc_part::sketch::profile(a, 48.0);
             let bd = cc_part::sketch::bounds(a);
             match p {
-                Ok(pr) => json!({"loops": pr.loops.iter().map(|l| l.iter().map(|q| json!([q[0], q[1]])).collect::<Vec<_>>()).collect::<Vec<_>>(), "bounds": bd.map(|q| json!({"x0": q[0], "y0": q[1], "x1": q[2], "y1": q[3]}))}),
+                Ok(pr) => {
+                    json!({"loops": pr.loops.iter().map(|l| l.iter().map(|q| json!([q[0], q[1]])).collect::<Vec<_>>()).collect::<Vec<_>>(), "bounds": bd.map(|q| json!({"x0": q[0], "y0": q[1], "x1": q[2], "y1": q[3]}))})
+                }
                 Err(e) => json!({"error": e.error, "bounds": bd.map(|q| json!({"x0": q[0], "y0": q[1], "x1": q[2], "y1": q[3]}))}),
             }
         }

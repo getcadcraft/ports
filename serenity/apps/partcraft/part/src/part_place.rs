@@ -80,7 +80,9 @@ pub fn between(from: Option<&Place>, to: &Place) -> Place {
 /// `samePlace(a, b)`.
 pub fn same_place(a: Option<&Place>, b: Option<&Place>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.r.iter().zip(b.r.iter()).all(|(x, y)| (x - y).abs() < 1e-10) && a.t.iter().zip(b.t.iter()).all(|(x, y)| (x - y).abs() < 1e-8),
+        (Some(a), Some(b)) => {
+            a.r.iter().zip(b.r.iter()).all(|(x, y)| (x - y).abs() < 1e-10) && a.t.iter().zip(b.t.iter()).all(|(x, y)| (x - y).abs() < 1e-8)
+        }
         _ => false,
     }
 }
@@ -119,7 +121,14 @@ pub fn move_surface(s: &Value, p: &Place) -> Value {
     if let Some(pp) = s.get("P").and_then(Value::as_array).filter(|a| a.len() % 3 == 0) {
         let mut flat: Vec<Value> = Vec::new();
         for c in pp.chunks(3) {
-            let q = ip::point(Some(p), [jv::as_num(c.first()).unwrap_or(f64::NAN), jv::as_num(c.get(1)).unwrap_or(f64::NAN), jv::as_num(c.get(2)).unwrap_or(f64::NAN)]);
+            let q = ip::point(
+                Some(p),
+                [
+                    jv::as_num(c.first()).unwrap_or(f64::NAN),
+                    jv::as_num(c.get(1)).unwrap_or(f64::NAN),
+                    jv::as_num(c.get(2)).unwrap_or(f64::NAN),
+                ],
+            );
             flat.extend(q.iter().map(|x| jv::num(*x)));
         }
         jv::set(&mut out, "P", Value::Array(flat));
@@ -242,7 +251,14 @@ pub fn move_layout(part: &mut Value, link_id: &str, p: &Place) {
         return;
     }
     let feats: Vec<Value> = jv::arr(part.get("features")).to_vec();
-    let on_map: Value = part.get("layoutLinks").and_then(Value::as_array).and_then(|l| l.iter().find(|x| jv::is_str(x.get("id"), link_id))).and_then(|l| l.get("map")).and_then(|m| m.get("on")).cloned().unwrap_or(Value::Null);
+    let on_map: Value = part
+        .get("layoutLinks")
+        .and_then(Value::as_array)
+        .and_then(|l| l.iter().find(|x| jv::is_str(x.get("id"), link_id)))
+        .and_then(|l| l.get("map"))
+        .and_then(|m| m.get("on"))
+        .cloned()
+        .unwrap_or(Value::Null);
     let by_id = |id: &str| feats.iter().find(|f| jv::is_str(f.get("id"), id));
     // sketches first read where they stand, before their planes move
     let mut sketches: Vec<(String, Option<String>, v::Frame)> = Vec::new();
@@ -251,9 +267,17 @@ pub fn move_layout(part: &mut Value, link_id: &str, p: &Place) {
             continue;
         }
         let pl = &f["plane"];
-        let on: Option<String> = if jv::is_str(pl.get("kind"), "ref") { pl.get("feature").and_then(Value::as_str).map(str::to_string) } else { on_map.get(js::str_of(f.get("id"))).and_then(Value::as_str).map(str::to_string) };
+        let on: Option<String> = if jv::is_str(pl.get("kind"), "ref") {
+            pl.get("feature").and_then(Value::as_str).map(str::to_string)
+        } else {
+            on_map.get(js::str_of(f.get("id"))).and_then(Value::as_str).map(str::to_string)
+        };
         let frame = if jv::is_str(pl.get("kind"), "ref") {
-            by_id(&js::str_of(pl.get("feature"))).and_then(|g| g.get("planes")).and_then(|ps| ps.get(0)).filter(|r| jv::truthy(Some(r))).map(|r| v::frame_for(p3(r.get("n")), p3(r.get("o"))))
+            by_id(&js::str_of(pl.get("feature")))
+                .and_then(|g| g.get("planes"))
+                .and_then(|ps| ps.get(0))
+                .filter(|r| jv::truthy(Some(r)))
+                .map(|r| v::frame_for(p3(r.get("n")), p3(r.get("o"))))
         } else if jv::is_str(pl.get("kind"), "fixed") {
             Some(fixed_frame(pl))
         } else {
@@ -285,15 +309,23 @@ pub fn move_layout(part: &mut Value, link_id: &str, p: &Place) {
             }
         }
     }
-    let plane_of = |part: &Value, id: &str| part.get("features").and_then(Value::as_array).and_then(|a| a.iter().find(|f| jv::is_str(f.get("id"), id))).cloned();
+    let plane_of = |part: &Value, id: &str| {
+        part.get("features").and_then(Value::as_array).and_then(|a| a.iter().find(|f| jv::is_str(f.get("id"), id))).cloned()
+    };
     for (fid, on, frame) in sketches {
         let step = on.as_deref().and_then(|o| plane_of(part, o));
         let np = sketch_plane(&frame, on.as_deref(), step.as_ref());
-        if let Some(f) = part.get_mut("features").and_then(Value::as_array_mut).and_then(|a| a.iter_mut().find(|f| jv::is_str(f.get("id"), &fid))) {
+        if let Some(f) =
+            part.get_mut("features").and_then(Value::as_array_mut).and_then(|a| a.iter_mut().find(|f| jv::is_str(f.get("id"), &fid)))
+        {
             jv::set(f, "plane", np);
         }
         if let Some(on) = on {
-            if let Some(l) = part.get_mut("layoutLinks").and_then(Value::as_array_mut).and_then(|a| a.iter_mut().find(|x| jv::is_str(x.get("id"), link_id))) {
+            if let Some(l) = part
+                .get_mut("layoutLinks")
+                .and_then(Value::as_array_mut)
+                .and_then(|a| a.iter_mut().find(|x| jv::is_str(x.get("id"), link_id)))
+            {
                 if !l.get("map").is_some_and(Value::is_object) {
                     jv::set(l, "map", json!({}));
                 }
@@ -371,14 +403,27 @@ pub fn set_of(part: &Value, id: &str) -> Vec<String> {
     let Some(it) = item_of(part, id) else { return Vec::new() };
     let set = item_val(part, it)["partLink"].get("set").filter(|s| jv::truthy(Some(s)));
     let Some(set) = set else { return vec![id.to_string()] };
-    let mut out: Vec<String> = jv::arr(part.get("features")).iter().filter(|f| f.get("partLink").and_then(|l| l.get("set")) == Some(set)).map(|f| js::str_of(f.get("id"))).collect();
-    out.extend(jv::arr(part.get("layoutLinks")).iter().filter(|l| l.get("partLink").and_then(|x| x.get("set")) == Some(set)).map(|l| js::str_of(l.get("id"))));
+    let mut out: Vec<String> = jv::arr(part.get("features"))
+        .iter()
+        .filter(|f| f.get("partLink").and_then(|l| l.get("set")) == Some(set))
+        .map(|f| js::str_of(f.get("id")))
+        .collect();
+    out.extend(
+        jv::arr(part.get("layoutLinks"))
+            .iter()
+            .filter(|l| l.get("partLink").and_then(|x| x.get("set")) == Some(set))
+            .map(|l| js::str_of(l.get("id"))),
+    );
     out
 }
 /// `startOf(part, ids)`: where in the history the items begin: what they are put on has to be earlier.
 pub fn start_of(part: &Value, ids: &[String]) -> usize {
     let fs = jv::arr(part.get("features"));
-    fs.iter().position(|f| ids.contains(&js::str_of(f.get("id"))) || f.get("linked").and_then(Value::as_str).is_some_and(|l| ids.iter().any(|i| i == l))).unwrap_or(fs.len())
+    fs.iter()
+        .position(|f| {
+            ids.contains(&js::str_of(f.get("id"))) || f.get("linked").and_then(Value::as_str).is_some_and(|l| ids.iter().any(|i| i == l))
+        })
+        .unwrap_or(fs.len())
 }
 /// `laterStep(part, place, at)`: the first step a place leans on that does not come before history position `at`, or None.
 pub fn later_step<'a>(part: &'a Value, place: &Value, at: usize) -> Option<&'a Value> {
@@ -435,7 +480,9 @@ pub fn later_step<'a>(part: &'a Value, place: &Value, at: usize) -> Option<&'a V
 
 /// `applyPlace(part, ids, raw)`: put the items `ids` at `raw` (None or all zero: where the other file has them).
 pub fn apply_place(part: &mut Value, ids: &[String], raw: Option<&Value>) {
-    let clean = raw.filter(|r| jv::truthy(Some(r))).and_then(|r| crate::part_links_read::read_place(Some(&json!({"move": r.get("move"), "turn": r.get("turn"), "onto": r.get("onto")}))));
+    let clean = raw.filter(|r| jv::truthy(Some(r))).and_then(|r| {
+        crate::part_links_read::read_place(Some(&json!({"move": r.get("move"), "turn": r.get("turn"), "onto": r.get("onto")})))
+    });
     for id in ids {
         let Some(it) = item_of(part, id) else { continue };
         let layout = it.is_err();
@@ -473,5 +520,7 @@ pub fn apply_place(part: &mut Value, ids: &[String], raw: Option<&Value>) {
 /// `usesLinkPlace(part)`: every link of the part that has a place, as the file version asks.
 pub fn uses_link_place(part: &Value) -> bool {
     jv::arr(part.get("features")).iter().any(|f| f.get("partLink").and_then(|l| l.get("place")).is_some_and(|p| jv::truthy(Some(p))))
-        || jv::arr(part.get("layoutLinks")).iter().any(|l| l.get("partLink").and_then(|x| x.get("place")).is_some_and(|p| jv::truthy(Some(p))))
+        || jv::arr(part.get("layoutLinks"))
+            .iter()
+            .any(|l| l.get("partLink").and_then(|x| x.get("place")).is_some_and(|p| jv::truthy(Some(p))))
 }

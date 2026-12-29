@@ -64,7 +64,10 @@ pub fn def_of<'a>(sk: &'a Value, id: &str) -> Option<&'a Value> {
 pub fn placer(def: &Value, at: [f64; 2], angle: f64, scale: f64) -> impl Fn([f64; 2]) -> [f64; 2] {
     let a = angle * std::f64::consts::PI / 180.0;
     let (c, s) = (js::cos(a), js::sin(a));
-    let base = [jv::as_num(def.get("base").and_then(|b| b.get(0))).unwrap_or(f64::NAN), jv::as_num(def.get("base").and_then(|b| b.get(1))).unwrap_or(f64::NAN)];
+    let base = [
+        jv::as_num(def.get("base").and_then(|b| b.get(0))).unwrap_or(f64::NAN),
+        jv::as_num(def.get("base").and_then(|b| b.get(1))).unwrap_or(f64::NAN),
+    ];
     move |[x, y]| {
         let (dx, dy) = ((x - base[0]) * scale, (y - base[1]) * scale);
         [at[0] + c * dx - s * dy, at[1] + s * dx + c * dy]
@@ -146,7 +149,12 @@ fn scaled(loops: &Value, k: f64) -> Value {
     if k == 1.0 {
         return loops.clone();
     }
-    Value::Array(jv::arr(Some(loops)).iter().map(|l| Value::Array(jv::arr(Some(l)).iter().map(|v| jv::num(jv::as_num(Some(v)).unwrap_or(f64::NAN) * k)).collect())).collect())
+    Value::Array(
+        jv::arr(Some(loops))
+            .iter()
+            .map(|l| Value::Array(jv::arr(Some(l)).iter().map(|v| jv::num(jv::as_num(Some(v)).unwrap_or(f64::NAN) * k)).collect()))
+            .collect(),
+    )
 }
 
 /// `instanceTexts(sk, inst)`: the instance's texts as sketch text records with the ids `k1:t3`: placed, turned and scaled.
@@ -281,15 +289,29 @@ pub enum Made {
 
 /// `makeBlock(sk, blocks, ids, name, baseXY, removeEntities)`: the selected entities become a definition in `blocks` and ONE
 /// instance in `sk`, at the base point's place. `remove` is the sketch editor's `removeEntities(sk, ids)`.
-pub fn make_block(sk: &mut Value, blocks: &mut Vec<Value>, ids: &[String], name: &Value, base_xy: Option<&Value>, remove: &dyn Fn(&mut Value, &[String])) -> Made {
+pub fn make_block(
+    sk: &mut Value,
+    blocks: &mut Vec<Value>,
+    ids: &[String],
+    name: &Value,
+    base_xy: Option<&Value>,
+    remove: &dyn Fn(&mut Value, &[String]),
+) -> Made {
     let sel: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let in_sel = |e: &Value| s_of(e.get("id")).is_some_and(|i| sel.contains(i));
-    let picked: Vec<Value> = jv::arr(sk.get("entities")).iter().filter(|e| in_sel(e) && !jv::is_str(e.get("type"), "point") && BLOCK_TYPES.iter().any(|b| jv::is_str(e.get("type"), b))).cloned().collect();
+    let picked: Vec<Value> = jv::arr(sk.get("entities"))
+        .iter()
+        .filter(|e| in_sel(e) && !jv::is_str(e.get("type"), "point") && BLOCK_TYPES.iter().any(|b| jv::is_str(e.get("type"), b)))
+        .cloned()
+        .collect();
     let words: Vec<Value> = jv::arr(sk.get("texts")).iter().filter(|r| in_sel(r)).cloned().collect();
     if picked.is_empty() && words.is_empty() {
         return Made::Error(t("model.block.nothing", &[]));
     }
-    if jv::arr(sk.get("entities")).iter().any(|e| in_sel(e) && !jv::is_str(e.get("type"), "point") && !BLOCK_TYPES.iter().any(|b| jv::is_str(e.get("type"), b))) {
+    if jv::arr(sk.get("entities"))
+        .iter()
+        .any(|e| in_sel(e) && !jv::is_str(e.get("type"), "point") && !BLOCK_TYPES.iter().any(|b| jv::is_str(e.get("type"), b)))
+    {
         return Made::Error(t("model.block.holds", &[]));
     }
     if blocks.len() >= MAX_BLOCKS {
@@ -323,19 +345,22 @@ pub fn make_block(sk: &mut Value, blocks: &mut Vec<Value>, ids: &[String], name:
         },
     };
     let picked_ids: HashSet<String> = picked.iter().map(|e| js::str_of(e.get("id"))).collect();
-    let covers = |c: &Value| jv::arr(c.get("refs")).iter().all(|r| {
-        let r = js::str_of(Some(r));
-        pset.contains(&r) || picked_ids.contains(&r)
-    });
+    let covers = |c: &Value| {
+        jv::arr(c.get("refs")).iter().all(|r| {
+            let r = js::str_of(Some(r));
+            pset.contains(&r) || picked_ids.contains(&r)
+        })
+    };
     let inner: Vec<Value> = jv::arr(sk.get("constraints")).iter().filter(|c| covers(c)).cloned().collect();
     let inner_ids: HashSet<String> = inner.iter().map(|c| js::str_of(c.get("id"))).collect();
     let outer: Vec<Value> = jv::arr(sk.get("constraints"))
         .iter()
         .filter(|c| {
-            !inner_ids.contains(&js::str_of(c.get("id"))) && jv::arr(c.get("refs")).iter().any(|r| {
-                let r = js::str_of(Some(r));
-                pset.contains(&r) || picked_ids.contains(&r)
-            })
+            !inner_ids.contains(&js::str_of(c.get("id")))
+                && jv::arr(c.get("refs")).iter().any(|r| {
+                    let r = js::str_of(Some(r));
+                    pset.contains(&r) || picked_ids.contains(&r)
+                })
         })
         .cloned()
         .collect();
@@ -363,7 +388,8 @@ pub fn make_block(sk: &mut Value, blocks: &mut Vec<Value>, ids: &[String], name:
     gone.extend(words.iter().map(|r| js::str_of(r.get("id"))));
     remove(sk, &gone);
     let outer_ids: HashSet<String> = outer.iter().map(|c| js::str_of(c.get("id"))).collect();
-    let kept: Vec<Value> = jv::arr(sk.get("constraints")).iter().filter(|c| !outer_ids.contains(&js::str_of(c.get("id")))).cloned().collect();
+    let kept: Vec<Value> =
+        jv::arr(sk.get("constraints")).iter().filter(|c| !outer_ids.contains(&js::str_of(c.get("id")))).cloned().collect();
     jv::set(sk, "constraints", Value::Array(kept));
     let at_id = format!("p{}", js::num_str(seq_take(sk)));
     push(sk, "entities", json!({"id": at_id, "type": "point", "x": jv::num(base[0]), "y": jv::num(base[1])}));
@@ -383,7 +409,11 @@ pub fn insert_block(sk: &mut Value, blocks: &[Value], block_id: &str, at: &[Valu
         return Made::Error(t("model.block.bad_place", &[]));
     }
     let at_id = format!("p{}", js::num_str(seq_take(sk)));
-    push(sk, "entities", json!({"id": at_id, "type": "point", "x": at.first().cloned().unwrap_or(Value::Null), "y": at.get(1).cloned().unwrap_or(Value::Null)}));
+    push(
+        sk,
+        "entities",
+        json!({"id": at_id, "type": "point", "x": at.first().cloned().unwrap_or(Value::Null), "y": at.get(1).cloned().unwrap_or(Value::Null)}),
+    );
     let inst = json!({"id": format!("k{}", js::num_str(seq_take(sk))), "block": block_id, "at": at_id, "angle": jv::num(angle), "scale": jv::num(scale)});
     push(sk, "blocks", inst.clone());
     sync_defs(sk, blocks);
@@ -458,7 +488,8 @@ pub fn explode(sk: &mut Value, inst_id: &str) -> Result<usize, String> {
     if let Some(def) = def {
         let scale = scale_of(&inst);
         for c in jv::arr(def.get("constraints")) {
-            let refs: Vec<Option<String>> = jv::arr(c.get("refs")).iter().map(|r| lookup(&format!("{inst_id}:{}", js::str_of(Some(r))))).collect();
+            let refs: Vec<Option<String>> =
+                jv::arr(c.get("refs")).iter().map(|r| lookup(&format!("{inst_id}:{}", js::str_of(Some(r))))).collect();
             if refs.iter().any(Option::is_none) {
                 continue;
             }
@@ -466,7 +497,9 @@ pub fn explode(sk: &mut Value, inst_id: &str) -> Result<usize, String> {
             jv::set(&mut k, "id", format!("r{}", js::num_str(seq_take(sk))).into());
             jv::set(&mut k, "refs", Value::Array(refs.into_iter().map(|r| r.map_or(Value::Null, Into::into)).collect()));
             let ty = js::str_of(c.get("type"));
-            if c.get("value").is_some_and(Value::is_number) && ["distance", "hdistance", "vdistance", "radius", "diameter", "arclength", "major", "minor"].contains(&ty.as_str()) {
+            if c.get("value").is_some_and(Value::is_number)
+                && ["distance", "hdistance", "vdistance", "radius", "diameter", "arclength", "major", "minor"].contains(&ty.as_str())
+            {
                 jv::set(&mut k, "value", jv::num(jv::n(c, "value") * scale));
             }
             jv::del(&mut k, "off");
@@ -480,7 +513,8 @@ pub fn explode(sk: &mut Value, inst_id: &str) -> Result<usize, String> {
     let rest: Vec<Value> = jv::arr(sk.get("blocks")).iter().filter(|i| s_of(i.get("id")) != Some(inst_id)).cloned().collect();
     jv::set(sk, "blocks", Value::Array(rest));
     let keep_at = |e: &Value| {
-        s_of(e.get("id")) != s_of(inst.get("at")) || jv::arr(sk.get("constraints")).iter().any(|c| jv::arr(c.get("refs")).iter().any(|r| Some(r) == e.get("id")))
+        s_of(e.get("id")) != s_of(inst.get("at"))
+            || jv::arr(sk.get("constraints")).iter().any(|c| jv::arr(c.get("refs")).iter().any(|r| Some(r) == e.get("id")))
     };
     let kept: Vec<Value> = jv::arr(sk.get("entities")).iter().filter(|e| keep_at(e)).cloned().collect();
     jv::set(sk, "entities", Value::Array(kept));
@@ -515,8 +549,10 @@ pub fn remove_instance(sk: &mut Value, inst_id: &str) -> bool {
 /// `dropLost(sk)`: drop relations and dimensions that name derived ids which no longer exist; → the dropped ones.
 pub fn drop_lost(sk: &mut Value) -> Vec<Value> {
     let have: HashSet<String> = derived(sk).iter().map(|e| js::str_of(e.get("id"))).collect();
-    let (lost, kept): (Vec<Value>, Vec<Value>) =
-        jv::arr(sk.get("constraints")).iter().cloned().partition(|c| jv::arr(c.get("refs")).iter().any(|r| is_copy_id(r) && !have.contains(&js::str_of(Some(r)))));
+    let (lost, kept): (Vec<Value>, Vec<Value>) = jv::arr(sk.get("constraints"))
+        .iter()
+        .cloned()
+        .partition(|c| jv::arr(c.get("refs")).iter().any(|r| is_copy_id(r) && !have.contains(&js::str_of(Some(r)))));
     if !lost.is_empty() {
         jv::set(sk, "constraints", Value::Array(kept));
     }
@@ -525,11 +561,17 @@ pub fn drop_lost(sk: &mut Value) -> Vec<Value> {
 
 /// `writeBack(blocks, blockId, edited, sketches)`: replace a definition's geometry (the edited sketch's entities and relations)
 /// → `{ lost, dropped: [(sketch index, relation)] }` or the message.
-pub fn write_back(blocks: &mut [Value], block_id: &str, edited: &Value, sketches: &mut [Value]) -> Result<(usize, Vec<(usize, Value)>), String> {
+pub fn write_back(
+    blocks: &mut [Value],
+    block_id: &str,
+    edited: &Value,
+    sketches: &mut [Value],
+) -> Result<(usize, Vec<(usize, Value)>), String> {
     let Some(pos) = blocks.iter().position(|b| s_of(b.get("id")) == Some(block_id)) else { return Err(t("model.block.missing", &[])) };
     {
         let def = &mut blocks[pos];
-        let mut ents: Vec<Value> = jv::arr(edited.get("entities")).iter().filter(|e| BLOCK_TYPES.iter().any(|b| jv::is_str(e.get("type"), b))).cloned().collect();
+        let mut ents: Vec<Value> =
+            jv::arr(edited.get("entities")).iter().filter(|e| BLOCK_TYPES.iter().any(|b| jv::is_str(e.get("type"), b))).cloned().collect();
         for e in &mut ents {
             for k in ["blend", "formula", "proj"] {
                 jv::del(e, k);
@@ -587,7 +629,9 @@ fn read_def(d: &Value, ids: &mut HashSet<String>) -> Result<Value, String> {
     let mut ents: Vec<Value> = Vec::new();
     let mut curves: Vec<Value> = Vec::new();
     for e in ents_in {
-        let Some(eidv) = e.get("id").and_then(Value::as_str).filter(|s| plain_id(s) && !eid.contains(*s)) else { return Err(bad("model.block.file.bad_block")) };
+        let Some(eidv) = e.get("id").and_then(Value::as_str).filter(|s| plain_id(s) && !eid.contains(*s)) else {
+            return Err(bad("model.block.file.bad_block"));
+        };
         eid.insert(eidv.to_string());
         let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
         if ty == "spline" {
@@ -673,7 +717,9 @@ fn read_def(d: &Value, ids: &mut HashSet<String>) -> Result<Value, String> {
             if let Some(sg) = c.get("sign").and_then(Value::as_f64).filter(|s| *s == 1.0 || *s == -1.0) {
                 o.insert("sign".into(), jv::num(sg));
             }
-            if c.get("side").and_then(Value::as_array).is_some_and(|s| s.len() == refs.len() && s.iter().all(|x| x.as_str().is_some_and(|y| ["center", "near", "far"].contains(&y)))) {
+            if c.get("side").and_then(Value::as_array).is_some_and(|s| {
+                s.len() == refs.len() && s.iter().all(|x| x.as_str().is_some_and(|y| ["center", "near", "far"].contains(&y)))
+            }) {
                 o.insert("side".into(), c["side"].clone());
             }
             if c.get("over").and_then(Value::as_f64) == Some(-1.0) {
@@ -682,7 +728,11 @@ fn read_def(d: &Value, ids: &mut HashSet<String>) -> Result<Value, String> {
             cons.push(Value::Object(o));
         }
     }
-    let name = d.get("name").and_then(Value::as_str).filter(|s| !js::trim(s).is_empty()).map_or_else(|| id.clone(), |s| js::slice16(js::trim(s), 60));
+    let name = d
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|s| !js::trim(s).is_empty())
+        .map_or_else(|| id.clone(), |s| js::slice16(js::trim(s), 60));
     let seq = d.get("seq").and_then(Value::as_f64).filter(|s| s.fract() == 0.0 && *s > 0.0).map_or(json!(1), jv::num);
     let mut out = json!({"id": id, "name": name, "base": [d["base"][0].clone(), d["base"][1].clone()], "seq": seq, "entities": ents, "constraints": cons});
     if !texts.is_empty() {
@@ -734,10 +784,15 @@ pub fn read_instances(sk: &mut Value, raw: Option<&Value>, blocks: &[Value]) -> 
 
 /// `usesBlockParts(part)`: a block holds a spline or text, or a sketch dimensions a part of a copy.
 pub fn uses_block_parts(part: &Value) -> bool {
-    jv::arr(part.get("sketchBlocks")).iter().any(|d| !jv::arr(d.get("texts")).is_empty() || jv::arr(d.get("entities")).iter().any(|e| jv::is_str(e.get("type"), "spline")))
+    jv::arr(part.get("sketchBlocks"))
+        .iter()
+        .any(|d| !jv::arr(d.get("texts")).is_empty() || jv::arr(d.get("entities")).iter().any(|e| jv::is_str(e.get("type"), "spline")))
         || jv::arr(part.get("features")).iter().any(|f| {
             jv::is_str(f.get("type"), "sketch")
-                && f.get("sketch").is_some_and(|s| !jv::arr(s.get("blocks")).is_empty() && jv::arr(s.get("constraints")).iter().any(|c| jv::arr(c.get("refs")).iter().any(is_copy_id)))
+                && f.get("sketch").is_some_and(|s| {
+                    !jv::arr(s.get("blocks")).is_empty()
+                        && jv::arr(s.get("constraints")).iter().any(|c| jv::arr(c.get("refs")).iter().any(is_copy_id))
+                })
         })
 }
 

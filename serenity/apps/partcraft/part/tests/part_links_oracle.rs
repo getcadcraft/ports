@@ -30,7 +30,10 @@ fn err_of<T>(r: Result<T, mesh_import::MeshError>, f: impl FnOnce(T) -> Value) -
     }
 }
 fn built_of(b: &Value) -> pp::Built {
-    pp::Built { point: b.get("point").filter(|p| !p.is_null()).map(v3), plane: b.get("plane").filter(|p| !p.is_null()).map(|p| (v3(&p["o"]), v3(&p["n"]))) }
+    pp::Built {
+        point: b.get("point").filter(|p| !p.is_null()).map(v3),
+        plane: b.get("plane").filter(|p| !p.is_null()).map(|p| (v3(&p["o"]), v3(&p["n"]))),
+    }
 }
 fn frame_of(f: &Value) -> v::Frame {
     v::Frame { o: v3(&f["o"]), x: v3(&f["x"]), y: [0.0; 3], n: v3(&f["n"]) }
@@ -56,21 +59,36 @@ fn run(c: &Value) -> Value {
             json!([opt(rr), mid])
         }
         "const" if name == "FREE_TYPES" => json!(pf::FREE_TYPES),
-        "const" if name == "srcOf" => pr::src_of(&json!({"file": "f", "hash": "0123456789abcdef", "at": "z", "size": 3.9, "place": {"r": 1}, "set": "f1"}), json!(["a"]), json!(["b"])),
+        "const" if name == "srcOf" => pr::src_of(
+            &json!({"file": "f", "hash": "0123456789abcdef", "at": "z", "size": 3.9, "place": {"r": 1}, "set": "f1"}),
+            json!(["a"]),
+            json!(["b"]),
+        ),
         "const" if name == "srcOf minimal" => pr::src_of(&json!({"file": "f", "hash": "0123456789abcdef"}), json!([]), json!([])),
         "const" => json!([prr::MAX_FACES, prr::MAX_CURVES, prr::MAX_PTS]),
         "face" => opt(pf::record_of_face(&a["face"], &pts(&a["corners"]))),
         "fits" if name == "fits" => {
             let (rec, cs, size) = (&a["rec"], pts(&a["corners"]), a["size"].as_f64().unwrap_or(0.0));
-            json!([pf::fits(rec, &cs, size, a["res"].as_f64().unwrap_or(64.0)), pf::fits(rec, &cs, size, f64::NAN), pf::fits(rec, &[[0.0, 0.0, 5.0]], size, 64.0), pf::fits(rec, &[[0.0, 0.0, 0.005]], 0.001, 64.0)])
+            json!([
+                pf::fits(rec, &cs, size, a["res"].as_f64().unwrap_or(64.0)),
+                pf::fits(rec, &cs, size, f64::NAN),
+                pf::fits(rec, &[[0.0, 0.0, 5.0]], size, 64.0),
+                pf::fits(rec, &[[0.0, 0.0, 0.005]], 0.001, 64.0)
+            ])
         }
         "fits" => json!([pf::fits(&a["rec"], &pts(&a["corners"]), 5.0, 64.0), pf::fits(&a["rec"], &[[1.0, 1.0, 1.0]], 5.0, 64.0)]),
         "link" => opt(pr::read_part_link(a)),
         "place" => opt(pr::read_place(Some(a))),
         "layout" if name == "readLayoutLinks" => Value::Array(pr::read_layout_links(Some(a), &feats())),
         "layout" if name == "readLayoutLinks not a list" => {
-            let many = Value::Array((0..60).map(|i| json!({"id": format!("k{i}"), "partLink": {"file": "f", "hash": "0123456789abcdef"}})).collect());
-            json!([Value::Array(pr::read_layout_links(Some(a), &feats())), Value::Array(pr::read_layout_links(Some(&json!("x")), &feats())), pr::read_layout_links(Some(&many), &feats()).len()])
+            let many = Value::Array(
+                (0..60).map(|i| json!({"id": format!("k{i}"), "partLink": {"file": "f", "hash": "0123456789abcdef"}})).collect(),
+            );
+            json!([
+                Value::Array(pr::read_layout_links(Some(a), &feats())),
+                Value::Array(pr::read_layout_links(Some(&json!("x")), &feats())),
+                pr::read_layout_links(Some(&many), &feats()).len()
+            ])
         }
         "keys" => opt(pr::read_link_keys(&a["raw"], a["b"].as_u64().unwrap_or(0) as usize, a["s"].as_u64().unwrap_or(0) as usize)),
         "refs" => opt(prr::read_refs(a)),
@@ -106,7 +124,9 @@ fn run(c: &Value) -> Value {
         "mesh" => err_of(pp::move_mesh_data(&a["m"], &place_of(&a["p"])), |m| m),
         "lref" => {
             let p = place_of(&a["p"]);
-            err_of(pp::move_lref(&a["l"], &p), |m| json!([m, pp::move_lref(&a["l"], &ip::no_place()).map(|x| x == a["l"]).unwrap_or(false)]))
+            err_of(pp::move_lref(&a["l"], &p), |m| {
+                json!([m, pp::move_lref(&a["l"], &ip::no_place()).map(|x| x == a["l"]).unwrap_or(false)])
+            })
         }
         "item" => {
             let p = place_of(&a["p"]);
@@ -121,7 +141,11 @@ fn run(c: &Value) -> Value {
                 pp::sketch_plane(&fr([0.0, 0.0, 6.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), Some("f2"), Some(&step)),
                 pp::sketch_plane(&fr([0.0, 0.0, 6.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]), None, None),
                 pp::sketch_plane(&fr([1.0, 2.0, 3.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]), None, Some(&json!({"planes": []}))),
-                pp::sketch_plane(&fr([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), Some("f9"), Some(&json!({"planes": [{"o": [0, 0, 0], "n": [0, 1, 0]}]})))
+                pp::sketch_plane(
+                    &fr([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                    Some("f9"),
+                    Some(&json!({"planes": [{"o": [0, 0, 0], "n": [0, 1, 0]}]}))
+                )
             ])
         }
         "layout" => {
@@ -151,9 +175,21 @@ fn run(c: &Value) -> Value {
             let ids = |s: &str| json!(pp::set_of(p, s));
             let st = |l: &[&str]| pp::start_of(p, &l.iter().map(|s| s.to_string()).collect::<Vec<_>>());
             json!([
-                f1, k1, pp::item_of(p, "f4").is_some().then_some(1), pp::item_of(p, "zz").is_some().then_some(1), ids("f1"), ids("f3"), ids("k1"), ids("nothing"),
-                st(&["f2"]), st(&["k1"]), st(&["zz"]), st(&[]), pp::uses_link_place(p),
-                pp::uses_link_place(&json!({"features": [{"partLink": {"place": {"move": [1, 0, 0]}}}]})), pp::uses_link_place(&json!({"features": []})),
+                f1,
+                k1,
+                pp::item_of(p, "f4").is_some().then_some(1),
+                pp::item_of(p, "zz").is_some().then_some(1),
+                ids("f1"),
+                ids("f3"),
+                ids("k1"),
+                ids("nothing"),
+                st(&["f2"]),
+                st(&["k1"]),
+                st(&["zz"]),
+                st(&[]),
+                pp::uses_link_place(p),
+                pp::uses_link_place(&json!({"features": [{"partLink": {"place": {"move": [1, 0, 0]}}}]})),
+                pp::uses_link_place(&json!({"features": []})),
                 pp::uses_link_place(&json!({"features": [], "layoutLinks": [{"partLink": {}}]}))
             ])
         }
@@ -165,7 +201,13 @@ fn run(c: &Value) -> Value {
                 id(pp::later_step(p, &pl(json!({"point": {"kind": "ref", "feature": "f3"}})), 0)),
                 id(pp::later_step(p, &pl(json!({"point": {"kind": "ref", "feature": "f3"}})), 3)),
                 id(pp::later_step(p, &pl(json!({"plane": {"kind": "face", "feature": "f1", "face": "top"}})), 1)),
-                id(pp::later_step(p, &pl(json!({"plane": {"kind": "face", "name": "f2.top", "faces": ["f5.a", "zz"], "edge": {"feature": "f7"}, "face": {"name": "f8.x"}}})), 0)),
+                id(pp::later_step(
+                    p,
+                    &pl(
+                        json!({"plane": {"kind": "face", "name": "f2.top", "faces": ["f5.a", "zz"], "edge": {"feature": "f7"}, "face": {"name": "f8.x"}}})
+                    ),
+                    0
+                )),
                 id(pp::later_step(p, &pl(json!({"point": {"kind": "sketch", "sketch": "f9", "entity": "p"}})), 2)),
                 id(pp::later_step(p, &json!({}), 0)),
                 id(pp::later_step(p, &Value::Null, 0))
@@ -173,7 +215,8 @@ fn run(c: &Value) -> Value {
         }
         "apply" => {
             let mut p = a["part"].clone();
-            let ids: Vec<String> = a["ids"].as_array().map(|x| x.iter().map(|s| s.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
+            let ids: Vec<String> =
+                a["ids"].as_array().map(|x| x.iter().map(|s| s.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
             pp::apply_place(&mut p, &ids, if a["raw"].is_null() { None } else { Some(&a["raw"]) });
             p
         }

@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 const DATA: &str = include_str!("data/fixedbody_oracle.json");
 
 fn body_of(part: &Value, regen: &Value) -> Value {
-    cc_part::body_export::list_bodies(part, Some(regen)).first().map(|b| b.to_json()).unwrap_or_else(|| json!({"id": "f1", "name": "none", "tris": [0], "volume": 0, "bbox": {"min": [0, 0, 0], "max": [1, 1, 1]}}))
+    cc_part::body_export::list_bodies(part, Some(regen))
+        .first()
+        .map(|b| b.to_json())
+        .unwrap_or_else(|| json!({"id": "f1", "name": "none", "tris": [0], "volume": 0, "bbox": {"min": [0, 0, 0], "max": [1, 1, 1]}}))
 }
 fn put<T: Into<Value>>(r: Result<Value, T>) -> Value {
     match r {

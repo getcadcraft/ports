@@ -16,7 +16,10 @@ fn tris_of(x: &Value) -> Vec<[[f64; 3]; 3]> {
     x.as_array().map(|a| a.iter().map(|t| [v3(&t[0]), v3(&t[1]), v3(&t[2])]).collect()).unwrap_or_default()
 }
 fn measured_of(m: &Value) -> sr::Measured {
-    let arc = m.get("arc").filter(|a| !a.is_null()).map(|a| sr::Arc { start: a["start"].as_f64().unwrap_or(f64::NAN), span: a["span"].as_f64().unwrap_or(f64::NAN) });
+    let arc = m
+        .get("arc")
+        .filter(|a| !a.is_null())
+        .map(|a| sr::Arc { start: a["start"].as_f64().unwrap_or(f64::NAN), span: a["span"].as_f64().unwrap_or(f64::NAN) });
     sr::Measured {
         ty: m["type"].as_str().unwrap_or("").to_string(),
         o: v3(&m["o"]),
@@ -69,7 +72,10 @@ fn run(c: &Value) -> Value {
             let mp = sr::round_map(&r);
             json!({"a": mp.at(1.0, 2.0, 0.0), "n": mp.normal(1.0, 2.0), "t": mp.to_flat(mp.at(1.0, 2.0, 0.0)), "o": sr::round_outline(&r).to_json()})
         }
-        "steps" => json!([sr::arc_steps(a["r"].as_f64().unwrap_or(0.0), a["s"].as_f64().unwrap_or(0.0)), sr::arc_steps(a["r"].as_f64().unwrap_or(0.0), 2.0 * std::f64::consts::PI)]),
+        "steps" => json!([
+            sr::arc_steps(a["r"].as_f64().unwrap_or(0.0), a["s"].as_f64().unwrap_or(0.0)),
+            sr::arc_steps(a["r"].as_f64().unwrap_or(0.0), 2.0 * std::f64::consts::PI)
+        ]),
         "is" => json!([
             sr::is_round_sketch(&json!({"type": "sketch", "plane": {"kind": "round"}})),
             sr::is_round_sketch(&json!({"type": "sketch", "plane": {"kind": "base"}})),

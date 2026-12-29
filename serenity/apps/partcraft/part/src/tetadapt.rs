@@ -11,10 +11,10 @@
 
 use crate::i18n::{F, t};
 use crate::js;
+use crate::jv;
 use crate::tet_fea::{TetMeshes, make_tet_model, mesh_job};
 use crate::tetmesh::{Pts, Stats, TetMesh, bisect_refine_tagged, face_counts, to_t10};
 use crate::tetmesh_bvh::{Bvh, Face, Mesh, MeshQuality, Projectors, mesh_quality, project_to_faces, tet_quality, tet_volume};
-use crate::jv;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -74,13 +74,29 @@ pub struct Refined {
 impl Refined {
     /// As a [`TetMesh`] (the size field of the first mesh is carried; nothing after the refinement reads it).
     pub fn as_tet_mesh(&self, field: &crate::tetmesh::SizeField) -> TetMesh {
-        TetMesh { nodes: self.nodes.clone(), tets: self.tets.clone(), btri: self.btri.clone(), bface: self.bface.clone(), quality: self.quality.clone(), stats: self.stats.clone(), field: field.clone() }
+        TetMesh {
+            nodes: self.nodes.clone(),
+            tets: self.tets.clone(),
+            btri: self.btri.clone(),
+            bface: self.bface.clone(),
+            quality: self.quality.clone(),
+            stats: self.stats.clone(),
+            field: field.clone(),
+        }
     }
 }
 
 /// `refineTets(tm, mesh, faces, bvh, target, { maxTets, rounds })`: refine the linear tet mesh where `target[e]` (the wanted longest
 /// edge of tet e) is shorter than its longest edge.
-pub fn refine_tets(tm: &TetMesh, mesh: &Mesh, faces: &[Face], bvh: &Bvh, target: &[f64], max_tets: usize, rounds: usize) -> Result<Refined, String> {
+pub fn refine_tets(
+    tm: &TetMesh,
+    mesh: &Mesh,
+    faces: &[Face],
+    bvh: &Bvh,
+    target: &[f64],
+    max_tets: usize,
+    rounds: usize,
+) -> Result<Refined, String> {
     let nn0 = tm.nodes.len() / 3;
     let mut pts = Pts::new();
     for i in 0..nn0 {
@@ -216,7 +232,17 @@ pub struct Marked {
 }
 
 /// `markForRefinement(tm, err, energy, errSq, { target, theta, maxFraction, p })` with the JS defaults 5, 0.5, 0.3, 2.
-pub fn mark_for_refinement(nodes: &[f64], tets: &[usize], err: &[f64], energy: f64, err_sq: f64, target: f64, theta: f64, max_fraction: f64, p: f64) -> Marked {
+pub fn mark_for_refinement(
+    nodes: &[f64],
+    tets: &[usize],
+    err: &[f64],
+    energy: f64,
+    err_sq: f64,
+    target: f64,
+    theta: f64,
+    max_fraction: f64,
+    p: f64,
+) -> Marked {
     let m = err.len();
     let mut order: Vec<usize> = (0..m).collect();
     order.sort_by(|&a, &b| (err[b] - err[a]).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -357,7 +383,13 @@ pub fn adaptive_tet(
             stop = "elements".to_string();
             message = t(
                 "study.adapt.msg.elements",
-                &[("n", F::N((i + 1) as f64)), ("count", F::S(with_commas(tm2.tets.len() / 4))), ("max", F::S(with_commas(max_elements))), ("err", F::S(pct)), ("target", F::N(target))],
+                &[
+                    ("n", F::N((i + 1) as f64)),
+                    ("count", F::S(with_commas(tm2.tets.len() / 4))),
+                    ("max", F::S(with_commas(max_elements))),
+                    ("err", F::S(pct)),
+                    ("target", F::N(target)),
+                ],
             );
             break;
         }

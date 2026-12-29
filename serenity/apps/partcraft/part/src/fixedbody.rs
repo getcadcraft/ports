@@ -49,7 +49,9 @@ pub fn exact_surface_of(f: &Value) -> Option<Value> {
         let d = a.and_then(|a| unit(p3(a.get("d"))));
         let r = jv::as_num(r).unwrap_or(f64::NAN);
         return match (a, d) {
-            (Some(a), Some(d)) if has3(a.get("o")) && r > 0.0 => Some(json!({"type": "cylinder", "o": jv::pt3(p3(a.get("o"))), "d": jv::pt3(d), "r": jv::num(r)})),
+            (Some(a), Some(d)) if has3(a.get("o")) && r > 0.0 => {
+                Some(json!({"type": "cylinder", "o": jv::pt3(p3(a.get("o"))), "d": jv::pt3(d), "r": jv::num(r)}))
+            }
             _ => None,
         };
     }
@@ -60,14 +62,17 @@ pub fn exact_surface_of(f: &Value) -> Option<Value> {
     let k = jv::n(s, "k");
     let r = jv::n(s, "r");
     match s_ty {
-        Some("cone") if k > 0.0 => unit(p3(s.get("d"))).map(|d| json!({"type": "cone", "o": jv::pt3(p3(s.get("o"))), "d": jv::pt3(d), "k": jv::num(k)})),
+        Some("cone") if k > 0.0 => {
+            unit(p3(s.get("d"))).map(|d| json!({"type": "cone", "o": jv::pt3(p3(s.get("o"))), "d": jv::pt3(d), "k": jv::num(k)}))
+        }
         Some("sphere") if r > 0.0 => {
             let c = s.get("c").filter(|c| jv::truthy(Some(c))).or_else(|| s.get("o"));
             Some(json!({"type": "sphere", "c": jv::pt3(p3(c)), "r": jv::num(r)}))
         }
         Some("torus") if r > 0.0 && jv::n(s, "R") > r => {
             let c = s.get("c").filter(|c| jv::truthy(Some(c))).or_else(|| s.get("o"));
-            unit(p3(s.get("d"))).map(|d| json!({"type": "torus", "c": jv::pt3(p3(c)), "d": jv::pt3(d), "R": jv::num(jv::n(s, "R")), "r": jv::num(r)}))
+            unit(p3(s.get("d")))
+                .map(|d| json!({"type": "torus", "c": jv::pt3(p3(c)), "d": jv::pt3(d), "R": jv::num(jv::n(s, "R")), "r": jv::num(r)}))
         }
         _ => None,
     }
@@ -240,11 +245,13 @@ pub fn capture_body(part: &Value, regen: &Value, body: &Value, free: bool) -> Re
     let mut by_face: HashMap<i64, Vec<usize>> = HashMap::new();
     for &t in &body_tris {
         let k = jv::as_num(tri_face.get(t)).unwrap_or(f64::NAN) as i64;
-        by_face.entry(k).or_insert_with(|| {
-            order.push(k);
-            Vec::new()
-        })
-        .push(t);
+        by_face
+            .entry(k)
+            .or_insert_with(|| {
+                order.push(k);
+                Vec::new()
+            })
+            .push(t);
     }
     let mut surfs: Vec<Value> = Vec::new();
     let mut ix: HashMap<String, usize> = HashMap::new();
@@ -315,7 +322,9 @@ pub fn capture_body(part: &Value, regen: &Value, body: &Value, free: bool) -> Re
         .map(|&t| {
             let s = tri_style.and_then(|ts| jv::arr(Some(ts)).get(t)).and_then(|x| jv::as_num(Some(x)));
             match s {
-                Some(s) if s >= 0.0 => styles.get(s as usize).and_then(|st| st.get("colour")).filter(|c| jv::truthy(Some(c))).map(|c| js::str_of(Some(c))),
+                Some(s) if s >= 0.0 => {
+                    styles.get(s as usize).and_then(|st| st.get("colour")).filter(|c| jv::truthy(Some(c))).map(|c| js::str_of(Some(c)))
+                }
                 _ => None,
             }
         })
@@ -411,7 +420,51 @@ pub fn add_fixed_body(part: &mut Value, cap: &Value, file_name: Option<&str>, al
 }
 
 /// Keys of the part that stay: they name no step, or are cleaned against the steps when the file is read.
-const KEEP: [&str; 43] = ["format", "version", "name", "units", "resolution", "seq", "rollback", "features", "props", "material", "drawing", "sizeUnits", "measureUnits", "ownUnit", "printClearance", "nozzle", "printChoice", "supportMarks", "supportOnlyMarked", "print3mfKept", "attachments", "refpics", "refpicData", "addonData", "addonBodies", "notes", "bimLink", "stdPart", "exportVisibleOnly", "exportSavedView", "fileColours", "webPage", "paramForm", "homeView", "exportOnSave", "exportRecord", "exportDesigns", "keepExportDesigns", "stock", "bodyInfo", "combView", "filaments", "printObjects"];
+const KEEP: [&str; 43] = [
+    "format",
+    "version",
+    "name",
+    "units",
+    "resolution",
+    "seq",
+    "rollback",
+    "features",
+    "props",
+    "material",
+    "drawing",
+    "sizeUnits",
+    "measureUnits",
+    "ownUnit",
+    "printClearance",
+    "nozzle",
+    "printChoice",
+    "supportMarks",
+    "supportOnlyMarked",
+    "print3mfKept",
+    "attachments",
+    "refpics",
+    "refpicData",
+    "addonData",
+    "addonBodies",
+    "notes",
+    "bimLink",
+    "stdPart",
+    "exportVisibleOnly",
+    "exportSavedView",
+    "fileColours",
+    "webPage",
+    "paramForm",
+    "homeView",
+    "exportOnSave",
+    "exportRecord",
+    "exportDesigns",
+    "keepExportDesigns",
+    "stock",
+    "bodyInfo",
+    "combView",
+    "filaments",
+    "printObjects",
+];
 
 fn has(v: Option<&Value>) -> bool {
     match v {
@@ -450,7 +503,22 @@ pub fn what_goes(part: &Value) -> Vec<String> {
     if ty(&|t| t == "thread" || t == "hole") {
         out.push("callouts".into());
     }
-    if ["checks", "annotations", "decals", "selSets", "expects", "connectors", "askPins", "folders", "makeRules", "sheetCheck", "savedViews"].iter().any(|k| has(g(k))) {
+    if [
+        "checks",
+        "annotations",
+        "decals",
+        "selSets",
+        "expects",
+        "connectors",
+        "askPins",
+        "folders",
+        "makeRules",
+        "sheetCheck",
+        "savedViews",
+    ]
+    .iter()
+    .any(|k| has(g(k)))
+    {
         out.push("marks".into());
     }
     let rb = g("rollback").filter(|r| !r.is_null()).and_then(Value::as_f64);
@@ -486,11 +554,16 @@ pub fn plan_drop(part: &Value, regen: &Value) -> Result<Value, MeshError> {
             return Ok(json!({"ok": false, "why": "failing", "name": f.get("name")}));
         }
     }
-    if feats.iter().all(|f| jv::is_str(f.get("type"), "import") && (jv::truthy(f.get("fixed")) || f.get("reference") == Some(&Value::Bool(true)))) {
+    if feats
+        .iter()
+        .all(|f| jv::is_str(f.get("type"), "import") && (jv::truthy(f.get("fixed")) || f.get("reference") == Some(&Value::Bool(true))))
+    {
         return Ok(json!({"ok": false, "why": "already"}));
     }
-    let linked: HashSet<String> = feats.iter().filter(|f| jv::truthy(f.get("lk")) && !jv::truthy(f.get("suppressed"))).map(|f| js::str_of(f.get("id"))).collect();
-    let list: Vec<_> = list_bodies(part, Some(regen)).into_iter().filter(|b| !linked.contains(b.id.split(':').next().unwrap_or(""))).collect();
+    let linked: HashSet<String> =
+        feats.iter().filter(|f| jv::truthy(f.get("lk")) && !jv::truthy(f.get("suppressed"))).map(|f| js::str_of(f.get("id"))).collect();
+    let list: Vec<_> =
+        list_bodies(part, Some(regen)).into_iter().filter(|b| !linked.contains(b.id.split(':').next().unwrap_or(""))).collect();
     if list.is_empty() {
         return Ok(json!({"ok": false, "why": "nothing"}));
     }
@@ -508,7 +581,15 @@ pub fn plan_drop(part: &Value, regen: &Value) -> Result<Value, MeshError> {
 
 /// `applyDrop(part, plan)`: replaces the steps of `part` in place (one undo step is the caller's).
 pub fn apply_drop(part: &mut Value, plan: &Value) -> Result<(), String> {
-    let refs: Vec<Value> = jv::arr(part.get("features")).iter().filter(|f| jv::is_str(f.get("type"), "import") && (f.get("reference") == Some(&Value::Bool(true)) || jv::truthy(f.get("lk"))) && !jv::truthy(f.get("suppressed"))).cloned().collect();
+    let refs: Vec<Value> = jv::arr(part.get("features"))
+        .iter()
+        .filter(|f| {
+            jv::is_str(f.get("type"), "import")
+                && (f.get("reference") == Some(&Value::Bool(true)) || jv::truthy(f.get("lk")))
+                && !jv::truthy(f.get("suppressed"))
+        })
+        .cloned()
+        .collect();
     let old_info = part.get("bodyInfo").cloned().unwrap_or_else(|| json!({}));
     jv::set(part, "features", Value::Array(refs.clone()));
     jv::set(part, "rollback", Value::Null);

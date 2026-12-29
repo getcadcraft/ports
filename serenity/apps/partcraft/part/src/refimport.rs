@@ -30,7 +30,10 @@ fn is_import(f: &Value) -> bool {
 }
 /// `isBoardLayer(f)`: a board's copper or mask layer.
 pub fn is_board_layer(f: &Value) -> bool {
-    is_import(f) && jv::truthy(f.get("mesh")) && f.get("reference") == Some(&Value::Bool(true)) && f.get("layer").and_then(Value::as_str).is_some_and(|l| LAYER_KINDS.contains(&l))
+    is_import(f)
+        && jv::truthy(f.get("mesh"))
+        && f.get("reference") == Some(&Value::Bool(true))
+        && f.get("layer").and_then(Value::as_str).is_some_and(|l| LAYER_KINDS.contains(&l))
 }
 /// `boardLayers(part)`.
 pub fn board_layers(part: &Value) -> Vec<&Value> {
@@ -38,11 +41,20 @@ pub fn board_layers(part: &Value) -> Vec<&Value> {
 }
 /// `isReferenceImport(f)`.
 pub fn is_reference_import(f: &Value) -> bool {
-    jv::truthy(Some(f)) && is_import(f) && jv::truthy(f.get("mesh")) && f.get("reference") == Some(&Value::Bool(true)) && !jv::truthy(f.get("suppressed"))
+    jv::truthy(Some(f))
+        && is_import(f)
+        && jv::truthy(f.get("mesh"))
+        && f.get("reference") == Some(&Value::Bool(true))
+        && !jv::truthy(f.get("suppressed"))
 }
 /// `usesReferenceImport(part)`.
 pub fn uses_reference_import(part: &Value) -> bool {
-    jv::arr(part.get("features")).iter().any(|f| jv::truthy(Some(f)) && is_import(f) && jv::truthy(f.get("mesh")) && (f.get("reference") == Some(&Value::Bool(true)) || !carved_solids(f).is_empty()))
+    jv::arr(part.get("features")).iter().any(|f| {
+        jv::truthy(Some(f))
+            && is_import(f)
+            && jv::truthy(f.get("mesh"))
+            && (f.get("reference") == Some(&Value::Bool(true)) || !carved_solids(f).is_empty())
+    })
 }
 /// `solidId(f, k)`: the id of solid `k` of an import (`f7`, `f7:2`, ...).
 pub fn solid_id(f: &Value, k: usize) -> String {
@@ -51,16 +63,30 @@ pub fn solid_id(f: &Value, k: usize) -> String {
 /// `carvedSolids(f)`: the solids of an import marked as reference bodies on their own.
 pub fn carved_solids(f: &Value) -> Vec<usize> {
     let op = if jv::truthy(f.get("op")) { js::str_of(f.get("op")) } else { "add".to_string() };
-    if !jv::truthy(Some(f)) || !is_import(f) || !jv::truthy(f.get("mesh")) || f.get("reference") == Some(&Value::Bool(true)) || !f.get("refSolids").is_some_and(Value::is_array) || !f.get("solids").is_some_and(Value::is_array) || op != "add" {
+    if !jv::truthy(Some(f))
+        || !is_import(f)
+        || !jv::truthy(f.get("mesh"))
+        || f.get("reference") == Some(&Value::Bool(true))
+        || !f.get("refSolids").is_some_and(Value::is_array)
+        || !f.get("solids").is_some_and(Value::is_array)
+        || op != "add"
+    {
         return Vec::new();
     }
     let n = jv::arr(f.get("solids")).len();
-    let set: BTreeSet<usize> = jv::arr(f.get("refSolids")).iter().filter_map(|k| k.as_f64().filter(|x| x.fract() == 0.0 && *x >= 0.0 && (*x as usize) < n).map(|x| x as usize)).collect();
+    let set: BTreeSet<usize> = jv::arr(f.get("refSolids"))
+        .iter()
+        .filter_map(|k| k.as_f64().filter(|x| x.fract() == 0.0 && *x >= 0.0 && (*x as usize) < n).map(|x| x as usize))
+        .collect();
     set.into_iter().collect()
 }
 /// `carvedIds(part)`: the ids of the solids of a part's imports that are carved out as reference bodies.
 pub fn carved_ids(part: &Value) -> BTreeSet<String> {
-    jv::arr(part.get("features")).iter().filter(|f| jv::truthy(Some(f)) && !jv::truthy(f.get("suppressed"))).flat_map(|f| carved_solids(f).into_iter().map(|k| solid_id(f, k))).collect()
+    jv::arr(part.get("features"))
+        .iter()
+        .filter(|f| jv::truthy(Some(f)) && !jv::truthy(f.get("suppressed")))
+        .flat_map(|f| carved_solids(f).into_iter().map(|k| solid_id(f, k)))
+        .collect()
 }
 /// `importReferenceIds(part)`: the ids of every imported reference body.
 pub fn import_reference_ids(part: &Value) -> BTreeSet<String> {
@@ -143,9 +169,23 @@ fn turned(f: &Value, range: Option<(usize, usize)>, id: &str, name: &str, colour
     let mut vol = 0.0;
     for t in idx.chunks_exact(3) {
         let (a, b, c) = (t[0] as usize * 3, t[1] as usize * 3, t[2] as usize * 3);
-        vol += (g(a) * (g(b + 1) * g(c + 2) - g(b + 2) * g(c + 1)) - g(a + 1) * (g(b) * g(c + 2) - g(b + 2) * g(c)) + g(a + 2) * (g(b) * g(c + 1) - g(b + 1) * g(c))) / 6.0;
+        vol += (g(a) * (g(b + 1) * g(c + 2) - g(b + 2) * g(c + 1)) - g(a + 1) * (g(b) * g(c + 2) - g(b + 2) * g(c))
+            + g(a + 2) * (g(b) * g(c + 1) - g(b + 1) * g(c)))
+            / 6.0;
     }
-    Ok(RefBody { id: id.to_string(), name: name.to_string(), colour, positions: pos, indices: idx, volume: vol.abs(), min: lo, max: hi, feature: js::str_of(f.get("id")), whole: range.is_none(), layer: None })
+    Ok(RefBody {
+        id: id.to_string(),
+        name: name.to_string(),
+        colour,
+        positions: pos,
+        indices: idx,
+        volume: vol.abs(),
+        min: lo,
+        max: hi,
+        feature: js::str_of(f.get("id")),
+        whole: range.is_none(),
+        layer: None,
+    })
 }
 
 fn default_name(f: &Value) -> String {
@@ -232,7 +272,8 @@ pub fn add_reference_meshes(mesh: Option<&Value>, list: &[RefBody]) -> Option<Va
         indices.extend(i.iter().map(|x| jv::num(jv::as_num(Some(x)).unwrap_or(f64::NAN) + base)));
     };
     if let Some(m) = mesh {
-        let p32: Vec<Value> = jv::arr(m.get("positions")).iter().map(|x| jv::num(f64::from(jv::as_num(Some(x)).unwrap_or(f64::NAN) as f32))).collect();
+        let p32: Vec<Value> =
+            jv::arr(m.get("positions")).iter().map(|x| jv::num(f64::from(jv::as_num(Some(x)).unwrap_or(f64::NAN) as f32))).collect();
         put(&p32, jv::arr(m.get("indices")));
     }
     for b in list {

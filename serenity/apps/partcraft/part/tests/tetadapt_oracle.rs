@@ -33,7 +33,9 @@ fn longest(tm: &TetMesh, e: usize) -> f64 {
     let mut l = 0.0f64;
     for (i, j) in [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)] {
         let (a, b) = (3 * tm.tets[4 * e + i], 3 * tm.tets[4 * e + j]);
-        l = l.max((tm.nodes[a] - tm.nodes[b]).powi(2) + (tm.nodes[a + 1] - tm.nodes[b + 1]).powi(2) + (tm.nodes[a + 2] - tm.nodes[b + 2]).powi(2));
+        l = l.max(
+            (tm.nodes[a] - tm.nodes[b]).powi(2) + (tm.nodes[a + 1] - tm.nodes[b + 1]).powi(2) + (tm.nodes[a + 2] - tm.nodes[b + 2]).powi(2),
+        );
     }
     l.sqrt()
 }
@@ -77,7 +79,15 @@ fn run(c: &Value) -> Value {
             let err = err_of(&m.tm);
             let sq: f64 = err.iter().map(|e| e * e).sum();
             let mut out = Vec::new();
-            for (t, th, mf, p) in [(5.0, 0.5, 0.3, 2.0), (1.0, 0.5, 0.3, 2.0), (20.0, 0.5, 0.3, 2.0), (5.0, 0.9, 0.3, 2.0), (5.0, 0.5, 0.05, 2.0), (5.0, 0.5, 0.3, 1.0), (5.0, 0.0, 0.3, 2.0)] {
+            for (t, th, mf, p) in [
+                (5.0, 0.5, 0.3, 2.0),
+                (1.0, 0.5, 0.3, 2.0),
+                (20.0, 0.5, 0.3, 2.0),
+                (5.0, 0.9, 0.3, 2.0),
+                (5.0, 0.5, 0.05, 2.0),
+                (5.0, 0.5, 0.3, 1.0),
+                (5.0, 0.0, 0.3, 2.0),
+            ] {
                 let r = ta::mark_for_refinement(&m.tm.nodes, &m.tm.tets, &err, 123.5, sq, t, th, mf, p);
                 let tg: Vec<f64> = r.target.iter().map(|x| finite_or(*x, -1.0)).collect();
                 out.push(json!({"target": s(&tg), "marked": r.marked, "share": r.share, "n": r.target.len()}));
@@ -104,8 +114,15 @@ fn run(c: &Value) -> Value {
                     true
                 }
             };
-            let target: Vec<f64> = cs.iter().enumerate().map(|(e, c)| if pick(c) { 0.5 * longest(&m.tm, e) } else { f64::INFINITY }).collect();
-            let (max_tets, rounds) = if name.ends_with("max tets") { (40, 9) } else if name.ends_with("limit rounds") { (400000, 2) } else { (400000, 9) };
+            let target: Vec<f64> =
+                cs.iter().enumerate().map(|(e, c)| if pick(c) { 0.5 * longest(&m.tm, e) } else { f64::INFINITY }).collect();
+            let (max_tets, rounds) = if name.ends_with("max tets") {
+                (40, 9)
+            } else if name.ends_with("limit rounds") {
+                (400000, 2)
+            } else {
+                (400000, 9)
+            };
             match ta::refine_tets(&m.tm, &mesh, &m.faces, &bvh, &target, max_tets, rounds) {
                 Ok(r) => mesh_out(&r),
                 Err(e) => json!({"__err": e}),
@@ -131,7 +148,12 @@ fn run(c: &Value) -> Value {
                 let err = err_of(&cur.tm);
                 let sq: f64 = err.iter().map(|e| e * e).sum();
                 Ok(ta::PassResult {
-                    summary: ta::PassSummary { elements: cur.model.tets10.len() / 10, nodes: cur.model.n, dofs: cur.model.nn, min_dihedral: Some(cur.tm.quality.min_dihedral) },
+                    summary: ta::PassSummary {
+                        elements: cur.model.tets10.len() / 10,
+                        nodes: cur.model.n,
+                        dofs: cur.model.nn,
+                        min_dihedral: Some(cur.tm.quality.min_dihedral),
+                    },
                     error_pct: pct / ((i + 1) as f64).powf(1.2),
                     err,
                     energy: 500.0,

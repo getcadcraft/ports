@@ -61,7 +61,9 @@ fn thin(pts: &[Value], max: usize) -> Vec<Value> {
     if pts.len() <= max {
         return pts.to_vec();
     }
-    (0..max).map(|i| pts.get(js::round(i as f64 * (pts.len() - 1) as f64 / (max - 1) as f64) as usize).cloned().unwrap_or(Value::Null)).collect()
+    (0..max)
+        .map(|i| pts.get(js::round(i as f64 * (pts.len() - 1) as f64 / (max - 1) as f64) as usize).cloned().unwrap_or(Value::Null))
+        .collect()
 }
 
 fn is_free(t: Option<&str>) -> bool {
@@ -98,7 +100,9 @@ pub fn record_of_face(face: &Value, corners: &[V3]) -> Option<Value> {
         let curve = curve_through(&sampled)?;
         let k = jv::arr(curve.get("k"));
         let (k0, k1) = (k.first().cloned().unwrap_or(Value::Null), k.last().cloned().unwrap_or(Value::Null));
-        return read_record(&json!({"type": "revolution", "o": jv::pt3(o), "d": jv::pt3(d), "curve": curve, "range": [0, jv::num(2.0 * std::f64::consts::PI), k0, k1]}));
+        return read_record(
+            &json!({"type": "revolution", "o": jv::pt3(o), "d": jv::pt3(d), "curve": curve, "range": [0, jv::num(2.0 * std::f64::consts::PI), k0, k1]}),
+        );
     }
     let o = p3(&f["o"]);
     let ex = unit(p3(&f["x"]));
@@ -171,8 +175,10 @@ pub fn read_record(x: &Value) -> Option<Value> {
     }
     let ty = x["type"].as_str().unwrap_or("");
     if ty == "bspline" {
-        return Some(json!({"type": "bspline", "ud": x.get("ud"), "vd": x.get("vd"), "nu": x.get("nu"), "nv": x.get("nv"), "uk": plain(x.get("uk")), "vk": plain(x.get("vk")), "P": plain(x.get("P")),
-            "W": if jv::truthy(x.get("W")) { plain(x.get("W")) } else { Value::Null }, "range": plain(x.get("range"))}));
+        return Some(
+            json!({"type": "bspline", "ud": x.get("ud"), "vd": x.get("vd"), "nu": x.get("nu"), "nv": x.get("nv"), "uk": plain(x.get("uk")), "vk": plain(x.get("vk")), "P": plain(x.get("P")),
+            "W": if jv::truthy(x.get("W")) { plain(x.get("W")) } else { Value::Null }, "range": plain(x.get("range"))}),
+        );
     }
     let c = c?;
     let kind = c.get("kind").and_then(Value::as_str).unwrap_or("");

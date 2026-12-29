@@ -34,7 +34,9 @@ fn pairs(x: &[[f64; 2]]) -> Value {
     json!(x)
 }
 fn pairs_of(x: &Value) -> Vec<[f64; 2]> {
-    x.as_array().map(|a| a.iter().map(|p| [p[0].as_f64().unwrap_or(f64::NAN), p[1].as_f64().unwrap_or(f64::NAN)]).collect()).unwrap_or_default()
+    x.as_array()
+        .map(|a| a.iter().map(|p| [p[0].as_f64().unwrap_or(f64::NAN), p[1].as_f64().unwrap_or(f64::NAN)]).collect())
+        .unwrap_or_default()
 }
 
 fn run(c: &Value) -> Value {
@@ -46,7 +48,11 @@ fn run(c: &Value) -> Value {
                 opt(rr::rim_kind(&json!({"type": "line"}), None, None)),
                 opt(rr::rim_kind(&json!({"type": "circle", "circ": {"c": [0, 0, 10], "r": 5}}), th_faces.get(0), None)),
                 opt(rr::rim_kind(&json!({"type": "curve"}), Some(&json!({"type": "plane"})), Some(&json!({"type": "cylinder"})))),
-                opt(rr::rim_kind(&json!({"type": "circle"}), Some(&json!({"type": "plane", "n": [0, 0, 1], "o": [0, 0, 10]})), Some(&json!({"type": "cylinder", "axis": {"o": [0, 0, 0], "d": [0, 0, 1]}, "r": 5}))))
+                opt(rr::rim_kind(
+                    &json!({"type": "circle"}),
+                    Some(&json!({"type": "plane", "n": [0, 0, 1], "o": [0, 0, 10]})),
+                    Some(&json!({"type": "cylinder", "axis": {"o": [0, 0, 0], "d": [0, 0, 1]}, "r": 5}))
+                ))
             ])
         }
         "kind" if a.get("f").is_some() => {
@@ -96,8 +102,10 @@ fn run(c: &Value) -> Value {
             let rim = rr::rim_kind(&a["e"], nn(&a["fa"]), nn(&a["fb"])).expect("rim");
             let seg = a["seg"].as_f64().unwrap_or(24.0);
             match with_body(&a["B"], |body| rr::rim_shape(body, &a["e"], &rim, seg, false)) {
-                Some(sh) => json!({"sh": sh.to_json(), "section": pairs(&rr::rim_section(&sh, 2.0, 3.0, &rr::rim_arc(&sh, 2.0, seg), seg)), "arc": pairs(&rr::rim_arc(&sh, 1.5, seg)),
-                    "plain": pairs(&rr::rim_section(&sh, 1.0, 1.0, &[], seg))}),
+                Some(sh) => {
+                    json!({"sh": sh.to_json(), "section": pairs(&rr::rim_section(&sh, 2.0, 3.0, &rr::rim_arc(&sh, 2.0, seg), seg)), "arc": pairs(&rr::rim_arc(&sh, 1.5, seg)),
+                    "plain": pairs(&rr::rim_section(&sh, 1.0, 1.0, &[], seg))})
+                }
                 None => json!({"sh": null, "section": null, "arc": null, "plain": null}),
             }
         }

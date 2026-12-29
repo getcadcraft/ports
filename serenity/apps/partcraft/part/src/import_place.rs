@@ -201,7 +201,9 @@ pub fn matrix4(p: &Place) -> [f64; 16] {
 /// `usesImportPlace(part)`: an import step with a placement that moves something.
 pub fn uses_import_place(part: &Value) -> bool {
     crate::jv::arr(part.get("features")).iter().any(|f| {
-        f.is_object() && crate::jv::is_str(f.get("type"), "import") && f.get("place").and_then(Place::from_json).is_some_and(|p| !is_zero(Some(&p)))
+        f.is_object()
+            && crate::jv::is_str(f.get("type"), "import")
+            && f.get("place").and_then(Place::from_json).is_some_and(|p| !is_zero(Some(&p)))
     })
 }
 
@@ -226,7 +228,10 @@ pub fn from_angles(a: [f64; 3]) -> [f64; 9] {
     let [cx, sx] = cs(a[0]);
     let [cy, sy] = cs(a[1]);
     let [cz, sz] = cs(a[2]);
-    tidy9(mat_mul(&[cz, -sz, 0.0, sz, cz, 0.0, 0.0, 0.0, 1.0], &mat_mul(&[cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy], &[1.0, 0.0, 0.0, 0.0, cx, -sx, 0.0, sx, cx])))
+    tidy9(mat_mul(
+        &[cz, -sz, 0.0, sz, cz, 0.0, 0.0, 0.0, 1.0],
+        &mat_mul(&[cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy], &[1.0, 0.0, 0.0, 0.0, cx, -sx, 0.0, sx, cx]),
+    ))
 }
 /// `anglesOf(r)`.
 pub fn angles_of(r: &[f64; 9]) -> [f64; 3] {
@@ -330,7 +335,10 @@ pub fn largest4(a: &[[f64; 4]; 4]) -> [f64; 4] {
 pub enum ThreePoint {
     /// `why`: `from_line` or `to_line`.
     Failed(&'static str),
-    Done { place: Place, left: [f64; 3] },
+    Done {
+        place: Place,
+        left: [f64; 3],
+    },
 }
 
 /// `threePoint(from, to)`: the rigid move that brings the three `from` points as near as it can to the three `to` points.
@@ -581,7 +589,17 @@ pub fn turn_onto(a: V3, b: V3) -> [f64; 9] {
     };
     let [x, y, z] = axis;
     let k = 1.0 - c;
-    tidy9([c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k])
+    tidy9([
+        c + x * x * k,
+        x * y * k - z * s,
+        x * z * k + y * s,
+        y * x * k + z * s,
+        c + y * y * k,
+        y * z * k - x * s,
+        z * x * k - y * s,
+        z * y * k + x * s,
+        c + z * z * k,
+    ])
 }
 
 /// `ontoPlane(area, plane, { toward, flip })`: the move that lays a flat area `{o, n}` on a plane `{o, n}`. `toward_plane`:

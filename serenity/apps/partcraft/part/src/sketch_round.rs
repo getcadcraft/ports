@@ -254,7 +254,23 @@ pub fn round_frame(measured: &Measured, place: &Value, face_name: &str) -> Round
     let num = |k: &str| if jv::truthy(place.get(k)) { jv::n(place, k) } else { 0.0 };
     let s0 = (g.s_a + g.s_b) / 2.0 + num("shift");
     let th0 = num("angle") * std::f64::consts::PI / 180.0;
-    let round = Round { ty: g.ty.clone(), o: g.o, d: g.d, r: g.r, k: g.k, sn: g.sn, sigma: g.sigma, th0, s0, flip, s_a: g.s_a, s_b: g.s_b, arc: g.arc, face: face_name.to_string(), mirrored: false };
+    let round = Round {
+        ty: g.ty.clone(),
+        o: g.o,
+        d: g.d,
+        r: g.r,
+        k: g.k,
+        sn: g.sn,
+        sigma: g.sigma,
+        th0,
+        s0,
+        flip,
+        s_a: g.s_a,
+        s_b: g.s_b,
+        arc: g.arc,
+        face: face_name.to_string(),
+        mirrored: false,
+    };
     let map = round_map(&round);
     let o = map.at(0.0, 0.0, 0.0);
     let n = v::norm(map.normal(0.0, 0.0));
@@ -357,7 +373,8 @@ pub fn round_outline(r: &Round) -> Outline {
     let (a0, a1) = ((mid - span / 2.0) * sn, (mid + span / 2.0) * sn);
     let (inner, outer) = (js::max(0.0, r.s_a), r.s_b);
     let at = |rho: f64, a: f64| ff(rho * js::sin(a), rho * js::cos(a) - r.s0);
-    let steps = |rho: f64| js::max(8.0, (f64::ceil)((a1 - a0) / (2.0 * js::acos(1.0 - js::min(1.0, CHORD / js::max(rho, CHORD)))))) as usize;
+    let steps =
+        |rho: f64| js::max(8.0, (f64::ceil)((a1 - a0) / (2.0 * js::acos(1.0 - js::min(1.0, CHORD / js::max(rho, CHORD)))))) as usize;
     let arc = |rho: f64, from: f64, to: f64| -> Vec<[f64; 2]> {
         let n = steps(rho);
         (0..=n).map(|i| at(rho, from + (to - from) * (i as f64) / (n as f64))).collect()
@@ -374,7 +391,11 @@ pub fn round_outline(r: &Round) -> Outline {
     }
     let first = lp[0];
     lp.push(first);
-    Outline { loops: vec![lp], seams, info: json!({"inner": jv::num(inner), "outer": jv::num(outer), "angle": jv::num((a1 - a0) * 180.0 / std::f64::consts::PI), "apex": json!(ff(0.0, -r.s0).map(jv::num))}) }
+    Outline {
+        loops: vec![lp],
+        seams,
+        info: json!({"inner": jv::num(inner), "outer": jv::num(outer), "angle": jv::num((a1 - a0) * 180.0 / std::f64::consts::PI), "apex": json!(ff(0.0, -r.s0).map(jv::num))}),
+    }
 }
 
 /// `arcSteps(r, sweep)`: points of a flat circle or arc close enough that the flat chords stay within half of CHORD.
@@ -397,7 +418,8 @@ fn seg(map: &RoundMap, a: [f64; 2], b: [f64; 2], pa: V3, pb: V3, depth: u32, tol
         ([u, w], map.at(u, w, 0.0))
     };
     let (muv, mp) = uv_at(0.5);
-    let turn = wrap_pi(map.angle_of(b[0], b[1]) - map.angle_of(muv[0], muv[1])).abs() + wrap_pi(map.angle_of(muv[0], muv[1]) - map.angle_of(a[0], a[1])).abs();
+    let turn = wrap_pi(map.angle_of(b[0], b[1]) - map.angle_of(muv[0], muv[1])).abs()
+        + wrap_pi(map.angle_of(muv[0], muv[1]) - map.angle_of(a[0], a[1])).abs();
     if depth < 18 && (turn > 0.5 || off(mp, pa, pb) > tol || off(uv_at(0.25).1, pa, pb) > tol || off(uv_at(0.75).1, pa, pb) > tol) {
         seg(map, a, muv, pa, mp, depth + 1, tol, out);
         seg(map, muv, b, mp, pb, depth + 1, tol, out);
@@ -427,4 +449,3 @@ pub fn is_round_sketch(f: &Value) -> bool {
 pub fn uses_round_sketch(part: &Value) -> bool {
     jv::arr(part.get("features")).iter().any(is_round_sketch)
 }
-
