@@ -178,8 +178,50 @@ impl Default for Manifold {
     }
 }
 
+thread_local! {
+    /// The handles kept alive while a [`Retain`] guard lives (see there).
+    static RETAINED: core::cell::RefCell<(usize, Vec<NodeRef>)> = const { core::cell::RefCell::new((0, Vec::new())) };
+}
+
+/// While a `Retain` lives, every solid made on this thread keeps one extra reference to its node, the way the JavaScript's `Manifold` objects (which are only
+/// deleted at the end of a feature build) do. A deferred boolean or transform whose operands still have such handles is not folded into its parent
+/// (`CsgOpNode`'s `use_count`), and that changes which triangles the result has, so a port that must match the JS triangle for triangle holds one for the
+/// length of the build. The references are let go when the last guard is dropped.
+pub struct Retain(());
+
+impl Retain {
+    /// Start (or join) keeping the handles of every solid made on this thread.
+    pub fn new() -> Retain {
+        RETAINED.with(|r| r.borrow_mut().0 += 1);
+        Retain(())
+    }
+}
+
+impl Default for Retain {
+    fn default() -> Self {
+        Retain::new()
+    }
+}
+
+impl Drop for Retain {
+    fn drop(&mut self) {
+        let freed = RETAINED.with(|r| {
+            let mut b = r.borrow_mut();
+            b.0 = b.0.saturating_sub(1);
+            if b.0 == 0 { core::mem::take(&mut b.1) } else { Vec::new() }
+        });
+        drop(freed);
+    }
+}
+
 impl Manifold {
     fn from_node(node: NodeRef) -> Manifold {
+        RETAINED.with(|r| {
+            let mut b = r.borrow_mut();
+            if b.0 > 0 {
+                b.1.push(node.clone());
+            }
+        });
         Manifold { node: Mutex::new(node) }
     }
 

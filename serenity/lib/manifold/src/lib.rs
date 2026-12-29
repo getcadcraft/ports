@@ -115,7 +115,7 @@ mod transform;
 mod util;
 
 pub use cross_section::{ClipError, CrossSection, FillRule, JoinType, MAX_CIRCLE_SEGMENTS, MAX_CS_POINTS, circular_segments};
-pub use csg::Manifold;
+pub use csg::{Manifold, Retain};
 pub use polygon::triangulate_polys;
 
 /// Largest accepted input: triangles per mesh.
