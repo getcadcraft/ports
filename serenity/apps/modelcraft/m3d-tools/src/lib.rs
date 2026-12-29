@@ -43,6 +43,7 @@ pub mod matlib;
 pub mod outj;
 pub mod overlay;
 pub mod render_mc;
+pub mod render_mc_017;
 pub mod scene;
 pub mod scene_entourage;
 pub mod scene_say;
