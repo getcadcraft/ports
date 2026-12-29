@@ -67,6 +67,7 @@ pub mod nastran;
 pub mod nastran_io;
 pub mod native;
 pub mod num;
+pub mod nurbs_from3dm;
 pub mod obj;
 pub mod obj_export;
 pub mod obj_mtl;
