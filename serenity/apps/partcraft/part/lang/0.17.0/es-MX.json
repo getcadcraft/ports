@@ -309,6 +309,7 @@
   "mfg.waterline.fallback": "Rampa: {n} par(es) de alturas se cortan por escalones, donde el contorno se divide, se une o queda abierto.",
   "mfg.waterline.nothing": "Contorno de nivel: no hay pared empinada entre las alturas superior e inferior. Baje el límite de pendiente o revise las alturas.",
   "model.assembly.point_gone": "La esquina o arista donde está esta unión ya no existe en {part}.",
+  "model.block.holds": "Un bloque contiene líneas, arcos, círculos, puntos, splines y texto. Las elipses y las curvas cónicas todavía no están incluidas.",
   "model.bodies.dowel_n": "Clavija {i}",
   "model.bodies.original_of": "{name} (original)",
   "model.bodies.path.chord_round": "Solo {fit} de {count} copias separadas {d} mm en línea recta caben una vez alrededor de esta trayectoria cerrada.",

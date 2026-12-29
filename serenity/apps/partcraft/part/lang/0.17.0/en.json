@@ -309,6 +309,7 @@
   "mfg.waterline.fallback": "Ramp: {n} pair(s) of heights are cut as steps, where the outline splits, merges or is open.",
   "mfg.waterline.nothing": "Waterline: no steep wall between the top and bottom heights. Lower the slope limit or check the heights.",
   "model.assembly.point_gone": "The corner or edge this joint sits on is gone from {part}.",
+  "model.block.holds": "A block holds lines, arcs, circles, points, splines and text. Ellipses and conic curves are not in it yet.",
   "model.bodies.dowel_n": "Dowel {i}",
   "model.bodies.original_of": "{name} (original)",
   "model.bodies.path.chord_round": "Only {fit} of {count} copies {d} mm apart in a straight line fit once round this closed path.",

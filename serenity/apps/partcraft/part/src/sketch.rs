@@ -1051,6 +1051,13 @@ pub fn extent(sk: &Value) -> f64 {
 
 /// `bounds(sk)` → (x0, y0, x1, y1) or None.
 pub fn bounds(sk: &Value) -> Option<[f64; 4]> {
+    let owned;
+    let sk = if crate::sketch_block::has_blocks(sk) {
+        owned = crate::sketch_block::with_derived(sk); // 0.15 MW.713
+        &owned
+    } else {
+        sk
+    };
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut inc = |x: f64, y: f64| {
         x0 = js::min(x0, x);
@@ -1184,6 +1191,13 @@ pub struct ProfileError {
 
 /// `profile(sk, segFull)`.
 pub fn profile(sk: &Value, seg_full: f64) -> Result<Profile, ProfileError> {
+    let owned;
+    let sk = if crate::sketch_block::has_blocks(sk) {
+        owned = crate::sketch_block::with_derived(sk); // 0.14 MW.334: the instances' own lines, arcs and circles take part
+        &owned
+    } else {
+        sk
+    };
     let tol = 1e-6 * js::max(1.0, extent(sk));
     let mut out = Profile::default();
     struct Seg {
