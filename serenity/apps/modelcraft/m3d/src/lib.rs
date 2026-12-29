@@ -162,6 +162,7 @@ pub mod nurbs_curve;
 pub mod nurbs_doc;
 pub mod nurbs_exact;
 pub mod nurbs_extendto;
+pub mod nurbs_filletsheet;
 pub mod nurbs_fit;
 pub mod nurbs_formula;
 pub mod nurbs_freeform;

@@ -21,6 +21,8 @@ type R<T> = Result<T, Fail>;
 
 /// The most stations along a fillet.
 pub const MAX_STATIONS: usize = 257;
+/// Faces whose normals differ by no more than this (degrees) at their shared edge count as joined smoothly.
+pub const CHAIN_DEGREES: f64 = 1.0;
 /// The names of the section shapes.
 pub const SECTIONS: [&str; 4] = ["circular", "conic", "curvature", "tangent"];
 pub const RHO_MIN: f64 = 0.05;
