@@ -27,6 +27,7 @@ pub mod dwg_write;
 pub mod dxf;
 pub mod escl;
 pub mod font;
+pub mod fxl_read;
 pub mod geojson;
 pub mod geotiff_write;
 pub mod gis_export;
