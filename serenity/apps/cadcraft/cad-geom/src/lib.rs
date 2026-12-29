@@ -134,4 +134,5 @@ pub mod walk_more;
 pub mod walls_joins;
 pub mod walls_tools;
 pub mod wipeout;
+pub mod wrap_outline;
 pub mod xclip;

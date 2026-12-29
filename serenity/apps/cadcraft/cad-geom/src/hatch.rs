@@ -344,6 +344,8 @@ struct Half {
     ang: f64,
     twin: usize,
     used: bool,
+    edge: usize,
+    face: usize,
 }
 
 /// Floor of a cell coordinate as a grid index (the JS `Math.floor` feeds a 32-bit hash: wraps the same way).
@@ -425,19 +427,26 @@ fn cross_split(s: &[f64; 4], t: &[f64; 4], ss: &mut Vec<f64>, ts: &mut Vec<f64>,
     ts.push(js::max(0.0, js::min(1.0, v)));
 }
 
-/// hatch.js `boundaryAt`: the smallest closed area round `pt` made by the objects, and the islands inside it (other
-/// pieces of the graph, so even-odd leaves them empty). Arcs and curves become short straight pieces. `within`
-/// limits the search to what is on screen.
-pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within: Option<&Bounds>) -> Result<Vec<Vec<f64>>, BoundaryError> {
+/// hatch.js `planarGraph(entities, blocks, { within, noBridges })`: every boundary-making object as straight pieces, split where they
+/// cross, as a planar graph of faces. `within` limits the search to what is on screen; `no_bridges` also drops the pieces that
+/// only join two groups (the same face on both sides).
+pub(crate) fn planar_graph(
+    entities: &[&Entity],
+    blocks: Option<&Blocks>,
+    within: Option<&Bounds>,
+    no_bridges: bool,
+) -> Result<Graph, BoundaryError> {
     use std::collections::{HashMap, HashSet};
     // 1. every boundary-making object as straight pieces
     let mut segs: Vec<[f64; 4]> = Vec::new();
-    let add = |segs: &mut Vec<[f64; 4]>, x1: f64, y1: f64, x2: f64, y2: f64| {
+    let mut seg_owner: Vec<usize> = Vec::new();
+    let add = |segs: &mut Vec<[f64; 4]>, seg_owner: &mut Vec<usize>, owner: usize, x1: f64, y1: f64, x2: f64, y2: f64| {
         if (x1 - x2).abs() > EPS || (y1 - y2).abs() > EPS {
             segs.push([x1, y1, x2, y2]);
+            seg_owner.push(owner);
         }
     };
-    for e in entities {
+    for (owner, e) in entities.iter().enumerate() {
         if matches!(e.typ(), "text" | "point" | "hatch" | "dim" | "mleader" | "viewport") {
             continue;
         }
@@ -452,12 +461,12 @@ pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within
                 continue;
             }
             if q.is_l() {
-                add(&mut segs, q.x1, q.y1, q.x2, q.y2);
+                add(&mut segs, &mut seg_owner, owner, q.x1, q.y1, q.x2, q.y2);
             } else {
                 let fl = arc_points(&q, false);
                 let mut i = 0usize;
                 while let (Some(a), Some(b), Some(c), Some(d)) = (fl.get(i), fl.get(i + 1), fl.get(i + 2), fl.get(i + 3)) {
-                    add(&mut segs, *a, *b, *c, *d);
+                    add(&mut segs, &mut seg_owner, owner, *a, *b, *c, *d);
                     i += 2;
                 }
             }
@@ -560,9 +569,10 @@ pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within
         vid.entry((gx, gy)).or_default().push(v);
         v
     };
-    let mut edge_set: HashSet<(usize, usize)> = HashSet::new();
+    let mut edge_set: HashMap<(usize, usize), usize> = HashMap::new();
     let mut edges: Vec<(usize, usize)> = Vec::new();
-    for (s, sp) in segs.iter().zip(&splits) {
+    let mut owners: Vec<Vec<usize>> = Vec::new();
+    for ((s, sp), &own) in segs.iter().zip(&splits).zip(&seg_owner) {
         let mut ts = sp.clone();
         // `[...new Set(ts)].sort((p, q) => p - q)`: values are in 0…1
         ts.sort_by(|p, q| p.partial_cmp(q).unwrap_or(core::cmp::Ordering::Equal));
@@ -573,8 +583,19 @@ pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within
             let v = vertex(s[0] + (s[2] - s[0]) * t, s[1] + (s[3] - s[1]) * t, &mut verts);
             if v != prev {
                 let ek = if prev < v { (prev, v) } else { (v, prev) };
-                if edge_set.insert(ek) {
-                    edges.push((prev, v));
+                match edge_set.get(&ek) {
+                    None => {
+                        edge_set.insert(ek, edges.len());
+                        edges.push((prev, v));
+                        owners.push(vec![own]);
+                    }
+                    Some(&at) => {
+                        if let Some(o) = owners.get_mut(at)
+                            && !o.contains(&own)
+                        {
+                            o.push(own);
+                        }
+                    }
                 }
             }
             prev = v;
@@ -595,97 +616,130 @@ pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within
         bump(&mut deg, b, 1);
     }
     let mut alive = vec![true; edges.len()];
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (&(a, b), al) in edges.iter().zip(alive.iter_mut()) {
-            if *al && (deg_of(&deg, a) < 2 || deg_of(&deg, b) < 2) {
-                *al = false;
-                bump(&mut deg, a, -1);
-                bump(&mut deg, b, -1);
-                changed = true;
+    let mut faces: Vec<GFace>;
+    let mut out: Vec<Vec<usize>>;
+    let mut half: Vec<Half>;
+    loop {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (&(a, b), al) in edges.iter().zip(alive.iter_mut()) {
+                if *al && (deg_of(&deg, a) < 2 || deg_of(&deg, b) < 2) {
+                    *al = false;
+                    bump(&mut deg, a, -1);
+                    bump(&mut deg, b, -1);
+                    changed = true;
+                }
             }
         }
-    }
-    let mut half: Vec<Half> = Vec::new();
-    let mut out: Vec<Vec<usize>> = vec![Vec::new(); nv];
-    for (&(a, b), al) in edges.iter().zip(&alive) {
-        if !*al {
-            continue;
-        }
-        let (pa, pb) = (vat(a), vat(b));
-        let h1 = half.len();
-        let h2 = h1 + 1;
-        half.push(Half { from: a, to: b, ang: (pb.y - pa.y).jatan2(pb.x - pa.x), twin: h2, used: false });
-        half.push(Half { from: b, to: a, ang: (pa.y - pb.y).jatan2(pa.x - pb.x), twin: h1, used: false });
-        if let Some(o) = out.get_mut(a) {
-            o.push(h1);
-        }
-        if let Some(o) = out.get_mut(b) {
-            o.push(h2);
-        }
-    }
-    if half.is_empty() {
-        return Err(BoundaryError::Open);
-    }
-    let ang_of = |h: usize| half.get(h).map_or(f64::NAN, |x| x.ang);
-    for o in &mut out {
-        o.sort_by(|p, q| {
-            let d = ang_of(*p) - ang_of(*q);
-            if d < 0.0 {
-                core::cmp::Ordering::Less
-            } else if d > 0.0 {
-                core::cmp::Ordering::Greater
-            } else {
-                core::cmp::Ordering::Equal
+        half = Vec::new();
+        out = vec![Vec::new(); nv];
+        for (i, (&(a, b), al)) in edges.iter().zip(&alive).enumerate() {
+            if !*al {
+                continue;
             }
-        });
-    }
+            let (pa, pb) = (vat(a), vat(b));
+            let h1 = half.len();
+            let h2 = h1 + 1;
+            half.push(Half { from: a, to: b, ang: (pb.y - pa.y).jatan2(pb.x - pa.x), twin: h2, used: false, edge: i, face: 0 });
+            half.push(Half { from: b, to: a, ang: (pa.y - pb.y).jatan2(pa.x - pb.x), twin: h1, used: false, edge: i, face: 0 });
+            if let Some(o) = out.get_mut(a) {
+                o.push(h1);
+            }
+            if let Some(o) = out.get_mut(b) {
+                o.push(h2);
+            }
+        }
+        if half.is_empty() {
+            return Err(BoundaryError::Open);
+        }
+        let ang_of = |h: usize| half.get(h).map_or(f64::NAN, |x| x.ang);
+        for o in &mut out {
+            o.sort_by(|p, q| {
+                let d = ang_of(*p) - ang_of(*q);
+                if d < 0.0 {
+                    core::cmp::Ordering::Less
+                } else if d > 0.0 {
+                    core::cmp::Ordering::Greater
+                } else {
+                    core::cmp::Ordering::Equal
+                }
+            });
+        }
 
-    // 4. every face: from a half-edge u→v, turn to the edge leaving v just clockwise of v→u (face on the left)
-    let next = |h: usize, half: &[Half]| -> usize {
-        let Some(hh) = half.get(h) else { return h };
-        let Some(o) = out.get(hh.to) else { return h };
-        let len = o.len();
-        if len == 0 {
-            return h;
-        }
-        // indexOf → -1 when absent: (−1 − 1 + len) % len
-        let k = match o.iter().position(|x| *x == hh.twin) {
-            Some(i) => (i + len - 1) % len,
-            None => (len + len - 2) % len,
-        };
-        o.get(k).copied().unwrap_or(h)
-    };
-    struct Face {
-        ring: Vec<usize>,
-        area: f64,
-        comp: i64,
-    }
-    let mut faces: Vec<Face> = Vec::new();
-    for h0 in 0..half.len() {
-        if half.get(h0).is_none_or(|x| x.used) {
-            continue;
-        }
-        let mut ring: Vec<usize> = Vec::new();
-        let mut h = h0;
-        let mut guard = 0usize;
-        while let Some(hh) = half.get_mut(h) {
-            hh.used = true;
-            ring.push(hh.from);
-            h = next(h, &half);
-            guard += 1;
-            if h == h0 || guard >= half.len() + 2 {
-                break;
+        // 4. every face: from a half-edge u→v, turn to the edge leaving v just clockwise of v→u (face on the left)
+        let next = |h: usize, half: &[Half]| -> usize {
+            let Some(hh) = half.get(h) else { return h };
+            let Some(o) = out.get(hh.to) else { return h };
+            let len = o.len();
+            if len == 0 {
+                return h;
             }
+            // indexOf → -1 when absent: (−1 − 1 + len) % len
+            let k = match o.iter().position(|x| *x == hh.twin) {
+                Some(i) => (i + len - 1) % len,
+                None => (len + len - 2) % len,
+            };
+            o.get(k).copied().unwrap_or(h)
+        };
+        faces = Vec::new();
+        for h0 in 0..half.len() {
+            if half.get(h0).is_none_or(|x| x.used) {
+                continue;
+            }
+            let mut ring: Vec<usize> = Vec::new();
+            let mut made: Vec<usize> = Vec::new();
+            let mut h = h0;
+            let mut guard = 0usize;
+            let face_no = faces.len();
+            while let Some(hh) = half.get_mut(h) {
+                hh.used = true;
+                hh.face = face_no;
+                ring.push(hh.from);
+                for &o in owners.get(hh.edge).map_or(&[][..], Vec::as_slice) {
+                    if !made.contains(&o) {
+                        made.push(o);
+                    }
+                }
+                h = next(h, &half);
+                guard += 1;
+                if h == h0 || guard >= half.len() + 2 {
+                    break;
+                }
+            }
+            let mut area = 0.0;
+            for (i, v) in ring.iter().enumerate() {
+                let p = vat(*v);
+                let q = vat(ring.get((i + 1) % ring.len()).copied().unwrap_or(*v));
+                area += p.x * q.y - q.x * p.y;
+            }
+            faces.push(GFace { ring, area: area / 2.0, comp: -1, owners: made });
         }
-        let mut area = 0.0;
-        for (i, v) in ring.iter().enumerate() {
-            let p = vat(*v);
-            let q = vat(ring.get((i + 1) % ring.len()).copied().unwrap_or(*v));
-            area += p.x * q.y - q.x * p.y;
+        if !no_bridges {
+            break;
         }
-        faces.push(Face { ring, area: area / 2.0, comp: -1 });
+        // a piece with the same face on both sides only joins two groups (a bridge): it goes, and the faces are made again
+        let bridges: Vec<(usize, usize, usize)> = half
+            .iter()
+            .filter(|h| h.from < h.to && half.get(h.twin).is_some_and(|t| t.face == h.face))
+            .map(|h| (h.edge, h.from, h.to))
+            .collect();
+        if bridges.is_empty() {
+            break;
+        }
+        for (e, a, b) in bridges {
+            if let Some(x) = alive.get_mut(e) {
+                *x = false;
+            }
+            bump(&mut deg, a, -1);
+            bump(&mut deg, b, -1);
+        }
+    }
+    let mut used: HashSet<usize> = HashSet::new();
+    for (i, o) in owners.iter().enumerate() {
+        if alive.get(i).copied().unwrap_or(false) {
+            used.extend(o.iter().copied());
+        }
     }
     // components (connected pieces of the graph), for islands
     let mut comp: Vec<i64> = vec![-1; nv];
@@ -715,23 +769,51 @@ pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within
     for fc in &mut faces {
         fc.comp = fc.ring.first().map_or(-1, |v| comp_of(&comp, *v));
     }
-    let pts_of = |ring: &[usize]| -> Vec<P2> { ring.iter().map(|v| vat(*v)).collect() };
+    Ok(Graph { verts, faces, used })
+}
 
+/// A face of the planar graph: the ring of vertices, its signed area (negative: the outside outline of one connected group), the
+/// connected piece it belongs to and the objects (indexes into the entity list) its ring is made of.
+pub(crate) struct GFace {
+    pub ring: Vec<usize>,
+    pub area: f64,
+    pub comp: i64,
+    pub owners: Vec<usize>,
+}
+/// `planarGraph(entities, blocks, { within, noBridges })`: the faces and the objects with a piece in the graph.
+pub(crate) struct Graph {
+    pub verts: Vec<P2>,
+    pub faces: Vec<GFace>,
+    pub used: std::collections::HashSet<usize>,
+}
+impl Graph {
+    /// The ring of a face as points.
+    pub fn ring_points(&self, f: &GFace) -> Vec<P2> {
+        f.ring.iter().map(|v| self.verts.get(*v).copied().unwrap_or(P2::new(f64::NAN, f64::NAN))).collect()
+    }
+}
+
+/// hatch.js `boundaryAt`: the smallest closed area round `pt` made by the objects, and the islands inside it (other
+/// pieces of the graph, so even-odd leaves them empty). Arcs and curves become short straight pieces. `within`
+/// limits the search to what is on screen.
+pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within: Option<&Bounds>) -> Result<Vec<Vec<f64>>, BoundaryError> {
+    let g = planar_graph(entities, blocks, within, false)?;
+    let pts_of = |f: &GFace| g.ring_points(f);
     // 5. the smallest bounded face round the point
-    let mut outer: Option<&Face> = None;
-    for fc in &faces {
-        if fc.area > 0.0 && outer.is_none_or(|o| fc.area < o.area) && in_ring(pt, &pts_of(&fc.ring)) {
+    let mut outer: Option<&GFace> = None;
+    for fc in &g.faces {
+        if fc.area > 0.0 && outer.is_none_or(|o| fc.area < o.area) && in_ring(pt, &pts_of(fc)) {
             outer = Some(fc);
         }
     }
     let Some(o) = outer else { return Err(BoundaryError::Open) };
-    let oring = pts_of(&o.ring);
+    let oring = pts_of(o);
     let mut loops = vec![flat_of(&oring)];
-    for fc in &faces {
+    for fc in &g.faces {
         if fc.area >= 0.0 || fc.comp == o.comp {
             continue;
         }
-        let ring = pts_of(&fc.ring);
+        let ring = pts_of(fc);
         if let Some(first) = ring.first()
             && in_ring(*first, &oring)
             && !in_ring(pt, &ring)
