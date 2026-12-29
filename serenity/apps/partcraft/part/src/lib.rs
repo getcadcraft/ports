@@ -245,6 +245,7 @@ pub mod nest;
 pub mod nest_stock;
 pub mod nfc_pocket;
 pub mod omap;
+pub mod openbox;
 pub mod params;
 pub mod params_part;
 pub mod params_uses;

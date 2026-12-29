@@ -68,3 +68,30 @@ fn cmp(a: &Value, b: &Value, path: &str, bad: &mut Vec<String>) {
 pub fn report(name: &str, bad: &[String]) {
     assert!(bad.is_empty(), "{name}: {} differences, first: {:#?}", bad.len(), &bad[..bad.len().min(12)]);
 }
+
+/// What the solid oracles save of a Manifold: volume, triangle and vertex counts, the box of its vertices and its surface area (from the f32 mesh).
+pub fn solid_summary(m: &cc_manifold::Manifold) -> Value {
+    let g = m.get_mesh();
+    let np = g.num_prop as usize;
+    let (p, ix) = (&g.vert_properties, &g.tri_verts);
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    let mut i = 0;
+    while i + 2 < p.len() {
+        for k in 0..3 {
+            lo[k] = lo[k].min(f64::from(p[i + k]));
+            hi[k] = hi[k].max(f64::from(p[i + k]));
+        }
+        i += np;
+    }
+    let mut area = 0.0;
+    for t in (0..ix.len()).step_by(3) {
+        let (a, b, c) = (ix[t] as usize * np, ix[t + 1] as usize * np, ix[t + 2] as usize * np);
+        let q = |o: usize, k: usize| f64::from(p[o + k]);
+        let u = [q(b, 0) - q(a, 0), q(b, 1) - q(a, 1), q(b, 2) - q(a, 2)];
+        let v = [q(c, 0) - q(a, 0), q(c, 1) - q(a, 1), q(c, 2) - q(a, 2)];
+        area += ((u[1] * v[2] - u[2] * v[1]).hypot(u[2] * v[0] - u[0] * v[2]).hypot(u[0] * v[1] - u[1] * v[0])) / 2.0;
+    }
+    let nj = |x: f64| if x.is_finite() { serde_json::json!(x) } else { Value::Null };
+    serde_json::json!({"volume": nj(m.volume()), "numTri": m.num_tri(), "numVert": if np == 0 { 0 } else { p.len() / np }, "lo": lo.map(nj), "hi": hi.map(nj), "area": nj(area)})
+}
