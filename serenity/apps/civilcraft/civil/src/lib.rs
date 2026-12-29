@@ -185,6 +185,7 @@ pub mod sides_ui;
 pub mod site3d;
 pub mod site3d_clip;
 pub mod site3d_corridor_body;
+pub mod site3d_design;
 pub mod site3d_landscape;
 pub mod site3d_rail;
 pub mod site3d_solar_pit;
