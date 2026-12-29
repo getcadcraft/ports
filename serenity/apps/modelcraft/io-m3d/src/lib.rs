@@ -41,6 +41,7 @@ pub mod dm3_objects;
 pub mod dm3_read;
 pub mod dm3_tess;
 pub mod dm3_write;
+pub mod exr_read;
 pub mod fbx_export;
 pub mod fbx_import;
 pub mod fbx_parse;
