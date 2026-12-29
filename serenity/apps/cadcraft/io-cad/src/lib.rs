@@ -89,6 +89,7 @@ pub mod vstyle_view;
 pub mod xlink_file;
 pub mod xmlnode;
 pub mod xref_inplace;
+pub mod xref_session;
 pub mod zip;
 
 pub use dwg_import::import_dwg;
