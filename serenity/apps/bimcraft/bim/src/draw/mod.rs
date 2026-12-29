@@ -19,6 +19,7 @@ pub mod job;
 pub mod joins_model;
 pub mod joins_read;
 pub mod levels;
+pub mod load_bearing;
 pub mod m;
 pub mod mass_cage;
 pub mod model_beam_ops;
