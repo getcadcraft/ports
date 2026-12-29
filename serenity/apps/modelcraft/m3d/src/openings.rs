@@ -757,7 +757,7 @@ pub fn sync_openings(model: &mut Model) -> bool {
             if let Some(i) = i {
                 claimed.insert(i);
                 keep.push(r);
-                let fl = found.get(i).map(&loop_of).unwrap_or_default();
+                let fl = found.get(i).map(loop_of).unwrap_or_default();
                 for (k, h) in found.iter().enumerate() {
                     if host_def(&s, h).as_deref() == Some(def_id.as_str()) && same_loop(&loop_of(h), &fl) {
                         claimed.insert(k);

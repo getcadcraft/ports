@@ -592,7 +592,7 @@ pub fn foot_of(m: &Value) -> [f64; 3] {
 fn near_pt(p: [f64; 3], q: [f64; 3]) -> bool {
     js::hypot_n(&[p[0] - q[0], p[1] - q[1], p[2] - q[2]]) <= 1.0
 }
-fn support_at<'a>(a: &'a Value, foot: [f64; 3]) -> Option<&'a Value> {
+fn support_at(a: &Value, foot: [f64; 3]) -> Option<&Value> {
     list(a.get("supports")).iter().find(|x| near_pt(p3(x.get("at")), foot))
 }
 fn fix_of(s: &Value) -> Vec<bool> {
