@@ -34,6 +34,7 @@
 #![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
 pub mod anno_viewport;
+pub mod anno_visible;
 pub mod backup_save;
 pub mod bomzones_cad;
 pub mod boundarycut_3d;
