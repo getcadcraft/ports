@@ -243,3 +243,126 @@ pub fn import_face_body(positions: &[f64], indices: &[u32], tri_face: Option<&[i
     }
     Some(out)
 }
+
+use crate::i18n::{F, t};
+use crate::meshfaces::FaceRec;
+use crate::vec::Frame;
+use cc_manifold::{CrossSection, FillRule};
+
+/// `shellWallCheck(walls, B, open, hollow, th, ctx)`: a shell wall thinner than asked beside a flat face of the body fails in words.
+/// `walls`: (index into `faces`, the wall's own thickness) pairs; `open`: indices of the faces left open; `hollow`: the cavity.
+pub fn shell_wall_check(
+    walls: &[(usize, f64)],
+    faces: &[FaceRec],
+    positions: &[f64],
+    indices: &[u32],
+    tri_face: &[i32],
+    open: &[usize],
+    hollow: &Manifold,
+    th: f64,
+) -> Result<(), String> {
+    let hair = 1e-3 * th + 1e-6;
+    for (gi, fc) in faces.iter().enumerate() {
+        let Some(name) = fc.name.as_deref().filter(|n| !n.is_empty()) else { continue };
+        if fc.ty != "plane" || open.contains(&gi) {
+            continue;
+        }
+        let own = walls.iter().find(|w| w.0 == gi);
+        let tg = own.map_or(th, |w| w.1) - hair;
+        if !(tg > 0.0) {
+            continue;
+        }
+        let (Some(n), Some(fo)) = (fc.n, fc.o) else { continue };
+        let x = v::norm(v::cross(n, if n[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }));
+        let y = v::cross(n, x);
+        let mut polys: Vec<Vec<[f64; 2]>> = Vec::new();
+        for ti in 0..indices.len() / 3 {
+            if tri_face.get(ti).copied().map(i64::from) != Some(gi as i64) {
+                continue;
+            }
+            let q: Vec<[f64; 2]> = (0..3)
+                .map(|j| {
+                    let b = indices[ti * 3 + j] as usize * 3;
+                    let p = v::sub([positions[b], positions[b + 1], positions[b + 2]], fo);
+                    [v::dot(p, x), v::dot(p, y)]
+                })
+                .collect();
+            let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+            if area.abs() < 1e-12 {
+                continue;
+            }
+            polys.push(if area > 0.0 { q } else { vec![q[0], q[2], q[1]] });
+        }
+        if polys.is_empty() {
+            continue;
+        }
+        let cs = CrossSection::new(&polys, FillRule::Positive);
+        let prism = crate::kernel::cs_extrude(&cs, tg, 0, 0.0, [1.0, 1.0]).transform_mat4(&v::basis_matrix(x, y, n, v::sub(fo, v::mul(n, tg))));
+        let hit = hollow.intersect(&prism);
+        if hit.volume() > 1e-4 + 1e-6 * prism.volume() {
+            return Err(t("kernel.mesh.shell_wall_thins", &[("face", F::S(name.to_string()))]));
+        }
+    }
+    Ok(())
+}
+
+pub const INSERT_WALL_MIN: f64 = 1.2;
+pub const INSERT_WALL_PER_D: f64 = 0.5;
+pub const INSERT_FLOOR_MIN: f64 = 1.2;
+pub const INSERT_FLOOR_PER_D: f64 = 0.3;
+
+/// `insertCheck(f, ctx, frame, sign, pts, hd, depth, disk)`: the wall around, and the floor under, a threaded-insert hole, measured
+/// in the body: the warnings in words when either is short. `disk(r, x, y)` is the circle of radius r at (x, y).
+pub fn insert_check(body: Option<&Manifold>, frame: &Frame, sign: f64, pts: &[[f64; 2]], hd: f64, depth: f64, disk: &dyn Fn(f64, f64, f64) -> CrossSection) -> Vec<String> {
+    let Some(body) = body.filter(|b| !b.is_empty()) else { return Vec::new() };
+    let m = v::frame_matrix(frame);
+    let r = hd / 2.0;
+    let z0 = if sign < 0.0 { -depth } else { 0.0 };
+    let need_wall = js::max(INSERT_WALL_MIN, INSERT_WALL_PER_D * hd);
+    let need_floor = js::max(INSERT_FLOOR_MIN, INSERT_FLOOR_PER_D * hd);
+    let ext = |cs: &CrossSection, h: f64| crate::kernel::cs_extrude(cs, h, 0, 0.0, [1.0, 1.0]);
+    let full = |shape: &Manifold| {
+        let vol = shape.volume();
+        vol > 0.0 && body.intersect(shape).volume() >= vol * 0.9995
+    };
+    let reach = |need: f64, make: &dyn Fn(f64) -> Manifold| -> f64 {
+        if full(&make(need)) {
+            return need;
+        }
+        let (mut lo, mut hi) = (0.0, need);
+        for _ in 0..12 {
+            let mid = (lo + hi) / 2.0;
+            if full(&make(mid)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    };
+    let mut wall = f64::INFINITY;
+    let mut floor = f64::INFINITY;
+    for p in pts {
+        let (px, py) = (p[0], p[1]);
+        let ring = |w: f64| -> Manifold {
+            let outer = ext(&disk(r + js::max(w, 1e-4), px, py), depth).translate([0.0, 0.0, z0]);
+            let inner = ext(&disk(r, px, py), depth).translate([0.0, 0.0, z0]);
+            outer.subtract(&inner).transform_mat4(&m)
+        };
+        let col = |h: f64| -> Manifold {
+            let hh = js::max(h, 1e-4);
+            ext(&disk(r, px, py), hh).translate([0.0, 0.0, if sign < 0.0 { -depth - hh } else { depth }]).transform_mat4(&m)
+        };
+        wall = js::min(wall, reach(need_wall, &ring));
+        floor = js::min(floor, reach(need_floor, &col));
+    }
+    let num = |x: f64| js::fixed_num(x, 2);
+    let mut out = Vec::new();
+    if wall < need_wall - 0.05 {
+        out.push(t("app.hole.insert_wall", &[("wall", F::N(num(wall))), ("need", F::N(num(need_wall))), ("short", F::N(num(need_wall - wall)))]));
+    }
+    if floor < need_floor - 0.05 {
+        out.push(t("app.hole.insert_floor", &[("floor", F::N(num(floor))), ("need", F::N(num(need_floor))), ("short", F::N(num(need_floor - floor)))]));
+    }
+    out
+}
