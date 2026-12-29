@@ -191,7 +191,18 @@ pub struct ThTerm<'a> {
 }
 /// `gpStress(X, el, p, ue, E, D, sig, eps, g, th)`: stresses σ = E·D·B·ue (6) and strains ε = B·ue (6) at Gauss point `p`.
 #[allow(clippy::too_many_arguments)]
-pub fn gp_stress(x: &[f64], el: &[usize], p: usize, ue: &[f64], e: f64, d: &[f64], sig: &mut [f64], eps: &mut [f64], g: &mut [f64], th: Option<&ThTerm>) {
+pub fn gp_stress(
+    x: &[f64],
+    el: &[usize],
+    p: usize,
+    ue: &[f64],
+    e: f64,
+    d: &[f64],
+    sig: &mut [f64],
+    eps: &mut [f64],
+    g: &mut [f64],
+    th: Option<&ThTerm>,
+) {
     jac(x, el, &sh4()[p].dn, g);
     let (mut exx, mut eyy, mut ezz, mut gxy, mut gyz, mut gzx) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     for a in 0..10 {
@@ -919,7 +930,14 @@ pub fn tet_pcg(model: &TetModel, sys: &mut System, f: &[f64], o: &PcgOpts, mut o
 /// `TRI6`: the 6-point degree-4 triangle rule (Dunavant): `[L0, L1, L2, w]` (w sums to 1).
 pub fn tri6() -> [[f64; 4]; 6] {
     let (a, b, wa, wb) = (0.445948490915965, 0.091576213509771, 0.223381589678011, 0.109951743655322);
-    [[a, a, 1.0 - 2.0 * a, wa], [a, 1.0 - 2.0 * a, a, wa], [1.0 - 2.0 * a, a, a, wa], [b, b, 1.0 - 2.0 * b, wb], [b, 1.0 - 2.0 * b, b, wb], [1.0 - 2.0 * b, b, b, wb]]
+    [
+        [a, a, 1.0 - 2.0 * a, wa],
+        [a, 1.0 - 2.0 * a, a, wa],
+        [1.0 - 2.0 * a, a, a, wa],
+        [b, b, 1.0 - 2.0 * b, wb],
+        [b, 1.0 - 2.0 * b, b, wb],
+        [1.0 - 2.0 * b, b, b, wb],
+    ]
 }
 /// `t6(L1, L2)`: T6 at barycentric L: (N, dN/dL1, dN/dL2) with L0 = 1 − L1 − L2.
 pub fn t6(l1: f64, l2: f64) -> ([f64; 6], [f64; 6], [f64; 6]) {
@@ -1122,7 +1140,11 @@ pub fn tet_boundary_conditions(model: &TetModel, bcs: &Bcs, o: &BcOpts) -> FR<Te
                 LoadDir::Normal => vec![f64::NAN; 3],
                 LoadDir::Unset => vec![0.0, -1.0, 0.0],
             };
-            let dl = or1(js::hypot3(d.first().copied().unwrap_or(f64::NAN), d.get(1).copied().unwrap_or(f64::NAN), d.get(2).copied().unwrap_or(f64::NAN)));
+            let dl = or1(js::hypot3(
+                d.first().copied().unwrap_or(f64::NAN),
+                d.get(1).copied().unwrap_or(f64::NAN),
+                d.get(2).copied().unwrap_or(f64::NAN),
+            ));
             let g = l.g.unwrap_or(G_MM);
             let nv = o.node_vol_n.ok_or_else(|| "nodeVolN missing".to_string())?;
             for a in 0..model.n {
@@ -1636,7 +1658,16 @@ fn rr(s: &[Vec<f64>], ks: &[Vec<f64>], ms: &[Vec<f64>]) -> Ritz {
 
 /// `tetModal(model, sys, Mv, { modes, tol, maxIter })`: the lowest `modes` eigenpairs of K̃ x = λ M x on the admissible space (LOBPCG,
 /// block size modes + 2, IC(0) or AMG preconditioner) → frequencies in Hz and mode shapes.
-pub fn tet_modal(model: &TetModel, sys: &mut System, mv: &[f64], modes: usize, tol: f64, max_iter: usize, mut on_progress: Progress, cancelled: Cancel) -> FR<TetModal> {
+pub fn tet_modal(
+    model: &TetModel,
+    sys: &mut System,
+    mv: &[f64],
+    modes: usize,
+    tol: f64,
+    max_iter: usize,
+    mut on_progress: Progress,
+    cancelled: Cancel,
+) -> FR<TetModal> {
     let n = model.nn;
     let q = modes + js::max(3.0, (modes as f64 / 2.0).ceil()) as usize;
     let kx = |sys: &System, x: &[f64]| -> Vec<f64> {
@@ -1659,11 +1690,7 @@ pub fn tet_modal(model: &TetModel, sys: &mut System, mv: &[f64], modes: usize, t
         .map(|k| {
             let mut v = vec![0.0; n];
             for (i, vi) in v.iter_mut().enumerate() {
-                *vi = if k == 0 {
-                    if i % 3 == 1 { 1.0 } else { 0.1 }
-                } else {
-                    rand()
-                };
+                *vi = if k == 0 { if i % 3 == 1 { 1.0 } else { 0.1 } } else { rand() };
             }
             sys.pj.proj(&mut v);
             v
@@ -1805,7 +1832,8 @@ pub fn tet_modal(model: &TetModel, sys: &mut System, mv: &[f64], modes: usize, t
 /// A triangle mesh of a job (`job.mesh`).
 pub fn mesh_of_job(job: &Value) -> Mesh {
     let m = job.get("mesh");
-    let nums = |k: &str| -> Vec<f64> { jv::arr(m.and_then(|m| m.get(k))).iter().map(|x| jv::as_num(Some(x)).unwrap_or(f64::NAN)).collect() };
+    let nums =
+        |k: &str| -> Vec<f64> { jv::arr(m.and_then(|m| m.get(k))).iter().map(|x| jv::as_num(Some(x)).unwrap_or(f64::NAN)).collect() };
     Mesh {
         positions: nums("positions"),
         indices: nums("indices").iter().map(|&v| v as usize).collect(),
@@ -1941,7 +1969,16 @@ pub fn shape_errors(model: &TetModel, k: &[f64], cons: &Constraints, mat: &SimMa
     let zero = vec![0.0; model.nn];
     let parts: Vec<TetPost> = shapes
         .iter()
-        .map(|u| tet_postprocess(model, k, u, &zero, cons, &PostOpts { e: mat.e, nu: mat.nu, yield_stress: f64::INFINITY, groups: None, thermal: None }))
+        .map(|u| {
+            tet_postprocess(
+                model,
+                k,
+                u,
+                &zero,
+                cons,
+                &PostOpts { e: mat.e, nu: mat.nu, yield_stress: f64::INFINITY, groups: None, thermal: None },
+            )
+        })
         .collect();
     combine_estimates(&parts)
 }

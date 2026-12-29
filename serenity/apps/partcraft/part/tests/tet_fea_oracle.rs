@@ -160,8 +160,10 @@ fn element(curve: f64) -> Result<Value, String> {
     tf::gp_stress(&x, &EL, 2, &ue, 200000.0, &d, &mut sig, &mut eps, &mut g, None);
     let dt: Vec<f64> = (0..10).map(|i| 5.0 + i as f64).collect();
     tf::gp_stress(&x, &EL, 2, &ue, 200000.0, &d, &mut sig2, &mut eps2, &mut g, Some(&tf::ThTerm { alpha: 1.2e-5, dt: &dt }));
-    Ok(json!({"vol": nj(vol), "Ke": summ(&ke), "Ke00": nj(ke[0]), "Ke31": nj(ke[91]), "Me": summ(&me), "Ni": arr(&ni), "det": nj(det), "g": arr(&g),
-        "sig": arr(&sig), "eps": arr(&eps), "sigT": arr(&sig2), "epsT": arr(&eps2)}))
+    Ok(
+        json!({"vol": nj(vol), "Ke": summ(&ke), "Ke00": nj(ke[0]), "Ke31": nj(ke[91]), "Me": summ(&me), "Ni": arr(&ni), "det": nj(det), "g": arr(&g),
+        "sig": arr(&sig), "eps": arr(&eps), "sigT": arr(&sig2), "epsT": arr(&eps2)}),
+    )
 }
 
 fn model_summary(job: &Value) -> Result<Value, String> {
@@ -189,10 +191,12 @@ fn model_summary(job: &Value) -> Result<Value, String> {
     kx["sum"] = Value::Null;
     let b6 = m.btri6.as_ref().map(|b| usz(b)).unwrap_or_default();
     let bf: Vec<f64> = m.bface.iter().map(|&v| f64::from(v)).collect();
-    Ok(json!({"n": m.n, "N": m.nn, "ne": m.tets10.len() / 10, "corners": m.corners, "perm": summ(&usz(&m.perm)), "X": summ(&m.x), "tets10": summ(&usz(&m.tets10)),
+    Ok(
+        json!({"n": m.n, "N": m.nn, "ne": m.tets10.len() / 10, "corners": m.corners, "perm": summ(&usz(&m.perm)), "X": summ(&m.x), "tets10": summ(&usz(&m.tets10)),
         "rp": summ(&usz(&m.rp)), "col": summ(&usz(&m.col)), "nodePtr": summ(&usz(&m.node_ptr)), "nodeAdj": summ(&usz(&m.node_adj)), "btri6": summ(&b6), "bface": summ(&bf),
         "K": summ(&asm.k), "vol": nj(asm.vol), "M": summ(mv), "nodeVolN": summ(&asm.node_vol_n), "Kx": kx, "Mx": summ(&y2), "ents": ents, "nes": nes,
-        "summary": summary(&tf::mesh_summary(&mj.tm, &mj.t10, m, 7.85e-9)), "scatter": summ(&k2)}))
+        "summary": summary(&tf::mesh_summary(&mj.tm, &mj.t10, m, 7.85e-9)), "scatter": summ(&k2)}),
+    )
 }
 
 fn pcg_case(prec: Option<&str>) -> Result<Value, String> {
@@ -203,15 +207,33 @@ fn pcg_case(prec: Option<&str>) -> Result<Value, String> {
     let asm = tf::assemble(m, 200000.0, 0.3, 7.85e-9, false, None)?;
     let bcs = bcs_of(job.get("bcs"));
     let ea = fea::exact_area_of(&job);
-    let bc = tf::tet_boundary_conditions(m, &bcs, &tf::BcOpts { density: 7.85e-9, exact_area: ea.as_deref(), node_vol_n: Some(&asm.node_vol_n), faces: Some(&mj.faces) })?;
+    let bc = tf::tet_boundary_conditions(
+        m,
+        &bcs,
+        &tf::BcOpts { density: 7.85e-9, exact_area: ea.as_deref(), node_vol_n: Some(&asm.node_vol_n), faces: Some(&mj.faces) },
+    )?;
     let mut sys = tf::system(m, &asm.k, &bc.cons, prec)?;
     let sol = tf::tet_pcg(m, &mut sys, &bc.f, &tf::PcgOpts { tol: 1e-8, ..Default::default() }, None, None)?;
-    let warm = tf::tet_pcg(m, &mut sys, &bc.f, &tf::PcgOpts { tol: 1e-10, max_iter: 5, x0: Some(&sol.u), ..Default::default() }, None, None)?;
-    let r = tf::tet_postprocess(m, &asm.k, &sol.u, &bc.f, &bc.cons, &tf::PostOpts { e: 200000.0, nu: 0.3, yield_stress: 250.0, groups: Some(&bc.constraints), thermal: None });
-    let info = if sys.kind == "ic0" { json!({"shift": sys.shift}) } else { json!({"levels": sys.levels.iter().map(|(n, nnz)| json!({"n": n, "nnz": nnz})).collect::<Vec<_>>()}) };
-    Ok(json!({"n": m.n, "N": m.nn, "kind": sys.kind, "info": info, "alpha": nj(sys.alpha), "iterations": sol.iterations, "residual": sol.residual < 1e-7, "u": summ(&sol.u),
+    let warm =
+        tf::tet_pcg(m, &mut sys, &bc.f, &tf::PcgOpts { tol: 1e-10, max_iter: 5, x0: Some(&sol.u), ..Default::default() }, None, None)?;
+    let r = tf::tet_postprocess(
+        m,
+        &asm.k,
+        &sol.u,
+        &bc.f,
+        &bc.cons,
+        &tf::PostOpts { e: 200000.0, nu: 0.3, yield_stress: 250.0, groups: Some(&bc.constraints), thermal: None },
+    );
+    let info = if sys.kind == "ic0" {
+        json!({"shift": sys.shift})
+    } else {
+        json!({"levels": sys.levels.iter().map(|(n, nnz)| json!({"n": n, "nnz": nnz})).collect::<Vec<_>>()})
+    };
+    Ok(
+        json!({"n": m.n, "N": m.nn, "kind": sys.kind, "info": info, "alpha": nj(sys.alpha), "iterations": sol.iterations, "residual": sol.residual < 1e-7, "u": summ(&sol.u),
         "warm": {"iterations": warm.iterations, "converged": warm.converged}, "post": Value::Object(post(&r)), "loadTotal": arr(&bc.load_total),
-        "rigid": tf::tet_rigid_check(m, &bc.cons).map_or(Value::Null, |v| json!(v))}))
+        "rigid": tf::tet_rigid_check(m, &bc.cons).map_or(Value::Null, |v| json!(v))}),
+    )
 }
 fn fine_job() -> Value {
     let (mesh, faces) = box_job_parts(10.0, 6.0, 4.0);
@@ -266,12 +288,25 @@ fn tet_fea_matches_the_js() {
                         json!({"N": arr(&n), "d1": arr(&d1), "d2": arr(&d2)})
                     })
                     .collect();
-                let pr: Vec<Value> = [[1.0, 2.0, 3.0, 0.0, 0.0, 0.0], [10.0, -5.0, 2.0, 3.0, 1.0, -2.0], [4.0, 4.0, 4.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 5.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1e-20, 0.0, 0.0], [3.0, 1.0, 2.0, 0.5, 0.25, 0.125]]
+                let pr: Vec<Value> = [
+                    [1.0, 2.0, 3.0, 0.0, 0.0, 0.0],
+                    [10.0, -5.0, 2.0, 3.0, 1.0, -2.0],
+                    [4.0, 4.0, 4.0, 0.0, 0.0, 0.0],
+                    [0.0, 0.0, 0.0, 5.0, 0.0, 0.0],
+                    [1.0, 1.0, 1.0, 1e-20, 0.0, 0.0],
+                    [3.0, 1.0, 2.0, 0.5, 0.25, 0.125],
+                ]
+                .iter()
+                .map(|s| arr(&tf::principal(s)))
+                .collect();
+                let eq: Vec<Value> = [[1e-3, 0.0, 0.0, 0.0, 0.0, 0.0], [1e-3, -3e-4, -3e-4, 2e-4, 1e-4, 5e-5], [0.0; 6]]
                     .iter()
-                    .map(|s| arr(&tf::principal(s)))
+                    .map(|e| nj(tf::eq_strain(e)))
                     .collect();
-                let eq: Vec<Value> = [[1e-3, 0.0, 0.0, 0.0, 0.0, 0.0], [1e-3, -3e-4, -3e-4, 2e-4, 1e-4, 5e-5], [0.0; 6]].iter().map(|e| nj(tf::eq_strain(e))).collect();
-                let shape_pts: Vec<Value> = [[0.0, 0.0, 0.0], [0.3, 0.2, 0.1], [1.0, 0.0, 0.0], [0.25, 0.25, 0.25]].iter().map(|p| shp(&tf::t10_shape(p[0], p[1], p[2]))).collect();
+                let shape_pts: Vec<Value> = [[0.0, 0.0, 0.0], [0.3, 0.2, 0.1], [1.0, 0.0, 0.0], [0.25, 0.25, 0.25]]
+                    .iter()
+                    .map(|p| shp(&tf::t10_shape(p[0], p[1], p[2])))
+                    .collect();
                 let sh4v: Vec<Value> = tf::sh4().iter().map(shp).collect();
                 Ok(json!({"rule64": summ(&flat), "n64": r64.len(), "rule3": summ(&r3f), "gp4": pairs(&tf::GP4), "sh4": sh4v,
                     "shape": shape_pts,
@@ -322,7 +357,9 @@ fn tet_fea_matches_the_js() {
                 let f = tf::job_faces(&job);
                 let mut none = job.clone();
                 none["exactSurfaces"] = json!(false);
-                Ok(json!({"n": f.len(), "hasSurf": f.iter().map(|x| x.surf.is_some()).collect::<Vec<_>>(), "none": tf::job_faces(&none).iter().map(|x| x.surf.is_some()).collect::<Vec<_>>()}))
+                Ok(
+                    json!({"n": f.len(), "hasSurf": f.iter().map(|x| x.surf.is_some()).collect::<Vec<_>>(), "none": tf::job_faces(&none).iter().map(|x| x.surf.is_some()).collect::<Vec<_>>()}),
+                )
             }
             (other, _) => Err(format!("unknown op {other}")),
         };
@@ -343,14 +380,37 @@ fn post_thermal() -> Result<Value, String> {
     let m = &mj.model;
     let asm = tf::assemble(m, 200000.0, 0.3, 7.85e-9, false, None)?;
     let bcs = bcs_of(job.get("bcs"));
-    let bc = tf::tet_boundary_conditions(m, &bcs, &tf::BcOpts { density: 7.85e-9, exact_area: None, node_vol_n: None, faces: Some(&mj.faces) })?;
+    let bc =
+        tf::tet_boundary_conditions(m, &bcs, &tf::BcOpts { density: 7.85e-9, exact_area: None, node_vol_n: None, faces: Some(&mj.faces) })?;
     let mut sys = tf::system(m, &asm.k, &bc.cons, Some("ic0"))?;
     let sol = tf::tet_pcg(m, &mut sys, &bc.f, &tf::PcgOpts { tol: 1e-9, ..Default::default() }, None, None)?;
     let dt: Vec<f64> = (0..m.n).map(|i| 0.01 * m.x[3 * i] + 0.02 * m.x[3 * i + 1] + 1.0).collect();
-    let r = tf::tet_postprocess(m, &asm.k, &sol.u, &bc.f, &bc.cons, &tf::PostOpts { e: 200000.0, nu: 0.3, yield_stress: 250.0, groups: None, thermal: Some(tf::PostThermal { alpha: 1.2e-5, dt: &dt }) });
-    let r2 = tf::tet_postprocess(m, &asm.k, &sol.u, &bc.f, &bc.cons, &tf::PostOpts { e: 200000.0, nu: 0.3, yield_stress: f64::INFINITY, groups: None, thermal: None });
+    let r = tf::tet_postprocess(
+        m,
+        &asm.k,
+        &sol.u,
+        &bc.f,
+        &bc.cons,
+        &tf::PostOpts {
+            e: 200000.0,
+            nu: 0.3,
+            yield_stress: 250.0,
+            groups: None,
+            thermal: Some(tf::PostThermal { alpha: 1.2e-5, dt: &dt }),
+        },
+    );
+    let r2 = tf::tet_postprocess(
+        m,
+        &asm.k,
+        &sol.u,
+        &bc.f,
+        &bc.cons,
+        &tf::PostOpts { e: 200000.0, nu: 0.3, yield_stress: f64::INFINITY, groups: None, thermal: None },
+    );
     let c = tf::combine_estimates(&[r.clone(), r2]);
-    Ok(json!({"post": Value::Object(post(&r)), "combined": {"err": summ(&c.err), "errSq": nj(c.err_sq), "energy": nj(c.energy), "errorPct": nj(c.error_pct), "errorParts": arr(&c.error_parts)}}))
+    Ok(
+        json!({"post": Value::Object(post(&r)), "combined": {"err": summ(&c.err), "errSq": nj(c.err_sq), "energy": nj(c.energy), "errorPct": nj(c.error_pct), "errorParts": arr(&c.error_parts)}}),
+    )
 }
 fn rigid_case() -> Result<Value, String> {
     let job = box_job();
@@ -358,7 +418,11 @@ fn rigid_case() -> Result<Value, String> {
     let m = &mj.model;
     let run = |bcs: &Value, faces: bool| -> Value {
         let b = bcs_of(Some(bcs));
-        let c: Constraints = match tf::tet_boundary_conditions(m, &b, &tf::BcOpts { faces: if faces { Some(&mj.faces) } else { None }, ..Default::default() }) {
+        let c: Constraints = match tf::tet_boundary_conditions(
+            m,
+            &b,
+            &tf::BcOpts { faces: if faces { Some(&mj.faces) } else { None }, ..Default::default() },
+        ) {
             Ok(r) => r.cons,
             Err(e) => return json!(e),
         };

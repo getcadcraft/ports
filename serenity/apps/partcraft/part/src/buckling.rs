@@ -40,7 +40,7 @@ impl StructMesh for Mesh {
         self.npe
     }
     fn nip(&self) -> usize {
-        th::NIP
+        self.element.nip()
     }
     fn conn(&self) -> &[usize] {
         &self.conn
