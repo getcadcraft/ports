@@ -9,6 +9,7 @@ pub mod clipjob;
 pub mod cut_priority;
 pub mod cutters_model;
 pub mod editor;
+pub mod elec_circuits;
 pub mod job;
 pub mod joins_model;
 pub mod levels;

@@ -645,7 +645,7 @@ pub fn read_cage(raw: &J) -> Option<Cage> {
         f_raw.push(list(fx)?.iter().map(number_of).collect());
     }
     let crease_j =
-        if raw["crease"].as_bool() == Some(false) || raw["crease"].is_null() || raw["crease"] == J::from(0) || raw["crease"] == J::from("")
+        if raw["crease"].as_bool() == Some(false) || raw["crease"].is_null() || raw["crease"] == 0 || raw["crease"] == ""
         {
             Vec::new()
         } else {
