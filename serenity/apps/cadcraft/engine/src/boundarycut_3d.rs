@@ -6,6 +6,9 @@
 //! volume left; `run_3d` asks the caller's closure) and the read-only objects of other programs (`planKept` / `runKept`: they stand on
 //! the drawing's `solids` list and the ACIS reader, neither of which the Rust drawing has).
 
+#![allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
+
+type PairKey = ([u64; 3], [u64; 3]);
 use cc_cad_geom::boundarycut::{Boundary, V3, across_view, clip_tris_by_prism, prism_relation, ring_of};
 use cc_cad_geom::boundarycut_faces::{Cut, Face, cut_faces};
 use cc_m3d::Model;
@@ -116,7 +119,7 @@ pub fn sheet_faces(m3: &Model, iid: f64) -> Option<(Vec<Face>, Vec<SoftEdge>)> {
 pub fn closed_tree(m3: &Model, def: &Def, depth: u32) -> bool {
     let def = &*shown(def);
     depth < 32
-        && (def.faces.len() == 0 || solid_info(def).closed)
+        && (def.faces.is_empty() || solid_info(def).closed)
         && def.insts.values().all(|s| m3.def(&s.def).is_none_or(|sub| closed_tree(m3, sub, depth.saturating_add(1))))
 }
 
@@ -176,14 +179,14 @@ pub fn plan_3d(
             jobs.push(blank(iid, Act::Locked, ""));
             continue;
         }
-        let closed = if def.insts.len() > 0 { true } else { def.faces.len() > 0 && solid_info(def).closed };
-        let mesh = def0.kind == "mesh" && def.faces.len() > 0;
+        let closed = if !def.insts.is_empty() { true } else { !def.faces.is_empty() && solid_info(def).closed };
+        let mesh = def0.kind == "mesh" && !def.faces.is_empty();
         let tris = if def0.mesh.is_some() { mesh_triangles(def0, &inst.m) } else { solid_triangles(m3, iid) };
         if tris.is_empty() {
             jobs.push(blank(iid, Act::None, ""));
             continue;
         }
-        let open = if def.insts.len() > 0 { !closed_tree(m3, def, 0) } else { !closed };
+        let open = if !def.insts.is_empty() { !closed_tree(m3, def, 0) } else { !closed };
         if !mesh && open {
             let (faces, soft) = sheet_faces(m3, iid).unwrap_or_default();
             let r = cut_faces(&faces, &ring, d, keep);
@@ -229,7 +232,7 @@ fn pair_key(a: &V3, b: &V3) -> ([u64; 3], [u64; 3]) {
 pub fn place_sheet(m: &mut Model, faces: &[Face], name: &str, soft: &[SoftEdge]) -> Option<f64> {
     let polys: Vec<PolyIn> = faces.iter().map(poly_of).collect();
     let id = mesh_def_in(m, &polys, Some(name), "group", &[]);
-    let was: Vec<(([u64; 3], [u64; 3]), bool)> = soft.iter().map(|(a, b, s)| (pair_key(a, b), *s)).collect();
+    let was: Vec<(PairKey, bool)> = soft.iter().map(|(a, b, s)| (pair_key(a, b), *s)).collect();
     if let Some(def) = m.def_mut(&id) {
         let ends: Vec<(f64, V3, V3)> = def
             .edges

@@ -7,6 +7,7 @@
 //!
 //! Counting rule: a block reference counts in the zone that holds its INSERTION POINT; any other counted object whole in the zone that
 //! holds the MIDDLE OF ITS EXTENTS. `bom_hook` is `bomHook`, the live pass inside every change; the host installs it (`Doc.editHooks.add`) with its catalog lookup.
+#![allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 #![allow(clippy::too_many_arguments)]
 use cc_cad::doc::{Block, Doc, DocError, EntOp, MODEL, SpaceId};
 use cc_cad::entity::{Entity, Geo, Obj};

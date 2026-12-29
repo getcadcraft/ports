@@ -269,7 +269,9 @@ pub fn clean_table(raw: &Value) -> Option<Table> {
     let sort = o.get("sort").and_then(Value::as_object);
     let sort_key = sort.and_then(|s| s.get("key")).and_then(Value::as_str).and_then(clean_key).unwrap_or_else(|| "item".into());
     let sort_dir = if sort.and_then(|s| s.get("dir")).and_then(Value::as_f64) == Some(-1.0) { -1 } else { 1 };
-    let (mut nums, mut remarks, mut top): (Vec<(String, i64)>, Vec<(String, String)>, i64) = (Vec::new(), Vec::new(), 0);
+    let mut nums: Vec<(String, i64)> = Vec::new();
+    let mut remarks: Vec<(String, String)> = Vec::new();
+    let mut top: i64 = 0;
     if let Some(Value::Object(n)) = o.get("nums") {
         let keys = js_order(n.keys().cloned().collect());
         for k in keys.into_iter().take(MAX_ROWS) {
@@ -360,17 +362,16 @@ pub fn sync_columns(table: &Table, items: &[Item], show: usize) -> Table {
     if add.is_empty() {
         return table.clone();
     }
-    let mut shown = table.columns.iter().filter(|c| is_attr(&c.key) && c.on).count();
+    let shown0 = table.columns.iter().filter(|c| is_attr(&c.key) && c.on).count();
     let mut columns = table.columns.clone();
     let has_remarks = columns.iter().any(|c| c.key == "remarks");
     let at = columns.iter().position(|c| c.key == "remarks").unwrap_or(0);
     let mut fresh: Vec<Col> = Vec::new();
-    for key in add {
+    for (shown, key) in (shown0..).zip(add) {
         if columns.len() + fresh.len() >= MAX_COLUMNS {
             break;
         }
         fresh.push(Col { key, on: shown < show, label: String::new() });
-        shown += 1;
     }
     let pos = if has_remarks { at } else { columns.len() };
     let tail = columns.split_off(pos.min(columns.len()));
@@ -965,7 +966,9 @@ pub struct Layout {
     pub height: f64,
 }
 /// `layoutTable(result, { h, measure })`: lines and texts drawn downward from the top left corner at (0, 0).
-pub fn layout_table(result: &Built, h: f64, measure: Option<&dyn Fn(&str, f64) -> f64>) -> Layout {
+/// The host's text measure: (text, height) → width.
+pub type Measure<'a> = dyn Fn(&str, f64) -> f64 + 'a;
+pub fn layout_table(result: &Built, h: f64, measure: Option<&Measure<'_>>) -> Layout {
     let w = |s: &str| measure.map_or_else(|| s.encode_utf16().count() as f64 * h * 0.62, |m| m(s, h));
     let (pad, row_h, n) = (h * 0.6, h * 2.0, result.columns.len());
     let (mut lines, mut texts): (Vec<LayLine>, Vec<LayText>) = (Vec::new(), Vec::new());
