@@ -1022,6 +1022,15 @@ fn lap_opts<'a>(rec: &'a Value, settings: &'a Value, index: usize, n: usize, spa
         shape: s_of(rec.get("shape")),
     }
 }
+/// The laps of every bar of a placed record, as `lapBar` makes them for each (the first bar's is what a lapped bar's sheet is drawn from):
+/// `oneLap(rec, bar, loc, L, settings).bars`. None when the record cannot be laid out or its bar is not in the table.
+pub fn placed_laps(rec: &Value, bar_of: &dyn Fn(&str) -> Option<Bar>, settings: &Value) -> Option<Vec<LapResult>> {
+    let bar = bar_of(s_of(rec.get("bar")))?;
+    let lay = layout(rec, &bar).ok()?;
+    let code = settings.get("code").and_then(Value::as_str).filter(|c| !c.is_empty()).unwrap_or("aci");
+    let local = local_pts(rec, &bar, code);
+    Some(one_lap(rec, &bar, &local.loc, &lay, settings).bars)
+}
 /// What `oneLap` makes: every bar's laps, the lap length and the issues said once.
 struct OneLap {
     bars: Vec<LapResult>,

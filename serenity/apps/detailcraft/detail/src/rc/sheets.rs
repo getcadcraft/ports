@@ -1143,3 +1143,182 @@ pub fn element_sheet(item: &ElementItem, o: &Opts) -> Value {
     kit.frame_and_title(&title, Some(&sub2), n, total);
     json!({ "w": s.w, "h": s.h, "paper": s.key, "items": kit.items, "dims": kit.dims, "title": title, "kind": "rc-element", "scale": scale_e, "labels": labels })
 }
+
+/// `item` of `placedSheet`: a lapped placed bar or set (`rc-ui.js`): its name, the laps of its first bar (`handbars::placed_laps`), its groups (the
+/// pieces, `placedGroups`), the mark of each group by its place in `groups`, the notes.
+pub struct PlacedItem<'a> {
+    pub name: String,
+    pub bars: &'a [crate::rc::barlaps::LapResult],
+    pub groups: &'a [Value],
+    pub marks: Vec<(usize, String)>,
+    pub n: f64,
+    pub total: f64,
+    pub notes: Vec<String>,
+}
+
+/// `placedSheet(item, o)` (MW.1514): the shop drawing of a lapped placed bar: the bar in its view (or views, for a bar out of plane), each piece
+/// with its mark and length, each lap with its length and station, a radius at each curved corner, the hooks and cranks in words, the fittings.
+pub fn placed_sheet(item: &PlacedItem, o: &Opts) -> Value {
+    use crate::rc::barlaps::{across_at, beside_piece, point_at};
+    use crate::rc::bars::{attach_hooks, tessellate};
+    let mut kit = Kit::new(o);
+    let s = kit.s.clone();
+    let k = k_of(&s);
+    let Some(r) = item.bars.first() else { return Value::Null };
+    let line = &r.line;
+    let all = &line.pts;
+    let v = bar_views(all);
+    let outline = tessellate(all, line.rc.clone(), 6);
+    let boxes: Vec<Extent> = (0..v.axes.len()).map(|i| extent(&outline.iter().map(|p| v.project(i, *p)).collect::<Vec<_>>())).collect();
+    let room_w = s.w - 80.0;
+    let room_h = s.h - 150.0 * k - 24.0 * (boxes.len() as f64 - 1.0);
+    let uu = js::max_of(boxes.iter().map(|b| b.uu));
+    let hh: f64 = boxes.iter().map(|b| b.vv).sum();
+    let scale = scale_for(|n| uu / n <= room_w && hh / n <= room_h, SCALES[SCALES.len() - 1]);
+    let sc = 1.0 / scale;
+    // the views stacked, the first (the bar's plane, or the plane of its first legs) on top
+    let base = 70.0 * k + js::max(0.0, (room_h - hh * sc) / 2.0);
+    let places: Vec<f64> = (0..boxes.len()).map(|i| base + boxes.iter().skip(i + 1).fold(0.0, |t, q| t + q.vv * sc + 24.0)).collect();
+    let onto = |i: usize, p: V3| -> [f64; 2] {
+        let q = v.project(i, p);
+        let (b, pl) = (boxes.get(i), places.get(i));
+        match (b, pl) {
+            (Some(b), Some(pl)) => [40.0 + (q[0] - b.u0) * sc, pl + (q[1] - b.v0) * sc],
+            _ => [f64::NAN, f64::NAN],
+        }
+    };
+    let title = format!("{} — {}", item.name, (o.w)("rc.sheet.title", &[]));
+    let g0 = item.groups.first();
+    let bar_name = g0.and_then(|g| g.get("bar")).and_then(Value::as_str).unwrap_or("");
+    let db = (o.bar)(bar_name).map_or(f64::NAN, |b| b.db);
+    let draw = r.plan.draw.as_str();
+    let mut labels: Vec<String> = Vec::new();
+    let mark_of = |gi: usize| item.marks.iter().find(|(g, _)| *g == gi).map(|(_, m)| m.as_str());
+    let bold = St { bold: true, ..St::default() };
+    let centre = St { align: Some("center"), ..St::default() };
+    for i in 0..v.axes.len() {
+        let key = if v.space { if i > 0 { "rc.sheet.view.square" } else { "rc.sheet.view.first" } } else { "rc.sheet.view.elevation" };
+        let head = (o.w)(key, &[("scale", format!("1:{}", js::num_to_string(scale)))]);
+        let y0 = places.get(i).copied().unwrap_or(f64::NAN) + boxes.get(i).map_or(f64::NAN, |b| b.vv) * sc + 14.0;
+        kit.t(&head, 40.0, y0, 3.0, bold);
+        for (j, pc) in r.pieces.iter().enumerate() {
+            // side by side: the second bar of each lap is drawn beside the first, at least 0.8 mm apart on paper
+            let (qpts, qrc) = if draw == "side" && j % 2 == 1 && !pc.cranked {
+                let at = j.checked_sub(1).and_then(|p| r.laps.get(p)).map_or(f64::NAN, |l| l.at);
+                beside_piece(&pc.pts, Some(&pc.rc), line, js::max(db, 0.8 * scale), "plane", at, o.lap_arc.unwrap_or(20.0) * db)
+            } else {
+                (pc.pts.clone(), pc.rc.clone())
+            };
+            let (hp, hrc) = attach_hooks(&qpts, qrc, r.def, pc.hooks);
+            let path: Vec<[f64; 2]> = tessellate(&hp, hrc, 3).iter().map(|p| onto(i, *p)).collect();
+            kit.p(&path, sw(0.35));
+        }
+        if draw != "side" {
+            for lap in &r.laps {
+                let a = point_at(line, lap.at - lap.len / 2.0);
+                let b = point_at(line, lap.at + lap.len / 2.0);
+                for m in crate::rc::laps::lap_marks(draw, a.p, b.p, across_at(line, lap.at - lap.len / 2.0), js::max(1.5 * db, 1.6 * scale))
+                {
+                    let (p0, p1) = (v3(&m["pts"][0]), v3(&m["pts"][1]));
+                    kit.p(&[onto(i, p0), onto(i, p1)], sw(0.3));
+                }
+            }
+        }
+    }
+    if v.space {
+        let w = (o.w)("rc.sheet.space", &[]);
+        kit.t(&w, 40.0, s.h - 36.0, 3.0, bold);
+    }
+    let mut place = Placer::default();
+    for l in &r.laps {
+        let [x, y] = onto(0, point_at(line, l.at).p);
+        let txt = format!("{} @ {}", (o.w)("rc.sheet.lap", &[("len", fmt(l.len)), ("bar", (o.bar_label)(bar_name))]), fmt(l.at));
+        let yy = place.place(x, y + 4.0, (o.text_width)(&txt, 2.2, false), 3.0);
+        kit.t(&txt, x, yy, 2.2, centre);
+    }
+    for (j, pc) in r.pieces.iter().enumerate() {
+        let gi = item.groups.iter().position(|q| {
+            (nu(&q["length"]) - pc.length).abs() < 0.5
+                && q.get("shape").and_then(Value::as_str) == Some(pc.shape.as_str())
+                && q.get("pieceAt").and_then(Value::as_f64) == Some(j as f64)
+        });
+        let mark = gi.and_then(mark_of).unwrap_or("");
+        let [x, y] = onto(0, point_at(line, (pc.s0 + pc.s1) / 2.0).p);
+        let txt = format!("{}{}", if mark.is_empty() { String::new() } else { format!("{mark}  ") }, fmt(pc.length));
+        let yy = place.place(x, y - 4.0, (o.text_width)(&txt, 2.4, false), 3.0);
+        kit.t(&txt, x, yy, 2.4, St { align: Some("center"), bold: true, ..St::default() });
+        if !mark.is_empty() {
+            labels.push(mark.to_string());
+        }
+    }
+    // MW.1645: the radius at each curved corner, when the bar has its own
+    if matches!(line.rc, Rc::Each(_)) {
+        for b in &line.bends {
+            let [x, y] = onto(0, point_at(line, (b.s0 + b.s1) / 2.0).p);
+            let txt = format!("R {}", fmt(b.r));
+            let yy = place.place(x, y + 9.0, (o.text_width)(&txt, 2.2, false), 3.0);
+            kit.t(&txt, x, yy, 2.2, centre);
+            kit.dims.push(json!({ "dir": "r", "value": js::round(b.r), "label": txt }));
+        }
+    }
+    // MW.1656: the hooks and cranks in words, and the fittings' bodies
+    let any_ends = item.groups.iter().flat_map(|g| g.get("ends").and_then(Value::as_array).into_iter().flatten()).count() > 0;
+    let ends: Vec<Value> = if any_ends {
+        (0..2)
+            .map(|i| {
+                item.groups
+                    .iter()
+                    .filter_map(|g| g.get("ends").and_then(|e| e.get(i)))
+                    .find(|e| e.get("kind").and_then(Value::as_str) != Some("plain"))
+                    .cloned()
+                    .unwrap_or_else(|| json!({ "kind": "plain" }))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let cranks: Vec<Value> =
+        item.groups.iter().flat_map(|g| g.get("cranks").and_then(Value::as_array).cloned().unwrap_or_default()).collect();
+    let said = end_words(&json!({ "ends": ends, "cranks": cranks }), o);
+    if !said.is_empty() {
+        kit.t(&said, 40.0, 66.0, 2.6, St::default());
+    }
+    for g in item.groups {
+        for f in g.get("fits").and_then(Value::as_array).into_iter().flatten() {
+            let (fp, fd) = (v3(&f["p"]), v3(&f["d"]));
+            let [x, y] = onto(0, fp);
+            let [x2, y2] = onto(0, [fp[0] + fd[0], fp[1] + fd[1], fp[2] + fd[2]]);
+            let l = {
+                let h = js::hypot(x2 - x, y2 - y);
+                if h == 0.0 || h.is_nan() { 1.0 } else { h }
+            };
+            let u = [(x2 - x) / l, (y2 - y) / l];
+            let kind = f.get("kind").and_then(Value::as_str).unwrap_or("");
+            let or = |key: &str, d: f64| {
+                let v = nu(&f[key]);
+                if v == 0.0 || v.is_nan() { d } else { v }
+            };
+            let lg = (if kind == "headed" { or("thick", db) } else { or("length", 2.0 * db) }) * sc;
+            let half = (match kind {
+                "headed" => or("side", 3.0 * db),
+                "coupler" => or("dia", 1.6 * db),
+                _ => db,
+            }) * sc
+                / 2.0;
+            let c = |s: f64, t: f64| [x + u[0] * s - u[1] * t, y + u[1] * s + u[0] * t];
+            let s0 = match kind {
+                "threaded" => -lg,
+                "coupler" => -lg / 2.0,
+                _ => 0.0,
+            };
+            kit.p(&[c(s0, -half), c(s0 + lg, -half), c(s0 + lg, half), c(s0, half), c(s0, -half)], sw(0.25));
+            let words = fit_words(f, o);
+            kit.t(&words, x, y - half - 3.0, 2.2, centre);
+        }
+    }
+    for (i, n) in item.notes.iter().enumerate() {
+        kit.t(n, 40.0, 60.0 - i as f64 * 4.0, 2.6, St::default());
+    }
+    kit.frame_and_title(&title, Some(""), item.n, item.total);
+    json!({ "w": s.w, "h": s.h, "paper": s.key, "items": kit.items, "dims": kit.dims, "title": title, "kind": "rc-element", "scale": scale, "labels": labels })
+}
