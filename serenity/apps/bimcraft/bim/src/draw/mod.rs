@@ -22,6 +22,7 @@ pub mod m;
 pub mod mass_cage;
 pub mod model_beam_ops;
 pub mod model_columns;
+pub mod model_floor_ops;
 pub mod model_footings;
 pub mod model_grids;
 pub mod model_workplane;

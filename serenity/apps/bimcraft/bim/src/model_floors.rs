@@ -148,11 +148,13 @@ pub fn pts_text(p: &[[f64; 2]]) -> String {
         .join(";")
 }
 
-/// `useOf(u)`: floor | landing | roof (anything else is floor).
+/// `useOf(u)`: floor | landing | roof | balcony | canopy (anything else is floor; 0.17.0 knows the last two).
 pub fn use_of(u: Option<&str>) -> String {
     match u {
         Some("landing") => "landing".into(),
         Some("roof") => "roof".into(),
+        Some("balcony") => "balcony".into(),
+        Some("canopy") => "canopy".into(),
         _ => "floor".into(),
     }
 }
