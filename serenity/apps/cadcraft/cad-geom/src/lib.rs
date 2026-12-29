@@ -82,6 +82,7 @@ pub mod hatch_gradient;
 pub mod hatch_real;
 pub mod hatch_tiles;
 pub mod holenote;
+pub mod ifc_link;
 pub mod ix;
 pub mod jsmath;
 pub mod layermove;
