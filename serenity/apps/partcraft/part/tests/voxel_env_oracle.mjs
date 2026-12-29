@@ -13,6 +13,8 @@ const MT = await import(url('materials.js'));
 const TH = await import(url('thermal.js'));
 const BK = await import(url('buckling.js'));
 const HI = await import(url('thermal-history.js'));
+const FEA = await import(url('fea.js'));
+const TW = await import(url('thermal-worker.js'));
 
 const J = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? null : ArrayBuffer.isView(v) ? Array.from(v) : v))));
 const run = (fn) => { try { const v = fn(); return { ok: J(v === undefined ? null : v) }; } catch (e) { return { err: String(e && e.message) }; } };
@@ -169,5 +171,25 @@ for (const [name, job] of studies) K('study', { name, job }, () => {
   const r = TH.solveThermalStudy(job);
   return { kind: r.kind, transient: r.transient, summary: r.summary, material: { id: r.material.id, E: r.material.E, k: r.material.k, cp: r.material.cp, alpha: r.material.alpha, density: r.material.density }, T: S(r.T), fluxElem: S(r.flux.elem), fluxNode: S(r.flux.node), fluxMax: r.flux.max,
     minT: r.minT, maxT: r.maxT, maxFlux: r.maxFlux, balance: r.balance, bcAreas: r.bcAreas, iterations: r.iterations, residual: r.residual, radiation: r.radiation, frames: r.frames.map(S), times: r.times, gridCount: r.grid.count, active: S(r.model.active) };
+});
+
+// ---------------------------------------------------------------- fea.js refineMesh / sampleField, thermal-worker.js thermalSolve
+const meshSum = (m) => ({ positions: S(m.positions), indices: S(m.indices), triFace: S(m.triFace), nTri: m.indices.length / 3 });
+for (const n of ['box', 'boxOff', 'l', 'cyl', 'boxNoFace', 'boxF32']) for (const lim of [100, 3, 1.5, 0.9, 0.5]) K('refineMesh', { mesh: MESH[n], lim, name: n }, () => meshSum(FEA.refineMesh(MESH[n], lim)));
+K('refineMesh', { mesh: MESH.box, lim: 0.05, name: 'box', maxTris: 3000 }, () => meshSum(FEA.refineMesh(MESH.box, 0.05, 3000)));
+K('refineMesh', { mesh: MESH.box, lim: 0, name: 'box', maxTris: 500 }, () => meshSum(FEA.refineMesh(MESH.box, 0, 500)));
+K('refineMesh', { mesh: MESH.empty, lim: 1, name: 'empty' }, () => meshSum(FEA.refineMesh(MESH.empty, 1)));
+const stJob = studies[0][1], stR = TH.solveThermalStudy(stJob), stL = TH.solveThermalStudy(studies[4][1]);
+const pts = [[0, 0, 0], [3, 2, 1.5], [6, 4, 3], [5.9, 3.9, 2.9], [-0.4, 2, 1], [7.5, 2, 1], [3, 5.5, 1], [3, 2, -2], [100, 100, 100], [NaN, 0, 0], [1.25, 0.75, 2.5], [0.001, 0.001, 0.001]];
+for (const [nm, R, job] of [['box', stR, studies[0][1]], ['l', stL, studies[4][1]]]) {
+  const qn = Float64Array.from(R.flux.node, (v) => (Number.isFinite(v) ? v * 1e6 : 0));
+  K('sampleField', { job, pts, name: nm }, () => ({ one: pts.map((p) => Array.from(FEA.sampleField(R.model, R.T, 1, p))), three: pts.map((p) => Array.from(FEA.sampleField(R.model, qn, 3, p))) }));
+}
+const pcb = { mesh: MESH.box, lim: 1 };
+for (const [name, job] of [studies[0], studies[1], studies[2], studies[3], studies[4], studies[5], studies[6]]) K('thermalSolve', { name, job }, () => {
+  const r = TW.thermalSolve({ ...job, h: job.h });
+  const p = r.plotMesh;
+  return { kind: r.kind, transient: r.transient, summary: r.summary, minT: r.minT, maxT: r.maxT, maxFlux: r.maxFlux, balance: r.balance, bcAreas: r.bcAreas, iterations: r.iterations, residual: r.residual, radiation: r.radiation, times: r.times,
+    T: S(r.vertex.T), q: S(r.vertex.q), qv: S(r.vertex.qv), frames: r.frames.map(S), plot: meshSum(p) };
 });
 process.stdout.write(JSON.stringify({ cases }));

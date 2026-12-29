@@ -197,6 +197,7 @@ pub mod faces;
 pub mod fastener_check;
 pub mod fcstd_brep;
 pub mod fdlibm;
+pub mod fea_plot;
 pub mod fillet_second_words;
 pub mod font;
 pub mod form;

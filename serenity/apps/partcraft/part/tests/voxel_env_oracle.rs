@@ -7,6 +7,7 @@
 mod common;
 
 use cc_part::env;
+use cc_part::fea_plot as fp;
 use cc_part::sim_materials as sm;
 use cc_part::thermal as th;
 use cc_part::thermal_study as ts;
@@ -157,6 +158,11 @@ fn study_case(a: &Value) -> Result<Value, String> {
     }))
 }
 
+fn plot_sum(r: &fp::PlotMesh) -> Value {
+    let f = |v: &[f64]| summ(v);
+    json!({"positions": f(&r.positions.iter().map(|&x| f64::from(x)).collect::<Vec<_>>()), "indices": f(&r.indices.iter().map(|&x| f64::from(x)).collect::<Vec<_>>()),
+        "triFace": f(&r.tri_face.iter().map(|&x| f64::from(x)).collect::<Vec<_>>()), "nTri": r.indices.len() / 3})
+}
 fn run_case(op: &str, a: &Value) -> Result<Value, String> {
     match op {
         "voxelize" => {
@@ -242,6 +248,49 @@ fn run_case(op: &str, a: &Value) -> Result<Value, String> {
         }
         "stressSteps" => Ok(arr(&ts::stress_steps(&transient(&a["tr"]), &a["tl"]))),
         "study" => study_case(a),
+        "refineMesh" => {
+            let max = a.get("maxTris").and_then(Value::as_f64).map_or(400_000, |x| x as usize);
+            let r = fp::refine_mesh(&ts::tri_mesh_of(a.get("mesh")), f1(a.get("lim")), max);
+            Ok(plot_sum(&r))
+        }
+        "sampleField" => {
+            let r = ts::solve_thermal_study(&a["job"], None, None)?;
+            let model = fp::GridModel { grid: &r.grid.grid, active: &r.mesh.active };
+            let pts = a["pts"].as_array().cloned().unwrap_or_default();
+            let qn: Vec<f64> = r.flux.node.iter().map(|&v| if v.is_finite() { v * 1e6 } else { 0.0 }).collect();
+            let one: Vec<Value> = pts.iter().map(|p| arr(&fp::sample_field(&model, &r.t, 1, p3(Some(p))))).collect();
+            let three: Vec<Value> = pts.iter().map(|p| arr(&fp::sample_field(&model, &qn, 3, p3(Some(p))))).collect();
+            Ok(json!({"one": one, "three": three}))
+        }
+        "thermalSolve" => {
+            let r = fp::thermal_solve(&a["job"], None)?;
+            let mut o = study_case(&json!({"job": a["job"]}))?;
+            let f32s = |v: &[f32]| summ(&v.iter().map(|&x| f64::from(x)).collect::<Vec<_>>());
+            let keep = [
+                "kind",
+                "transient",
+                "summary",
+                "minT",
+                "maxT",
+                "maxFlux",
+                "balance",
+                "bcAreas",
+                "iterations",
+                "residual",
+                "radiation",
+                "times",
+            ];
+            let mut out = Map::new();
+            for k in keep {
+                out.insert(k.into(), o[k].take());
+            }
+            out.insert("T".into(), f32s(&r.t));
+            out.insert("q".into(), f32s(&r.q));
+            out.insert("qv".into(), f32s(&r.qv));
+            out.insert("frames".into(), Value::Array(r.frames.iter().map(|f| f32s(f)).collect()));
+            out.insert("plot".into(), plot_sum(&r.plot_mesh));
+            Ok(Value::Object(out))
+        }
         other => Err(format!("unknown op {other}")),
     }
 }
