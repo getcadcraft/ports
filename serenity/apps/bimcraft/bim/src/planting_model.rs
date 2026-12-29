@@ -9,7 +9,7 @@
 //! Where it differs: the JavaScript asks `tin.js` for the ground only when it is loaded, and 0.17's `finishedSurface` clips the
 //! ground to the terrain's boundary; the Rust terrain reader (`draw::resterrain`) has no boundary, so a tree on a terrain whose
 //! boundary clips it is set on the unclipped grade. `treesOnGround` is not hooked into a ground-follower list (`addGroundFollower`
-//! belongs to the Rust terrain code): call [`trees_on_ground`] where the ground changes.
+//! has no list in Rust): a caller that changes the ground calls [`trees_on_ground`] where `res-terrain.js` runs the ground followers. No oracle for it: `tin.js` needs the `delaunator` package, which is not installed for this slice.
 
 use cc_io_ifc::model::Id;
 use serde_json::{Map, Value as J, json};
