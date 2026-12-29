@@ -157,6 +157,7 @@ pub mod configs;
 pub mod connectors;
 pub mod corner_meet_words;
 pub mod corner_relief;
+pub mod cs_lib_io;
 pub mod cutter;
 pub mod defeature_model;
 pub mod deform_body;
