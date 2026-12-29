@@ -186,6 +186,7 @@ pub mod nurbs_surface;
 pub mod nurbs_to3dm;
 pub mod nurbs_tools;
 pub mod nurbs_trim;
+pub mod nurbs_unroll;
 pub mod nurbs_unroll_out;
 pub mod nurbs_vec;
 pub mod offset;
