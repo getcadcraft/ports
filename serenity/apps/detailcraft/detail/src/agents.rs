@@ -3,7 +3,7 @@
 //! and their `run` over the open window ([`AgentApp`]). The dispatcher (permissions, schema checks) is the host's: `run`
 //! gets arguments that already passed the schema. Units: millimetres; points [x, y, z], z up.
 
-use crate::build::{Built, build};
+use crate::build::Built;
 use crate::clash::clash_check;
 use crate::connections::{find_joints, free_brace_ends, free_mitres, free_splices};
 use crate::js::{Res, arr, jnum, num, round, s, string_of, truthy, upper};
@@ -70,7 +70,7 @@ impl AgentApp {
     /// The build and marks of the current model (made again after any change, as the page's cache does).
     fn ensure(&mut self) -> Res<()> {
         if self.cache.as_ref().is_none_or(|c| c.0 != self.model.version) {
-            let b = build(&self.model.state)?;
+            let b = crate::build::build_017(&self.model.state)?;
             let k = mark_parts(&b, 1.0, false);
             let fm = mark_footings(self.model.state.list("footings"), false);
             self.cache = Some((self.model.version, b, k, fm));
@@ -1071,7 +1071,7 @@ impl AgentApp {
                     self.ensure()?;
                     self.cached()?
                 };
-                let ps = crate::constructability::constructability(&st, b, Some(a));
+                let ps = crate::constructability::constructability_017(&st, b, Some(a));
                 let problems: Vec<Value> = ps
                     .iter()
                     .take(LIMIT)
@@ -1458,6 +1458,8 @@ mod tests {
         assert_eq!(got, o["defs"]);
     }
 
+    /// `constructability_check` is read from DetailCraft 0.17.0 (build.js and constructability.js run under node on the oracle's state:
+    /// `node --import ./reg.mjs o_agents.mjs agents_tools_oracle.json out.json`); the other reads are 0.16's, which 0.17 does not change here.
     #[test]
     fn new_tools_read_like_the_reference() {
         let o = oracle();
