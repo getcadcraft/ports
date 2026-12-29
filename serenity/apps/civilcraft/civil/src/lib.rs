@@ -54,6 +54,7 @@ pub mod feature_groups;
 pub mod feature_templates;
 pub mod featureline;
 pub mod featureline_arc;
+pub mod featureline_edit;
 pub mod featureline_pi;
 pub mod geo;
 pub mod geotech;
