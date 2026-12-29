@@ -30,6 +30,7 @@ pub mod bolt_limits;
 pub mod build;
 pub mod builtup;
 pub mod clash;
+pub mod clash_fix;
 pub mod clipboard;
 pub mod congestion;
 pub mod conn_build;
