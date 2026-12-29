@@ -80,7 +80,8 @@ fn snap(doc: &Doc) -> Value {
     let re = doc.ref_edit.as_ref().map(|r| {
         json!({ "ids": r.ids.iter().collect::<Vec<_>>(), "n": r.link.as_ref().map_or(0, |l| l.items.len()), "name": r.name, "ref": r.ref_id })
     });
-    let hidden: Vec<Value> = doc.model().map(|e| json!([e.id, doc.ref_hidden(e), doc.ref_faded(e), doc.visible(e), doc.editable(e)])).collect();
+    let hidden: Vec<Value> =
+        doc.model().map(|e| json!([e.id, doc.ref_hidden(e), doc.ref_faded(e), doc.visible(e), doc.editable(e)])).collect();
     json!({
         "model": model, "layers": layers, "blocks": blocks, "undo": doc.undo_stack.len(), "redo": doc.redo_stack.len(),
         "wall": doc.undo_stack.last().and_then(|s| s.wall.clone()), "dirty": doc.dirty(), "current": doc.layer_state().current,

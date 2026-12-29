@@ -35,7 +35,16 @@ fn ref_edit_hides_the_reference_and_fades_the_rest() {
     assert!(d.editable(&a) && d.visible(&a));
     let mut ids = IdSet::new();
     assert!(ids.add(ib) && !ids.add(ib));
-    d.ref_edit = Some(RefEdit { ref_id: ia, name: "B".into(), map: d.space, ids, m: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], mark: 0, attdefs0: vec![], link: None });
+    d.ref_edit = Some(RefEdit {
+        ref_id: ia,
+        name: "B".into(),
+        map: d.space,
+        ids,
+        m: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        mark: 0,
+        attdefs0: vec![],
+        link: None,
+    });
     assert!(d.ref_hidden(&a) && !d.visible(&a));
     assert!(!d.ref_hidden(&b) && d.visible(&b) && !d.ref_faded(&b) && d.editable(&b));
     // an object drawn while editing joins the working set

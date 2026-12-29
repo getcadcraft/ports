@@ -44,7 +44,13 @@ fn shape(d: &Value) -> Shape {
         let o = &e[1];
         edges.set(
             n(&e[0]),
-            Edge { a: n(&o["a"]), b: n(&o["b"]), soft: o["soft"].as_bool().unwrap_or(false), curve: o["curve"].as_str().map(str::to_string), hidden: false },
+            Edge {
+                a: n(&o["a"]),
+                b: n(&o["b"]),
+                soft: o["soft"].as_bool().unwrap_or(false),
+                curve: o["curve"].as_str().map(str::to_string),
+                hidden: false,
+            },
         );
     }
     let cut = d.get("exactCut").map(|c| ExactCut { v: n(&c["v"]), sig: c["sig"].as_str().unwrap().to_string() });

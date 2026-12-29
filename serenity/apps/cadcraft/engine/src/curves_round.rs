@@ -584,10 +584,7 @@ fn from_curves(verts: &IdMap<P3>, drawn: &IdMap<Face>, edges: &IdMap<Edge>) -> O
                 let va = sub(v3(verts, a2), v3(verts, a));
                 let vb = sub(v3(verts, b2), v3(verts, b));
                 let h = dot(va, axis);
-                if h.abs() <= tol
-                    || len(sub(va, [axis[0] * h, axis[1] * h, axis[2] * h])) > 2.0 * tol
-                    || len(sub(va, vb)) > 2.0 * tol
-                {
+                if h.abs() <= tol || len(sub(va, [axis[0] * h, axis[1] * h, axis[2] * h])) > 2.0 * tol || len(sub(va, vb)) > 2.0 * tol {
                     return None;
                 }
                 sides[usize::from(h > 0.0)].push(Side { fid, a, b, a2, b2, h: h.abs() });
@@ -634,7 +631,8 @@ fn from_curves(verts: &IdMap<P3>, drawn: &IdMap<Face>, edges: &IdMap<Edge>) -> O
             }
             let radial = sub(mid, c);
             let along = dot(radial, axis);
-            let s = if outward * dot(newell(q), sub(radial, [axis[0] * along, axis[1] * along, axis[2] * along])) > 0.0 { 1.0 } else { -1.0 };
+            let s =
+                if outward * dot(newell(q), sub(radial, [axis[0] * along, axis[1] * along, axis[2] * along])) > 0.0 { 1.0 } else { -1.0 };
             d_vol += s * d_c * h;
             d_area += (2.0 * PI * r - polygon_length(n, r)) * h;
             bands += 1.0;

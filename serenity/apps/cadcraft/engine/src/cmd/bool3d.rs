@@ -243,7 +243,14 @@ fn fine_volume(op: &str, a: &[Leaf], b: &[Leaf], o: P3, tv: Tv<'_>) -> Option<f6
         let r = combine(op, &ma, &mb);
         let g = r.get_mesh();
         let np = usize::try_from(g.num_prop).unwrap_or(3);
-        let vp = |i: u32, k: usize| f64::from(g.vert_properties.get(usize::try_from(i).unwrap_or(usize::MAX).saturating_mul(np).saturating_add(k)).copied().unwrap_or(f32::NAN));
+        let vp = |i: u32, k: usize| {
+            f64::from(
+                g.vert_properties
+                    .get(usize::try_from(i).unwrap_or(usize::MAX).saturating_mul(np).saturating_add(k))
+                    .copied()
+                    .unwrap_or(f32::NAN),
+            )
+        };
         let mut v = 0.0;
         for &[p, q, s] in g.tri_verts.as_chunks::<3>().0 {
             let (p, q, s) = ([vp(p, 0), vp(p, 1), vp(p, 2)], [vp(q, 0), vp(q, 1), vp(q, 2)], [vp(s, 0), vp(s, 1), vp(s, 2)]);
