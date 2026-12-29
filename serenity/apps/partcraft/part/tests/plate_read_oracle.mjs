@@ -7,6 +7,7 @@ const appDir = new URL((process.argv[2] || '.') .replace(/\/?$/, '/'), 'file://'
 const I18N = await import(new URL('i18n.js', appDir).href);
 I18N.init({ locale: 'en', strings: JSON.parse(readFileSync(new URL('lang/en.json', appDir), 'utf8')) });
 const R = await import(new URL('plate-read.js', appDir).href);
+const P = await import(new URL('part.js', appDir).href);
 
 const grid = (nx, ny, step) => Array.from({ length: nx * ny }, (_, k) => [(k % nx - (nx - 1) / 2) * step, (Math.floor(k / nx) - (ny - 1) / 2) * step]);
 const ring = (n, d, from = 30, to = 360) => Array.from({ length: n }, (_, i) => { const a = (from + i * to / n) * Math.PI / 180; return [d / 2 * Math.cos(a), d / 2 * Math.sin(a)]; });
@@ -36,7 +37,7 @@ const brief = () => plateMesh({
 const brief0 = brief();
 const slotted = plateMesh({ outline: roundedRect(120, 80, 10, 8), T: 6, holes: grid(4, 3, 25).map(([x, y]) => ({ x, y, d: 5, n: 16 })) });
 
-const cases = [];
+const cases = [], reads = new Map();
 const sum = (a) => Array.from(a).reduce((s, v) => s + v, 0);
 const clean = (r) => {
   if (!r.ok) return { ok: false, why: r.why, vars: r.vars };
@@ -47,6 +48,7 @@ const clean = (r) => {
 const add = (name, mesh, extra = {}) => {
   const read = R.readPlate(mesh, extra.surfs ? { surfs: extra.surfs, triSurf: [] } : {});
   const keep = mesh.indices.length / 3 <= 4000;
+  reads.set(name, read);
   cases.push({ name, op: 'read', positions: Array.from(mesh.positions), indices: Array.from(mesh.indices), surfs: extra.surfs || null, out: clean(read) });
   void keep;
 };
@@ -109,6 +111,21 @@ seg('two_points', [[0, 0], [1, 0]], 0.004);
     const h = holes.map((x) => ({ ...x }));
     const groups = R.groupHoles(h, 0.06, 0.051);
     cases.push({ name, op: 'groupHoles', holes, out: { holes: h, groups: groups.map((g) => ({ ...g, holes: g.holes.map((x) => h.indexOf(x)) })) } });
+  }
+}
+
+// buildPlate into a fresh part: the features, the freedom, the conflicts; plateFacts; plateText with a stand-in t
+for (const name of ['brief', 'rotated', 'disc_boltcircle', 'cbore_csink_blind', 'exact_surfs', 'row_and_partial_arc', 'noisy_brief']) {
+  const read = reads.get(name), part = P.newPart('Plate'); part.resolution = 256;
+  const made = R.buildPlate(P, part, read);
+  cases.push({ name, op: 'build', out: JSON.parse(JSON.stringify({ features: part.features, dof: made.dof, conflicts: made.conflicts, seq: part.seq })) });
+}
+const tt = (key, vars) => key + '|' + Object.entries(vars || {}).map(([k, v]) => k + '=' + v).join(';');
+for (const name of ['brief', 'rotated', 'disc_boltcircle', 'cbore_csink_blind', 'open_missing_face', 'cube', 'bump', 'thin']) {
+  const read = reads.get(name);
+  for (const [tag, made, check] of [['a', { dof: 0 }, { max: 0.01234567, mean: 0.0012, volumeDiff: 0.00123456 }], ['b', { dof: 4 }, null], ['c', null, { max: 0.5, mean: 0.25, volumeDiff: null }]]) {
+    cases.push({ name: name + '_' + tag, op: 'facts', dof: made ? made.dof : null, hasCheck: !!check, check, out: JSON.parse(JSON.stringify(R.plateFacts({ read, made, check }))) });
+    cases.push({ name: name + '_' + tag, op: 'text', dof: made ? made.dof : null, hasCheck: !!check, check, out: R.plateText({ read, made, check }, tt) });
   }
 }
 console.log(JSON.stringify({ cases }, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v)));
