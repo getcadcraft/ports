@@ -264,6 +264,7 @@ pub mod size_map;
 pub mod size_tree;
 pub mod smlib_blend;
 pub mod smlib_convert;
+pub mod smlib_convert_brep;
 pub mod smlib_index;
 pub mod smlib_offset;
 pub mod smlib_offset_round;
