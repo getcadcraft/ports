@@ -16,7 +16,7 @@ use crate::geom::*;
 
 pub use cc_cad::doc::{DIM_DEFAULTS, dim_defaults};
 /// Dimension kinds; their names for people are the catalog keys `dimkind.<kind>`.
-pub const DIM_KINDS: [&str; 6] = ["linear", "aligned", "angular", "radius", "diameter", "jogged"];
+pub const DIM_KINDS: [&str; 8] = ["linear", "aligned", "angular", "radius", "diameter", "ordinate", "arc", "jogged"];
 pub const DIM_POINT_KEYS: [&str; 4] = ["p1", "p2", "c", "loc"];
 
 fn dim_of(e: &Entity) -> Option<&Dim> {
@@ -51,8 +51,19 @@ pub fn dim_measure(e: &Entity) -> f64 {
         "diameter" => 2.0 * dist(c, p1),
         "jogged" => dist(c, p1),
         "angular" => angular_sweep(d).2,
+        // dimkinds.js `measureMore`: ordinate and arc length
+        "ordinate" | "arc" => crate::dimkinds::measure_more(&e.to_value(), &|v| angular_sweep(&dim_from_value(v))),
         _ => 0.0,
     }
+}
+
+/// The points of a dimension record as a [`Dim`] (what `angular_sweep` reads).
+fn dim_from_value(v: &Value) -> Dim {
+    let g = |k: &str| {
+        let q = v.get(k)?;
+        q.is_object().then(|| p(js::to_number(q.get("x").unwrap_or(&Value::Null)), js::to_number(q.get("y").unwrap_or(&Value::Null))))
+    };
+    Dim { c: g("c"), p1: g("p1"), p2: g("p2"), loc: g("loc"), ..Dim::default() }
 }
 
 /// The value as it is written on the drawing (dimstyle.js `dimValue(...).main`).
@@ -355,7 +366,33 @@ pub(crate) fn dim_raw_parts(e: &Entity) -> Vec<Entity> {
             let ta = readable(ua);
             text(&mut out, polar(at(text_end / 2.0, 0.0), ta + PI / 2.0, gap), ta, "center", "bottom", &s);
         }
-        _ => {}
+        _ => {
+            // dimkinds.js `buildMore`: ordinate and arc length (jogged is above)
+            if matches!(d.kind(), "ordinate" | "arc") {
+                let rec = e.to_value();
+                let sweep = |v: &Value| angular_sweep(&dim_from_value(v));
+                let rd = |a: f64| readable(a);
+                let h = crate::dimkinds::BuildHelpers {
+                    asz,
+                    exe,
+                    exo,
+                    gap,
+                    txt,
+                    tw,
+                    fxl: if st.b("fxlon") { Some(js::max(0.0, st.n("fxl")) * sc) } else { None },
+                    angular_sweep: &sweep,
+                    readable: &rd,
+                };
+                for pt_ in crate::dimkinds::build_more(&rec, &h) {
+                    match pt_ {
+                        crate::dimkinds::Part::Line { a, b, role } => line(&mut out, a, b, Some(role)),
+                        crate::dimkinds::Part::Arrow { at, ang, role } => arrow(&mut out, at, ang, role),
+                        crate::dimkinds::Part::Text { at, ang, ha, va } => text(&mut out, at, ang, ha, va, &s),
+                        crate::dimkinds::Part::Raw(v) => out.push(Entity::from_value(&v)),
+                    }
+                }
+            }
+        }
     }
     if let Some(tp) = moved
         && let Some(tx) = out.iter_mut().find(|q| matches!(q.geo, Geo::Text(_)))
@@ -374,8 +411,24 @@ pub(crate) fn dim_raw_parts(e: &Entity) -> Vec<Entity> {
 /// `role`: the raw parts, the per-dimension extras (DIMBREAK's gaps) and then the style (dimstyle.js `styleDimParts`).
 pub fn dim_geometry(e: &Entity) -> Vec<Entity> {
     let out = dim_raw_parts(e);
-    let out = crate::dimbreak::apply_breaks(e, out);
+    let out = apply_extras(e, out);
     style_dim_parts(e, out)
+}
+
+/// dimkinds.js `applyExtras` as dims.js calls it: the breaks, and when the dimension has a linear jog (`jogf`) or an
+/// inspection frame (`insp`) the jog and the frame too (the breaks are then cut by `apply_extras` itself).
+fn apply_extras(e: &Entity, out: Vec<Entity>) -> Vec<Entity> {
+    let jog = e.get("jogf").is_some_and(|v| v.as_f64().is_some_and(f64::is_finite));
+    if !jog && !js::truthy(e.get("insp")) {
+        return crate::dimbreak::apply_breaks(e, out);
+    }
+    let Some(d) = dim_of(e) else { return out };
+    let st = style(d);
+    let txt = st.n("txt") * st.or("scale", 1.0);
+    let rec = e.to_value();
+    let mut parts: Vec<Value> = out.iter().map(Entity::to_value).collect();
+    crate::dimkinds::apply_extras(&rec, &mut parts, txt);
+    parts.iter().map(Entity::from_value).collect()
 }
 
 /// The defining point that lies on the ray from the vertex at angle a (p1 or p2).
