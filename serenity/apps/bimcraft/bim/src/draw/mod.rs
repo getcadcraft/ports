@@ -4,10 +4,12 @@
 //! [`crate::wapi::Rand`], dates from the caller.
 
 pub mod arc_write;
+pub mod classify_propose;
 pub mod clip;
 pub mod clipjob;
 pub mod cut_priority;
 pub mod cutters_model;
+pub mod cutters_read;
 pub mod editor;
 pub mod elec_circuits;
 pub mod job;
@@ -32,6 +34,7 @@ pub mod plan;
 pub mod projecting_window;
 pub mod qty_rules;
 pub mod res;
+pub mod res_roofshape;
 pub mod rescounter;
 pub mod reselec;
 pub mod resfound;
