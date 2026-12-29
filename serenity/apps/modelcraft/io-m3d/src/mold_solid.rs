@@ -1014,3 +1014,360 @@ pub fn keep_solid(model: &mut Model, tris: &[Tri], name: &str, sharp_deg: f64) -
     }
     Some(id)
 }
+
+// ---------------------------------------------------------------- a stamp and its die (0.16 MW.1172): the pure half
+//
+// `stampAndDie` itself builds the two blocks with the app's manifold kernel; manifold-3d is not available under node here, so there is no oracle for it
+// and it is not ported (see the ledger). What stands alone is here: the sampling step, the grid a step gives, the faces a press cannot reach, the
+// height field, the ball rolled over it and the closed block under it.
+
+/// `STAMP_DEFAULTS`: the options of a stamp and its die (metres).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampDefaults {
+    pub dir: P3,
+    pub sheet: f64,
+    pub wall: f64,
+    pub base: f64,
+    pub step: f64,
+    pub key: &'static str,
+    pub key_r: f64,
+    pub key_h: f64,
+    pub gap: f64,
+    pub grip: &'static str,
+    pub layout: &'static str,
+    pub max_tris: f64,
+}
+pub const STAMP_DEFAULTS: StampDefaults = StampDefaults {
+    dir: [0.0, 0.0, 1.0],
+    sheet: 0.001,
+    wall: 0.01,
+    base: 0.005,
+    step: 0.0,
+    key: "cone",
+    key_r: 0.003,
+    key_h: 0.0045,
+    gap: 0.0003,
+    grip: "none",
+    layout: "open",
+    max_tris: 600000.0,
+};
+
+/// `stampStep(tris)`: the sampling step when none is typed: 0.4 mm, or the longest side of the solid / 300 if that is larger.
+pub fn stamp_step(tris: &[Tri]) -> f64 {
+    let b = bounds(tris);
+    js::max(0.0004, js::max(js::max(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]), b.hi[2] - b.lo[2]) / 300.0)
+}
+
+/// What a step gives: cells along x and y and the triangles of the two blocks (a face, four walls and a back each).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridCount {
+    pub nx: f64,
+    pub ny: f64,
+    pub triangles: f64,
+}
+/// `gridCount(w, d, step)`
+pub fn grid_count(w: f64, d: f64, step: f64) -> GridCount {
+    let nx = js::max(1.0, (w / step - 1e-9).ceil());
+    let ny = js::max(1.0, (d / step - 1e-9).ceil());
+    GridCount { nx, ny, triangles: 2.0 * (2.0 * nx * ny + 6.0 * (nx + ny)) }
+}
+
+/// `stampGrid`'s result: the grid, and `fit`: None when the count is within `maxTris`, else the smallest step (in steps of 0.01 mm) that is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StampGrid {
+    pub nx: f64,
+    pub ny: f64,
+    pub triangles: f64,
+    pub fit: Option<f64>,
+}
+/// `stampGrid(tris, dir, wall, step, maxTris)`: the grid a step gives, without building anything.
+pub fn stamp_grid(tris: &[Tri], dir: P3, wall: f64, step: f64, max_tris: f64) -> StampGrid {
+    let b0 = bounds(tris);
+    let f = pull_frame(dir, [0, 1, 2].map(|k| (b0.lo[k] + b0.hi[k]) / 2.0));
+    let q: Vec<Tri> = tris.iter().map(|t| t.map(|p| to_f(&f, p))).collect();
+    let b = bounds(&q);
+    let w = b.hi[0] - b.lo[0] + 2.0 * wall;
+    let d = b.hi[1] - b.lo[1] + 2.0 * wall;
+    let g = grid_count(w, d, step);
+    let mut fit = None;
+    if g.triangles > max_tris {
+        let mut s = ((4.0 * w * d / max_tris).sqrt() * 1e5).ceil() / 1e5;
+        let mut guard = 0u32;
+        while grid_count(w, d, s).triangles > max_tris && guard < 10_000_000 {
+            s = js::round((s + 1e-5) * 1e5) / 1e5;
+            guard += 1;
+        }
+        fit = Some(s);
+    }
+    StampGrid { nx: g.nx, ny: g.ny, triangles: g.triangles, fit }
+}
+
+/// `cellsOf(q, B, size)`: triangles in a frame sorted into square cells of the plane across the press, for heights and rays.
+struct Cells<'a> {
+    nx: usize,
+    ny: usize,
+    lo: P3,
+    size: f64,
+    cells: Vec<Vec<&'a Tri>>,
+}
+fn cell_index(v: f64, lo: f64, size: f64, n: usize) -> usize {
+    let k = js::min((n as f64) - 1.0, js::max(0.0, ((v - lo) / size).floor()));
+    if k.is_nan() { 0 } else { k as usize }
+}
+fn cells_of<'a>(q: &'a [Tri], b: &Bounds, size: f64) -> Cells<'a> {
+    let nx = js::max(1.0, ((b.hi[0] - b.lo[0]) / size).ceil());
+    let ny = js::max(1.0, ((b.hi[1] - b.lo[1]) / size).ceil());
+    let (nx, ny) = (if nx.is_nan() { 1 } else { nx as usize }, if ny.is_nan() { 1 } else { ny as usize });
+    let mut c = Cells { nx, ny, lo: b.lo, size, cells: vec![Vec::new(); nx.saturating_mul(ny)] };
+    for t in q {
+        let (i0, j0) = (
+            cell_index(js::min(js::min(t[0][0], t[1][0]), t[2][0]), b.lo[0], size, nx),
+            cell_index(js::min(js::min(t[0][1], t[1][1]), t[2][1]), b.lo[1], size, ny),
+        );
+        let (i1, j1) = (
+            cell_index(js::max(js::max(t[0][0], t[1][0]), t[2][0]), b.lo[0], size, nx),
+            cell_index(js::max(js::max(t[0][1], t[1][1]), t[2][1]), b.lo[1], size, ny),
+        );
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                c.cells[j * nx + i].push(t);
+            }
+        }
+    }
+    c
+}
+impl<'a> Cells<'a> {
+    fn at(&self, x: f64, y: f64) -> &[&'a Tri] {
+        let (i, j) = (cell_index(x, self.lo[0], self.size, self.nx), cell_index(y, self.lo[1], self.size, self.ny));
+        self.cells.get(j * self.nx + i).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// One piece of `stampUndercuts`: a triangle (model coordinates) and whether the press cannot reach it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampPiece {
+    pub tri: Tri,
+    pub red: bool,
+}
+/// `stampUndercuts`' result.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StampUndercuts {
+    pub area: f64,
+    pub total: f64,
+    pub share: f64,
+    pub pieces: Vec<StampPiece>,
+}
+
+/// `stampUndercuts(tris, dir)`: the faces a press from +dir cannot reach: those turned away from it, and those with more of the solid above them. The
+/// flat faces at the lowest level are the base: they stand on the die and are not counted.
+pub fn stamp_undercuts(tris: &[Tri], dir: P3) -> StampUndercuts {
+    let b0 = bounds(tris);
+    let f = pull_frame(dir, [0, 1, 2].map(|k| (b0.lo[k] + b0.hi[k]) / 2.0));
+    let q: Vec<Tri> = tris.iter().map(|t| t.map(|p| to_f(&f, p))).collect();
+    let b = bounds(&q);
+    let l0 = js::max(js::max(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]), b.hi[2] - b.lo[2]);
+    let long = if l0 != 0.0 && !l0.is_nan() { l0 } else { 1.0 };
+    let near = cells_of(&q, &b, long / 60.0);
+    let covered = |x: f64, y: f64, z: f64| -> bool {
+        near.at(x, y).iter().any(|t| {
+            let [a, b, c] = **t;
+            let det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+            if det.abs() < 1e-18 {
+                return false;
+            }
+            let l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / det;
+            let l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / det;
+            let l3 = 1.0 - l1 - l2;
+            l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9 && l1 * a[2] + l2 * b[2] + l3 * c[2] > z + long * 1e-6
+        })
+    };
+    // long triangles are halved until a side is at most 1/30 of the solid, so a partly shaded face is shown in part
+    let mut pieces: Vec<StampPiece> = Vec::new();
+    let max_edge = long / 30.0;
+    let mut budget = 8000i64 - q.len() as i64;
+    let (mut area, mut total) = (0.0, 0.0);
+    let mut stack: Vec<Tri> = q.iter().rev().copied().collect();
+    while let Some(t) = stack.pop() {
+        let l = [0usize, 1, 2].map(|i| {
+            let d = sub(t[(i + 1) % 3], t[i]);
+            js::hypot3(d[0], d[1], d[2])
+        });
+        let top = js::max(js::max(l[0], l[1]), l[2]);
+        let i = l.iter().position(|v| *v == top);
+        if let Some(i) = i
+            && l[i] > max_edge
+            && budget > 0
+        {
+            budget -= 1;
+            let (a, b, c) = (t[i], t[(i + 1) % 3], t[(i + 2) % 3]);
+            let m = mid(a, b);
+            stack.push([m, b, c]);
+            stack.push([a, m, c]);
+            continue;
+        }
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let a2 = js::hypot3(n[0], n[1], n[2]);
+        if a2 < 1e-24 {
+            continue;
+        }
+        let nw = n[2] / a2;
+        let base = nw < -0.999 && t.iter().all(|p| p[2] <= b.lo[2] + long * 1e-6);
+        let mut red = false;
+        if !base {
+            red = nw < -EPS_N;
+            if !red {
+                // stand just off the face, outside the solid, and look back at the press
+                let e = long * 2e-6;
+                red = covered(
+                    (t[0][0] + t[1][0] + t[2][0]) / 3.0 + n[0] / a2 * e,
+                    (t[0][1] + t[1][1] + t[2][1]) / 3.0 + n[1] / a2 * e,
+                    (t[0][2] + t[1][2] + t[2][2]) / 3.0 + n[2] / a2 * e,
+                );
+            }
+            total += a2 / 2.0;
+            if red {
+                area += a2 / 2.0;
+            }
+        }
+        pieces.push(StampPiece { tri: t.map(|p| from_f(&f, p)), red });
+    }
+    StampUndercuts { area, total, share: if total > 0.0 { area / total } else { 0.0 }, pieces }
+}
+
+/// `heightField(q, nx, ny, x0, y0, dx, dy, rim)`: heights at the grid nodes: the highest point of the solid above each node, `rim` where it is missed.
+pub fn height_field(q: &[Tri], nx: usize, ny: usize, x0: f64, y0: f64, dx: f64, dy: f64, rim: f64) -> Vec<f64> {
+    let w = nx + 1;
+    let mut h = vec![f64::NEG_INFINITY; w * (ny + 1)];
+    let eps = 1e-9;
+    for [a, b, c] in q {
+        let det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if det.abs() < 1e-18 {
+            continue; // standing on edge: its top edge belongs to a neighbor
+        }
+        let lo_i = js::max(0.0, ((js::min(js::min(a[0], b[0]), c[0]) - x0) / dx - 1e-6).ceil());
+        let hi_i = js::min(nx as f64, ((js::max(js::max(a[0], b[0]), c[0]) - x0) / dx + 1e-6).floor());
+        let lo_j = js::max(0.0, ((js::min(js::min(a[1], b[1]), c[1]) - y0) / dy - 1e-6).ceil());
+        let hi_j = js::min(ny as f64, ((js::max(js::max(a[1], b[1]), c[1]) - y0) / dy + 1e-6).floor());
+        if lo_i.is_nan() || hi_i.is_nan() || lo_j.is_nan() || hi_j.is_nan() {
+            continue;
+        }
+        let (i0, i1, j0, j1) =
+            (lo_i as usize, if hi_i < 0.0 { 0 } else { hi_i as usize }, lo_j as usize, if hi_j < 0.0 { 0 } else { hi_j as usize });
+        if hi_i < lo_i || hi_j < lo_j {
+            continue;
+        }
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                let (x, y) = (x0 + i as f64 * dx, y0 + j as f64 * dy);
+                let l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / det;
+                let l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / det;
+                let l3 = 1.0 - l1 - l2;
+                if l1 < -eps || l2 < -eps || l3 < -eps {
+                    continue;
+                }
+                let z = l1 * a[2] + l2 * b[2] + l3 * c[2];
+                if z > h[j * w + i] {
+                    h[j * w + i] = z;
+                }
+            }
+        }
+    }
+    for v in h.iter_mut() {
+        if *v == f64::NEG_INFINITY || *v < rim {
+            *v = rim;
+        }
+    }
+    h
+}
+
+/// `rollBall(h, nx, ny, dx, dy, g)`: the field moved off by `g` square to itself (a ball of radius g rolled over it): at each node the highest
+/// h + √(g² − r²).
+pub fn roll_ball(h: &[f64], nx: usize, ny: usize, dx: f64, dy: f64, g: f64) -> Vec<f64> {
+    if !(g > 0.0) {
+        return h.to_vec();
+    }
+    let w = nx + 1;
+    let ri = (g / dx + 1e-9).floor();
+    let rj = (g / dy + 1e-9).floor();
+    let (ri, rj) = (if ri.is_finite() && ri >= 0.0 { ri as i64 } else { 0 }, if rj.is_finite() && rj >= 0.0 { rj as i64 } else { 0 });
+    let mut off: Vec<(i64, i64, f64)> = Vec::new();
+    for j in -rj..=rj {
+        for i in -ri..=ri {
+            let r2 = (i as f64 * dx).powi(2) + (j as f64 * dy).powi(2);
+            if r2 <= g * g * (1.0 + 1e-9) {
+                off.push((i, j, js::max(0.0, g * g - r2).sqrt()));
+            }
+        }
+    }
+    js::sort_by(&mut off, |a, b| b.2 - a.2);
+    let mut top = f64::NEG_INFINITY;
+    for v in h {
+        if *v > top {
+            top = *v;
+        }
+    }
+    let mut s = vec![0.0; h.len()];
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let mut best = f64::NEG_INFINITY;
+            for &(di, dj, lift) in &off {
+                if top + lift <= best {
+                    break; // nothing further out can be higher
+                }
+                let (a, b) = (i as i64 + di, j as i64 + dj);
+                if a < 0 || b < 0 || a > nx as i64 || b > ny as i64 {
+                    continue;
+                }
+                let v = h[b as usize * w + a as usize] + lift;
+                if v > best {
+                    best = v;
+                }
+            }
+            s[j * w + i] = best;
+        }
+    }
+    s
+}
+
+/// `fieldBlock(f, nx, ny, x0, y0, dx, dy, back, diag, over)`: a closed block between a height field and a flat back below it: two triangles a cell
+/// (split along `diag`), four walls and a fan for the back. `over`: the block lies above the field instead (the back at the top), in the same cells.
+pub fn field_block(f: &[f64], nx: usize, ny: usize, x0: f64, y0: f64, dx: f64, dy: f64, back: f64, diag: &[bool], over: bool) -> Vec<Tri> {
+    let w = nx + 1;
+    let mut out: Vec<Tri> = Vec::new();
+    let p = |i: usize, j: usize| -> P3 { [x0 + i as f64 * dx, y0 + j as f64 * dy, f[j * w + i]] };
+    let bk = |i: usize, j: usize| -> P3 { [x0 + i as f64 * dx, y0 + j as f64 * dy, back] };
+    let mut add = |a: P3, b: P3, c: P3| out.push(if over { [a, c, b] } else { [a, b, c] });
+    for j in 0..ny {
+        for i in 0..nx {
+            let (a, b, c, d) = (p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1));
+            if diag.get(j * nx + i).copied().unwrap_or(false) {
+                add(a, b, c);
+                add(a, c, d);
+            } else {
+                add(a, b, d);
+                add(b, c, d);
+            }
+        }
+    }
+    let mid = [x0 + nx as f64 * dx / 2.0, y0 + ny as f64 * dy / 2.0, back];
+    let mut rim: Vec<(usize, usize)> = Vec::new(); // the outline, counter-clockwise seen from +z
+    for i in 0..nx {
+        rim.push((i, 0));
+    }
+    for j in 0..ny {
+        rim.push((nx, j));
+    }
+    for i in (1..=nx).rev() {
+        rim.push((i, ny));
+    }
+    for j in (1..=ny).rev() {
+        rim.push((0, j));
+    }
+    for k in 0..rim.len() {
+        let (pi, qi) = (rim[k], rim[(k + 1) % rim.len()]);
+        add(bk(pi.0, pi.1), bk(qi.0, qi.1), p(qi.0, qi.1));
+        add(bk(pi.0, pi.1), p(qi.0, qi.1), p(pi.0, pi.1));
+        add(mid, bk(qi.0, qi.1), bk(pi.0, pi.1));
+    }
+    out
+}

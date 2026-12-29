@@ -227,7 +227,12 @@ pub fn clean_tray(j: &Value) -> Option<Tray> {
         Some(Value::Array(_)) => [0.0, 0.0, 0.0],
         _ => [0.0, 0.0, 0.0],
     };
-    Some(Tray { settings: clean_settings(o.get("settings").unwrap_or(&Value::Null)), items, source: clean_string(o.get("source"), 120), sig })
+    Some(Tray {
+        settings: clean_settings(o.get("settings").unwrap_or(&Value::Null)),
+        items,
+        source: clean_string(o.get("source"), 120),
+        sig,
+    })
 }
 
 /// `transform(item)(p)`: a point of the tool's own outline → where it lies on the tray top.
@@ -285,7 +290,9 @@ pub fn nearest_share(pts: &[[f64; 2]], at: [f64; 2]) -> f64 {
 
 fn hull(pts: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let mut p: Vec<[f64; 2]> = pts.to_vec();
-    p.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal).then(a[1].partial_cmp(&b[1]).unwrap_or(std::cmp::Ordering::Equal)));
+    p.sort_by(|a, b| {
+        a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal).then(a[1].partial_cmp(&b[1]).unwrap_or(std::cmp::Ordering::Equal))
+    });
     let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     let half = |list: &[[f64; 2]]| -> Vec<[f64; 2]> {
         let mut h: Vec<[f64; 2]> = Vec::new();
@@ -339,7 +346,13 @@ pub fn smallest_box(pts: &[[f64; 2]]) -> BoxOf {
             let (am, bm) = ((a0 + a1) / 2.0, (b0 + b1) / 2.0);
             let c = [am * ux - bm * uy, am * uy + bm * ux];
             let along = a1 - a0 >= b1 - b0;
-            best = Some(BoxOf { area, c, u: if along { [ux, uy] } else { [-uy, ux] }, long: max(a1 - a0, b1 - b0), short: min(a1 - a0, b1 - b0) });
+            best = Some(BoxOf {
+                area,
+                c,
+                u: if along { [ux, uy] } else { [-uy, ux] },
+                long: max(a1 - a0, b1 - b0),
+                short: min(a1 - a0, b1 - b0),
+            });
         }
     }
     best.unwrap_or(BoxOf { area: 0.0, c: [0.0, 0.0], u: [1.0, 0.0], long: 0.0, short: 0.0 })
@@ -428,7 +441,9 @@ pub fn holes_of(s: &Settings) -> Option<HolesOf> {
         return None;
     }
     let mut o = Map::new();
-    for (k, v) in [("clearance", s.clearance), ("magnetD", s.magnet_d), ("magnetH", s.magnet_h), ("screwD", s.screw_d), ("screwH", s.screw_h)] {
+    for (k, v) in
+        [("clearance", s.clearance), ("magnetD", s.magnet_d), ("magnetH", s.magnet_h), ("screwD", s.screw_d), ("screwH", s.screw_h)]
+    {
         o.insert(k.to_string(), json!(v));
     }
     let fit = clean_fit(&Value::Object(o));

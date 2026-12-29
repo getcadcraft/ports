@@ -5,8 +5,8 @@
 //! `holesOf` on eleven outlines (a line and a point among them) and every cleaned setting). The manifold-based half is not in Rust.
 
 use cc_m3d::tool_tray::{
-    HOLES, Item, MAX_HEIGHT, MAX_POINTS, MAX_TOOLS, Settings, auto_recess, body_of, clean_item, clean_settings, clean_tray, depth_of, holes_of, nearest_share, point_at, recess_points,
-    smallest_box, transform,
+    HOLES, Item, MAX_HEIGHT, MAX_POINTS, MAX_TOOLS, Settings, auto_recess, body_of, clean_item, clean_settings, clean_tray, depth_of,
+    holes_of, nearest_share, point_at, recess_points, smallest_box, transform,
 };
 use serde_json::{Value, json};
 
@@ -94,7 +94,10 @@ fn records_are_cleaned_as_the_js_cleans_them() {
     assert_eq!(MAX_TOOLS as i64, o["limits"]["TRAY"]["maxTools"].as_i64().unwrap_or(-1));
     assert_eq!(MAX_POINTS as i64, o["limits"]["TRAY"]["maxPoints"].as_i64().unwrap_or(-1));
     assert!(eq(MAX_HEIGHT, num(&o["limits"]["TRAY"]["maxHeight"])));
-    assert_eq!(HOLES.to_vec(), o["limits"]["HOLES"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("")).collect::<Vec<_>>()).unwrap_or_default());
+    assert_eq!(
+        HOLES.to_vec(),
+        o["limits"]["HOLES"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("")).collect::<Vec<_>>()).unwrap_or_default()
+    );
     let settings = o["settings"].as_array().cloned().unwrap_or_default();
     assert_eq!(settings.len(), 44);
     for (i, c) in settings.iter().enumerate() {
@@ -201,7 +204,13 @@ fn outlines_recesses_and_bodies_are_as_the_js_has_them() {
                 for (a, k) in [(h.magnets, "magnets"), (h.screws, "screws"), (h.deep, "deep")] {
                     assert!(eq(a, num(&w[k])), "holes {i}: {k} {a} {}", w[k]);
                 }
-                for (a, k) in [(h.fit.clearance, "clearance"), (h.fit.magnet_d, "magnetD"), (h.fit.magnet_h, "magnetH"), (h.fit.screw_d, "screwD"), (h.fit.screw_h, "screwH")] {
+                for (a, k) in [
+                    (h.fit.clearance, "clearance"),
+                    (h.fit.magnet_d, "magnetD"),
+                    (h.fit.magnet_h, "magnetH"),
+                    (h.fit.screw_d, "screwD"),
+                    (h.fit.screw_h, "screwH"),
+                ] {
                     assert!(eq(a, num(&w["fit"][k])), "holes {i}: fit {k} {a} {}", w["fit"][k]);
                 }
                 holed += 1;
@@ -209,7 +218,8 @@ fn outlines_recesses_and_bodies_are_as_the_js_has_them() {
             (None, w) => assert!(w.is_null(), "holes {i}"),
             _ => panic!("holes {i}"),
         }
-        let items: Vec<Item> = o["items"].as_array().cloned().unwrap_or_default().iter().take(3).filter_map(|c| clean_item(&c["in"])).collect();
+        let items: Vec<Item> =
+            o["items"].as_array().cloned().unwrap_or_default().iter().take(3).filter_map(|c| clean_item(&c["in"])).collect();
         for (it, w) in items.iter().zip(c["d"].as_array().cloned().unwrap_or_default()) {
             assert!(eq(depth_of(&s, it), num(&w)), "depth {i}");
         }
