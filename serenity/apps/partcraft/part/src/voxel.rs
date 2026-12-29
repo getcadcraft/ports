@@ -424,8 +424,8 @@ pub fn surface_map(g: &Grid, mesh: &TriMesh) -> VSurf {
     let mut index: HashMap<usize, usize> = HashMap::new();
     let mut nodes: Vec<usize> = Vec::new();
     for &n in &quads {
-        if !index.contains_key(&n) {
-            index.insert(n, nodes.len());
+        if let std::collections::hash_map::Entry::Vacant(e) = index.entry(n) {
+            e.insert(nodes.len());
             nodes.push(n);
         }
     }
