@@ -31,6 +31,39 @@ pub fn hypot(a: f64, b: f64) -> f64 {
     sum.sqrt() * max
 }
 
+/// V8's `Math.hypot(...xs)`: the Kahan-compensated sum of squares, scaled by the largest argument (any arity).
+pub fn hypot_n(xs: &[f64]) -> f64 {
+    let mut max = 0.0f64;
+    let mut nan = false;
+    for &x in xs {
+        let v = x.abs();
+        if v.is_nan() {
+            nan = true;
+        } else if v > max {
+            max = v;
+        }
+    }
+    if max == f64::INFINITY {
+        return f64::INFINITY;
+    }
+    if nan {
+        return f64::NAN;
+    }
+    if max == 0.0 {
+        return 0.0;
+    }
+    let mut sum = 0.0f64;
+    let mut comp = 0.0f64;
+    for &x in xs {
+        let n = x.abs() / max;
+        let summand = n * n - comp;
+        let pre = sum + summand;
+        comp = (pre - sum) - summand;
+        sum = pre;
+    }
+    sum.sqrt() * max
+}
+
 /// `Math.round`: the nearest integer, ties toward +∞ (−0 kept for −0.5 ≤ x < 0).
 pub fn round(x: f64) -> f64 {
     if !x.is_finite() {

@@ -9,6 +9,13 @@
 use crate::{js, jv};
 use serde_json::{Map, Value};
 
+// One copy of the rest of frame-panel.js, frame-loads-panel.js `cleanLoads` and frame-dynamics-panel.js `cleanDyn`, in cc-cad (L1), where
+// DetailCraft uses it too: the settings cleaners `Cleaners::loads` / `Cleaners::dynamics` ask for, the end and foot rules, the drag steps.
+pub use cc_cad::frame_panel::{
+    LOCK_TOL, SEISMIC_SYSTEM_IDS, SNAP_IMPERIAL, SNAP_METRIC, clean_dyn, clean_loads, end_kind, end_shared, foot_kind, foot_of,
+    foot_shared, foot_spring, normal_locks, set_ends, set_feet, set_feet_spring, snap_along, snap_step,
+};
+
 /// `MODES`: how the results are drawn on the model.
 pub const MODES: [&str; 8] = ["deflected", "My", "Mz", "N", "Vz", "Vy", "T", "off"];
 /// `DIRS`: the load directions the panel offers.
