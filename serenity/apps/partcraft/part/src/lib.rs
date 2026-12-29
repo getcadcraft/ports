@@ -198,6 +198,7 @@ pub mod gdt;
 pub mod gear;
 pub mod boxlid;
 pub mod boxlid_parts;
+pub mod frame_panel;
 pub mod gear_hypoid;
 pub mod gear_math;
 pub mod hardware;
