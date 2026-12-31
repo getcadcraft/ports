@@ -9,9 +9,9 @@ use std::collections::{HashMap, HashSet};
 use cc_io_ifc::model::{Id, id_key};
 use serde_json::{Value as J, json};
 
-use crate::api::R;
+use crate::api::{JsErr, R};
 use crate::draw::m;
-use crate::draw::writer::W;
+use crate::draw::writer::{W, row};
 use crate::wapi::P;
 
 pub const ELEMENT_SHEET_PSET: &str = "CadCraft_ElementSheets";
@@ -359,4 +359,33 @@ pub fn only_set(w: &mut W<'_>, chosen: &[String]) -> R<(Vec<String>, Vec<Id>)> {
         }
     }
     Ok((guids, found))
+}
+
+/// `writeRecord(w, id, rec)`: one element sheet's record, as the property set keeps it.
+pub fn write_record(w: &mut W<'_>, id: &str, rec: &SheetRec) -> R<()> {
+    let pj = w.ids("IFCPROJECT").first().copied().ok_or_else(|| JsErr("TypeError: no project".into()))?;
+    let mut m = serde_json::Map::new();
+    m.insert("only".into(), json!(rec.only));
+    m.insert("title".into(), json!(rec.title));
+    // a whole number is written without a fraction, as JSON.stringify does
+    let num = |x: f64| if x.fract() == 0.0 && x.abs() < 1e15 { json!(x as i64) } else { json!(x) };
+    m.insert("down".into(), num(rec.down));
+    m.insert("round".into(), num(rec.round));
+    if !rec.parts {
+        m.insert("parts".into(), J::Bool(false));
+    }
+    if !rec.axon {
+        m.insert("axon".into(), J::Bool(false));
+    }
+    w.upsert_pset(pj, ELEMENT_SHEET_PSET, &[row(id, "IFCTEXT", P::s(&crate::jsv::stringify(&J::Object(m))))])?;
+    Ok(())
+}
+
+/// `setAxonAngles(id, changes)`: the angled view's angles typed in its properties (the body of the one undo step) → `{ id, ids }`.
+pub fn set_axon_angles(w: &mut W<'_>, id: &str, changes: &J) -> R<J> {
+    let rec = read_element_sheets(w)?.into_iter().find(|r| r.id == id).ok_or_else(|| JsErr("model.err.es.gone".into()))?;
+    let (down, round) = (angle(changes.get("down"), rec.down, 0.0, 90.0), angle(changes.get("round"), rec.round, -360.0, 360.0));
+    write_record(w, id, &SheetRec { down, round, ..rec })?;
+    let pj = w.ids("IFCPROJECT").first().copied();
+    Ok(json!({ "id": pj, "ids": [] }))
 }

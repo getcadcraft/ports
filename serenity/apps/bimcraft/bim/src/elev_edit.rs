@@ -148,6 +148,9 @@ pub fn frame_of(key: &str, levels: &[J], sections: &[J], callouts: &[J]) -> Opti
         },
         look: sval(get(sl, "look")),
         depth: num(get(sl, "depth")),
+        kind: String::new(),
+        points: None,
+        hidden: false,
     };
     let (o, dir, _) = section_dir(&sec);
     let lv = levels.iter().find(|l| key_eq(get(l, "id"), get(sl, "storey")));
