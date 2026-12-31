@@ -148,3 +148,4 @@ pub mod walls_tools;
 pub mod wipeout;
 pub mod wrap_outline;
 pub mod xclip;
+pub mod xrec;
