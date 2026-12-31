@@ -235,6 +235,7 @@ pub mod form_circ;
 pub mod form_edit;
 pub mod form_report;
 pub mod form_sym;
+pub mod frame_drives;
 pub mod frame_panel;
 pub mod gdt;
 pub mod gear;

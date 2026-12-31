@@ -479,5 +479,14 @@
   "sheet.roll.err.pick": "A contour roll needs a sketch of the profile, or a sheet edge to start from.",
   "sheet.roll.err.radius": "The roll radius must be above 0.",
   "sheet.roll.err.sketch_plane": "The sketch of a joined roll has to be on the end face at the picked edge (square to the sheet, along the edge).",
-  "sheet.roll.flat_stretch": "{name}: the flat is unrolled at one radius; the formed sheet is up to {stretch} % longer and {shrink} % shorter than it."
+  "sheet.roll.flat_stretch": "{name}: the flat is unrolled at one radius; the formed sheet is up to {stretch} % longer and {shrink} % shorter than it.",
+  "weld.drive.size.bore": "bore {v}",
+  "weld.drive.size.long": "{v} long",
+  "weld.drive.size.module": "module {v}",
+  "weld.drive.size.outside": "{v} outside",
+  "weld.drive.size.pitch": "pitch {v}",
+  "weld.drive.size.seat": "bearing seat {v}",
+  "weld.drive.size.starts": "{v} starts",
+  "weld.drive.size.teeth": "{v} teeth",
+  "weld.drive.size.wide": "{v} wide"
 }

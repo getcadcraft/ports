@@ -452,5 +452,14 @@
   "sheet.roll.err.pick": "Un enrollado de contorno necesita un croquis del perfil, o un borde de lámina desde el que empezar.",
   "sheet.roll.err.radius": "El radio de enrollado debe ser mayor que 0.",
   "sheet.roll.err.sketch_plane": "El croquis de un enrollado unido tiene que estar en la cara final de la arista designada (perpendicular a la lámina, a lo largo de la arista).",
-  "sheet.roll.flat_stretch": "{name}: el plano se desenrolla con un solo radio; la lámina formada queda hasta {stretch} % más larga y {shrink} % más corta."
+  "sheet.roll.flat_stretch": "{name}: el plano se desenrolla con un solo radio; la lámina formada queda hasta {stretch} % más larga y {shrink} % más corta.",
+  "weld.drive.size.bore": "agujero {v}",
+  "weld.drive.size.long": "{v} de largo",
+  "weld.drive.size.module": "módulo {v}",
+  "weld.drive.size.outside": "{v} de diámetro exterior",
+  "weld.drive.size.pitch": "paso {v}",
+  "weld.drive.size.seat": "asiento de rodamiento {v}",
+  "weld.drive.size.starts": "{v} entradas",
+  "weld.drive.size.teeth": "{v} dientes",
+  "weld.drive.size.wide": "{v} de ancho"
 }
