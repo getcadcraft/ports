@@ -107,6 +107,7 @@ pub mod massing_options;
 pub mod massing_shape;
 pub mod massopt_agent;
 pub mod geo_agent;
+pub mod geo_state;
 pub mod solar_agent;
 pub mod measure_tools;
 pub mod mining;

@@ -1,5 +1,5 @@
 //! geo-agent.js (0.17.0) `geoTools(app)`: the definitions and a scripted session on a Project that holds every kind of geo item (m and ft) —
-//! each read tool run with its refusals (code, text, hints). The tools whose engines are not in this crate (`geo_save`, `collector_read`,
+//! each tool run with its refusals (code, text, hints), `geo_save` with the geo state after it. The tools whose engines are not in this crate (`collector_read`,
 //! `rail_line`) are checked only to refuse plainly.
 //! Oracle: `APP=<0.17.0 app folder> node --import ../oracle_js_w4_v4/loader.mjs ga_oracle.mjs > ../data/geo_agent_oracle.json` from
 //! `tests/oracle_js_w5_v3` (the definitions are `src/geo_agent_tools.json`, the same script's `defs`; the items are its `geo`).
@@ -45,7 +45,8 @@ fn a_session_matches_the_javascript() {
         }
         p.set_points(pts, "ground");
         let steps = o["sessions"][units].as_array().cloned().unwrap_or_default();
-        assert!(steps.len() > 50);
+        assert!(steps.len() > 70);
+        let mut changed = 0;
         for (i, st) in steps.iter().enumerate() {
             let name = st["name"].as_str().unwrap_or("");
             let m = format!("{units} step {i} {name} {}", st["args"]);
@@ -59,6 +60,15 @@ fn a_session_matches_the_javascript() {
                 }
                 (g, w) => panic!("{m}: {g:?} vs ok={w:?}"),
             }
+            if name == "geo_save" {
+                if st["ok"].as_bool() == Some(true) {
+                    changed += 1;
+                }
+                let coll = st["args"]["collection"].as_str().unwrap_or("");
+                assert_same(&st["geo"], p.state.get("geo").and_then(|g| g.get(coll)).unwrap_or(&Value::Null), &format!("{m}: geo.{coll}"));
+                assert_eq!(changed, st["changed"].as_i64().unwrap_or(-1), "{m}: edits");
+                assert_eq!(p.state["seq"].as_f64(), st["seq"].as_f64(), "{m}: seq");
+            }
         }
     }
 }
@@ -66,7 +76,7 @@ fn a_session_matches_the_javascript() {
 #[test]
 fn the_tools_that_need_missing_engines_refuse_plainly() {
     let mut p = Project::new();
-    for name in ["geo_save", "collector_read", "rail_line"] {
+    for name in ["collector_read", "rail_line"] {
         let e = run(name, &mut p, &json!({})).err();
         assert!(e.is_some_and(|e| e.message.contains("not ported")), "{name}");
     }

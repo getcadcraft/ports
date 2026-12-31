@@ -1,9 +1,9 @@
 //! geo-agent.js (0.17.0, 0.8 EG.9/10/11/27/28 CV.1): the CivilCraft tools for geotechnical, road, survey adjustment, mining, telecom and rail
 //! work. [`geo_tool_defs`] holds the seventeen definitions as `geoTools(app)` makes them (generated from the JavaScript, text unchanged) and
-//! [`run`] the runs of the tools that stand on code in this crate: `geo_list`, `soil_profile`, `slope_stability`, `settlement_run`,
+//! [`run`] the runs of the tools that stand on code in this crate: `geo_list`, `geo_save`, `soil_profile`, `slope_stability`, `settlement_run`,
 //! `junction_run`, `stripe_run`, `adjust_run`, `pit_run`, `link_run`, `coverage_run`, `turnout_run`, `clearance_run`, `traverse_run` and
-//! `geo_drawing`. Not here: `geo_save` (geo-state.js `cleanGeo`), `collector_read` (collector.js lives in `cc-io-civil`) and `rail_line`
-//! (the project's `railChecks` / `railClearance`); [`run`] refuses those three with a plain error naming what is missing.
+//! `geo_drawing`. Not here: `collector_read` (collector.js lives in `cc-io-civil`) and `rail_line`
+//! (the project's `railChecks` / `railClearance`); [`run`] refuses those two with a plain error naming what is missing.
 //! A value the JS leaves `undefined` (it is dropped from the JSON the assistant gets) is `null` here, as in the oracle's own encoding.
 
 use serde_json::{Map, Value, json};
@@ -154,7 +154,71 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             }
             Ok(Value::Object(o))
         }
-        "geo_save" => Err(missing("geo_save (geo-state.js cleanGeo)")),
+        "geo_save" => {
+            let coll = to_js_string(a.get("collection").unwrap_or(&Value::Null));
+            let mut item = match a.get("item") {
+                Some(Value::Object(o)) => o.clone(),
+                _ => Map::new(),
+            };
+            match a.get("id") {
+                Some(v) if !v.is_null() => item.insert("id".into(), v.clone()),
+                _ => item.remove("id"),
+            };
+            let mut raw = Map::new();
+            raw.insert(coll.clone(), json!([Value::Object(item)]));
+            let probe = crate::geo_state::clean_geo(Some(&Value::Object(raw)), u, &|v, pre| match v {
+                Some(x) if truthy(Some(x)) => to_js_string(x),
+                _ => format!("{pre}0"),
+            });
+            let rec = probe.as_ref().and_then(|g| g.get(coll.as_str())).and_then(|l| l.as_array()).and_then(|l| l.first()).cloned();
+            let Some(rec) = rec else {
+                return Err(err(
+                    "invalid_argument",
+                    &format!("That is not a valid {coll} item."),
+                    &["Check the fields against geo_list or the tool description."],
+                ));
+            };
+            let given = a.get("id").filter(|v| truthy(Some(v))).cloned();
+            let new_id = std::cell::RefCell::new(a.get("id").cloned().unwrap_or(Value::Null));
+            p.change("Assistant: save a geo item", &mut |st: &mut Value| {
+                if !truthy(st.get("geo")) {
+                    st["geo"] = json!({});
+                }
+                if !truthy(st["geo"].get(coll.as_str())) {
+                    st["geo"][coll.as_str()] = json!([]);
+                }
+                let list: Vec<Value> = arr(st["geo"].get(coll.as_str())).to_vec();
+                let exists = given.as_ref().is_some_and(|g| list.iter().any(|x| x.get("id") == Some(g)));
+                if exists {
+                    let g = given.clone().unwrap_or(Value::Null);
+                    let mapped: Vec<Value> = list
+                        .iter()
+                        .map(|x| {
+                            if x.get("id") == Some(&g) {
+                                let mut r = rec.clone();
+                                r["id"] = g.clone();
+                                r
+                            } else {
+                                x.clone()
+                            }
+                        })
+                        .collect();
+                    st["geo"][coll.as_str()] = Value::Array(mapped);
+                } else {
+                    let seq = st.get("seq").map_or(f64::NAN, crate::js::to_number);
+                    st["seq"] = jnum(seq + 1.0);
+                    let id = format!("g{}", crate::js::num_to_string(seq));
+                    *new_id.borrow_mut() = json!(id);
+                    let mut r = rec.clone();
+                    r["id"] = json!(id);
+                    if let Some(l) = st["geo"][coll.as_str()].as_array_mut() {
+                        l.push(r);
+                    }
+                }
+            });
+            let id = new_id.borrow().clone();
+            Ok(json!({ "collection": coll, "id": id }))
+        }
         "collector_read" => Err(missing("collector_read (it is in cc-io-civil)")),
         "rail_line" => Err(missing("rail_line (the project's railChecks and railClearance)")),
         "soil_profile" => {

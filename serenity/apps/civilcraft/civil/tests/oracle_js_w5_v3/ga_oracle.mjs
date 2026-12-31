@@ -55,7 +55,7 @@ for (const units of ['m', 'ft']) {
     const t = tools.find((x) => x.name === name);
     let r;
     try { r = { ok: true, r: enc(t.run(args)) }; } catch (e) { r = { ok: false, error: String(e.message), code: e.code ?? null, next: e.next ?? null, retry: e.retry ?? null, type: e.name }; }
-    steps.push({ name, args, ...r });
+    steps.push({ name, args, ...r, ...(name === 'geo_save' ? { geo: enc(p.state.geo?.[args.collection] ?? null), changed, seq: p.state.seq } : {}) });
   };
   run('geo_list', {}); run('geo_list', { collection: 'pits' }); run('geo_list', { collection: 'nets' }); run('geo_list', { collection: 'zz' });
   run('soil_profile', { section: 'sec1' }); run('soil_profile', { section: 'sec1', step: 20 * K }); run('soil_profile', { section: 'sec2' }); run('soil_profile', { section: 'nope' });
@@ -72,6 +72,32 @@ for (const units of ['m', 'ft']) {
   run('clearance_run', { clearance: 'cl1' }); run('clearance_run', { clearance: 'nope' });
   run('traverse_run', { traverse: 'tv1' }); run('traverse_run', { traverse: 'tv2' }); run('traverse_run', { traverse: 'tv3' }); run('traverse_run', { traverse: 'nope' });
   run('geo_drawing', {});
+  run('geo_save', { collection: 'borings', item: { name: 'New', x: 5, y: 5, z: 100, depth: 8, layers: [lay('Fill', 0, 3), lay('Clay', 3, 8)] } });
+  run('geo_save', { collection: 'borings', id: 'b2', item: { name: 'B2 again', x: 61, y: 21, z: 101, layers: [lay('Fill', 0, 4)] } });
+  run('geo_save', { collection: 'borings', id: 'bnew', item: { x: 'x', y: 1 } });
+  run('geo_save', { collection: 'sections', item: { name: 'B-B', line: [{ x: 0, y: 0 }, { x: 50, y: 'a' }] } });
+  run('geo_save', { collection: 'sections', item: { name: 'B-B', line: [{ x: 0, y: 0 }, { x: 50, y: 5 }, { x: '60', y: 9 }], width: '12' } });
+  run('geo_save', { collection: 'slopes', item: { name: 'S'.repeat(100), section: 'sec1', method: 'ordinary', ru: 3, materials: { A: { gamma: 100, c: -4, phi: 'x', cu: '5' } } } });
+  run('geo_save', { collection: 'junctions', item: { centre: { x: 1, y: 2 }, legs: [{ bearing: 0 }, { bearing: 'q' }] } });
+  run('geo_save', { collection: 'junctions', item: { centre: { x: 1, y: 2 }, legs: [{ bearing: 0, radius: 4 }, { bearing: 800, halfWidth: 0 }], crossings: 'ladder', curb: '3centre', show: 'no' } });
+  run('geo_save', { collection: 'stripes', item: { alignment: 'a1', plan: { centre: 'dashed', edge: false, breaks: [{ from: 1, to: 2 }, { from: 'a' }] }, signs: [{ kind: 'stop', station: 5, side: 'L' }, { kind: 'bogus', station: 6 }] } });
+  run('geo_save', { collection: 'links', item: { a: { x: 0, y: 0 }, b: { x: 100, y: 0, h: 9999 }, towerLegs: '3', terrain: 'nope' } });
+  run('geo_save', { collection: 'links', item: { a: { x: 0, y: 0 } } });
+  run('geo_save', { collection: 'covers', item: { tx: { x: 10, y: 10 }, range: 1, step: 99999 } });
+  run('geo_save', { collection: 'pits', item: { size: [1, 'z'], origin: [1, 2], samples: [{ x: 1, y: 2, z: 3, grade: 4 }, { x: 1 }], nx: 500, rampOn: 'yes' } });
+  run('geo_save', { collection: 'nets', item: { points: { A: { x: 1, y: 2, fixed: 1, sx: '0.5' }, B: { x: 'a', y: 2 } }, obs: [{ type: 'dist', from: 'A', to: 'B', value: '5', sd: 0.1, extra: 1, set: 3 }, { type: 'zz' }, { type: 'az', from: true }] } });
+  run('geo_save', { collection: 'nets', item: { name: 'no points' } });
+  run('geo_save', { collection: 'turnouts', item: { n: 99, side: 'R', switchAngle: 0, alignment: 'a1', station: 12.5 } });
+  run('geo_save', { collection: 'clearances', item: { outline: [{ o: 0, z: 0 }, { o: 1, z: 1 }] } });
+  run('geo_save', { collection: 'clearances', item: { outline: [{ o: 0, z: 0 }, { o: 1, z: 1 }, { o: 99, z: 99 }], curve: 'L', cant: 999 } });
+  run('geo_save', { collection: 'traverses', item: { start: { x: 0, y: 0 }, legs: [{ dist: 5, az: 800 }], end: { x: 'a', y: 1 } } });
+  run('geo_save', { collection: 'traverses', item: { start: { x: 0, y: 0 }, legs: [] } });
+  run('geo_save', { collection: 'settles', item: { boring: 'b1', load: { q: -1, at: 'corner', method: '2:1' }, water: '' } });
+  run('geo_save', { collection: 'plans', item: { show: 'no' } });
+  run('geo_save', { collection: 'zz', item: { a: 1 } });
+  run('geo_save', { collection: 'borings', item: 5 });
+  run('geo_save', { collection: 'pits', id: 'pt1', item: { name: 'Replaced', samples: [] } });
+  run('geo_list', {});
   out.sessions[units] = steps;
 }
 console.log(JSON.stringify(out));
