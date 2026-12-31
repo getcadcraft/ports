@@ -69,7 +69,7 @@ fn resolve_use_lines_in(
 }
 
 /// Resolve a corridor's WL.25 targets and its template uses' point targets to their lines (project.js designItems).
-fn resolve_corridor_target_lines(
+pub(crate) fn resolve_corridor_target_lines(
     asm: &mut Assembly,
     feature_lines: &HashMap<String, Vec<Value>>,
     align_lines: &HashMap<String, Vec<Value>>,
@@ -1177,92 +1177,10 @@ impl Project {
         let ls_items: Vec<crate::landscape_grade::LsGradeItem> =
             if ls_val.is_null() { Vec::new() } else { crate::landscape_grade_items::grade_items(Some(&ls_val), &units, Some(&roads_fn)) };
         let mut specs: Vec<Spec> = Vec::new();
-        let als: Vec<Value> = arr(self.state.get("alignments")).to_vec();
-        // 0.13 WB.10: the point-control sources — every alignment with its design profile, and the built offset alignments
-        let mut ctl_alignments: Vec<(String, String, crate::alignment::Alignment, Option<crate::profile::Profile>)> = Vec::new();
-        for a in &als {
-            let id = crate::js::string_of(a.get("id"));
-            let name = crate::js::string_of(a.get("name"));
-            let al = self.alignment(a);
-            let prof = self.design_profile(a);
-            ctl_alignments.push((id, name, al.as_ref().clone(), Some(prof.as_ref().clone())));
-        }
-        let raw_offsets: Vec<Value> = arr(self.state.get("offsetAlignments")).to_vec();
-        let mut ctl_offsets: Vec<(String, String, String, crate::offset_alignment::OffsetAlignment)> = Vec::new();
-        for rec in &raw_offsets {
-            let Some(c) = crate::offset_alignment::clean_offset_alignment(Some(rec)) else { continue };
-            let parent = c.get("parent").and_then(Value::as_str).unwrap_or("").to_string();
-            let Some((_, _, al, prof)) = ctl_alignments.iter().find(|(id, _, _, _)| *id == parent) else { continue };
-            let oa = crate::offset_alignment::build_offset_alignment(&c, Some(al), prof.as_ref());
-            let id = c.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_default();
-            let name = c.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-            ctl_offsets.push((id, name, parent, oa));
-        }
-        // 0.13.2 #2598: the target lines — every feature line (flattened), alignment and offset alignment
-        let feature_lines: HashMap<String, Vec<Value>> = {
-            let fvs = arr(self.state.get("features")).to_vec();
-            let fs = self.features();
-            let mut m: HashMap<String, Vec<Value>> = HashMap::new();
-            for (fv, f) in fvs.iter().zip(fs.iter()) {
-                if let Some(id) = fv.get("id").and_then(Value::as_str) {
-                    let pts: Vec<Value> = crate::featureline::flatten_feature(f)
-                        .into_iter()
-                        .map(|q| json!({ "x": crate::js::jnum(q.x), "y": crate::js::jnum(q.y), "z": crate::js::jnum(q.z) }))
-                        .collect();
-                    m.insert(id.to_string(), pts);
-                }
-            }
-            m
-        };
-        let align_lines: HashMap<String, Vec<Value>> = ctl_alignments
-            .iter()
-            .filter_map(|(id, _, al, pr)| crate::target_lines::alignment_line(al, pr.as_ref(), &units).map(|l| (id.clone(), l)))
-            .collect();
-        let offset_lines: HashMap<String, Vec<Value>> =
-            ctl_offsets.iter().filter_map(|(id, _, _, oa)| crate::target_lines::offset_line(oa, &units).map(|l| (id.clone(), l))).collect();
-        for a in &als {
-            // 0.9 SU.1110: every corridor on, alignment order — the alignment's own (id = its id) then its others (cr<n>)
-            let aid = crate::js::string_of(a.get("id"));
-            let aname = crate::js::string_of(a.get("name"));
-            let mut entries: Vec<(String, Value)> = Vec::new();
-            if a.get("corridor").is_some_and(|c| crate::js::truthy(Some(c.get("on").unwrap_or(&Value::Null)))) {
-                entries.push((aid.clone(), a.get("corridor").cloned().unwrap_or(Value::Null)));
-            }
-            for c in arr(a.get("corridors")) {
-                if !crate::js::truthy(c.get("on")) {
-                    continue;
-                }
-                let Some(cid) = c.get("id").and_then(Value::as_str) else { continue };
-                entries.push((cid.to_string(), c.clone()));
-            }
-            if entries.is_empty() {
-                continue;
-            }
-            let al = self.alignment(a);
-            let prof = self.design_profile(a);
-            for (cid, cobj) in entries {
-                // the project's corridor templates (0.9 SU.1110): the corridor object names them by id
-                let mut cj = cobj.clone();
-                if !arr(self.state.get("templates")).is_empty()
-                    && let Some(o) = cj.as_object_mut()
-                {
-                    o.insert("templates".into(), Value::Array(arr(self.state.get("templates")).to_vec()));
-                }
-                let mut asm = corridor::read_assembly(&cj, &units);
-                resolve_corridor_target_lines(&mut asm, &feature_lines, &align_lines, &offset_lines);
-                asm.ctl_env = Some(std::sync::Arc::new(corridor::CtlEnv {
-                    alignment_id: cid.clone(),
-                    alignments: ctl_alignments.clone(),
-                    offsets: ctl_offsets.clone(),
-                }));
-                let name = if cid == aid {
-                    tr!("project.corridor", name = aname.as_str())
-                } else {
-                    let n = crate::js::string_of(cobj.get("name"));
-                    if n.is_empty() { tr!("project.corridor", name = aname.as_str()) } else { n }
-                };
-                specs.push(Spec { id: json!(cid), kind: "corridor", name, item: SpecItem::Corridor(al.clone(), prof.clone(), asm) });
-            }
+        let ctl = self.ctl_parts(&units);
+        let (ctl_alignments, ctl_offsets) = (ctl.alignments.clone(), ctl.offsets.clone());
+        for cs in self.corridor_specs(&units, &ctl) {
+            specs.push(Spec { id: json!(cs.id), kind: "corridor", name: cs.name, item: SpecItem::Corridor(cs.al, cs.prof, cs.asm) });
         }
         let ft_list: Vec<Value> = self.ft_applied();
         for ft in &ft_list {
