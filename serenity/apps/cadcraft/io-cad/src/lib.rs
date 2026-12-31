@@ -84,6 +84,7 @@ pub mod small;
 pub mod solid_imprint;
 pub mod svgin;
 pub mod svgread;
+pub mod swsketch_load;
 pub mod swsketch_read;
 pub mod text;
 pub mod thumbnail;
