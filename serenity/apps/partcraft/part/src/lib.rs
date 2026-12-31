@@ -240,6 +240,7 @@ pub mod handle_math;
 pub mod hardware;
 pub mod hardware_mesh_rows;
 pub mod helix;
+pub mod geom_join;
 pub mod hole_inspect;
 pub mod hw_lib;
 pub mod i18n;
