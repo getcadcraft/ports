@@ -51,6 +51,7 @@ pub mod qselect;
 pub mod script;
 pub mod selsets;
 pub mod solid3d;
+pub mod stdlib_cmd;
 pub mod svgin;
 pub mod tcircle;
 pub mod trim;
@@ -64,6 +65,7 @@ pub mod winset;
 pub mod wipeout;
 pub mod xdata;
 pub mod xref;
+pub mod xref_nested;
 
 use crate::engine::Ctx;
 use crate::prompt::CmdFuture;
@@ -120,6 +122,8 @@ pub struct Memo {
     pub qr: Option<qr::Spec>,
     /// TCIRCLE's last offset factor (`engine.lastTcircleOffset`)
     pub tcircle_offset: Option<f64>,
+    /// STEELMEMBER's last section (`installStandard`'s `last`; None = W12x26)
+    pub steel_last: Option<String>,
     /// BOXJOINT's last recipe (`engine.boxKept`)
     pub boxjoint: Option<boxjoint::Kept>,
     /// HOLENOTE's Find equal switch, shared by THREADNOTE, CBORENOTE and CSINKNOTE (holenote-cmd.js `findEqual`)
@@ -421,6 +425,9 @@ pub static COMMANDS: &[CmdDef] = &[
     CmdDef { no_repeat: true, ..def("-BOXJOINT", &[], |c| Box::pin(boxjoint::boxjoint(c))) },
     // CadCraft 0.16.0: LEADER (leader-cmd.js)
     def("LEADER", &["LEAD"], |c| Box::pin(leader::leader(c))),
+    // CadCraft 0.17.0: the Standard tab's commands (stdlib.js installStandard)
+    def("STEELMEMBER", &["SMEMBER"], |c| Box::pin(stdlib_cmd::steelmember(c))),
+    def("PARTSLIST", &["PLIST"], |c| Box::pin(stdlib_cmd::partslist(c))),
     // CadCraft 0.17.0: TWEEN (tween-cmd.js)
     def("TWEEN", &["TW"], |c| Box::pin(tween::tween(c))),
     quiet(def("MLEADERSTYLE", &["MLS"], |c| Box::pin(leader::mleaderstyle(c)))),

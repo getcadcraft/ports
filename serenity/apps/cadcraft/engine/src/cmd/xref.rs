@@ -115,6 +115,8 @@ pub struct XBlock {
     pub base: Value,
     pub entities: Vec<Entity>,
     pub attdefs: Option<Vec<Value>>,
+    /// `b.xref` of the file's block: a nested link's record (`path`, `ifc`, `link`), kept by [`attach_xref_with`]
+    pub xref: Option<Value>,
 }
 
 impl XSource {
@@ -136,6 +138,7 @@ impl XSource {
                             base: b.get("base").cloned().unwrap_or(Value::Null),
                             entities: ents(b.get("entities").and_then(Value::as_array)),
                             attdefs: b.get("attdefs").and_then(Value::as_array).cloned(),
+                            xref: b.get("xref").cloned(),
                         })
                         .collect()
                 })
@@ -155,6 +158,11 @@ pub struct Attached {
     pub blocks: usize,
 }
 
+/// `meta[k]` when it is a non-empty string.
+fn meta_str(meta: &Value, k: &str) -> Option<String> {
+    meta.get(k).filter(|v| js::truthy(Some(v))).map(js::to_js_string)
+}
+
 fn name_of(v: Option<&Value>) -> Option<String> {
     v.filter(|n| js::truthy(Some(n))).map(|n| n.as_str().map_or_else(|| js::to_js_string(n), str::to_string))
 }
@@ -162,16 +170,42 @@ fn name_of(v: Option<&Value>) -> Option<String> {
 /// `attachXref(doc, src, fileName, { name })`: bring the other drawing in as the link `name` (None: a free name from the
 /// file). Inside a change.
 pub fn attach_xref(doc: &mut Doc, src: XSource, file_name: &str, name: Option<&str>, lang: &Lang) -> Result<Attached, DocError> {
+    attach_xref_with(doc, src, file_name, name, lang, &AttachOpts::default())
+}
+
+/// What 0.17.0's `attachXref` takes besides the name: `overlay` (None: a reload keeps the link's kind) and `found` (where the file was found).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AttachOpts {
+    pub overlay: Option<bool>,
+    pub found: String,
+}
+
+/// `attachXref(doc, from, fileName, { name, overlay, found })` (0.17.0): [`attach_xref`] with the link's kind and where it was found, the
+/// nested links' records (`path`, `ifc`, `link`) and the IFC choices the other drawing carries (`meta.ifcLink`). Inside a change.
+pub fn attach_xref_with(
+    doc: &mut Doc,
+    src: XSource,
+    file_name: &str,
+    name: Option<&str>,
+    lang: &Lang,
+    opts: &AttachOpts,
+) -> Result<Attached, DocError> {
+    let overlay = opts.overlay.unwrap_or_else(|| {
+        name.is_some_and(|n| {
+            doc.blocks.get(n).and_then(|b| b.xref.as_ref()).and_then(|x| x.get("overlay")).is_some_and(|o| js::truthy(Some(o)))
+        })
+    });
     let mut retained: Vec<Layer> = Vec::new();
     let root = match name {
         Some(n) => {
-            let pre = format!("{n}|");
-            retained = doc.layer_state().list.into_iter().filter(|l| l.name.starts_with(&pre)).collect();
+            let pre = format!("{}|", n.to_uppercase());
+            retained = doc.layer_state().list.into_iter().filter(|l| l.name.to_uppercase().starts_with(&pre)).collect();
             detach_xref(doc, n, true, true)?;
             n.to_string()
         }
         None => {
-            let base = block_name_from_file(file_name);
+            let linked = meta_str(&src.meta, "linkName");
+            let base = linked.unwrap_or_else(|| block_name_from_file(file_name));
             let mut root = base.clone();
             let mut k: u32 = 2;
             while k < 100_000 && (doc.blocks.contains_key(&root) || doc.layers.keys().any(|l| l.starts_with(&format!("{root}|")))) {
@@ -250,7 +284,7 @@ pub fn attach_xref(doc: &mut Doc, src: XSource, file_name: &str, name: Option<&s
         if let Some(tr) = fin(l.get("tr")) {
             own.insert("tr".into(), num(tr));
         }
-        if let Some(kept) = retained.iter().find(|x| x.name == full)
+        if let Some(kept) = retained.iter().find(|x| x.name.to_uppercase() == full.to_uppercase())
             && let Value::Object(k) = kept.to_value()
         {
             for (key, v) in k {
@@ -266,6 +300,7 @@ pub fn attach_xref(doc: &mut Doc, src: XSource, file_name: &str, name: Option<&s
     let XSource { meta, layers: _, blocks: src_blocks, entities: src_entities } = src;
     for b in src_blocks {
         let mut blk = Block::from_value(&json!({ "name": format!("{p}{}", b.name), "base": b.base }));
+        let was_empty = b.entities.is_empty();
         let mut ents = b.entities;
         ents.iter_mut().for_each(&map_e);
         blk.entities = ents.into();
@@ -278,7 +313,22 @@ pub fn attach_xref(doc: &mut Doc, src: XSource, file_name: &str, name: Option<&s
                 })
                 .collect()
         });
-        blk.xref = Some(json!({ "of": root }));
+        let mut xr = Obj::new();
+        xr.insert("of".into(), Value::String(root.clone()));
+        if let Some(bx) = b.xref.as_ref().filter(|x| x.is_object() && x.get("of").is_none()) {
+            let path = bx.get("path").filter(|p| js::truthy(Some(p))).cloned().unwrap_or_else(|| Value::String(b.name.clone()));
+            xr.insert("path".into(), path);
+            if let Some(ifc) = bx.get("ifc").filter(|i| js::truthy(Some(i))) {
+                xr.insert("ifc".into(), ifc.clone());
+            }
+            let link = bx
+                .get("link")
+                .filter(|l| js::truthy(Some(l)))
+                .cloned()
+                .unwrap_or_else(|| json!({ "state": if was_empty { "missing" } else { "loaded" } }));
+            xr.insert("link".into(), link);
+        }
+        blk.xref = Some(Value::Object(xr));
         doc.define_block_owned(blk)?;
         blocks = blocks.saturating_add(1);
     }
@@ -287,7 +337,19 @@ pub fn attach_xref(doc: &mut Doc, src: XSource, file_name: &str, name: Option<&s
     let mut ents = src_entities;
     ents.iter_mut().for_each(&map_e);
     rb.entities = ents.into();
-    rb.xref = Some(json!({ "path": file_name, "loaded": true }));
+    let mut rx = Obj::new();
+    rx.insert("path".into(), json!(file_name));
+    rx.insert("loaded".into(), json!(true));
+    if overlay {
+        rx.insert("overlay".into(), json!(true));
+    }
+    if !opts.found.is_empty() {
+        rx.insert("found".into(), json!(opts.found));
+    }
+    if let Some(ifc) = meta.get("ifcLink").filter(|i| js::truthy(Some(i))) {
+        rx.insert("ifc".into(), ifc.clone());
+    }
+    rb.xref = Some(Value::Object(rx));
     doc.define_block_owned(rb)?;
     let su = meta.get("units");
     let du = doc.meta.get("units").cloned();

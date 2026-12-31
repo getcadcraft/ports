@@ -987,6 +987,8 @@ fn def_reply(d: &Option<Def>) -> Reply {
 pub struct Engine {
     pub(crate) sh: Rc<Shared>,
     pub(crate) runner: Runner,
+    /// react-watch.js `doc.on(…)`: the drawing's events since [`Engine::react_outside`] last looked
+    watch_sub: cc_cad::Subscription,
 }
 
 impl std::fmt::Debug for Engine {
@@ -1020,6 +1022,9 @@ impl Engine {
         cc_cad::doc::install_op_hook(cc_io_cad::xref_session::follow);
         // groups.js `Doc.editHooks.add(groupCopyHook)`: a full copy of a group becomes a new unnamed group
         cc_cad::groups::install();
+        // clip-cad.js: a click on a mask's member selects the whole set (expandHooks), and a full copy of a mask is a new mask (Doc.editHooks)
+        cc_cad_geom::clip_cad::install_hooks();
+        cc_cad_geom::mline_copy::install_hooks();
         cc_cad::i18n::set_catalog(lang.cat());
         cc_gcons::finish_load(&mut doc);
         let sh = Rc::new(Shared {
@@ -1031,7 +1036,8 @@ impl Engine {
         });
         // model3d.js fromFile: the file's 3D model is read with the drawing
         crate::cmd::solid3d::preload(&sh);
-        Engine { sh, runner: Runner::default() }
+        let watch_sub = sh.doc.borrow_mut().subscribe();
+        Engine { sh, runner: Runner::default(), watch_sub }
     }
     pub fn doc(&self) -> Ref<'_, Doc> {
         self.sh.doc.borrow()
@@ -1153,6 +1159,8 @@ impl Engine {
             self.runner.poll_now();
             self.after_poll();
         }
+        // react-watch.js listens to doc.on: a change made with no command running reaches the reactors
+        self.react_outside();
         self.sh.st.borrow().wants_poll
     }
 
@@ -1167,6 +1175,50 @@ impl Engine {
             }
             _ => false,
         }
+    }
+
+    /// react-watch.js `outside()`: a change made with no command running (a grip drag, the properties panel) is told to the reactors now, as
+    /// a command of their own would: the callbacks' changes and the change itself become one undo step. The JavaScript hangs this on `doc.on`;
+    /// here the engine listens to the drawing ([`Doc::subscribe`]) and acts on what it heard since the last call, so it costs nothing when
+    /// the drawing did not change. [`Engine::pump`] calls it; whoever drives the engine and does not pump calls it when no command is
+    /// running. A drawing that was opened ('load') has been seen. → whether callbacks were started.
+    pub fn react_outside(&mut self) -> bool {
+        let events = self.sh.doc.borrow_mut().poll(&self.watch_sub);
+        if events.is_empty() {
+            return false;
+        }
+        let sess = self.sh.st.borrow().lisp.clone();
+        if let Some(i) = events.iter().rposition(|e| *e == cc_cad::DocEvent::Load) {
+            if let Some(s) = &sess {
+                s.watch_load();
+            }
+            // 'load' alone: a drawing moved in, nothing to tell
+            if events.get(i.saturating_add(1)..).is_none_or(<[_]>::is_empty) {
+                return false;
+            }
+        }
+        if self.busy() {
+            return false;
+        }
+        let Some(s) = sess else { return false };
+        let Some((events, steps)) = s.events_outside(false) else { return false };
+        let mark = self.sh.doc.borrow_mut().hold().saturating_sub(steps);
+        {
+            let mut st = self.sh.st.borrow_mut();
+            st.running = Some("_REACTOR");
+            st.cmd_mark = mark;
+            st.keep_selection = true;
+            st.reacting = true;
+        }
+        let fut: crate::prompt::CmdFuture = Box::pin(async move {
+            s.react(events).await;
+            Ok(())
+        });
+        self.runner.start(fut);
+        if !self.runner.running() {
+            self.after_poll();
+        }
+        true
     }
 
     fn run_def(&mut self, c: cmd::CmdDef) {
@@ -1186,6 +1238,10 @@ impl Engine {
             st.running = Some(c.name);
             st.keep_selection = c.keep_selection;
             st.cmd_mark = mark;
+        }
+        let sess = self.sh.st.borrow().lisp.clone();
+        if let Some(s) = sess {
+            s.watch_begin();
         }
         self.sh.host.borrow_mut().on_command(Some(c.name));
         let echo = self.sh.tv("cmd.echo", &[("name", c.name.to_string())]);

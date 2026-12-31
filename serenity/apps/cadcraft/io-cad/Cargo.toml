@@ -18,6 +18,8 @@ workspace = true
 [dependencies]
 cc-lang.workspace = true
 cc-io-dwg.workspace = true
+# an IFC building model as a linked drawing (ifc-link.js ifcPlan: the reader and its geometry; L3 < L4)
+cc-io-ifc.workspace = true
 cc-cad.workspace = true
 cc-cad-geom.workspace = true
 # constraints in saved files (gcons.js forFile)

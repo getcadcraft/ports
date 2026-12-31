@@ -556,7 +556,19 @@ impl CadHost {
             }
             Poll::Ready(r) => {
                 drop(fut);
-                self.nested.borrow_mut().take();
+                let name = self.nested.borrow_mut().take().map(|n| n.name);
+                // react-watch.js `nested`: the reactors of the running command hear of it with its own events
+                if let (Some(name), Some(sh)) = (name, self.shared()) {
+                    let ended = match &r {
+                        Ok(()) => crate::lisp::react_watch::Ended::Ended,
+                        Err(CmdError::Cancelled) => crate::lisp::react_watch::Ended::Cancelled,
+                        Err(CmdError::Msg(_)) => crate::lisp::react_watch::Ended::Failed,
+                    };
+                    let sess = sh.st.borrow().lisp.clone();
+                    if let Some(s) = sess {
+                        s.watch.borrow_mut().nested(name, ended);
+                    }
+                }
                 self.ended(r);
             }
         }
@@ -690,6 +702,11 @@ impl CadHost {
     async fn command_impl(&self, args: Vec<Pv>, strict: bool) -> HR<()> {
         self.before_input();
         let Some(c) = self.ctx() else { return Err(HostErr::Missing) };
+        // MW.789: a reactor's callback changes objects with entmod, entmake or entdel, not with a command
+        let sess = c.sh.st.borrow().lisp.clone();
+        if sess.is_some_and(|s| s.watch.borrow().delivering) {
+            return Err(HostErr::Msg(self.t("lisp.react.nocommand", &[])));
+        }
         if args.is_empty() {
             if self.has_nested() {
                 self.escape_nested(&c);

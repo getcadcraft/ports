@@ -347,6 +347,7 @@ pub fn step_ops(doc: &Doc, lids: &mut Lids, prefix: &str, g: &str, steps: &[Vec<
         let t = match t {
             StyleTable::DimStyles => "dimStyles",
             StyleTable::TextStyles => "textStyles",
+            StyleTable::Linetypes => "linetypes",
         };
         mid.push(json!({"o": "sty", "t": t, "name": name, "v": v.unwrap_or(J::Null)}));
     }
