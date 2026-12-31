@@ -91,6 +91,8 @@ pub struct Out {
     pub apart: Vec<crate::kernel_links::Apart>,
     /// `out.solids` (0.12): an import's solids (`regen.bodies`).
     pub solids: Option<Value>,
+    /// `out.far` (0.14 MW.189): the hole points (sketch point ids) whose far side was cut.
+    pub far: Option<Vec<String>>,
 }
 
 /// The rebuild's working state (`ctx`).
@@ -1485,6 +1487,13 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     if kind == "csink" && !(n(f, "csinkD") > n(f, "d")) {
         return Err(tk("model.kernel.csink_wider"));
     }
+    // 0.14 MW.189: where each point's far side is cut
+    let far: Option<Vec<(String, crate::corner_far::Exit)>> = if crate::corner_far::far_applies(f) {
+        let ps: Vec<(String, f64, f64)> = pts.iter().map(|p| (js::str_of(p.get("id")), jv::n(p, "x"), jv::n(p, "y"))).collect();
+        Some(kernel_edge::far_plan(f, ctx, &frame, sign, &ps, hd, depth)?)
+    } else {
+        None
+    };
     for p in &pts {
         let (px, py) = (jv::n(p, "x"), jv::n(p, "y"));
         let z0 = if sign < 0.0 { -depth } else { 0.0 };
@@ -1508,6 +1517,30 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
             let e = ctx.t(e);
             let m = ctx.t(e.translate([0.0, 0.0, cz]));
             parts.push(m);
+        }
+        let pid = js::str_of(p.get("id"));
+        if let Some((_, at)) = far.as_ref().and_then(|fp| fp.iter().find(|(k, _)| *k == pid)) {
+            // cut square to the axis from the exit deepest in the part, out past the outermost one
+            let big_r = n(f, "farD") / 2.0;
+            let end = at.hi + js::max(0.01, 0.01 * big_r);
+            let mut bore = |w0: f64, w1: f64, ctx: &mut Ctx, parts: &mut Vec<H>| {
+                let e = cs_extrude(&disk(big_r, px, py), w1 - w0, 0, 0.0, [1.0, 1.0]);
+                let e = ctx.t(e);
+                let m = ctx.t(e.translate([0.0, 0.0, if sign < 0.0 { -w1 } else { w0 }]));
+                parts.push(m);
+            };
+            if jv::is_str(f.get("far"), "cbore") {
+                bore(at.reference - n(f, "farDepth"), end, ctx, &mut parts);
+            } else {
+                let r = hd / 2.0;
+                let hc = crate::corner_far::sink_depth(n(f, "farD"), hd, n(f, "farAngle"));
+                let cone = cs_extrude(&disk(r, 0.0, 0.0), hc, 0, 0.0, [big_r / r, big_r / r]);
+                let cone = ctx.t(cone);
+                let c2 = if sign < 0.0 { ctx.t(cone.scale([1.0, 1.0, -1.0])) } else { cone };
+                let m = ctx.t(c2.translate([px, py, sign * (at.reference - hc)]));
+                parts.push(m);
+                bore(at.reference, end, ctx, &mut parts);
+            }
         }
     }
     let thread_depth = n(f, "threadDepth");
@@ -1584,6 +1617,7 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
             hd / 2.0,
             if kind == "cbore" { n(f, "cboreD") / 2.0 } else { 0.0 },
             if kind == "csink" { n(f, "csinkD") / 2.0 } else { 0.0 },
+            if far.as_ref().is_some_and(|fp| fp.iter().any(|(k, _)| *k == pid)) { n(f, "farD") / 2.0 } else { 0.0 },
         ]);
         let own = |s: Value| surf_within(s, p0, din, rmax);
         surfs.push(own(surf_cylinder(&nm("wall"), p0, din, hd / 2.0)));
@@ -1605,6 +1639,23 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
                 (big_r - r) / hc,
             )));
         }
+        if let Some((_, at)) = far.as_ref().and_then(|fp| fp.iter().find(|(k, _)| *k == pid)) {
+            // 0.14 MW.189: the far side's faces
+            surfs.push(own(surf_cylinder(&nm("fcbore"), p0, din, n(f, "farD") / 2.0)));
+            if jv::is_str(f.get("far"), "cbore") {
+                surfs.push(own(surf_plane(&nm("fcfloor"), din, v::add(p0, v::mul(din, at.reference - n(f, "farDepth"))))));
+            } else {
+                let big_r = n(f, "farD") / 2.0;
+                let r = hd / 2.0;
+                let hc = crate::corner_far::sink_depth(n(f, "farD"), hd, n(f, "farAngle"));
+                surfs.push(own(surf_cone(
+                    &nm("fcsink"),
+                    v::add(p0, v::mul(din, at.reference - big_r * hc / (big_r - r))),
+                    din,
+                    (big_r - r) / hc,
+                )));
+            }
+        }
         if thread.is_some() && modelled {
             if let Some(g) = threads::thread_dims("iso", &size) {
                 surfs.push(surf_thread(&nm("thread"), p0, din, g.d1 / 2.0 + clearance, g.d / 2.0 + clearance, 0.0, th_len));
@@ -1617,6 +1668,7 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     Ok(Out {
         tools: Some(vec![Tool { m: tool, op: "cut".into(), surfs: Some(Value::Array(surfs)) }]),
         count: Some(pts.len()),
+        far: far.map(|fp| fp.into_iter().map(|(k, _)| k).collect()),
         ..Out::default()
     })
 }
@@ -2053,6 +2105,9 @@ fn build_feature(
     if let Some(c) = out.count.filter(|&c| c > 0) {
         jv::set(r, "count", jv::unum(c));
     }
+    if let Some(fr) = out.far.take() {
+        jv::set(r, "far", Value::Array(fr.into_iter().map(Value::String).collect()));
+    }
     if let Some(c) = out.corners {
         jv::set(r, "corners", c);
     }
@@ -2088,6 +2143,14 @@ fn build_feature(
         placed.push(Tool { m, op: tl.op, surfs: tl.surfs });
     }
     ctx.tools.set(fid, placed.clone());
+    // a cut that removes nothing is said on its step (asked before the cut is made; one intersection per tool, to the first that meets the part)
+    if !jv::truthy(r.get("warning")) && !placed.is_empty() && placed.iter().all(|tl| tl.op == "cut") && ctx.has_body() {
+        let meets = |a: &H, b: &H| a.intersect(b).volume() > 1e-9;
+        let hit = placed.iter().any(|tl| ctx.body.as_ref().is_some_and(|b| meets(b, &tl.m)));
+        if !hit {
+            jv::set(r, "warning", tk("model.kernel.cut_missed").into());
+        }
+    }
     let mut body = ctx.body.clone();
     for tl in &placed {
         if tl.op == "new" {

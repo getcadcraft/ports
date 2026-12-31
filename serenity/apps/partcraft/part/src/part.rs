@@ -881,6 +881,28 @@ pub fn depends_on(f: &Value) -> Vec<String> {
 /// still counts it).
 pub fn build_deps(f: &Value) -> Vec<String> {
     let ty = jv::s(f, "type");
+    // MW.1810: a linked part whose point or plane is lost stays where it was
+    if f.get("partLink").and_then(|p| p.get("place")).and_then(|p| p.get("onto")).is_some_and(|o| jv::truthy(Some(o))) {
+        let mut g = f.clone();
+        if let Some(m) = g.as_object_mut() {
+            m.shift_remove("partLink");
+        }
+        return build_deps(&g);
+    }
+    // MW.1689 / MW.1690: a Form fill whose edge or face is gone, and a bead along a path whose sketch is gone, stay and say so
+    if (ty == "weld" && jv::truthy(f.get("along"))) || ty == "formfill" {
+        let mut g = f.clone();
+        if let Some(m) = g.as_object_mut() {
+            if ty == "weld" {
+                m.insert("along".into(), Value::Array(Vec::new()));
+            } else {
+                for k in ["rim", "on", "inner"] {
+                    m.shift_remove(k);
+                }
+            }
+        }
+        return depends_on(&g);
+    }
     if ty == "sheetflange" {
         let up = f.get("upTo");
         let stripped = up.is_some_and(|u| jv::is_str(u.get("kind"), "sketch") || jv::is_str(u.get("kind"), "ref"));

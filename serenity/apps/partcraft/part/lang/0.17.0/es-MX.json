@@ -331,6 +331,7 @@
   "model.file.bad.the_corner_distances": "{name}: las distancias de Cuatro esquinas no son válidas.",
   "model.file.bad.the_grip_range": "{name}: el rango de sujeción de la tuerca remachable no es válido.",
   "model.file.bad.the_taper_edges": "{name}: su lista de aristas con conicidad está dañada.",
+  "model.kernel.cut_missed": "Este corte no quita nada: no llega a la pieza.",
   "model.sketch.conic_ends": "Una cónica necesita dos puntos extremos distintos.",
   "model.sketch.describe.edges": "{label}, {first} a {second}, {value}",
   "model.sketch.describe.far": "{label} al borde lejano {value}",
