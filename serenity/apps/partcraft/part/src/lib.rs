@@ -175,6 +175,7 @@ pub mod connectors;
 pub mod corner_far;
 pub mod corner_meet_words;
 pub mod corner_relief;
+pub mod cs_edit_tools;
 pub mod cs_lex;
 pub mod cs_lib_io;
 pub mod cs_linalg;
