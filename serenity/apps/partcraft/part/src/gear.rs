@@ -148,21 +148,6 @@ pub fn gear_defaults(kind: &str) -> Value {
         ("boreShape", "round".into()),
         ("flat", n(7.0)),
         ("boreClear", n(0.0)),
-        ("splines", n(25.0)),
-        // 0.16 MW.1116: splines and splineRoot likewise; 0.14 MW.461 (written to a file only when the shape is not round)
-        (
-            "splineRoot",
-            n(js::fixed_num(
-                0.9 * if matches!(k, "ring" | "rack") {
-                    0.0
-                } else if k == "face" {
-                    6.0
-                } else {
-                    8.0
-                },
-                4,
-            )),
-        ),
     ] {
         jv::set(&mut o, key, v);
     }

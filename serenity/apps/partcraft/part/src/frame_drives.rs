@@ -217,6 +217,10 @@ pub fn new_belt_drive(spot: &Value, n: &Drive) -> Result<Value, Unported> {
 /// `newGearPair(spot, n)`: the props of the gear step.
 pub fn new_gear_pair(spot: &Value, n: &Drive) -> Value {
     let mut g = gear_defaults("spur");
+    // 0.16 MW.1116: the 0.17.0 starting values also carry the spline count and root; `gear_defaults` is the 0.14 set
+    jv::set(&mut g, "splines", json!(25));
+    let root = js::fixed_num(0.9 * jv::n(&g, "bore"), 4);
+    jv::set(&mut g, "splineRoot", jv::num(root));
     jv::set(&mut g, "module", jv::num(n.module));
     jv::set(&mut g, "teeth", jv::num(n.teeth));
     jv::set(&mut g, "mate", jv::num(n.mate_teeth));
