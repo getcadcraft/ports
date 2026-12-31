@@ -6,6 +6,6 @@ export const imp = (rel, file) => import(pathToFileURL(path.join(release(rel), '
 export const write = (outDir, name, data) => {
   fs.mkdirSync(outDir, { recursive: true });
   const p = path.join(outDir, name);
-  fs.writeFileSync(p, JSON.stringify(data, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v === undefined ? null : v)));
+  fs.writeFileSync(p, JSON.stringify(data, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v)));
   console.log(name, fs.statSync(p).size, 'bytes');
 };
