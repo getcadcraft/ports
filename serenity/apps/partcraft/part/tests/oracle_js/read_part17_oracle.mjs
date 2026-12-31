@@ -48,4 +48,13 @@ run('configs row turns features off', partOf([S1(), { id: 'f2', type: 'extrude',
   { params: { vars: [{ name: 'w', expr: '10' }] }, configs: { rows: [{ name: 'A', values: { w: 3 }, off: ['f2', 'zz', 7] }, { name: 'B', values: { w: 4 }, off: ['zz'] }, { name: 'C', values: { w: 5 } }], active: 'A' } }));
 run('extrude along a face normal and through two points', partOf([S1(), { id: 'f2', type: 'extrude', name: 'E', sketch: 'f1', op: 'add', end: 'blind', depth: 5, reverse: false, dir: { kind: 'normal', face: { name: 'f1.flat:1' } } },
   { id: 'f3', type: 'extrude', name: 'E3', sketch: 'f1', op: 'add', end: 'blind', depth: 5, reverse: false, dir: { kind: 'points', a: { kind: 'fixed', p: [0, 0, 0] }, b: { kind: 'vertex', p: [1, 0, 0], edge: { faces: ['f1.flat:1', 'f1.flat:3'] } } } }]));
+
+// every 0.17 step the reader gained, as addFeature makes it (its starting values), after a sketch
+for (const type of ['split', 'separate', 'offsetbody', 'removebody', 'envelope', 'cells', 'web', 'panels', 'slidepocket', 'boundaryfill', 'weld', 'boxlid', 'cellgrid']) {
+  const part = P.newPart('T');
+  part.features.push(S1()); part.seq = 50;
+  let f = null;
+  try { f = P.addFeature(part, type, {}); } catch (e) { cases.push({ name: 'starting values of ' + type, raw: null, skip: String(e.message) }); continue; }
+  run('starting values of ' + type, partOf(part.features), f.name);
+}
 console.log(JSON.stringify({ cases }));

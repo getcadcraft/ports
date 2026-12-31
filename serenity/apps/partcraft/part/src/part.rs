@@ -110,7 +110,23 @@ pub fn known_type(ty: &str) -> bool {
     TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) || sketch::proto_key(ty)
 }
 /// 0.17 feature types `read_part` reads that are not in `TYPES` (which keeps the 0.5-era `FEATURE_LABELS` order the other modules pin).
-pub const READ_TYPES_017: [&str; 2] = ["member", "generated"];
+pub const READ_TYPES_017: [&str; 15] = [
+    "member",
+    "generated",
+    "split",
+    "separate",
+    "offsetbody",
+    "removebody",
+    "envelope",
+    "cells",
+    "web",
+    "panels",
+    "slidepocket",
+    "boundaryfill",
+    "weld",
+    "boxlid",
+    "cellgrid",
+];
 /// `FEATURE_LABELS[type]`.
 pub fn feature_label(ty: &str) -> String {
     if TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) { t(&format!("model.feature.{ty}"), &[]) } else { "undefined".into() }
@@ -240,8 +256,8 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
         "lpattern" => vec![("seeds", arr0()), ("dir", world("x")), ("count", n(3.0)), ("spacing", n(20.0)), ("reverse", false.into())],
         "cpattern" => vec![("seeds", arr0()), ("axis", world("y")), ("count", n(6.0)), ("angle", n(360.0)), ("reverse", false.into())],
         "mirror" => vec![("seeds", arr0()), ("plane", base("right"))],
-        "fillet" => vec![("edges", arr0()), ("r", n(2.0))],
-        "chamfer" => vec![("edges", arr0()), ("d", n(1.0))],
+        "fillet" => vec![("edges", arr0()), ("r", n(2.0)), ("run", true.into())],
+        "chamfer" => vec![("edges", arr0()), ("d", n(1.0)), ("run", true.into())],
         "shell" => vec![("faces", arr0()), ("t", n(2.0)), ("outward", false.into())],
         "import" => vec![("file", "".into()), ("step", "".into()), ("up", "z".into())],
         "plane" => vec![
@@ -343,7 +359,13 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
         "helix" => crate::helix::helix_default_pairs("helix"),
         "coil" => crate::helix::helix_default_pairs("coil"),
         "kerfbend" => crate::kerfbend::kerfbend_default_pairs(),
-        "deform" => crate::deform_body::deform_default_pairs(),
+        "deform" => {
+            // 0.17: a curve to bend along and what to do with the fit
+            let mut kv = crate::deform_body::deform_default_pairs();
+            kv.push(("curve", arr0()));
+            kv.push(("fit", "keep".into()));
+            kv
+        }
         "lipgroove" => crate::lipgroove::lipgroove_default_pairs(),
         "cutter" => crate::cutter::cutter_default_pairs(),
         "dome" => vec![("faces", arr0()), ("height", n(3.0)), ("shape", "round".into()), ("crown", n(0.5))],
@@ -386,6 +408,7 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
             ("mirrored", false.into()),
             ("way", "tube".into()),
             ("chain", false.into()),
+            ("trim", false.into()),
         ],
         "gear" => {
             let d = crate::gear::gear_defaults("spur");
@@ -421,6 +444,9 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
             ] {
                 kv.push((k, d.get(k).cloned().unwrap_or(Value::Null)));
             }
+            // 0.17: the splined bore's count and root
+            kv.push(("splines", n(25.0)));
+            kv.push(("splineRoot", n(7.2)));
             kv
         }
         _ => return crate::sheetmetal::sheet_defaults(ty),
@@ -516,6 +542,34 @@ pub fn add_feature(part: &mut Value, ty: &str, props: &Value) -> Result<Value, S
     }
     if ty == "moveface" && f.get("dir").and_then(|d| d.get("v")).is_some_and(|v| jv::truthy(Some(v))) {
         jv::del(&mut f, "distance");
+    }
+    // 0.14 MW.176: a thread given no clearance follows the part's Print clearance
+    let given = |k: &str| props.as_object().is_some_and(|o| o.contains_key(k));
+    let print_clearance = part.get("printClearance").filter(|v| !v.is_null()).cloned();
+    if ty == "thread" && !given("clearance") {
+        jv::set(&mut f, "followClearance", true.into());
+    }
+    // 0.14 MW.55: a hole (not a tapped one) follows the part's print gap
+    if ty == "hole"
+        && !given("followHole")
+        && !jv::is_str(f.get("kind"), "tapped")
+        && let Some(pc) = &print_clearance
+    {
+        jv::set(&mut f, "followHole", true.into());
+        jv::set(&mut f, "holeGap", pc.clone());
+    }
+    // 0.15 MW.650: a cable chain's joints follow the part's Print clearance
+    if ty == "hardware" && jv::is_str(f.get("kind"), "cablechain") && !given("clearance") && print_clearance.is_some() {
+        jv::set(&mut f, "followClearance", true.into());
+    }
+    if jv::truthy(f.get("followClearance"))
+        && let Some(pc) = &print_clearance
+    {
+        jv::set(&mut f, "clearance", pc.clone());
+    }
+    // MW.1712: made under the rule that a round or bevel stays on its faces
+    if ty == "chamfer" || ty == "fillet" {
+        jv::set(&mut f, "room", true.into());
     }
     let at = built_count(part);
     let len = features(part).len();
@@ -1404,7 +1458,8 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
             "plane" | "axis" | "point" | "sweep" | "loft" | "draft" => {
                 rd::read_design(f, &mut g, &c)?;
             }
-            "combine" | "movebody" | "scalebody" | "pathpattern" => {
+            "combine" | "movebody" | "scalebody" | "pathpattern" | "split" | "separate" | "offsetbody" | "removebody" | "envelope"
+            | "cells" | "web" | "panels" | "slidepocket" | "boundaryfill" | "weld" => {
                 rd::read_bodies(f, &mut g, &c)?;
             }
             "sheetbase" | "sheetflange" | "sheetcontour" | "sheetmiter" | "sheethem" | "sheetjog" | "sheetbend" | "sheetcorner"
@@ -1469,6 +1524,16 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
             }
             "generated" => {
                 crate::generated_read::read_generated(f, &mut g)?;
+            }
+            "boxlid" => {
+                crate::boxlid::read_boxlid(f, &mut g, &c)?;
+            }
+            "cellgrid" => {
+                let has = |x: &str| ids.contains(x);
+                let good = |n: &Value| rd::good_name(Some(n));
+                let feats = |n: &Value| re::name_features(jv::as_str(Some(n)).unwrap_or(""));
+                let rc = crate::cellgrid::ReadCtx { ids: &has, good_name: &good, name_features: &feats };
+                crate::cellgrid::read_cellgrid(f, &mut g, &rc).map_err(|k| t(k, &[("name", F::from(fname.as_str()))]))?;
             }
             "shell" => {
                 need(jv::as_arr(f.get("faces")).is_some_and(|a| a.len() <= 500), "model.file.bad.its_face_list")?;

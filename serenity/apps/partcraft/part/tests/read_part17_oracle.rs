@@ -28,5 +28,5 @@ fn read_part_reads_the_0_17_steps_as_the_js_does() {
             }
         }
     }
-    assert!(bad.is_empty(), "{} differences, first: {:#?}", bad.len(), &bad[..bad.len().min(20)]);
+    assert!(bad.is_empty(), "{} differences, first: {:#?}", bad.len(), &bad[..bad.len().min(60)]);
 }
