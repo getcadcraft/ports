@@ -320,6 +320,7 @@ pub mod pulley;
 pub mod pulley_mesh;
 pub mod re;
 pub mod readers;
+pub mod reblend;
 pub mod refgeom;
 pub mod refimport;
 pub mod refpic;
