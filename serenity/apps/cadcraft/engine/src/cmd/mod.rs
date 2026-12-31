@@ -64,6 +64,7 @@ pub mod winset;
 pub mod wipeout;
 pub mod xdata;
 pub mod xref;
+pub mod xref_nested;
 
 use crate::engine::Ctx;
 use crate::prompt::CmdFuture;
