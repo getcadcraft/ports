@@ -281,5 +281,6 @@ pub mod res_terrain_site;
 pub mod clash_record;
 pub mod clash_results;
 pub mod clash_rules;
+pub mod embed_protocol;
 pub mod measure_shapes;
 pub mod section_volume;
