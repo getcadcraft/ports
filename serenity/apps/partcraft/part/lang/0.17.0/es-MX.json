@@ -469,5 +469,13 @@
   "sheet.roll.err.pick": "Un enrollado de contorno necesita un croquis del perfil, o un borde de lámina desde el que empezar.",
   "sheet.roll.err.radius": "El radio de enrollado debe ser mayor que 0.",
   "sheet.roll.err.sketch_plane": "El croquis de un enrollado unido tiene que estar en la cara final de la arista designada (perpendicular a la lámina, a lo largo de la arista).",
-  "sheet.roll.flat_stretch": "{name}: el plano se desenrolla con un solo radio; la lámina formada queda hasta {stretch} % más larga y {shrink} % más corta."
+  "sheet.roll.flat_stretch": "{name}: el plano se desenrolla con un solo radio; la lámina formada queda hasta {stretch} % más larga y {shrink} % más corta.",
+  "ui.sketch.bend.center_used": "No se dobló: hay otra geometría construida sobre el centro de este arco.",
+  "ui.sketch.bend.circle": "No se dobló: un círculo no tiene extremos que sujetar.",
+  "ui.sketch.bend.held": "No se dobló: la relación o cota “{relation}” mantiene esta línea recta.",
+  "ui.sketch.bend.held_arc": "No se dobló: la relación o cota “{relation}” mantiene la forma de este arco.",
+  "ui.sketch.bend.held_curve": "No se cambió: la relación o cota “{relation}” mantiene esta curva.",
+  "ui.sketch.bend.made_from": "No se dobló: con esta curva se hace un patrón o un texto.",
+  "ui.sketch.bend.pick": "Alt + arrastre dobla una línea o un arco.",
+  "ui.sketch.bend.reference": "No se dobló: esta curva se toma de la pieza o de un bloque y la sigue."
 }

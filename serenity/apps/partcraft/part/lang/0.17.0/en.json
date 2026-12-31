@@ -496,5 +496,13 @@
   "sheet.roll.err.pick": "A contour roll needs a sketch of the profile, or a sheet edge to start from.",
   "sheet.roll.err.radius": "The roll radius must be above 0.",
   "sheet.roll.err.sketch_plane": "The sketch of a joined roll has to be on the end face at the picked edge (square to the sheet, along the edge).",
-  "sheet.roll.flat_stretch": "{name}: the flat is unrolled at one radius; the formed sheet is up to {stretch} % longer and {shrink} % shorter than it."
+  "sheet.roll.flat_stretch": "{name}: the flat is unrolled at one radius; the formed sheet is up to {stretch} % longer and {shrink} % shorter than it.",
+  "ui.sketch.bend.center_used": "Not bent: other geometry is built on this arc’s center.",
+  "ui.sketch.bend.circle": "Not bent: a circle has no ends to hold.",
+  "ui.sketch.bend.held": "Not bent: the relation or dimension “{relation}” keeps this line straight.",
+  "ui.sketch.bend.held_arc": "Not bent: the relation or dimension “{relation}” holds this arc’s shape.",
+  "ui.sketch.bend.held_curve": "Not changed: the relation or dimension “{relation}” holds this curve.",
+  "ui.sketch.bend.made_from": "Not bent: a pattern or a text is made from this curve.",
+  "ui.sketch.bend.pick": "Alt + drag bends a line or an arc.",
+  "ui.sketch.bend.reference": "Not bent: this curve is taken from the part or a block and follows it."
 }

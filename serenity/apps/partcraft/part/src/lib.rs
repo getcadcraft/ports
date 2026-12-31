@@ -363,6 +363,7 @@ pub mod sketch;
 pub mod sketch3d;
 pub mod sketch3d_arc;
 pub mod sketch3d_mesh;
+pub mod sketch_bend;
 pub mod sketch_block;
 pub mod sketch_curves;
 pub mod sketch_dims;
