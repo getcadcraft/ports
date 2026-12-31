@@ -321,6 +321,11 @@ fn or1(v: Option<&Value>, d: f64) -> f64 {
 
 /// `siteInput(project)`.
 pub fn site_input(project: &mut Project) -> SiteInput {
+    site_input_with(project, None)
+}
+
+/// `siteInput(project, { species })`: with the host's plant list (an index by key); without it the project's own palette.
+pub fn site_input_with(project: &mut Project, species: Option<&crate::landscape_planting::Index>) -> SiteInput {
     let units = crate::js::to_js_string(project.state.get("units").unwrap_or(&Value::Null));
     let eg_b = project.eg();
     let g = project.graded();
@@ -439,7 +444,7 @@ pub fn site_input(project: &mut Project) -> SiteInput {
             });
         }
     }
-    crate::site3d_input::fill_ext(project, &mut ext);
+    crate::site3d_input::fill_ext_with(project, &mut ext, species);
     SiteInput {
         units,
         eg: if has_eg { Some(SurfRef::Built(eg_b)) } else { None },

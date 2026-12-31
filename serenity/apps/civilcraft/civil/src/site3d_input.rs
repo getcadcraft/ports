@@ -4,9 +4,12 @@
 //! ramps and wall / kerb / step bodies (site3d-landscape.js `landscapeInput`'s `hard`), the pipe network's structure types and the
 //! element styles' colours for template components and pad walls (`bodyLooks3D`).
 //!
+//! The plants (site3d-landscape.js `landscapeInput`'s `plants`: the plant list, the beds, hedges and planted areas filled, each at its size for
+//! the stage the workspace shows) are filled by [`landscape_plants`] from the palette, or from the species list the host passes (the seed
+//! list is [`crate::plants_seed::plants_seed`]); a record's own 3D model (`plants3d: 'own'`) is not read.
+//!
 //! Not filled (the Rust Project has nothing to build them from): `tracks` (the corridor engine has no railway tracks, so no section
-//! carries `track`), `plants` (the plant list and its species seed table, `landscape/plants-seed.json`, and the planted areas' fill are not
-//! ported), the stand-in corridors of a project with no existing ground, and the spot levels, solar tables and pits.
+//! carries `track`), the stand-in corridors of a project with no existing ground, and the spot levels, solar tables and pits.
 
 use std::sync::Arc;
 
@@ -14,10 +17,11 @@ use serde_json::{Value, json};
 
 use crate::geo::P2;
 use crate::js::{arr, truthy};
-use crate::landscape_planting::unit_m;
+use crate::landscape_planted::placed;
+use crate::landscape_planting::{Index, species_index, unit_m};
 use crate::project::{GradedItem, Project};
 use crate::site3d_ext::{CorrExt, SiteExt, TplExt};
-use crate::site3d_landscape::Owner;
+use crate::site3d_landscape::{Owner, Plant};
 use crate::site3d_templates::Layer;
 use crate::tin::Surface;
 
@@ -199,10 +203,92 @@ impl Project {
     }
 }
 
+/// `displayName(sp, 'en')`: the English name, else the botanical one.
+fn display_name_en(sp: &Value) -> Value {
+    let n = sp.get("names");
+    let pick = n.and_then(|n| n.get("en")).filter(|v| truthy(Some(v)));
+    pick.or_else(|| sp.get("botanical")).cloned().unwrap_or(Value::Null)
+}
+
+/// site3d-landscape.js `landscapeInput(project, { species, zAt })`, the plants: every plant of the project (single plants, beds, hedges,
+/// planted areas) whose species is in the list, with its size at the stage the workspace shows (metres turned to project units), its
+/// ground elevation, and the owner it is picked as. `species` is the host's plant list (an index by key); without it the project's own
+/// palette. Returns the plants and how many were of a species that is not in the list.
+pub fn landscape_plants(state: &Value, species: Option<&Index>, z_at: Option<&dyn Fn(f64, f64) -> Option<f64>>) -> (Vec<Plant>, usize) {
+    let Some(ls) = state.get("landscape").filter(|l| truthy(Some(l))) else { return (Vec::new(), 0) };
+    let units = crate::js::to_js_string(state.get("units").unwrap_or(&Value::Null));
+    let own_index;
+    let index = match species {
+        Some(i) => i,
+        None => {
+            own_index = species_index(&[], arr(ls.get("palette")));
+            &own_index
+        }
+    };
+    let k = unit_m(&units);
+    let which = ls.get("show").filter(|v| truthy(Some(v))).and_then(Value::as_str).unwrap_or("mature").to_string();
+    let simple = ls.get("plants3d").and_then(Value::as_str) == Some("simple");
+    let mut owners: std::collections::HashMap<String, Owner> = std::collections::HashMap::new();
+    let (mut out, mut unknown) = (Vec::new(), 0usize);
+    for p in placed(ls, index, &units, z_at) {
+        let Some(sp) = index.get(&p.key) else {
+            unknown += 1;
+            continue;
+        };
+        let (h, s) = cc_m3d::plants::size_of(sp, &which);
+        let id_text = crate::js::string_of(Some(&p.id));
+        let owner = owners
+            .entry(format!("{}:{id_text}", p.from))
+            .or_insert_with(|| {
+                let list = match p.from {
+                    "plant" => "plants",
+                    "bed" => "beds",
+                    "area" => "areas",
+                    _ => "hedges",
+                };
+                let rec = arr(ls.get(list)).iter().find(|x| x.get("id") == Some(&p.id));
+                let name = if p.from == "plant" { Some(display_name_en(sp)) } else { rec.and_then(|r| r.get("name")).cloned() };
+                let name = name.filter(|n| truthy(Some(n))).unwrap_or_else(|| p.id.clone());
+                let kind = if p.from == "area" { "ls-pa".to_string() } else { format!("ls-{}", p.from) };
+                Owner { kind, id: Some(p.id.clone()), name: Some(name) }
+            })
+            .clone();
+        let text = |k: &str| sp.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        out.push(Plant {
+            x: p.x,
+            y: p.y,
+            z: p.z.filter(|z| z.is_finite()),
+            h: h / k,
+            s: s / k,
+            type_: text("type"),
+            form: text("form"),
+            foliage: text("foliage"),
+            owner,
+            seed: format!("{id_text}:{}", out.len()),
+            own: None,
+            simple,
+        });
+    }
+    (out, unknown)
+}
+
 /// Fills `ext` from the project (see the module header for what stays empty).
 pub fn fill_ext(project: &mut Project, ext: &mut SiteExt) {
+    fill_ext_with(project, ext, None);
+}
+
+/// [`fill_ext`] with the host's plant list (`siteInput(project, { species })`).
+pub fn fill_ext_with(project: &mut Project, ext: &mut SiteExt, species: Option<&Index>) {
     let g = project.graded();
     let has_eg = project.eg().surface.is_some();
+    {
+        let eg = project.eg();
+        let surf = g.surface.as_deref().or(eg.surface.as_ref());
+        let z_at = |x: f64, y: f64| surf.and_then(|s| s.elevation_at(x, y, 1e-6)).filter(|z| z.is_finite());
+        let (plants, unknown) = landscape_plants(&project.state, species, if surf.is_some() { Some(&z_at) } else { None });
+        ext.plants = plants;
+        ext.plants_unknown = unknown;
+    }
     if has_eg {
         ext.cbodies = g.items.iter().filter_map(corridor_ext).collect();
     }
