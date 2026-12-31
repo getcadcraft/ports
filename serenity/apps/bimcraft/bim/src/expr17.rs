@@ -48,18 +48,50 @@ fn unit_factor(u: &str) -> f64 {
 /// A parsed expression (`k` of the JavaScript nodes).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ast {
-    Num { v: f64, name: Option<&'static str> },
-    Var { name: String, pos: usize },
+    Num {
+        v: f64,
+        name: Option<&'static str>,
+    },
+    Var {
+        name: String,
+        pos: usize,
+    },
     Neg(Box<Ast>),
     Not(Box<Ast>),
-    Logic { op: &'static str, a: Box<Ast>, b: Box<Ast> },
-    Cmp { op: &'static str, a: Box<Ast>, b: Box<Ast> },
-    Bin { op: &'static str, a: Box<Ast>, b: Box<Ast>, pos: Option<usize> },
-    Call { name: String, args: Vec<Ast>, pos: usize },
+    Logic {
+        op: &'static str,
+        a: Box<Ast>,
+        b: Box<Ast>,
+    },
+    Cmp {
+        op: &'static str,
+        a: Box<Ast>,
+        b: Box<Ast>,
+    },
+    Bin {
+        op: &'static str,
+        a: Box<Ast>,
+        b: Box<Ast>,
+        pos: Option<usize>,
+    },
+    Call {
+        name: String,
+        args: Vec<Ast>,
+        pos: usize,
+    },
     /// A quoted word of a lookup (`""` is a quote mark): `v`, its position and its length in the source.
-    Str { v: String, pos: usize, len: usize },
+    Str {
+        v: String,
+        pos: usize,
+        len: usize,
+    },
     /// `lookup(table, column, key…)`.
-    Lookup { table: Box<Ast>, column: Box<Ast>, keys: Vec<Ast>, pos: usize },
+    Lookup {
+        table: Box<Ast>,
+        column: Box<Ast>,
+        keys: Vec<Ast>,
+        pos: usize,
+    },
 }
 
 /// An expression error: the message and where (UTF-16 position, when known).
@@ -745,7 +777,15 @@ pub fn parse_with(src: &str, names: Option<&[String]>, opts: &Opts) -> Result<Pa
         return Err(ExprError::at("That expression is too long (1000 characters at most).".into(), 0));
     }
     let tk = tokenize(&units, opts.lookup)?;
-    let mut p = Parser { tk: &tk, i: 0, depth: 0, allowed: names, words: opts.words.iter().cloned().collect(), lookup: opts.lookup, uses: Vec::new() };
+    let mut p = Parser {
+        tk: &tk,
+        i: 0,
+        depth: 0,
+        allowed: names,
+        words: opts.words.iter().cloned().collect(),
+        lookup: opts.lookup,
+        uses: Vec::new(),
+    };
     let ast = p.cond()?;
     let pk = p.peek().clone();
     if !matches!(pk.t, TokT::End) {

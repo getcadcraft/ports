@@ -20,7 +20,13 @@ fn num(v: f64) -> J {
     if v.is_finite() {
         json!(v)
     } else {
-        let t = if v.is_nan() { "NaN" } else if v > 0.0 { "Infinity" } else { "-Infinity" };
+        let t = if v.is_nan() {
+            "NaN"
+        } else if v > 0.0 {
+            "Infinity"
+        } else {
+            "-Infinity"
+        };
         json!({ "nonfinite": t })
     }
 }
@@ -45,7 +51,9 @@ fn shape(n: &Ast) -> J {
             }
             o
         }
-        Ast::Call { name, args, pos } => json!({ "k": "call", "name": name, "args": args.iter().map(shape).collect::<Vec<_>>(), "pos": pos }),
+        Ast::Call { name, args, pos } => {
+            json!({ "k": "call", "name": name, "args": args.iter().map(shape).collect::<Vec<_>>(), "pos": pos })
+        }
         Ast::Str { v, pos, len } => json!({ "k": "str", "v": v, "pos": pos, "len": len }),
         Ast::Lookup { table, column, keys, pos } => {
             json!({ "k": "lookup", "table": shape(table), "column": shape(column), "keys": keys.iter().map(shape).collect::<Vec<_>>(), "pos": pos })
@@ -141,10 +149,20 @@ fn literal_format_and_renames_match_the_javascript() {
         assert_eq!(json!(x::format_number(v)), r[1], "format_number {}", r[0]);
     }
     for r in o["ren"].as_array().expect("ren") {
-        assert_eq!(json!(x::rename_in(r[0].as_str().expect("s"), r[1].as_str().expect("f"), r[2].as_str().expect("t"))), r[3], "rename_in {}", r[0]);
+        assert_eq!(
+            json!(x::rename_in(r[0].as_str().expect("s"), r[1].as_str().expect("f"), r[2].as_str().expect("t"))),
+            r[3],
+            "rename_in {}",
+            r[0]
+        );
     }
     for r in o["renl"].as_array().expect("renl") {
         let col = r[2].as_str();
-        assert_eq!(json!(x::rename_in_lookups(r[0].as_str().expect("s"), r[1].as_str().expect("t"), col, r[3].as_str().expect("to"))), r[4], "rename_in_lookups {}", r[0]);
+        assert_eq!(
+            json!(x::rename_in_lookups(r[0].as_str().expect("s"), r[1].as_str().expect("t"), col, r[3].as_str().expect("to"))),
+            r[4],
+            "rename_in_lookups {}",
+            r[0]
+        );
     }
 }

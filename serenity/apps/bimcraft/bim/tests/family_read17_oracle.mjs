@@ -54,7 +54,7 @@ C('formula lookup in a hotspot', base({ tables: [pipe], params: [{ key: 'DN', ki
 C('formula lookup in a solid is not allowed', base({ tables: [pipe], params: [{ key: 'DN', kind: 'number', value: 15 }], solids: [box({ x1: 'lookup("Pipe","OD",DN)' })] }));
 C('lookup in a formula param driving a hotspot', tp({ hotspots: [{ id: 'h1', kind: 'point', axis: 'x', drives: 'OD', at: ['0', '0', '0'] }] }));
 C('sizes with a lookup param', tp({ sizes: [{ name: 'S1', values: { DN: 20, OD: 5, W: 7 } }] }));
-C('wall with lookup width', { ...base({ host: 'wall', kind: 'door', base: 'single', params: [{ key: 'Width', kind: 'length', value: 900, lookup: look() }, { key: 'Height', kind: 'length', value: 2100 }, { key: 'DN', kind: 'number', value: 15 }], tables: [pipe] }) });
+C('wall with lookup width', { ...base({ host: 'wall', kind: 'door', base: 'door-single', params: [{ key: 'Width', kind: 'length', value: 900, lookup: look() }, { key: 'Height', kind: 'length', value: 2100 }, { key: 'DN', kind: 'number', value: 15 }], tables: [pipe] }) });
 // ranges
 const pr = (o) => base({ params: [{ key: 'W', kind: 'length', value: 600, ...o }] });
 C('range ok', pr({ min: 100, max: 1000 })); C('range only min', pr({ min: 100 })); C('range only max', pr({ max: 1000 })); C('range value below', pr({ min: 700 })); C('range value above', pr({ max: 500 }));
@@ -78,7 +78,7 @@ C('points span expression start', pf([span({ start: 'p1.x + W', end: 'dist_1_2/2
 C('points span void', pf([span({ void: true }), box({ id: 's9' })])); C('points panel', pf([panel(), span()])); C('points panel 4', pf([panel({ pts: [1, 2, 3, 4], side: 'middle' })]));
 C('points panel 2', pf([panel({ pts: [1, 2] })])); C('points panel dup', pf([panel({ pts: [1, 2, 2] })])); C('points panel 5', pf([panel({ pts: [1, 2, 3, 4, 1] })])); C('points panel bad side', pf([panel({ side: 'top' })])); C('points panel no thickness', pf([panel({ thickness: undefined })]));
 C('points panel null pt', pf([panel({ pts: [1, 2, null] })])); C('points panel non array', pf([panel({ pts: 'abc' })]));
-C('points none but span', base({ solids: [span()] })); C('points on wall', { ...base({ host: 'wall', kind: 'door', base: 'single', params: [{ key: 'Width', kind: 'length', value: 900 }, { key: 'Height', kind: 'length', value: 2100 }] }), points: pts3 });
+C('points none but span', base({ solids: [span()] })); C('points on wall', { ...base({ host: 'wall', kind: 'door', base: 'door-single', params: [{ key: 'Width', kind: 'length', value: 900 }, { key: 'Height', kind: 'length', value: 2100 }] }), points: pts3 });
 C('points one', pf([box()], { points: [pts3[0]] })); C('points 13', pf([box()], { points: Array.from({ length: 13 }, (_, i) => ({ name: 'P' + i, at: [i * 100, 0, 0] })) })); C('points 12', pf([box()], { points: Array.from({ length: 12 }, (_, i) => ({ name: 'P' + i, at: [i * 100, 0, 0] })) }));
 C('points same', pf([box()], { points: [pts3[0], pts3[1], { name: 'X', at: [0, 0, 0] }] })); C('points bad at', pf([box()], { points: [pts3[0], { name: 'x', at: [1, 2] }, pts3[2]] })); C('points at string', pf([box()], { points: [pts3[0], { name: 'x', at: ['5', '0', '0'] }, pts3[2]] }));
 C('points huge', pf([box()], { points: [pts3[0], { name: 'x', at: [1e8, 0, 0] }] })); C('points not object', pf([box()], { points: [pts3[0], 5, pts3[2]] })); C('points empty', pf([box()], { points: [] })); C('points non array', pf([box()], { points: 'abc' }));

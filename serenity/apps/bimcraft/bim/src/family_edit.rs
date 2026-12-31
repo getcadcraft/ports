@@ -342,7 +342,7 @@ fn for_each_sym_expr(p: &mut SymPart, f: &mut dyn FnMut(&mut String)) {
 }
 
 fn uses_name(src: &str, key: &str) -> bool {
-    expr::parse(src, None).is_ok_and(|p| p.uses.iter().any(|u| u == key))
+    expr::parse_with(src, None, &expr::Opts::lookup(Vec::new())).is_ok_and(|p| p.uses.iter().any(|u| u == key))
 }
 
 /// `usesOf(fam, key)`: every field that names a parameter, as the editor lists it (`"s1 x0"`, `"plane Top"`,
@@ -350,10 +350,11 @@ fn uses_name(src: &str, key: &str) -> bool {
 pub fn uses_of(fam: &Family, key: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for p in &fam.params {
-        if let Some(f) = &p.formula {
-            if uses_name(f, key) {
-                out.push(p.key.clone());
-            }
+        let keyed = p.lookup.as_ref().is_some_and(|l| {
+            l.get("keys").and_then(J::as_array).is_some_and(|ks| ks.iter().any(|k| k.get("param").and_then(J::as_str) == Some(key)))
+        });
+        if p.formula.as_ref().is_some_and(|f| uses_name(f, key)) || keyed {
+            out.push(p.key.clone());
         }
     }
     for s in &fam.solids {
@@ -459,7 +460,19 @@ pub fn add_param(fam: &Family, opts: &J) -> EditResult {
         value
     };
     let pv = clean_value(&k, Some(&cv_in));
-    let mut q = Param { key, kind: k, value: pv, instance: false, label: None, formula: None, min: None, max: None, choices: None, shared: None, lookup: None };
+    let mut q = Param {
+        key,
+        kind: k,
+        value: pv,
+        instance: false,
+        label: None,
+        formula: None,
+        min: None,
+        max: None,
+        choices: None,
+        shared: None,
+        lookup: None,
+    };
     let label = opts.get("label").cloned().unwrap_or_else(|| J::String(String::new()));
     if truthy(&label) {
         q.label = Some(js::slice16(&js_string(Some(&label)), fm::LIMIT_NAME));
@@ -868,6 +881,9 @@ pub fn add_solid(fam: &Family, op: &str) -> EditResult {
     }
     if fam.solids.len() >= fm::LIMIT_SOLIDS {
         return err_fill("fam.err.toomany", &[("what", jstr("solids")), ("n", js::ju(fm::LIMIT_SOLIDS))]);
+    }
+    if matches!(op, "loft" | "span" | "panel") {
+        return crate::family_edit17::add_solid(fam, op);
     }
     let mut f = fam.clone();
     let id = free_id(&f, "s");

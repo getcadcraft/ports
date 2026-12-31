@@ -38,17 +38,17 @@ use crate::expr17 as expr;
 use serde_json::{Map, Value as J};
 
 use crate::family_categories as cats;
-use crate::family_script as fscript;
 use crate::family_loft;
 use crate::family_points as fpts;
+use crate::family_script as fscript;
 use crate::family_sketch;
 use crate::family_starters;
-use crate::family_tables as ft;
-use crate::family_thin;
-use crate::jsv::truthy;
 use crate::family_symbol as sym;
 use crate::family_symbol::Symbol;
+use crate::family_tables as ft;
+use crate::family_thin;
 use crate::js;
+use crate::jsv::truthy;
 use crate::mep_fixtures;
 
 /// `FAMILY_FORMAT`
@@ -1152,7 +1152,9 @@ pub fn fields_of(s: &Solid) -> Vec<(String, String)> {
             }
         }
     } else if s.op == "span" {
-        for (k, v) in [("width", &s.width), ("height", &s.height), ("radius", &s.radius), ("start", &s.start), ("end", &s.end), ("roll", &s.roll)] {
+        for (k, v) in
+            [("width", &s.width), ("height", &s.height), ("radius", &s.radius), ("start", &s.start), ("end", &s.end), ("roll", &s.roll)]
+        {
             if let Some(v) = v {
                 out.push((k.into(), v.clone()));
             }
@@ -1236,7 +1238,19 @@ pub fn out_of_range(p: &Param, value: f64) -> Option<FamErr> {
     if !value.is_finite() || !(lo.is_some_and(|l| value < l - 1e-6) || hi.is_some_and(|h| value > h + 1e-6)) {
         return None;
     }
-    let n = |x: f64| format!("{}{}", expr::format_number(x), if p.kind == "length" { " mm" } else if p.kind == "angle" { "°" } else { "" });
+    let n = |x: f64| {
+        format!(
+            "{}{}",
+            expr::format_number(x),
+            if p.kind == "length" {
+                " mm"
+            } else if p.kind == "angle" {
+                "°"
+            } else {
+                ""
+            }
+        )
+    };
     let name = p.label.clone().unwrap_or_else(|| p.key.clone());
     Some(match (lo, hi) {
         (None, Some(h)) => ef("fam.err.range.max", &[("name", js_str(&name)), ("max", js_str(&n(h)))]),
@@ -1356,7 +1370,12 @@ pub fn lookup_specs(params: &[Param]) -> Vec<ft::LookupSpec> {
                 .get("keys")?
                 .as_array()?
                 .iter()
-                .map(|k| (k.get("col").and_then(J::as_str).unwrap_or_default().to_string(), k.get("param").and_then(J::as_str).unwrap_or_default().to_string()))
+                .map(|k| {
+                    (
+                        k.get("col").and_then(J::as_str).unwrap_or_default().to_string(),
+                        k.get("param").and_then(J::as_str).unwrap_or_default().to_string(),
+                    )
+                })
                 .collect();
             Some(ft::LookupSpec { table, keys })
         })
@@ -1447,11 +1466,8 @@ fn miss_words(key: &str, fill: &J) -> String {
 fn what_of(keys: &[(String, String, J)]) -> String {
     keys.iter()
         .map(|(col, kind, v)| {
-            let shown = if kind == "words" {
-                cc_cad::js::to_js_string(v)
-            } else {
-                js::num_str(js::round(js_number(Some(v)) * 1000.0) / 1000.0)
-            };
+            let shown =
+                if kind == "words" { cc_cad::js::to_js_string(v) } else { js::num_str(js::round(js_number(Some(v)) * 1000.0) / 1000.0) };
             format!("{col} {shown}")
         })
         .collect::<Vec<_>>()
@@ -2381,7 +2397,15 @@ pub fn read_family(obj: &J) -> ReadResult {
             let raw_path = pts(s, "path", 3, 2, &mut errors, &id);
             q.path = Some(raw_path.iter().map(|p| [p[0].clone(), p[1].clone(), p[2].clone()]).collect());
             let raw = pts(s, "profile", 2, 2, &mut errors, &id);
-            q.profile = Some(raw.iter().map(|p| ProfilePt { u: p[0].clone(), v: p[1].clone(), bulge: p.get(2).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) }).collect());
+            q.profile = Some(
+                raw.iter()
+                    .map(|p| ProfilePt {
+                        u: p[0].clone(),
+                        v: p[1].clone(),
+                        bulge: p.get(2).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0),
+                    })
+                    .collect(),
+            );
             q.thin = thin.clone();
             if raw_path.len() > family_loft::MAX_PATH {
                 errors.push(ef("fam.err.thin.path", &[("name", js_str(&label))]));
@@ -2832,7 +2856,13 @@ pub fn read_family(obj: &J) -> ReadResult {
                 for c in cons {
                     if let Some(J::String(v)) = c.get("val") {
                         let cid = some_str(c.get("id")).unwrap_or_default();
-                        check_t(v, &format!("{} {}", sl.name.clone().unwrap_or_else(|| sl.id.clone()), cid), &plane_names_all, false, &mut errors);
+                        check_t(
+                            v,
+                            &format!("{} {}", sl.name.clone().unwrap_or_else(|| sl.id.clone()), cid),
+                            &plane_names_all,
+                            false,
+                            &mut errors,
+                        );
                     }
                 }
             }
@@ -2858,7 +2888,7 @@ pub fn read_family(obj: &J) -> ReadResult {
         if f.solids.iter().any(|s| s.thin.is_some()) || built_thin {
             version = 8;
         }
-                for p in &f.planes {
+        for p in &f.planes {
             check_t(&p.offset, &p.name, &[], false, &mut errors);
         }
         for p in &f.params {
@@ -3534,7 +3564,8 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
             .map_err(|er| ef("fam.err.expr", &[("where", js_str(where_)), ("why", js_str(&er.message))]))?;
         let miss: RefCell<Option<J>> = RefCell::new(None);
         let reader = lookup_reader(fam, &texts, where_, &miss);
-        expr::evaluate_with(&p.ast, scope, Some(&reader)).map_err(|er| ef("fam.err.expr", &[("where", js_str(where_)), ("why", js_str(&er.message))]))
+        expr::evaluate_with(&p.ast, scope, Some(&reader))
+            .map_err(|er| ef("fam.err.expr", &[("where", js_str(where_)), ("why", js_str(&er.message))]))
     };
     // reference planes: each one's offset from the parameters; a box face or a start may name one
     let mut planes: Vec<EPlane> = Vec::new();
