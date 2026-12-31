@@ -136,7 +136,8 @@ impl ResOp {
             }
             "placeSectionLine" => place_section(w, self.args.get_mut(0).ok_or_else(|| fail("model.err.gone"))?),
             "changeSectionLine" => change_section(w, &g0, &a1),
-            "removeSectionLines" => remove(w, gl, |w| Ok(read_sections(w)?.into_iter().map(|r| (r.guid, vec![r.id])).collect())),
+            "removeSectionLines" => remove_section_lines(w, &gl),
+            "placeElevationMarker" => place_elevation_marker(w, self.args.get(0).ok_or_else(|| fail("model.err.gone"))?),
             "placeDevice" => place_device(w, self.args.get_mut(0).ok_or_else(|| fail("model.err.gone"))?),
             "changeDevice" => change_device(w, &g0, &a1),
             "linkLight" => {
@@ -1023,7 +1024,7 @@ fn change_section(w: &mut W<'_>, guid: &str, ch: &J) -> R<Out> {
         let n = crate::js::slice16(&n, 8);
         rows.push(row("Name", "IFCLABEL", P::s(&n)));
         let mut l = w.touch(sl.id)?;
-        let nm = w.l(&t("res.sec.name", &[("name", &n)]));
+        let nm = w.l(&t(if sl.kind == "elevation" { "res.elv.name" } else { "res.sec.name" }, &[("name", &n)]));
         l.set("Name", nm);
         w.write(&mut l)?;
     }
@@ -1043,8 +1044,71 @@ fn change_section(w: &mut W<'_>, guid: &str, ch: &J) -> R<Out> {
         rows.push(len_row(w, "BX", b[0]));
         rows.push(len_row(w, "BY", b[1]));
     }
+    // MW.491: null = a plain two-point line (the text is emptied); the ends follow the first and last point
+    if let Some(pv) = ch.get("points") {
+        let np = if crate::jsv::truthy(Some(pv)) {
+            let pts: Option<Vec<[f64; 2]>> = pv.as_array().map(|a| {
+                a.iter()
+                    .map(|q| [q.get(0).and_then(J::as_f64).unwrap_or(f64::NAN), q.get(1).and_then(J::as_f64).unwrap_or(f64::NAN)])
+                    .collect()
+            });
+            pts.and_then(|p| crate::section_jog::normalize_points(&p))
+        } else {
+            None
+        };
+        if crate::jsv::truthy(Some(pv)) && np.is_none() {
+            return Err(fail("res.err.sectionjog"));
+        }
+        let text = np.as_ref().filter(|n| n.len() > 2).map(|n| crate::section_jog::points_to_text(n)).unwrap_or_default();
+        rows.push(row("Points", "IFCTEXT", P::s(&text)));
+        if let (Some(f), Some(l)) = (np.as_ref().and_then(|n| n.first()), np.as_ref().and_then(|n| n.last())) {
+            rows.push(len_row(w, "AX", f[0]));
+            rows.push(len_row(w, "AY", f[1]));
+            rows.push(len_row(w, "BX", l[0]));
+            rows.push(len_row(w, "BY", l[1]));
+        }
+    }
     w.upsert_pset(sl.id, SECTION_PSET, &rows)?;
     Ok((Some(sl.id), vec![sl.id], Vec::new()))
+}
+
+/// `ELEVATION_MARK`: half the length of the line an elevation marker is kept as (mm)
+pub const ELEVATION_MARK: f64 = 500.0;
+
+/// `placeElevationMarker({ at, toward, ... })`: the marker's line runs across the way it looks.
+pub fn place_elevation_marker(w: &mut W<'_>, spec: &J) -> R<Out> {
+    let at = pt(spec.get("at")).unwrap_or([f64::NAN, f64::NAN]);
+    let toward = pt(spec.get("toward")).unwrap_or([f64::NAN, f64::NAN]);
+    let d = [toward[0] - at[0], toward[1] - at[1]];
+    let l = m::hypot(d[0], d[1]);
+    if !(l >= 100.0) {
+        return Err(fail("res.err.elevationshort"));
+    }
+    let u = [d[1] / l, -d[0] / l];
+    let mut rest = spec.clone();
+    if let Some(o) = rest.as_object_mut() {
+        o.remove("at");
+        o.remove("toward");
+        o.insert("kind".into(), json!("elevation"));
+        o.insert("look".into(), json!("left"));
+        o.insert("a".into(), json!([at[0] - u[0] * ELEVATION_MARK, at[1] - u[1] * ELEVATION_MARK]));
+        o.insert("b".into(), json!([at[0] + u[0] * ELEVATION_MARK, at[1] + u[1] * ELEVATION_MARK]));
+    }
+    place_section(w, &mut rest)
+}
+
+/// `removeSectionLines(guids)`: the lines go, with the drafting drawn in their views and the callouts on them (MW.689, MW.1486).
+fn remove_section_lines(w: &mut W<'_>, guids: &[String]) -> R<Out> {
+    let list: Vec<Section> = read_sections(w)?.into_iter().filter(|x| guids.contains(&x.guid)).collect();
+    if !list.is_empty() {
+        let ids: Vec<Id> = list.iter().map(|x| x.id).collect();
+        w.drop_product(&ids)?;
+    }
+    let keys: Vec<String> = list.iter().map(|x| format!("section:{}", x.guid)).collect();
+    let set: std::collections::HashSet<String> = keys.iter().cloned().collect();
+    crate::drafting::remove_drafting_in_views(w, &set)?;
+    crate::views_model::remove_callouts_of(w, &keys)?;
+    Ok((None, Vec::new(), Vec::new()))
 }
 
 // ------------------------------------------------------------------------------------------------------------ electrical
