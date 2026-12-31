@@ -53,6 +53,7 @@ pub mod boundarycut_faces;
 pub mod boxjoint;
 pub mod chamfernote;
 pub mod clearance;
+pub mod clip_cad;
 pub mod clip_geom;
 pub mod cmdnames;
 pub mod conic;
