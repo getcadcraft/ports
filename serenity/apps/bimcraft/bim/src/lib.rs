@@ -271,6 +271,7 @@ pub mod family_thin;
 pub mod fence_bim_ops;
 pub mod fence_gen;
 pub mod ground_followers;
+pub mod guides_arcs;
 pub mod purchase;
 pub mod res_seat;
 pub mod res_terrain_brush;
