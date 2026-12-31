@@ -204,6 +204,7 @@ pub mod drawing_model;
 pub mod drawing_model_uses;
 pub mod drawing_revtable;
 pub mod drawing_set;
+pub mod drawing_tangent;
 pub mod drawing_template;
 pub mod drawing_units;
 pub mod emboss;
