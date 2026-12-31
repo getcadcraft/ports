@@ -20,13 +20,18 @@ pub enum Jv {
     Raw(Value),
 }
 
+/// A number as `JSON.parse` of its JS text gives it (an integer stays one).
+fn jnum(n: f64) -> Value {
+    serde_json::from_str(&num_to_string(n)).unwrap_or(Value::Null)
+}
+
 fn sv_json(v: &Sv) -> Value {
     match v {
         Sv::Null => Value::Null,
         Sv::Derived => json!({ "derived": true }),
-        Sv::Num(n) => cc_civil::js::jnum(*n),
+        Sv::Num(n) => jnum(*n),
         Sv::Str(s) => Value::String(s.lossy().into_owned()),
-        Sv::Ref(n) => json!({ "ref": cc_civil::js::jnum(*n) }),
+        Sv::Ref(n) => json!({ "ref": jnum(*n) }),
         Sv::Enum(e) => json!({ "enum": &**e }),
         Sv::Bin(b) => json!({ "bin": &**b }),
         Sv::Typed(t) => json!({ "typed": &*t.0, "value": sv_json(&t.1) }),
@@ -84,7 +89,7 @@ impl Jv {
     fn json(&self) -> Value {
         match self {
             Jv::Null => Value::Null,
-            Jv::Num(n) => cc_civil::js::jnum(*n),
+            Jv::Num(n) => jnum(*n),
             Jv::Str(s) => Value::String(s.clone()),
             Jv::Raw(v) => v.clone(),
         }
