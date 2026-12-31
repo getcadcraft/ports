@@ -94,6 +94,7 @@ pub mod tools;
 pub mod tr;
 pub mod trim_section;
 pub mod type_pack;
+pub mod type_pack_make;
 pub mod type_pack_read;
 pub mod type_values;
 pub mod units;
