@@ -149,6 +149,7 @@ pub mod profile_snap;
 pub mod profiles;
 pub mod progress;
 pub mod project;
+pub mod project_rail;
 pub mod pv;
 pub mod pv_shade;
 pub mod pv_string;

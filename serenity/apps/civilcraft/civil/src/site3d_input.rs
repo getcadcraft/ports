@@ -8,6 +8,8 @@
 //! the stage the workspace shows) are filled by [`landscape_plants`] from the palette, or from the species list the host passes (the seed
 //! list is [`crate::plants_seed::plants_seed`]); a record's own 3D model (`plants3d: 'own'`) is not read.
 //!
+//! The turnouts' diverging rails (`turnouts`) come from [`Project::turnouts_3d`](crate::project::Project::turnouts_3d) (project_rail.rs).
+//!
 //! Not filled (the Rust Project has nothing to build them from): `tracks` (the corridor engine has no railway tracks, so no section
 //! carries `track`), the stand-in corridors of a project with no existing ground, and the spot levels, solar tables and pits.
 
@@ -302,6 +304,7 @@ pub fn fill_ext_with(project: &mut Project, ext: &mut SiteExt, species: Option<&
             json!({ "walls": x.info.get("walls"), "owner": { "kind": kind, "id": x.id, "name": x.name } })
         })
         .collect();
+    ext.turnouts = project.turnouts_3d();
     ext.terrain_tpl = project.terrain_tpl_input();
     ext.hard = project.hard_input();
     if let Some(net) = project.state.get("network").filter(|n| truthy(Some(n))) {
