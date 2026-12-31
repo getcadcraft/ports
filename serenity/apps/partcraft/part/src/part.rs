@@ -685,34 +685,101 @@ pub fn depends_on(f: &Value) -> Vec<String> {
             d.push(x.to_string());
         }
     };
+    let names = |n: Option<&Value>| re::name_features(&js::str_of(n));
+    let ty = jv::s(f, "type");
     if let Some(s) = f.get("sketch").and_then(Value::as_str) {
         add(s);
     }
-    let ty = jv::s(f, "type");
-    let plane = if ty == "sketch" || ty == "mirror" { f.get("plane") } else { None };
-    if let Some(p) = plane.filter(|p| jv::truthy(Some(p)))
-        && jv::is_str(p.get("kind"), "face")
-    {
-        add(&js::string_of(p.get("feature")));
-        if let Some(n) = p.get("name").filter(|n| jv::truthy(Some(n))) {
-            for x in re::name_features(&js::str_of(Some(n))) {
+    let plane = if ty == "sketch" || ty == "mirror" { f.get("plane").filter(|p| jv::truthy(Some(p))) } else { None };
+    if ty == "formfill" {
+        // MW.1689
+        for e in jv::arr(f.get("rim")) {
+            for n in jv::arr(e.get("faces")) {
+                for x in names(Some(n)) {
+                    add(&x);
+                }
+            }
+        }
+        for r in [f.get("on"), f.get("inner")].into_iter().flatten().filter(|r| jv::truthy(Some(r))) {
+            for x in names(r.get("name")) {
                 add(&x);
             }
         }
     }
-    if let Some(es) = jv::as_arr(f.get("edges")) {
-        for e in es {
-            for n in jv::arr(e.get("faces")) {
-                for x in re::name_features(&js::str_of(Some(n))) {
-                    add(&x);
+    if let Some(p) = plane
+        && jv::is_str(p.get("kind"), "face")
+    {
+        add(&js::string_of(p.get("feature")));
+        if let Some(n) = p.get("name").filter(|n| jv::truthy(Some(n))) {
+            for x in names(Some(n)) {
+                add(&x);
+            }
+        }
+    }
+    if let Some(p) = plane
+        && jv::is_str(p.get("kind"), "round")
+    {
+        // MW.1526
+        add(&js::string_of(p.get("feature")));
+        for x in names(p.get("face").and_then(|r| r.get("name"))) {
+            add(&x);
+        }
+    }
+    for key in ["edges", "corners"] {
+        if let Some(es) = jv::as_arr(f.get(key)) {
+            for e in es {
+                for n in jv::arr(e.get("faces")) {
+                    for x in names(Some(n)) {
+                        add(&x);
+                    }
                 }
             }
         }
     }
     if let Some(fs) = jv::as_arr(f.get("faces")) {
         for r in fs {
-            for x in re::name_features(&js::str_of(r.get("name"))) {
+            for x in names(r.get("name")) {
                 add(&x);
+            }
+        }
+    }
+    if ty == "fillet"
+        && let Some(fs) = jv::as_arr(f.get("full"))
+    {
+        for r in fs {
+            for x in names(r.get("name")) {
+                add(&x);
+            }
+        }
+    }
+    if ty == "moveface" {
+        // MW.790: the edge it moves along; MW.1494: the edge it turns about and the point the axis goes through
+        if let Some(e) = f.get("dir").and_then(|d| d.get("edge")).filter(|e| jv::truthy(Some(e))) {
+            for n in jv::arr(e.get("faces")) {
+                for x in names(Some(n)) {
+                    add(&x);
+                }
+            }
+        }
+        if let Some(turn) = f.get("turn").filter(|t| jv::truthy(Some(t))) {
+            let through = turn.get("through");
+            let mut ns: Vec<Value> = Vec::new();
+            ns.extend(jv::arr(turn.get("axis").and_then(|a| a.get("edge")).and_then(|e| e.get("faces"))).iter().cloned());
+            ns.extend(jv::arr(through.and_then(|t| t.get("edge")).and_then(|e| e.get("faces"))).iter().cloned());
+            if let Some(n) =
+                through.and_then(|t| t.get("face")).filter(|r| jv::truthy(Some(r))).map(|r| r.get("name").cloned().unwrap_or(Value::Null))
+            {
+                ns.push(n);
+            }
+            for n in &ns {
+                for x in names(Some(n)) {
+                    add(&x);
+                }
+            }
+            for k in ["sketch", "feature"] {
+                if let Some(x) = through.and_then(|t| t.get(k)).filter(|x| jv::truthy(Some(x))) {
+                    add(&js::string_of(Some(x)));
+                }
             }
         }
     }
@@ -721,32 +788,55 @@ pub fn depends_on(f: &Value) -> Vec<String> {
             add(&js::string_of(Some(s)));
         }
     }
-    let axis_obj = f.get("axis").filter(|a| jv::truthy(Some(a)) && jv::is_obj_like(Some(a)));
-    for r in [f.get("dir").filter(|v| jv::truthy(Some(v))), axis_obj] {
-        let Some(r) = r else { continue };
+    if let Some(s) = f.get("bounds").and_then(|b| b.get("sketch")).and_then(Value::as_str) {
+        add(s); // 0.16 MW.1242: the outline a pattern stays inside
+    }
+    let axis_obj = f.get("axis").filter(|a| jv::truthy(Some(a)) && a.is_object());
+    for r in [f.get("dir"), f.get("layerDir"), axis_obj].into_iter().flatten().filter(|v| jv::truthy(Some(v))) {
         if jv::is_str(r.get("kind"), "line") {
             add(&js::string_of(r.get("sketch")));
         }
-        if jv::is_str(r.get("kind"), "axis") {
+        if jv::is_str(r.get("kind"), "axis") || (jv::is_str(r.get("kind"), "ref") && jv::truthy(r.get("feature"))) {
             add(&js::string_of(r.get("feature")));
+        }
+    }
+    let nf = |n: &str| re::name_features(n);
+    if ty == "sketch3d" {
+        for x in crate::sketch3d::deps3d(f.get("sketch3d").unwrap_or(&Value::Null), &nf) {
+            add(&x);
         }
     }
     for x in rd::design_deps(f) {
         add(&x);
     }
-    for x in crate::gear::gear_deps(f) {
-        add(&x);
-    }
     for x in crate::helix::helix_deps(f) {
         add(&x);
     }
-    for x in crate::deform_body::deform_deps(f) {
+    for x in crate::read_steps17::shape_deps(f) {
+        add(&x);
+    }
+    for x in crate::gear::gear_deps(f) {
+        add(&x);
+    }
+    for x in crate::hardware::hardware_deps(f) {
+        add(&x);
+    }
+    for x in crate::boxlid::boxlid_deps(f, &nf) {
+        add(&x);
+    }
+    for x in crate::read_steps17::face_plane_deps(f, "braille") {
+        add(&x);
+    }
+    for x in crate::read_steps17::face_plane_deps(f, "qrcode") {
         add(&x);
     }
     for x in crate::corner_relief::relief_deps(f) {
         if let Some(s) = x.as_str() {
             add(s);
         }
+    }
+    for x in crate::read_steps17::splitface_deps(f) {
+        add(&x);
     }
     for x in rd::surface_deps(f) {
         add(&x);
@@ -757,10 +847,31 @@ pub fn depends_on(f: &Value) -> Vec<String> {
     for x in rd::sheet_deps(f) {
         add(&x);
     }
+    for x in crate::weldment::member_deps(f) {
+        if let Some(s) = x.as_str() {
+            add(s);
+        }
+    }
     if let Some(p) = f.get("plane").filter(|p| jv::truthy(Some(p)))
         && jv::is_str(p.get("kind"), "ref")
     {
         add(&js::string_of(p.get("feature")));
+    }
+    if ty == "offsetface"
+        && let Some(x) = f.get("to").and_then(|t| t.get("feature")).filter(|x| jv::truthy(Some(x)))
+    {
+        add(&js::string_of(Some(x)));
+    }
+    // MW.1810: what a linked part is put on; 0.17 ORS4.27: Replace face's target
+    let onto = f.get("partLink").and_then(|p| p.get("place")).and_then(|p| p.get("onto"));
+    for x in [onto.and_then(|o| o.get("point")), onto.and_then(|o| o.get("plane"))] {
+        rd::ref_deps_each(x, &mut |y| add(y));
+    }
+    for x in crate::deform_body::deform_deps(f) {
+        add(&x);
+    }
+    for x in crate::read_steps17::outlines_deps(f) {
+        add(&x);
     }
     d
 }

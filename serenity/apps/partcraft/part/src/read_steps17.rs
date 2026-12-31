@@ -1174,3 +1174,51 @@ pub fn read_addonfeature(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), String
     }
     Ok(())
 }
+
+// ---------------------------------------------------------------- what the steps depend on
+
+/// `shapeDeps(f, nameFeatures)`: the face a shape stands on.
+pub fn shape_deps(f: &Value) -> Vec<String> {
+    if !jv::is_str(f.get("type"), "shape") {
+        return Vec::new();
+    }
+    face_plane_deps_of(f)
+}
+/// `brailleDeps` and `qrcodeDeps`: the face the step stands on.
+pub fn face_plane_deps(f: &Value, ty: &str) -> Vec<String> {
+    if !jv::is_str(f.get("type"), ty) {
+        return Vec::new();
+    }
+    face_plane_deps_of(f)
+}
+fn face_plane_deps_of(f: &Value) -> Vec<String> {
+    let Some(p) = f.get("plane").filter(|p| jv::truthy(Some(p)) && jv::is_str(p.get("kind"), "face")) else { return Vec::new() };
+    let mut d = vec![js::string_of(p.get("feature"))];
+    if jv::truthy(p.get("name")) {
+        for x in re::name_features(&js::str_of(p.get("name"))) {
+            if !d.contains(&x) {
+                d.push(x);
+            }
+        }
+    }
+    d
+}
+/// `splitfaceDeps(f, nameFeatures)`: the features the cutter needs.
+pub fn splitface_deps(f: &Value) -> Vec<String> {
+    if !jv::is_str(f.get("type"), "splitface") {
+        return Vec::new();
+    }
+    let tool = f.get("tool");
+    match tool.and_then(|t| t.get("kind")).and_then(Value::as_str) {
+        Some("ref") => vec![js::string_of(tool.and_then(|t| t.get("feature")))],
+        Some("face") => re::name_features(&js::str_of(tool.and_then(|t| t.get("face")).and_then(|r| r.get("name")))),
+        _ => Vec::new(),
+    }
+}
+/// `outlinesDeps(f)`: the sketches of an Outlines step.
+pub fn outlines_deps(f: &Value) -> Vec<String> {
+    if !jv::is_str(f.get("type"), "outlines") {
+        return Vec::new();
+    }
+    jv::arr(f.get("sketches")).iter().filter_map(|s| s.as_str().map(str::to_string)).collect()
+}
