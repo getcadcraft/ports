@@ -98,6 +98,7 @@ pub mod legacy_text;
 pub mod linetypes;
 pub mod linfile;
 pub mod lisp_curve;
+pub mod materials;
 pub mod mleaderstyle;
 pub mod mline_edit;
 pub mod mtext;
