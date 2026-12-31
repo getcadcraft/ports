@@ -203,6 +203,7 @@ pub mod drawing_model_uses;
 pub mod drawing_units;
 pub mod emboss;
 pub mod env;
+pub mod estatic2d;
 pub mod expect;
 pub mod explode;
 pub mod export;
