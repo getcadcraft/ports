@@ -110,7 +110,33 @@ pub fn known_type(ty: &str) -> bool {
     TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) || sketch::proto_key(ty)
 }
 /// 0.17 feature types `read_part` reads that are not in `TYPES` (which keeps the 0.5-era `FEATURE_LABELS` order the other modules pin).
-pub const READ_TYPES_017: [&str; 15] = [
+pub const READ_TYPES_017: [&str; 41] = [
+    "sketch3d",
+    "pointpattern",
+    "addonfeature",
+    "reblend",
+    "braille",
+    "outlines",
+    "pipe",
+    "toolgroove",
+    "formfill",
+    "sheetloft",
+    "sheetroll",
+    "sheetgusset",
+    "sheetflatcut",
+    "sheetprojcut",
+    "plainthread",
+    "heal",
+    "shape",
+    "moveface",
+    "splitface",
+    "offsetface",
+    "mergefaces",
+    "resizehole",
+    "tabslot",
+    "qrcode",
+    "edgeprofile",
+    "hardware",
     "member",
     "generated",
     "split",
@@ -220,6 +246,47 @@ fn base_name(ty: &str) -> &'static str {
         "deform" => "Deform",
         "lipgroove" => "LipGroove",
         "cutter" => "Cutter",
+        "sketch3d" => "Sketch3D",
+        "pointpattern" => "PointPattern",
+        "addonfeature" => "AddonFeature",
+        "reblend" => "Reblend",
+        "braille" => "Braille",
+        "outlines" => "Outlines",
+        "pipe" => "Pipe",
+        "toolgroove" => "ToolGroove",
+        "formfill" => "FormFill",
+        "split" => "Split",
+        "separate" => "Separate",
+        "removebody" => "RemoveBody",
+        "offsetbody" => "OffsetBody",
+        "envelope" => "Envelope",
+        "cells" => "Cells",
+        "web" => "Web",
+        "panels" => "Panels",
+        "weld" => "Weld",
+        "slidepocket" => "SlidePocket",
+        "boundaryfill" => "BoundaryFill",
+        "sheetloft" => "LoftedSheet",
+        "sheetroll" => "ContourRoll",
+        "sheetgusset" => "BendGusset",
+        "sheetflatcut" => "FlatCut",
+        "sheetprojcut" => "ProjectedCut",
+        "plainthread" => "MakePlain",
+        "heal" => "Heal",
+        "shape" => "Shape",
+        "moveface" => "MoveFace",
+        "splitface" => "SplitFace",
+        "offsetface" => "OffsetFace",
+        "mergefaces" => "MergeFaces",
+        "resizehole" => "ResizeHole",
+        "tabslot" => "TabSlot",
+        "qrcode" => "QRCode",
+        "edgeprofile" => "EdgeProfile",
+        "hardware" => "Hardware",
+        "boxlid" => "BoxLid",
+        "cellgrid" => "CellGrid",
+        "member" => "Member",
+        "generated" => "Generated",
         _ => "undefined",
     }
 }
@@ -512,8 +579,22 @@ fn splice_at(at: f64, len: usize) -> usize {
     }
 }
 
-fn next_name(part: &Value, ty: &str) -> String {
+fn next_name(part: &Value, ty: &str, props: &Value) -> String {
     let b = base_name(ty);
+    let kind_name;
+    let mut b = b;
+    // 0.13 MW.17: Box1, Cylinder1; 0.14 MW.144: Perforate1
+    if ty == "shape"
+        && let Some(k) =
+            props.get("kind").and_then(Value::as_str).filter(|k| (3..=10).contains(&k.len()) && k.bytes().all(|c| c.is_ascii_lowercase()))
+    {
+        let mut ch = k.chars();
+        kind_name = ch.next().map(|c| c.to_ascii_uppercase().to_string() + ch.as_str()).unwrap_or_default();
+        b = &kind_name;
+    }
+    if ty == "cellgrid" && jv::is_true(props.get("sheet")) {
+        b = "Perforate";
+    }
     let names: HashSet<String> = features(part).iter().map(|f| js::str_of(f.get("name"))).collect();
     let mut n = 1u64;
     while names.contains(&format!("{b}{n}")) {
@@ -524,12 +605,20 @@ fn next_name(part: &Value, ty: &str) -> String {
 
 /// `addFeature(part, type, props)` → the new feature.
 pub fn add_feature(part: &mut Value, ty: &str, props: &Value) -> Result<Value, String> {
-    let defs = defaults(ty).ok_or_else(|| "DEFAULTS[type] is not a function".to_string())?;
+    let kind = props.get("kind").filter(|v| !v.is_null()).or_else(|| props.get("mode")).and_then(Value::as_str);
+    let defs: Vec<(String, Value)> = match defaults(ty) {
+        Some(d) => d.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        None => match crate::part_defaults17::defaults17(ty, kind) {
+            Some(Value::Object(m)) => m.into_iter().collect(),
+            _ => return Err("DEFAULTS[type] is not a function".to_string()),
+        },
+    };
     let seq = jv::n(part, "seq");
     jv::set(part, "seq", jv::num(seq + 1.0));
-    let mut f = jv::obj(vec![("id", format!("f{}", js::num_str(seq)).into()), ("type", ty.into()), ("name", next_name(part, ty).into())]);
+    let mut f =
+        jv::obj(vec![("id", format!("f{}", js::num_str(seq)).into()), ("type", ty.into()), ("name", next_name(part, ty, props).into())]);
     for (k, v) in defs {
-        jv::set(&mut f, k, v);
+        jv::set(&mut f, &k, v);
     }
     if let Some(o) = props.as_object() {
         for (k, v) in o {
@@ -1452,10 +1541,10 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 jv::set(&mut g, key, fv(key));
                 rd::read_design(f, &mut g, &c)?;
             }
-            "form" | "patch" | "surfloft" | "stitch" | "thicken" | "offsetsurf" | "extendsurf" | "trimsurf" | "gordon" => {
+            "form" | "formfill" | "patch" | "surfloft" | "stitch" | "thicken" | "offsetsurf" | "extendsurf" | "trimsurf" | "gordon" => {
                 rd::read_surface(f, &mut g, &c)?
             }
-            "plane" | "axis" | "point" | "sweep" | "loft" | "draft" => {
+            "plane" | "axis" | "point" | "sweep" | "loft" | "draft" | "pipe" | "toolgroove" => {
                 rd::read_design(f, &mut g, &c)?;
             }
             "combine" | "movebody" | "scalebody" | "pathpattern" | "split" | "separate" | "offsetbody" | "removebody" | "envelope"
@@ -1463,8 +1552,9 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 rd::read_bodies(f, &mut g, &c)?;
             }
             "sheetbase" | "sheetflange" | "sheetcontour" | "sheetmiter" | "sheethem" | "sheetjog" | "sheetbend" | "sheetcorner"
-            | "sheetseam" | "sheetjoin" | "sheetrip" | "sheetform" | "sheetconvert" => {
-                rd::read_sheet(f, &mut g, &c)?;
+            | "sheetseam" | "sheetjoin" | "sheetrip" | "sheetform" | "sheetconvert" | "sheetloft" | "sheetroll" | "sheetgusset"
+            | "sheetflatcut" | "sheetprojcut" => {
+                rd::read_sheet_017(f, &mut g, &c)?;
             }
             "rib" => {
                 rd::read_rib(f, &mut g, &c)?;
@@ -1512,6 +1602,37 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 jv::set(&mut g, "sketch", sk);
                 crate::cutter::read_cutter(f, &mut g, &c)?;
             }
+            "sketch3d" => {
+                let rp = |x: &Value| rd::read_plane(Some(x), &c, true).map_err(|_| crate::sketch3d::Gone);
+                let gn = |n: &Value| rd::good_name(Some(n));
+                let sk = crate::sketch3d::read_sketch3d(f.get("sketch3d").unwrap_or(&Value::Null), &rp, &gn);
+                need(sk.is_some(), "model.file.bad.its_sketch")?;
+                if let Some(sk) = sk {
+                    jv::set(&mut g, "sketch3d", sk.to_json());
+                }
+            }
+            "pointpattern" => {
+                crate::read_steps17::read_pointpattern(f, &mut g, &c)?;
+            }
+            "addonfeature" => crate::read_steps17::read_addonfeature(f, &mut g, &c)?,
+            "hardware" => match crate::hardware::read_hardware(f, &mut g, &c) {
+                Ok(()) => {}
+                Err(crate::hardware::ReadError::Bad(m)) => return Err(m),
+                Err(crate::hardware::ReadError::Unported(u)) => return Err(u.0),
+            },
+            "outlines" => crate::read_steps17::read_outlines(f, &mut g, &c)?,
+            "heal" => crate::read_steps17::read_heal(f, &mut g)?,
+            "splitface" => crate::read_steps17::read_splitface(f, &mut g, &c)?,
+            "offsetface" | "mergefaces" => crate::read_steps17::read_directface(f, &mut g, &c)?,
+            "resizehole" => crate::read_steps17::read_resizehole(f, &mut g, &c)?,
+            "reblend" => crate::read_steps17::read_reblend(f, &mut g, &c)?,
+            "tabslot" => crate::read_steps17::read_tab_slot(f, &mut g, &c)?,
+            "moveface" => crate::read_steps17::read_moveface(f, &mut g, &c)?,
+            "plainthread" => crate::read_steps17::read_plainthread(f, &mut g)?,
+            "qrcode" => crate::read_steps17::read_qrcode(f, &mut g, &c)?,
+            "braille" => crate::read_steps17::read_braille(f, &mut g, &c)?,
+            "edgeprofile" => crate::read_steps17::read_edgeprofile(f, &mut g, &c)?,
+            "shape" => crate::read_steps17::read_shape(f, &mut g, &c)?,
             "member" => {
                 let section = |n: &str| crate::weldment::member_section(n).map(|s| s.name().to_string());
                 let rc = crate::weldment::ReadCtx {
