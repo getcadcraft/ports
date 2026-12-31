@@ -276,3 +276,6 @@ pub mod res_terrain_brush;
 pub mod res_terrain_cut;
 pub mod res_terrain_shape;
 pub mod res_terrain_site;
+
+// FP22 slice b1
+pub mod measure_shapes;
