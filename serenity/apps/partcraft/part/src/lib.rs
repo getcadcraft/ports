@@ -386,6 +386,7 @@ pub mod tetadapt;
 pub mod tetmesh;
 pub mod tetmesh_bvh;
 pub mod text_font;
+pub mod text_font_cff;
 pub mod thermal;
 pub mod thermal_history;
 pub mod thermal_history_tet;
