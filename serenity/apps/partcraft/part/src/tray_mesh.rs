@@ -3,8 +3,7 @@
 //! or (Show in place) stood inside the box.
 //!
 //! Under a rim face the outline is the free space that stays free all the way down: the rim's inner loop less the shadow of everything of the body between
-//! the floor and the rim, so a tray passes every narrowing on its way in. The shadow is `project_up`: this tree's kernel has no `Manifold.project`, so the
-//! shadow is the union of the triangles that face up, seen from above.
+//! the floor and the rim, so a tray passes every narrowing on its way in. The shadow is `Manifold::project`, the outline of the solid seen from above.
 
 use crate::boxlid_mesh::{face_ring, rrect};
 use crate::boxlid_parts::{divider_rects, screw_dims, slide_facts};
@@ -104,24 +103,6 @@ fn point_in(p: &[P2]) -> P2 {
         Some(s) => [(s[0] + s[1]) / 2.0, c[1]],
         None => p[0],
     }
-}
-
-/// The shadow of a solid seen from above: the union of the triangles that face up.
-fn project_up(m: &Manifold) -> CrossSection {
-    let g = m.get_mesh();
-    let np = g.num_prop as usize;
-    let pt = |i: u32| -> P2 { [f64::from(g.vert_properties[i as usize * np]), f64::from(g.vert_properties[i as usize * np + 1])] };
-    let mut tris: Vec<CrossSection> = Vec::new();
-    for c in g.tri_verts.chunks(3) {
-        if let [a, b, d] = c {
-            let (p, q, r) = (pt(*a), pt(*b), pt(*d));
-            let ar = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-            if ar > 0.0 {
-                tris.push(CrossSection::new(&[vec![p, q, r]], FillRule::Positive));
-            }
-        }
-    }
-    CrossSection::batch_boolean(&tris, OpType::Add)
 }
 
 fn r6(x: f64) -> f64 {
@@ -363,11 +344,8 @@ pub fn tray_tools_with(f: &Value, ctx: &mut Ctx, say: Say) -> FR<Out> {
         let free = |from: f64| -> CrossSection {
             let prism = up(&off(&hole, -0.002), -from - 0.002, from);
             let in_way = local.intersect(&prism);
-            let left = if in_way.is_empty() {
-                hole.clone()
-            } else {
-                hole.subtract(&off(&off(&cs(&project_up(&in_way).to_polygons()), -0.01), 0.01))
-            };
+            let left =
+                if in_way.is_empty() { hole.clone() } else { hole.subtract(&off(&off(&cs(&in_way.project().to_polygons()), -0.01), 0.01)) };
             off(&off(&left, -0.01), 0.01)
         };
         if !(level + FLOOR_FLAT < -1.0) {
