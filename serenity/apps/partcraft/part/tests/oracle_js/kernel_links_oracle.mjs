@@ -117,4 +117,14 @@ run('extrude up to a face that is gone', partOf(upBody(UP('f1.surf:99'))));
 run('extrude up to a curved face, wide outline', partOf([link('f1', [C()]), ...own('f2', { kind: 'fixed', o: [0, 0, -20], n: [0, 0, 1] }, RECT(30, 6, 5, 2), 5, { end: 'upto', upto: UP('f1.surf:5', [20, 5, -5]) })]));
 run('extrude up to a curved face behind the sketch', partOf([link('f1', [C()]), ...own('f2', { kind: 'fixed', o: [0, 0, 20], n: [0, 0, 1] }, RECT(4, 6, 18, 2), 5, { end: 'upto', upto: UP('f1.surf:5', [20, 5, -5]) })]));
 run('extrude up to a curved face of a reference step', partOf([linkRef('f1'), ...own('f2', { kind: 'fixed', o: [0, 0, 20], n: [0, 0, 1] }, RECT(2, 2, 0, 1), 5, { end: 'upto', upto: UP('f1.surf:4', [0, 2, 41]) })]));
+
+// directions taken from a face / two corners (extrudeDirOf, takenDir) and corners found again (pointOf vertex)
+const FACEREF = (name, at) => ({ kind: 'face', feature: 'f1', face: 'named', name, ...(at ? { at } : {}) });
+run('extrude along the normal of a linked flat face', partOf([link('f1', [A()]), ...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal', face: FACEREF('f1.flat:3', [10, 5, 5]) } })]));
+run('extrude along a leaning flat face normal', partOf([link('f1', [A()]), ...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0.6, 0, 0.8] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal', face: FACEREF('f1.flat:11', [5, 5, 10]) } })]));
+run('extrude along a curved face normal', partOf([link('f1', [C()]), ...own('f2', { kind: 'fixed', o: [0, 0, -20], n: [0, 0, 1] }, RECT(4, 6, 18, 2), 5, { dir: { kind: 'normal', face: FACEREF('f1.surf:5', [20, 5, -5]) } })]));
+run('extrude along a gone face normal', partOf([link('f1', [A()]), ...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal', face: FACEREF('f1.flat:99') } })]));
+run('extrude along a face made later', partOf([...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal', face: FACEREF('f1.flat:3') } }), link('f1', [A()])]));
+run('extrude along a normal not yet picked', partOf([...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal' } })]));
+run('extrude along points not yet picked', partOf([...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'points', a: { kind: 'world', p: [0, 0, 0] } } })]));
 console.log(JSON.stringify({ cases }));

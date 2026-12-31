@@ -256,6 +256,9 @@ fn ref_deps(r: Option<&Value>, add: &mut dyn FnMut(&str), depth: u32) {
     if kind == Some("ref") || (kind == Some("face") && jv::truthy(r.get("feature"))) || kind == Some("axis") {
         feat(add);
     }
+    if kind == Some("face") && jv::truthy(r.get("face")) {
+        ref_deps(r.get("face"), add, depth.saturating_add(1)); // MW.1246: a helix on a round face
+    }
     if kind == Some("face")
         && let Some(n) = r.get("name").filter(|n| jv::truthy(Some(n)))
     {
@@ -263,12 +266,19 @@ fn ref_deps(r: Option<&Value>, add: &mut dyn FnMut(&str), depth: u32) {
             add(&x);
         }
     }
+    if kind == Some("normal") {
+        ref_deps(r.get("face"), add, depth.saturating_add(1)); // 0.16 MW.1191: Direction: Normal to a face
+    }
+    if kind == Some("points") {
+        ref_deps(r.get("a"), add, depth.saturating_add(1)); // ... Through two points
+        ref_deps(r.get("b"), add, depth.saturating_add(1));
+    }
     if matches!(kind, Some("line" | "sketch"))
         && let Some(s) = r.get("sketch").and_then(Value::as_str).filter(|s| !s.is_empty())
     {
         add(s);
     }
-    if kind == Some("vertex") {
+    if matches!(kind, Some("vertex" | "center")) {
         ref_deps(r.get("edge"), add, depth.saturating_add(1));
     }
     if let Some(fs) = jv::as_arr(r.get("faces"))
@@ -322,10 +332,10 @@ pub fn design_deps(f: &Value) -> Vec<String> {
         }
         other => ref_deps(other, add, 0),
     };
-    for k in ["planes", "points", "path", "guide", "sections", "rails"] {
+    for k in ["planes", "points", "path", "guide", "sections", "rails", "centerline"] {
         each(f.get(k), &mut add);
     }
-    for k in ["face", "edge", "upto", "vertex", "neutral", "pull", "binormal"] {
+    for k in ["face", "edge", "edge2", "upto", "vertex", "upto2", "vertex2", "neutral", "pull", "binormal", "startFace", "nutSlot"] {
         each(f.get(k), &mut add);
     }
     let ty = jv::s(f, "type");
@@ -334,6 +344,22 @@ pub fn design_deps(f: &Value) -> Vec<String> {
     }
     if ty == "revolve" && f.get("axis").is_some_and(|a| jv::truthy(Some(a)) && jv::is_obj_like(Some(a))) {
         each(f.get("axis"), &mut add);
+    }
+    if ty == "sweep"
+        && let Some(h) = f.get("helix").filter(|h| jv::truthy(Some(h)))
+    {
+        add(&js::str_of(Some(h))); // 0.14 MW.536: a Helix as the path
+    }
+    if ty == "point"
+        && jv::is_str(f.get("mode"), "mass")
+        && let Some(b) = f.get("body").filter(|b| jv::truthy(Some(b)))
+    {
+        for x in re::body_features(&js::str_of(Some(b))) {
+            add(&x); // 0.15 MW.723
+        }
+    }
+    if ty == "extrude" && jv::truthy(f.get("dir")) {
+        each(f.get("dir"), &mut add); // 0.14 MW.549
     }
     d
 }

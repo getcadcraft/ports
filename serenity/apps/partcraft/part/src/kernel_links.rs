@@ -844,3 +844,208 @@ pub fn face_bodies(
     }
     face_body
 }
+
+// ---------------------------------------------------------------- directions and points that read the body
+
+/// `isTakenKind(dir)` (extrude-dir.js): a direction normal to a face, or through two points.
+pub fn is_taken_kind(dir: Option<&Value>) -> bool {
+    dir.is_some_and(|d| jv::is_str(d.get("kind"), "normal") || jv::is_str(d.get("kind"), "points"))
+}
+
+/// `namesOfDirRef(dir)`: the names of the faces a picked reference stands on.
+pub fn names_of_dir_ref(dir: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut edge_of = |p: Option<&Value>| {
+        if let Some(p) = p.filter(|p| jv::is_str(p.get("kind"), "vertex"))
+            && let Some(fs) = p.get("edge").and_then(|e| e.get("faces")).and_then(Value::as_array)
+        {
+            out.extend(fs.iter().filter_map(|x| x.as_str().map(str::to_string)));
+        }
+    };
+    if jv::is_str(dir.get("kind"), "points") {
+        edge_of(dir.get("a"));
+        edge_of(dir.get("b"));
+    }
+    let mut v: Vec<String> = Vec::new();
+    if jv::is_str(dir.get("kind"), "normal")
+        && let Some(n) = dir.get("face").and_then(|f| f.get("name")).and_then(Value::as_str)
+    {
+        v.push(n.to_string());
+    }
+    v.extend(out);
+    v
+}
+
+/// `chasing(dir, ownId, order)`: a picked face or corner that this extrude makes, or a later step makes, would chase itself → the first such name.
+pub fn chasing(dir: &Value, own_id: &str, order: &[String]) -> Option<String> {
+    let own: i64 = order.iter().position(|x| x == own_id).map_or(-1, |i| i as i64);
+    for n in names_of_dir_ref(dir) {
+        for id in crate::topo_refs::features_of(&n) {
+            match order.iter().position(|x| *x == id) {
+                None => return Some(n),
+                Some(i) if i as i64 >= own => return Some(n),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// What `takenDir` answers: the direction, or a catalog key with its fills.
+pub enum Taken {
+    Dir(V3),
+    Why(&'static str, Option<(&'static str, String)>),
+}
+
+/// What the build lends `takenDir` (`io`): a face's normal (None = gone, `Err(())` = curved) and a point's place.
+pub struct TakenIo<'a> {
+    pub face_normal: &'a dyn Fn(&Value) -> Option<Result<V3, ()>>,
+    pub point_of: &'a dyn Fn(&Value) -> FR<V3>,
+}
+
+/// `takenDir(dir, ownId, order, io)` (extrude-dir.js): the world direction of a normal / points direction.
+pub fn taken_dir(dir: &Value, own_id: &str, order: &[String], io: &TakenIo) -> FR<Taken> {
+    if let Some(c) = chasing(dir, own_id, order) {
+        return Ok(Taken::Why("model.extrude_dir.chases", Some(("name", c))));
+    }
+    let kind = jv::s(dir, "kind");
+    if kind == "normal" && !jv::truthy(dir.get("face")) {
+        return Ok(Taken::Why("model.extrude_dir.face_pick", None));
+    }
+    if kind == "points" && (!jv::truthy(dir.get("a")) || !jv::truthy(dir.get("b"))) {
+        return Ok(Taken::Why("model.extrude_dir.points_pick", None));
+    }
+    if kind == "normal" {
+        let face = dir.get("face").unwrap_or(&Value::Null);
+        let name = js::str_of(face.get("name"));
+        return Ok(match (io.face_normal)(face) {
+            Some(Err(())) => Taken::Why("model.extrude_dir.face_curved", Some(("name", name))),
+            None => Taken::Why("model.extrude_dir.face_gone", Some(("name", name))),
+            Some(Ok(n)) => Taken::Dir(v::norm(n)),
+        });
+    }
+    let a = (io.point_of)(dir.get("a").unwrap_or(&Value::Null))?;
+    let b = (io.point_of)(dir.get("b").unwrap_or(&Value::Null))?;
+    let d = v::sub(b, a);
+    let sc = js::max(1.0, js::max(v::len(a), v::len(b)));
+    if !(v::len(d) > 1e-9 * sc) {
+        return Ok(Taken::Why("model.extrude_dir.points_same", None));
+    }
+    Ok(Taken::Dir(d))
+}
+
+/// `extrudeDirOf(f, ctx)` (0.16 MW.1191): the world direction of an extrude / cut: a line, an axis, the normal of a named flat face, or the
+/// line through two points.
+pub fn extrude_dir_of(f: &Value, ctx: &Ctx) -> FR<V3> {
+    let dir = f.get("dir");
+    if !is_taken_kind(dir) {
+        return Ok(crate::kernel::resolve_dir(dir.unwrap_or(&Value::Null), ctx)?.1);
+    }
+    let names = ctx.names_now();
+    let tbl = names.as_ref().map(|n| {
+        crate::topo_refs::tables(Some(&jv::obj(vec![("faces", Value::Array(n.faces.clone())), ("edges", Value::Array(n.edges.clone()))])))
+    });
+    let face_normal = |r: &Value| -> Option<Result<V3, ()>> {
+        let tbl = tbl.as_ref()?;
+        let rec = crate::topo_refs::find("face", tbl, r);
+        if rec.is_null() {
+            return None;
+        }
+        // the table keeps a face's type and normal (`rec.n` only for a flat one)
+        if !jv::is_str(rec.get("type"), "plane") || !jv::truthy(rec.get("n")) {
+            return Some(Err(()));
+        }
+        Some(Ok(p3(rec.get("n"))))
+    };
+    let order: Vec<String> = ctx.features().iter().map(|g| js::str_of(g.get("id"))).collect();
+    let point_of = |p: &Value| crate::kernel::resolve_point(p, ctx);
+    let io = TakenIo { face_normal: &face_normal, point_of: &point_of };
+    match taken_dir(dir.unwrap_or(&Value::Null), &js::str_of(f.get("id")), &order, &io)? {
+        Taken::Dir(d) => Ok(d),
+        Taken::Why(k, None) => Err(tk(k)),
+        Taken::Why(k, Some((var, val))) => Err(crate::i18n::t(k, &[(var, crate::i18n::F::S(val))])),
+    }
+}
+
+/// `pointOf(ref, ctx)` for a `vertex` reference (MW.1): a vertex of the body is found again as the end of the edge between its two named
+/// faces, the end nearest the stored point.
+pub fn vertex_point(r: &Value, ctx: &Ctx) -> FR<V3> {
+    let edges = if ctx.has_body() || !ctx.refs.is_empty() { ctx.edges_now() } else { None };
+    let Some(edges) = edges else { return Err(tk("model.brep_design.edge_gone_no_body")) };
+    let edge = r.get("edge").unwrap_or(&Value::Null);
+    let fa = jv::arr(edge.get("faces"));
+    let (a, b) = (fa.first(), fa.get(1));
+    let at = edge.get("at").filter(|x| jv::truthy(Some(x))).map(|x| p3(Some(x)));
+    let mut best: Option<&Value> = None;
+    let mut bd = f64::INFINITY;
+    for e in &edges {
+        let ef = jv::arr(e.get("faces"));
+        let (e0, e1) = (ef.first(), ef.get(1));
+        if !((jv::strict_eq(e0, a) && jv::strict_eq(e1, b)) || (jv::strict_eq(e0, b) && jv::strict_eq(e1, a))) {
+            continue;
+        }
+        let d = at.map_or(0.0, |at| v::len(v::sub(p3(e.get("at")), at)));
+        if crate::topo_refs::edge_score_of(edge, e) != 0.0 && d < bd {
+            bd = d;
+            best = Some(e);
+        }
+    }
+    let Some(best) = best else {
+        return Err(crate::i18n::t(
+            "model.brep_design.edge_gone",
+            &[("a", crate::i18n::F::S(js::string_of(a))), ("b", crate::i18n::F::S(js::string_of(b)))],
+        ));
+    };
+    let p = p3(r.get("p"));
+    let (ea, eb) = (p3(best.get("a")), p3(best.get("b")));
+    Ok(if v::len(v::sub(ea, p)) <= v::len(v::sub(eb, p)) { ea } else { eb })
+}
+
+/// `roundPlane(ref, ctx)` (MW.1526): a sketch placed on a cylinder or a cone: the tangent frame at the flat view's origin, with the wrap
+/// (sketch-round.js). The round face is measured on the mesh kernel's body (`meshRound`).
+pub fn round_plane(r: &Value, ctx: &Ctx) -> FR<v::Frame> {
+    let fid = js::str_of(r.get("feature"));
+    let owner = ctx.feature(&fid);
+    let ok = ctx.results.get(&fid).is_some_and(|x| jv::is_str(x.get("status"), "ok"));
+    if !ok {
+        return Err(match owner {
+            Some(o) => crate::i18n::t("model.kernel.face_gone_not_built", &[("name", crate::i18n::F::S(js::str_of(o.get("name"))))]),
+            None => tk("model.kernel.face_gone_deleted"),
+        });
+    }
+    let face = r.get("face").unwrap_or(&Value::Null);
+    let Some(geom) = mesh_round(ctx, face) else {
+        return Err(crate::i18n::t(
+            "round.err.face_gone",
+            &[("name", crate::i18n::F::S(owner.map(|o| js::str_of(o.get("name"))).unwrap_or_default()))],
+        ));
+    };
+    let rf = crate::sketch_round::round_frame(&geom, r, &js::str_of(face.get("name")));
+    Ok(v::Frame { o: rf.o, x: rf.x, y: rf.y, n: rf.n })
+}
+
+/// `meshRound(ctx, ref)` (MW.1526): the round face a reference means on the mesh kernel's body, measured; None when it is not there.
+pub fn mesh_round(ctx: &Ctx, r: &Value) -> Option<crate::sketch_round::Measured> {
+    if !ctx.has_body() {
+        return None;
+    }
+    let saved = (*ctx.last_named.borrow()).clone();
+    let bf = crate::kernel::body_faces(ctx);
+    *ctx.last_named.borrow_mut() = saved;
+    let bf = bf?;
+    let faces = bf.named.to_json();
+    let fl = jv::arr(faces.get("faces"));
+    let fi = crate::cam_model::find_face(fl, r)?;
+    let tris: Vec<usize> =
+        bf.named.tri_face.iter().enumerate().filter(|(_, f)| usize::try_from(**f).ok() == Some(fi)).map(|(i, _)| i).collect();
+    let (pos, idx) = (&bf.mesh.positions, &bf.mesh.indices);
+    let vert = |ti: usize, k: usize| -> V3 {
+        let vtx = idx.get(ti * 3 + k).copied().unwrap_or(0) as usize * 3;
+        [
+            pos.get(vtx).copied().unwrap_or(f64::NAN),
+            pos.get(vtx + 1).copied().unwrap_or(f64::NAN),
+            pos.get(vtx + 2).copied().unwrap_or(f64::NAN),
+        ]
+    };
+    crate::sketch_round::measure_round(fl.get(fi)?, &tris, &vert)
+}

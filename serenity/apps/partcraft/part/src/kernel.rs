@@ -255,6 +255,9 @@ pub fn resolve_plane(r: &Value, ctx: &Ctx) -> FR<Frame> {
             _ => Err(tk("model.kernel.ref_plane_not_built")),
         };
     }
+    if kind == "round" {
+        return crate::kernel_links::round_plane(r, ctx);
+    }
     let fid = js::str_of(r.get("feature"));
     let res = ctx.results.get(&fid);
     let owner = ctx.feature(&fid);
@@ -715,7 +718,7 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     }
     let lean = match dir {
         Some(_) => {
-            let d = resolve_dir(f.get("dir").unwrap_or(&Value::Null), ctx)?.1;
+            let d = crate::kernel_links::extrude_dir_of(f, ctx)?;
             match crate::extrude_dir::lean_of(d, frame.n) {
                 Ok(l) => Some(l),
                 Err(_) => return Err(tk("model.extrude_dir.in_plane")),
@@ -1702,7 +1705,10 @@ impl Resolve for MeshResolve<'_, '_> {
             let Some(q) = q else { return Err(t("model.kernel.point_gone_from", &[("name", F::S(name_of(sf)))])) };
             return Ok(v::to_world(&fr, q[0], q[1]));
         }
-        Err(tk("kernel.mesh.ref_face"))
+        if kind == "vertex" {
+            return crate::kernel_links::vertex_point(r, self.ctx);
+        }
+        Err(tk("model.kernel.point_feature_not_built"))
     }
     fn face(&self, _r: &Value) -> Result<FaceRes, String> {
         Err(tk("kernel.mesh.ref_face"))
