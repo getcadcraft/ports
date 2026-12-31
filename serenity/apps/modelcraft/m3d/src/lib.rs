@@ -222,6 +222,7 @@ pub mod plants;
 pub mod ps_arrange;
 pub mod ps_plates;
 pub mod ps_profiles;
+pub mod psd_read;
 pub mod pt_adapt;
 pub mod pt_bsdf;
 pub mod pt_camera;
