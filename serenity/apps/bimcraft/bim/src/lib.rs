@@ -280,5 +280,6 @@ pub mod res_terrain_site;
 // FP22 slice b1
 pub mod clash_record;
 pub mod clash_results;
+pub mod clash_rules;
 pub mod measure_shapes;
 pub mod section_volume;
