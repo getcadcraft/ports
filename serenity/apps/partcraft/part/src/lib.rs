@@ -366,6 +366,7 @@ pub mod sketch_shapes;
 pub mod sketch_text;
 pub mod sketch_tools;
 pub mod sldprt_shape;
+pub mod sldprt_xt;
 pub mod slicer_keep;
 pub mod slot_frame;
 pub mod slotback;
