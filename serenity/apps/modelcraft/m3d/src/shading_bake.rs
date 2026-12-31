@@ -150,6 +150,10 @@ pub struct Bake {
     pub flags_metal: bool,
     pub flags_opacity: bool,
     pub size: [f64; 2],
+    /// 0.17 MW.1585: the picture is this many times longer along each of the object's own axes (`P.stretch_x`, `_y`, `_z` of the
+    /// output node; NaN where the graph has none). A graph read along geometry values (`plan.geo`, shading/geo.js, not in this tree)
+    /// would give `[1, 1, 1]`. `stretch_link` only keeps the three equal in the editor: the bake does not read it.
+    pub stretch: [f64; 3],
     pub mapping: f64,
     pub sharpness: f64,
     pub normal_strength: f64,
@@ -335,6 +339,7 @@ pub fn finish_bake(
         emit: px.emit.clone(),
         height: px.height.clone(),
         size: [pf(&p, "width"), pf(&p, "height")],
+        stretch: [pf(&p, "stretch_x"), pf(&p, "stretch_y"), pf(&p, "stretch_z")],
         sharpness: pf(&p, "sharpness"),
         normal_strength: pf(&p, "normal_strength"),
         displacement_scale: pf(&p, "displacement_scale"),

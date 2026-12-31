@@ -272,6 +272,7 @@ pub mod shelf_recent;
 pub mod shelf_resize;
 pub mod shelf_stair;
 pub mod shelf_stud;
+pub mod shelf_whole;
 pub mod similar_solids;
 pub mod size_map;
 pub mod size_tree;

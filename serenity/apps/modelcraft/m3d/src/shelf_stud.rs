@@ -144,6 +144,10 @@ fn keys_of(id: &str) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
+/// The keys of recipe `id` in the order the recipe lists its sizes (`None` for another id).
+pub fn stud_keys(id: &str) -> Option<&'static [&'static str]> {
+    keys_of(id)
+}
 fn param(k: &str) -> Option<&'static P> {
     if k == "hollow" { Some(&HOLLOW) } else { BRICK.iter().find(|p| p.0 == k) }
 }

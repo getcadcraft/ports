@@ -214,6 +214,8 @@ pub struct Def {
     pub cuts: Vec<crate::openings::CutRec>,
     /// FX.1388: the true volume a boolean kept with a shape whose circles it cut into (`def.exactCut`).
     pub exact_cut: Option<ExactCutRec>,
+    /// 0.15 MW.608: when this mesh was made by a Shapes shelf recipe, the recipe kept with it (`def.shape`, FP22).
+    pub shape: Option<ShapeRec>,
 }
 
 impl Def {
@@ -238,6 +240,7 @@ impl Def {
             stands: None,
             cuts: Vec::new(),
             exact_cut: None,
+            shape: None,
         }
     }
     /// A vertex's position (NaNs for a missing id: a model the kernel keeps never refers to one).
@@ -257,6 +260,15 @@ pub struct ExactCutRec {
     pub tree: Option<serde_json::Value>,
 }
 
+/// `def.shape` (0.15 MW.608): the recipe a Shapes shelf mesh keeps, `{id, sizes: {name: number}, sig}`; `sizes` in the order the
+/// recipe lists them, `sig` what the mesh looked like then (a shape edited since has none: see `shelf_place::mesh_sig`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeRec {
+    pub id: String,
+    pub sizes: Vec<(String, f64)>,
+    pub sig: String,
+}
+
 /// What defToJSON reads of a definition: implemented by [`Def`] and by a snapshot's compact copy ([`DefJson`]).
 pub trait DefView {
     fn id(&self) -> &str;
@@ -268,6 +280,10 @@ pub trait DefView {
     fn dyn_info(&self) -> Option<&Dyn>;
     fn attrs(&self) -> Option<&Attrs>;
     fn exact_cut(&self) -> Option<&ExactCutRec>;
+    /// 0.15 `shape` (a Shapes shelf mesh's recipe).
+    fn shape(&self) -> Option<&ShapeRec> {
+        None
+    }
     fn verts(&self) -> impl Iterator<Item = (f64, &P3)>;
     fn edges(&self) -> impl Iterator<Item = (f64, &Edge)>;
     fn faces(&self) -> impl Iterator<Item = (f64, &Face)>;
@@ -315,6 +331,9 @@ impl DefView for Def {
     fn exact_cut(&self) -> Option<&ExactCutRec> {
         self.exact_cut.as_ref()
     }
+    fn shape(&self) -> Option<&ShapeRec> {
+        self.shape.as_ref()
+    }
     fn verts(&self) -> impl Iterator<Item = (f64, &P3)> {
         self.verts.iter()
     }
@@ -356,6 +375,7 @@ pub struct DefJson {
     pub dyn_: Option<Dyn>,
     pub attrs: Option<Attrs>,
     pub exact_cut: Option<ExactCutRec>,
+    pub shape: Option<ShapeRec>,
     pub verts: Vec<(f64, P3)>,
     pub edges: Vec<(f64, Edge)>,
     pub faces: Vec<(f64, Face)>,
@@ -377,6 +397,7 @@ impl DefJson {
             dyn_: d.dyn_.clone(),
             attrs: d.attrs.clone(),
             exact_cut: d.exact_cut.clone(),
+            shape: d.shape.clone(),
             verts: d.verts.iter().map(|(k, p)| (k, *p)).collect(),
             edges: d.edges.entries(),
             faces: d.faces.entries(),
@@ -415,6 +436,9 @@ impl DefView for DefJson {
     }
     fn exact_cut(&self) -> Option<&ExactCutRec> {
         self.exact_cut.as_ref()
+    }
+    fn shape(&self) -> Option<&ShapeRec> {
+        self.shape.as_ref()
     }
     fn verts(&self) -> impl Iterator<Item = (f64, &P3)> {
         self.verts.iter().map(|(k, p)| (*k, p))
