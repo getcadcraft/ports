@@ -168,6 +168,11 @@ pub fn copy_layer_name<'a>(name: &str, names: impl Iterator<Item = &'a String>, 
 /// space, in place. One undo step. The on / frozen / locked states are set after the copy, so they never stop it.
 /// → the new layer's name and how many objects were copied; None when there is no such layer.
 pub fn duplicate_layer(doc: &mut Doc, name: &str, word: &str, label: &str) -> Result<Option<(String, usize)>, DocError> {
+    duplicate_layer_with(doc, name, word, label, true)
+}
+
+/// `duplicateLayer(doc, name, { objects })`: as [`duplicate_layer`]; with `objects` false only the layer's settings are copied.
+pub fn duplicate_layer_with(doc: &mut Doc, name: &str, word: &str, label: &str, objects: bool) -> Result<Option<(String, usize)>, DocError> {
     let Some(from) = find_layer(doc, name) else { return Ok(None) };
     let Some(src) = doc.layers.get(&from).cloned() else { return Ok(None) };
     let to = copy_layer_name(&from, doc.layers.keys(), word);
@@ -180,7 +185,11 @@ pub fn duplicate_layer(doc: &mut Doc, name: &str, word: &str, label: &str) -> Re
         state.list.push(new);
         d.set_layer_state(&state)?;
         let mut spaces = vec![MODEL];
-        spaces.extend(d.layouts.iter().map(|l| l.space));
+        if objects {
+            spaces.extend(d.layouts.iter().map(|l| l.space));
+        } else {
+            spaces.clear();
+        }
         for s in spaces {
             let on: Vec<Entity> = d.space_entities(s).filter(|e| e.layer_str() == from).cloned().collect();
             for mut e in on {
