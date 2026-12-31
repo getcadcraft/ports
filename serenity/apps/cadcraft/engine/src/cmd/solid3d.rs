@@ -602,7 +602,7 @@ fn model_before(c: &Ctx) -> (Model, String) {
 }
 
 /// Keep the model for the next 3D command when the drawing holds the snapshot it matches.
-fn keep(c: &Ctx, m: Model) {
+pub(crate) fn keep(c: &Ctx, m: Model) {
     let src = SRC.with(|s| s.borrow_mut().take());
     // straight to the 3D tab (not through `with_ws`, whose sync would read the new snapshot again first)
     if let Some(ws) = c.sh().ws3d.borrow_mut().as_mut() {
@@ -641,7 +641,7 @@ fn volume_text(c: &Ctx, m: &Model, iids: &[f64]) -> String {
     volume_of(c, m, iids, k)
 }
 
-fn t1(c: &Ctx) -> impl Fn(&str) -> String + '_ {
+pub(crate) fn t1(c: &Ctx) -> impl Fn(&str) -> String + '_ {
     move |k: &str| c.t(k)
 }
 fn t2(c: &Ctx) -> impl Fn(&str, &[(&str, String)]) -> String + '_ {
@@ -999,7 +999,7 @@ fn z_of(c: &Ctx) -> f64 {
 }
 
 /// `" " + t('cmd3d.open_3d_tab')` unless the 3D tab shows.
-fn see_tab(c: &Ctx) -> String {
+pub(crate) fn see_tab(c: &Ctx) -> String {
     if in3d(c) { String::new() } else { format!(" {}", c.tv("cmd3d.open_3d_tab", &[("n", "1".into())])) }
 }
 
@@ -1025,7 +1025,7 @@ async fn base_corners(c: &Ctx) -> R<Option<Base>> {
 }
 
 /// `m3.change(label, fn)` with no change open: a step of its own, labelled as the model's change.
-fn change3d(c: &Ctx, label: &str, f: impl FnOnce(&mut Model) -> Result<f64, String>) -> R<(Model, f64)> {
+pub(crate) fn change3d(c: &Ctx, label: &str, f: impl FnOnce(&mut Model) -> Result<f64, String>) -> R<(Model, f64)> {
     let (mut m, before) = model_before(c);
     let iid = f(&mut m).map_err(CmdError::Msg)?;
     c.change(label, |d| record(d, label, &mut m, &before))?;
