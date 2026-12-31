@@ -95,6 +95,7 @@ pub mod freehand;
 pub mod fzstd;
 pub mod game_set;
 pub mod game_set_names;
+pub mod gif_write;
 pub mod gridbin;
 pub mod gridbin_layout;
 pub mod group_mods;
