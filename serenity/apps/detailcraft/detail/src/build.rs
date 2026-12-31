@@ -652,6 +652,30 @@ fn build_with(state: &crate::store::State, v017: bool) -> Res<Built> {
             },
         );
     }
+    // FX.852: the fillets of parts welded on by hand or by a built-up member
+    for d in &drafts.list {
+        let (Some(w), Some(at)) = (d.m.weld, d.m.attach.as_deref()) else { continue };
+        if !(w > 0.0) {
+            continue;
+        }
+        let (Some(&si), Some(&ai)) = (out.by_id.get(d.m.id.as_str()), out.by_id.get(at)) else { continue };
+        let _ = ai;
+        welds.push(Weld {
+            conn: None,
+            stair: None,
+            kind: "fillet",
+            size: w,
+            between: [at.to_string(), d.m.id.to_string()],
+            length: out.parts.get(si).map_or(f64::NAN, |q| q.length),
+            r#where: t0("build.weld.both-sides"),
+            all_round: false,
+            open: false,
+            both: false,
+            groove: None,
+            x: crate::connections::WeldX::default(),
+            pending: false,
+        });
+    }
     for (p, cid) in &plates {
         let profile = get_profile_str(&p.profile_name, custom).ok_or_else(null_name)?;
         let f = frame(p.start, p.end, p.rotation);

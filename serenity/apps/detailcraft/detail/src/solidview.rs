@@ -442,6 +442,11 @@ struct PFace {
 
 /// `viewOf(solids, { o, R, U, N, win, near })`.
 pub fn view_of(solids: &[Solid], v: &ViewInput) -> ViewOut {
+    view_of_step(solids, v, 5.0)
+}
+/// `viewOf(solids, { o, R, U, N, win, near, step })` of 0.17: `step` is how far apart an edge is tried for something in front of it, mm (a whole member at 1:50
+/// needs no 5 mm).
+pub fn view_of_step(solids: &[Solid], v: &ViewInput, step: f64) -> ViewOut {
     let proj = |p: V3| -> V3 {
         let q = sub(p, v.o);
         [dot(q, v.r), dot(q, v.u), dot(q, v.n)]
@@ -514,7 +519,7 @@ pub fn view_of(solids: &[Solid], v: &ViewInput) -> ViewOut {
             let q = at(&a, &b, k);
             !covered(q[0] + nx, q[1] + ny, q[2]) || !covered(q[0] - nx, q[1] - ny, q[2])
         };
-        let nf = max(2.0, (long / 5.0).ceil());
+        let nf = max(2.0, (long / step).ceil());
         let n = if nf.is_finite() && nf >= 0.0 { nf as usize } else { 2 };
         let (mut from, mut was, mut k0) = (None::<f64>, None::<bool>, s0);
         for i in 0..n {

@@ -51,6 +51,7 @@ pub mod dimrows;
 pub mod display;
 pub mod drawings;
 pub mod drawings_017;
+pub mod drawings_asm17;
 pub mod drawings_sheet17;
 pub mod edge_weld;
 pub mod elevdepth;

@@ -127,6 +127,13 @@ fn f_val(v: Option<&Value>) -> String {
         Some(x) => num_to_string(r3(to_number(x))),
     }
 }
+/// `fl(v)`: a length in the drawings' units (feet and inches when the sheets are set so, else `f`).
+fn fl_val(v: Option<&Value>) -> String {
+    if crate::sheet_units::ftin() { crate::sheet_units::tenth_text(v.map_or(f64::NAN, to_number)) } else { f_val(v) }
+}
+fn fl_num(v: f64) -> String {
+    if crate::sheet_units::ftin() { crate::sheet_units::tenth_text(v) } else { f_num(v) }
+}
 /// `String(v)` with `undefined` as "undefined" (for string concatenation).
 fn cat(v: Option<&Value>) -> String {
     match v {
@@ -422,31 +429,31 @@ pub fn prep_text(g: &Value) -> String {
     let key = if two { "prep.text.double" } else { "prep.text" };
     let ty = type_text_value(g.get("type"));
     let side = side_text(g.get("side").and_then(Value::as_str).unwrap_or(""));
-    t(
+    crate::sheet_units::unit_text(&t(
         key,
         &[
             ("type", F::S(ty)),
             ("angle", F::S(f_val(g.get("angle")))),
-            ("land", F::S(f_val(g.get("land")))),
-            ("gap", F::S(f_val(g.get("gap")))),
+            ("land", F::S(fl_val(g.get("land")))),
+            ("gap", F::S(fl_val(g.get("gap")))),
             ("side", F::S(side)),
         ],
-    )
+    ))
 }
 /// `coneText(d, c)`.
 pub fn cone_text(d: f64, cone: &Value) -> String {
     let side = side_text(cone.get("side").and_then(Value::as_str).unwrap_or(""));
     let depth = cone_depth(d, cone);
-    t(
+    crate::sheet_units::unit_text(&t(
         "cone.text",
         &[
-            ("d", F::S(f_num(d))),
-            ("D", F::S(f_val(cone.get("D")))),
+            ("d", F::S(fl_num(d))),
+            ("D", F::S(fl_val(cone.get("D")))),
             ("angle", F::S(f_val(cone.get("angle")))),
-            ("depth", F::S(f_num(depth))),
+            ("depth", F::S(fl_num(depth))),
             ("side", F::S(side)),
         ],
-    )
+    ))
 }
 
 /// The same edge preparations on the same edges after a plate is mirrored across its middle line (y becomes −y).
