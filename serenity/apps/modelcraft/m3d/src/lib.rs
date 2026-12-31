@@ -267,6 +267,7 @@ pub mod shapeshelf;
 pub mod shapesplace;
 pub mod sheet_draw;
 pub mod shelf_brick;
+pub mod shelf_cut;
 pub mod shelf_deck;
 pub mod shelf_egg;
 pub mod shelf_head;
