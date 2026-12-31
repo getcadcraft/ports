@@ -267,10 +267,10 @@ pub fn curve_path(g: &[u8], m: &M) -> Option<(String, bool)> {
     let mut d = String::new();
     let mut ctrl: Vec<[f64; 2]> = Vec::new();
     let mut filled = false;
-    for i in 0..n {
+    for (i, q) in pts.iter().enumerate() {
         let t = byte(g, 4 + n * 8 + i);
         let k = t & 0xc0;
-        let p = xf(m, pts[i][0], pts[i][1]);
+        let p = xf(m, q[0], q[1]);
         if k == 0 {
             d.push('M');
             d.push_str(&pair(p));
@@ -391,7 +391,7 @@ pub fn read_cdr(u: &[u8]) -> Result<CdrResult, String> {
         inflated = zlib_inflate(u.get(z..z + cs).unwrap_or(&[]), us)?;
         let hi = u.len().min(z + cs + cs2);
         let t = zlib_inflate(u.get(z + cs..hi.max(z + cs)).unwrap_or(&[]), us2)?;
-        tabv = t.chunks_exact(4).map(|c| u32le(c, 0)).collect();
+        tabv = t.as_chunks::<4>().0.iter().map(|c| u32le(c, 0)).collect();
         compressed_tree = parse_chunks(&inflated, 0, inflated.len(), Some(&tabv), 0);
         &compressed_tree
     } else {

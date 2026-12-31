@@ -141,6 +141,7 @@ pub mod powerline_pack;
 pub mod powerline_sag;
 pub mod powerline_underground;
 pub mod predicates;
+pub mod process_pinch;
 pub mod profile;
 pub mod profile_snap;
 pub mod profiles;
