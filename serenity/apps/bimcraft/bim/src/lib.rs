@@ -218,6 +218,7 @@ pub mod explode_read;
 pub mod explode_split;
 pub mod explode_trade;
 pub mod family_recipe;
+pub mod folder_scan;
 pub mod formula;
 pub mod hand_lines;
 pub mod ifc_4d;
