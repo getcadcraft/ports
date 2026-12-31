@@ -57,6 +57,8 @@ pub mod ctx_cloud_crop;
 pub mod ctx_cloud_slice;
 pub mod ctx_fit_check;
 pub mod ctx_furnish;
+pub mod curtain_layout;
+pub mod curtain_panes;
 pub mod curtains;
 pub mod curtains_model;
 pub mod daylight;

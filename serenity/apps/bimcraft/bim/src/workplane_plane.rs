@@ -315,3 +315,87 @@ pub fn face_outline(f: &Frame, tris: &[f64], tol: f64) -> Option<FaceOutline> {
     let outline = if first.1 < 0.0 { first.0.iter().rev().copied().collect() } else { first.0.clone() };
     Some(FaceOutline { outline, area: first.1.abs(), holes: good.len() - 1 })
 }
+
+/// `isConvex(p)`: no turn of the polygon goes the other way (a straight run is no turn).
+pub fn is_convex(p: &[V2]) -> bool {
+    let mut sg = 0.0f64;
+    let n = p.len();
+    for i in 0..n {
+        let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]);
+        let z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if z.abs() < 1e-9 {
+            continue;
+        }
+        if sg != 0.0 && sign(z) != sg {
+            return false;
+        }
+        sg = sign(z);
+    }
+    true
+}
+
+/// `inside(poly, x, y)`: the even-odd test.
+fn inside(poly: &[V2], x: f64, y: f64) -> bool {
+    let mut c = false;
+    let n = poly.len();
+    let mut j = n.wrapping_sub(1);
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[j]);
+        if (a[1] > y) != (b[1] > y) && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) {
+            c = !c;
+        }
+        j = i;
+    }
+    c
+}
+
+/// `inPolygon(poly, p)`: a point inside a polygon (even-odd; any polygon).
+pub fn in_polygon(poly: &[V2], p: V2) -> bool {
+    inside(poly, p[0], p[1])
+}
+
+/// `clipSegment(poly, a, b)`: the pieces of a → b inside a polygon (even-odd; any polygon) → `[[a', b'] …]`.
+pub fn clip_segment(poly: &[V2], a: V2, b: V2) -> Vec<[V2; 2]> {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let mut ts: Vec<f64> = vec![0.0, 1.0];
+    let n = poly.len();
+    for i in 0..n {
+        let (p, q) = (poly[i], poly[(i + 1) % n]);
+        let (ex, ey) = (q[0] - p[0], q[1] - p[1]);
+        let den = dx * ey - dy * ex;
+        if den.abs() < 1e-12 {
+            continue;
+        }
+        let t = ((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / den;
+        let s = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / den;
+        if t > 1e-9 && t < 1.0 - 1e-9 && s >= -1e-9 && s <= 1.0 + 1e-9 {
+            ts.push(t);
+        }
+    }
+    // an insertion sort: the order of equal values is kept and a NaN never breaks it
+    for i in 1..ts.len() {
+        let mut k = i;
+        while k > 0 && ts[k - 1] - ts[k] > 0.0 {
+            ts.swap(k - 1, k);
+            k -= 1;
+        }
+    }
+    let mut out: Vec<[V2; 2]> = Vec::new();
+    for w in 0..ts.len().saturating_sub(1) {
+        let (t0, t1) = (ts[w], ts[w + 1]);
+        if t1 - t0 < 1e-9 {
+            continue;
+        }
+        let m = (t0 + t1) / 2.0;
+        if !inside(poly, a[0] + dx * m, a[1] + dy * m) {
+            continue;
+        }
+        let s = [a[0] + dx * t0, a[1] + dy * t0];
+        let e = [a[0] + dx * t1, a[1] + dy * t1];
+        match out.last_mut() {
+            Some(last) if (last[1][0] - s[0]).hypot(last[1][1] - s[1]) < 1e-7 => last[1] = e,
+            _ => out.push([s, e]),
+        }
+    }
+    out
+}
