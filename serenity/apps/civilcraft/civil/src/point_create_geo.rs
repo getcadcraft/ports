@@ -3,6 +3,7 @@
 //! [`ellipsoid_of`] (the ellipsoid a coordinate system's definition names), [`slope_ratio`] and [`slope_to_ground`]. The survey
 //! arithmetic of the 0.16 module is in [`crate::point_create`].
 
+use crate::js::JsHypot;
 use crate::js::jnum;
 use fancy_regex::Regex;
 use serde_json::{Value, json};
@@ -85,7 +86,7 @@ pub fn geodetic_direct(lat: f64, lon: f64, azimuth_deg: f64, meters: f64, ell: &
     ss = sig.sin();
     cs = sig.cos();
     let t = su * ss - cu * cs * c1;
-    let lat2 = (su * cs + cu * ss * c1).atan2((1.0 - f) * sa.hypot(t));
+    let lat2 = (su * cs + cu * ss * c1).atan2((1.0 - f) * sa.hypot2(t));
     let lam = (ss * s1).atan2(cu * cs - su * ss * c1);
     let c = (f / 16.0) * ca2 * (4.0 + f * (4.0 - 3.0 * ca2));
     let l = lam - (1.0 - c) * f * sa * (sig + c * ss * (c2m + c * cs * (-1.0 + 2.0 * c2m * c2m)));
@@ -108,7 +109,7 @@ pub fn geodetic_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64, ell: &Ellips
     for _ in 0..ROUNDS {
         sl = lam.sin();
         cl = lam.cos();
-        ss = (c2 * sl).hypot(c1 * s2 - s1 * c2 * cl);
+        ss = (c2 * sl).hypot2(c1 * s2 - s1 * c2 * cl);
         cs = s1 * s2 + c1 * c2 * cl;
         if ss < 1e-15 {
             if cs > 0.0 {

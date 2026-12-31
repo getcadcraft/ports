@@ -22,6 +22,17 @@ pub fn hypot2(a: f64, b: f64) -> f64 {
     hypot(a, b)
 }
 
+/// `a.hypot2(b)` = `Math.hypot(a, b)` as V8 (Rust's `f64::hypot` differs in the last bit for some inputs).
+pub trait JsHypot {
+    /// `Math.hypot(self, b)`.
+    fn hypot2(self, b: f64) -> f64;
+}
+impl JsHypot for f64 {
+    fn hypot2(self, b: f64) -> f64 {
+        hypot2(self, b)
+    }
+}
+
 /// `Math.log10` (fdlibm, as V8).
 pub fn log10(x: f64) -> f64 {
     libm::log10(x)

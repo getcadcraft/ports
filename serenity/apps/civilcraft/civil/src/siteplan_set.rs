@@ -6,6 +6,7 @@
 //! the answer as a parameter, as the other modules of this crate do. `planSheet` / `buildSet` / the title block stand on
 //! plot.js (paper, scales, PDF fonts), which is not in this crate: see the ledger.
 
+use crate::js::JsHypot;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
@@ -481,7 +482,7 @@ pub fn readable(a: f64) -> f64 {
 }
 /// `pathLen(pts)`.
 pub fn path_len(pts: &[P2]) -> f64 {
-    pts.windows(2).fold(0.0, |s, w2| s + (w2[1].x - w2[0].x).hypot(w2[1].y - w2[0].y))
+    pts.windows(2).fold(0.0, |s, w2| s + (w2[1].x - w2[0].x).hypot2(w2[1].y - w2[0].y))
 }
 /// A point on a path and the direction of its course there.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -495,7 +496,7 @@ pub fn point_at(pts: &[P2], f: f64) -> Option<AtPath> {
     let mut d = f * path_len(pts);
     for i in 1..pts.len() {
         let (a, b) = (pts[i - 1], pts[i]);
-        let l = (b.x - a.x).hypot(b.y - a.y);
+        let l = (b.x - a.x).hypot2(b.y - a.y);
         if d <= l || i == pts.len() - 1 {
             let k = if l != 0.0 { js::min(1.0, d / l) } else { 0.0 };
             return Some(AtPath { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, dir: (b.y - a.y).jatan2(b.x - a.x) });
@@ -1280,7 +1281,7 @@ pub fn lighting_items(state: &Value, plan: &Value, u: f64, mm_per_unit: f64) -> 
         }
         for l in arr(iso.get("lines")) {
             let Some(q) = point_at(&pts_of(Some(l)), 0.5) else { continue };
-            let d = placed.iter().fold(1e12, |m, p| js::min(m, (p.x - q.x).hypot(p.y - q.y)));
+            let d = placed.iter().fold(1e12, |m, p| js::min(m, (p.x - q.x).hypot2(p.y - q.y)));
             if d > far {
                 far = d;
                 best = Some(q);

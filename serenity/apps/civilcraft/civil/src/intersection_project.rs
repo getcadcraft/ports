@@ -7,6 +7,7 @@
 //! [`RuledSync::pump`] is the listener `createRuledSync().watch(project)` binds. The undo step needs no `joinStep`: a Rust step
 //! holds the whole snapshot from before the edit, so what `syncRuled` changes afterwards is undone with it.
 
+use crate::js::JsHypot;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -307,7 +308,7 @@ impl Project {
         let first = *x.first()?;
         let Some(n) = near.filter(|n| js::truthy(Some(n))) else { return Some(first) };
         let (nx, ny) = (js::numf(n.get("x")), js::numf(n.get("y")));
-        x.into_iter().reduce(|m, q| if (q.x - nx).hypot(q.y - ny) < (m.x - nx).hypot(m.y - ny) { q } else { m })
+        x.into_iter().reduce(|m, q| if (q.x - nx).hypot2(q.y - ny) < (m.x - nx).hypot2(m.y - ny) { q } else { m })
     }
     /// `p.placeOn(ref, place)`: the station on a line of a named place (`start`, `end`, `{ sta }`, `{ opp }`, `{ d, x }`, `{ x }`).
     pub fn place_on(&mut self, r: Option<&LineRef>, place: &Value) -> Option<f64> {
@@ -606,7 +607,7 @@ impl Project {
                 let mut best: Option<(f64, f64, f64)> = None;
                 for i in 0..l.len() {
                     for k in (i + 1)..l.len() {
-                        let d = (l[i].0 - l[k].0).hypot(l[i].1 - l[k].1);
+                        let d = (l[i].0 - l[k].0).hypot2(l[i].1 - l[k].1);
                         if best.is_none_or(|b| d < b.0) {
                             best = Some((d, (l[i].0 + l[k].0) / 2.0, (l[i].1 + l[k].1) / 2.0));
                         }

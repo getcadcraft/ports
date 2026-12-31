@@ -37,6 +37,7 @@ pub mod gis_ops;
 pub mod gis_read;
 pub mod gjparse;
 pub mod gjs;
+pub mod ifc_native_io;
 pub mod gpkg;
 pub mod kml;
 pub mod landscape_sheets;

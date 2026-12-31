@@ -2,6 +2,7 @@
 //! from the alignment, its elevation from the design profile; z = `$NaN` where it has none), the chord length and the
 //! ids a corridor's targets name.
 
+use crate::js::JsHypot;
 use crate::alignment::Alignment;
 use crate::offset_alignment::OffsetAlignment;
 use crate::profile::Profile;
@@ -93,7 +94,7 @@ pub fn seg_dist(pts: &[(f64, f64)], px: f64, py: f64) -> f64 {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let l = dx * dx + dy * dy;
         let u = if l != 0.0 { crate::js::max(0.0, crate::js::min(1.0, ((px - a.0) * dx + (py - a.1) * dy) / l)) } else { 0.0 };
-        let dd = (px - a.0 - dx * u).hypot(py - a.1 - dy * u);
+        let dd = (px - a.0 - dx * u).hypot2(py - a.1 - dy * u);
         d = crate::js::min(d, dd);
     }
     d

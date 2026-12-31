@@ -2,6 +2,7 @@
 //! gutter / curb / strip / walk / daylight), the pavement courses under a part (0.7.1 71.24), the presets, the
 //! normal-crown and lane-run helpers, the cleaned targets and the section-line crossing (`sectionHit`).
 
+use crate::js::JsHypot;
 use crate::js::{arr, fin, max, min};
 use serde_json::{Map, Value, json};
 
@@ -279,7 +280,7 @@ pub fn course_quantities(info: Option<&Value>) -> Vec<Value> {
             let (Some(a), Some(b)) = (edges.get(k - 1), edges.get(k)) else { continue };
             let w = |e: &Value| -> f64 {
                 let (Some(ii), Some(oo)) = (e.get("i"), e.get("o")) else { return f64::NAN };
-                (g(oo, "x") - g(ii, "x")).hypot(g(oo, "y") - g(ii, "y"))
+                (g(oo, "x") - g(ii, "x")).hypot2(g(oo, "y") - g(ii, "y"))
             };
             area += ((w(a) + w(b)) / 2.0) * (g(b, "sta") - g(a, "sta"));
         }

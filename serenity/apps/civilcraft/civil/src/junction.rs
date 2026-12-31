@@ -16,6 +16,7 @@
     clippy::cast_sign_loss
 )]
 
+use crate::js::JsHypot;
 use crate::alignment::Alignment;
 use crate::js::arr;
 use serde_json::{Value, json};
@@ -26,7 +27,7 @@ pub struct P {
     pub y: f64,
 }
 fn hyp(a: P, b: P) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    (a.x - b.x).hypot2(a.y - b.y)
 }
 fn pt(v: Option<&Value>) -> P {
     let Some(v) = v else { return P { x: 0.0, y: 0.0 } };
@@ -299,7 +300,7 @@ fn edge_dist(q: P, a: P, b: P) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l = dx * dx + dy * dy;
     let u = if l != 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
-    (q.x - a.x - dx * u).hypot(q.y - a.y - dy * u)
+    (q.x - a.x - dx * u).hypot2(q.y - a.y - dy * u)
 }
 
 /// `padZAt(pad)` → a function of the pad's elevation at a plan point: flat `z`, or the mean-value interpolation of the
@@ -333,7 +334,7 @@ pub fn pad_z_at(pad: &Value) -> impl Fn(f64, f64) -> Option<f64> + use<> {
             return z0.filter(|z| z.is_finite());
         }
         let n_p = pp.len();
-        let r: Vec<f64> = pp.iter().map(|p| (p.x - x).hypot(p.y - y)).collect();
+        let r: Vec<f64> = pp.iter().map(|p| (p.x - x).hypot2(p.y - y)).collect();
         for i in 0..n_p {
             if r[i] < 1e-9 {
                 return Some(zs[i]);

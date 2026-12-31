@@ -4,6 +4,7 @@
 //!   each lower corner down to the ground. Owner = the array.
 //! - [`pit_mesh`] / [`pit_lines`] (0.8 EG.27): the haul ramp as a road-wide ribbon on the walls, each bench's rim as segment pairs.
 
+use crate::js::JsHypot;
 use serde_json::Value;
 
 use crate::js::arr;
@@ -109,7 +110,7 @@ pub fn pit_mesh(b: &mut dyn Sink, list: &[Value], l: LFn) -> usize {
                 let a = pts.get(i.saturating_sub(1)).copied().unwrap_or([0.0; 3]);
                 let bb = pts.get((i + 1).min(pts.len() - 1)).copied().unwrap_or([0.0; 3]);
                 let (dx, dy) = (bb[0] - a[0], bb[1] - a[1]);
-                let len = dx.hypot(dy);
+                let len = dx.hypot2(dy);
                 let len = if len != 0.0 && !len.is_nan() { len } else { 1.0 };
                 [-dy / len * h, dx / len * h]
             })

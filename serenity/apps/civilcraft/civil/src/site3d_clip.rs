@@ -8,6 +8,7 @@
 //! Where the JS meets an edge list with no edge at all (a ring of zero-length sides), `Math.min()` of nothing is `Infinity` and the grid
 //! turns to NaN; here such a builder simply drops every triangle (nothing is inside nothing).
 
+use crate::js::JsHypot;
 use std::collections::HashMap;
 
 use crate::geo::P2;
@@ -144,7 +145,7 @@ impl<'a, S: Sink> ClipBuilder<'a, S> {
         for r in rings {
             for (i, a) in r.iter().enumerate() {
                 let Some(bb) = r.get((i + 1) % r.len()) else { continue };
-                let len = (bb[0] - a[0]).hypot(bb[1] - a[1]);
+                let len = (bb[0] - a[0]).hypot2(bb[1] - a[1]);
                 if len > 1e-9 {
                     edges.push(Edge {
                         x0: a[0].min(bb[0]),
@@ -307,7 +308,7 @@ impl<'a, S: Sink> ClipBuilder<'a, S> {
                 if b.u > e.len {
                     b = at(e.len, &a, &b);
                 }
-                if (b.u - a.u).hypot(b.z - a.z) > 1e-6 {
+                if (b.u - a.u).hypot2(b.z - a.z) > 1e-6 {
                     segs.push([a, b]);
                 }
             }

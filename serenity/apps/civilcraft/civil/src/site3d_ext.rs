@@ -8,6 +8,7 @@
 //! One quirk of the JS is kept: `buildBodies3D` reads `ctx.units`, which `buildSite3D` does not put in its context, so the corridor
 //! bodies' metres-per-unit is always 0.3048 (feet), also on a metre project.
 
+use crate::js::JsHypot;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -459,7 +460,7 @@ pub fn box_b(
         let (a0, b0) = (corners[k][0], corners[k][1]);
         let (a1, b1) = (corners[(k + 1) % 4][0], corners[(k + 1) % 4][1]);
         let (ex, ey) = (a1 - a0, b1 - b0);
-        let el = ex.hypot(ey);
+        let el = ex.hypot2(ey);
         let (nx, ny) = (ey / el, -ex / el);
         let n = nrm([nx * c - ny * s, nx * s + ny * c, 0.0], exag);
         let v: Vec<u32> = [p(a0, b0, z0), p(a1, b1, z0), p(a1, b1, z1), p(a0, b0, z1)].iter().map(|q| bld.vert(*q, n, color)).collect();

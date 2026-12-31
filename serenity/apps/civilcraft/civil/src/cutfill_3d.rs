@@ -427,7 +427,7 @@ struct MeshAcc {
 impl MeshAcc {
     fn emit(&mut self, o: &CutFillOpts<'_>, rgb: &dyn Fn(f64) -> [f64; 3], p: [f64; 3], n: [f64; 3], d: f64) -> u32 {
         self.pos.extend_from_slice(&[p[0] - o.origin.0, p[1] - o.origin.1, (p[2] - o.origin.2) * o.exag]);
-        let l = n[0].hypot(n[1]).hypot(n[2]);
+        let l = crate::js::hypot3(n[0], n[1], n[2]);
         let l = if l == 0.0 || l.is_nan() { 1.0 } else { l };
         self.nor.extend_from_slice(&[n[0] / l, n[1] / l, n[2] / l]);
         self.dep.push(d);

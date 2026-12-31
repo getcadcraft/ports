@@ -5,6 +5,7 @@
 //! Ported here: `runJunction`, `runStripe`, `runTurnout`, `runClearance`, `planEntities`, `runDrawing` (with its layers). The ones that run
 //! the soil, mining, telecom and network engines are in the other modules of this crate and are not composed here.
 
+use crate::js::JsHypot;
 use crate::intersection::{P, crossings_for, intersection, isd, sight_triangle, signs_for, stripe, triangle_blocked};
 use crate::js::{arr, jnum, numf, string_of, truthy};
 use crate::turnout::{crossover, curve_allowance, diverging_speed, envelope_at, min_spacing, turnout};
@@ -221,7 +222,7 @@ fn along(line: &[P], d: f64) -> Option<(P, P)> {
     let mut acc = 0.0;
     for i in 1..line.len() {
         let (a, b) = (line[i - 1], line[i]);
-        let l = (b.x - a.x).hypot(b.y - a.y);
+        let l = (b.x - a.x).hypot2(b.y - a.y);
         if l > 0.0 && (d <= acc + l || i == line.len() - 1) {
             let u = crate::js::max(0.0, crate::js::min(1.0, (d - acc) / l));
             return Some((P { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }, P { x: (b.x - a.x) / l, y: (b.y - a.y) / l }));
@@ -398,7 +399,7 @@ pub fn slope_geometry(geo: &Value, slope: &Value, units: &str, ground: Option<&d
         let mut acc = 0.0;
         for i in 1..line.len() {
             let (a, b) = (line[i - 1], line[i]);
-            let len = (b.0 - a.0).hypot(b.1 - a.1);
+            let len = (b.0 - a.0).hypot2(b.1 - a.1);
             if d <= acc + len || i == line.len() - 1 {
                 let u = crate::js::max(0.0, crate::js::min(1.0, (d - acc) / len));
                 return (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u);

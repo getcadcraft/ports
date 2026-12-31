@@ -4,6 +4,7 @@
 //! existing ground, the design lies there. With `rings` (the design objects' outlines, s-3212) the ground is cut along them instead,
 //! so the edge of a hole is the outline itself.
 
+use crate::js::JsHypot;
 use std::collections::{HashMap, HashSet};
 
 use crate::geo::P2;
@@ -81,7 +82,7 @@ fn stitch(x: &mut Vec<f64>, y: &mut Vec<f64>, z: &mut Vec<f64>, tris: &[u32], ad
     }
     let on = |a: usize, b: usize, x: &[f64], y: &[f64]| -> Vec<usize> {
         let (dx, dy) = (x.g(b) - x.g(a), y.g(b) - y.g(a));
-        let len = dx.hypot(dy);
+        let len = dx.hypot2(dy);
         if !(len > 2e-4) {
             return Vec::new();
         }
@@ -207,7 +208,7 @@ fn cut_outside(eg: &Surface, rings: &[Vec<P2>], whole: Option<&[bool]>) -> (Opti
     for r in &local {
         for (i, a) in r.iter().enumerate() {
             let Some(b) = r.get((i + 1) % r.len()) else { continue };
-            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let len = (b[0] - a[0]).hypot2(b[1] - a[1]);
             if !(len > 1e-9) {
                 continue;
             }

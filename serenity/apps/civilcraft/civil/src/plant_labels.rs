@@ -4,6 +4,7 @@
 //! eight directions in a set order, a step at a time, to the first free place, and is joined to its plant by a leader line.
 //! Labels are placed from the top left down (y high to low, then x, then id) so the same plan always gives the same labels.
 
+use crate::js::JsHypot;
 use serde_json::Value;
 
 use crate::js;
@@ -97,7 +98,7 @@ struct Pick {
 fn dirs() -> [(f64, f64); 8] {
     let raw = [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
     raw.map(|(x, y): (f64, f64)| {
-        let n = x.hypot(y);
+        let n = x.hypot2(y);
         (x / n, y / n)
     })
 }
@@ -162,7 +163,7 @@ pub fn place_labels(requests: &[Request], h: f64, fixed: &[Box4], max: usize) ->
             let b = pick.bx;
             let tx = js::min(js::max(q.ax, b.x0), b.x1);
             let ty = js::min(js::max(q.ay, b.y0), b.y1);
-            let d = (tx - q.ax).hypot(ty - q.ay);
+            let d = (tx - q.ax).hypot2(ty - q.ay);
             if d > q.r + 1e-9 {
                 let k = q.r / d;
                 leader = Some(((q.ax + (tx - q.ax) * k, q.ay + (ty - q.ay) * k), (tx, ty)));
