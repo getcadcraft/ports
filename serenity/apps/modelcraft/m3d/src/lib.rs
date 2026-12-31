@@ -210,6 +210,7 @@ pub mod omap;
 pub mod openings;
 pub mod ops;
 pub mod paint;
+pub mod paint_preview_plan;
 pub mod part;
 pub mod photo_match;
 pub mod picture_solid;
