@@ -19,6 +19,7 @@
   "model.cutter": "Cutting solid",
   "model.err.heights.below": "{what} is lower than the least thickness.",
   "model.join.opening": "Join cut",
+  "purchase.n_of": "{n} of {N}",
   "res.rt.mat.aluminium": "Aluminium",
   "res.rt.mat.frame": "Same as the rails",
   "res.rt.mat.glass": "Glass",
