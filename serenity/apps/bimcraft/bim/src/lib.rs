@@ -265,6 +265,7 @@ pub mod model_beams;
 pub mod plan_dxf;
 pub mod scale_extra;
 pub mod sim_agents;
+pub mod spaces_geom;
 
 // FP21 slice b4
 pub mod draw_advice;
