@@ -284,3 +284,12 @@ pub mod clash_rules;
 pub mod embed_protocol;
 pub mod measure_shapes;
 pub mod section_volume;
+
+// FP22 slice b6
+pub mod clash_touch;
+pub mod duct_fan;
+pub mod hazard;
+pub mod insul;
+pub mod narration;
+pub mod systems_tree;
+pub mod walk_hands;
