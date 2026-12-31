@@ -797,6 +797,26 @@ impl Graph {
 /// pieces of the graph, so even-odd leaves them empty). Arcs and curves become short straight pieces. `within`
 /// limits the search to what is on screen.
 pub fn boundary_at(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within: Option<&Bounds>) -> Result<Vec<Vec<f64>>, BoundaryError> {
+    let Some(w) = within else { return boundary_in(entities, pt, blocks, None) };
+    // s-3341: the view must not change the result. What is on screen is searched first (quick in a big drawing); it stands only
+    // when the area found lies wholly on screen, since nothing outside the view can then cross it. Else the whole drawing.
+    let seen = boundary_in(entities, pt, blocks, Some(w));
+    if seen.as_ref().is_ok_and(|l| l.first().is_some_and(|r| ring_inside(r, w))) {
+        return seen;
+    }
+    match boundary_in(entities, pt, blocks, None) {
+        Err(BoundaryError::Large) => seen,
+        all => all,
+    }
+}
+
+/// `ringInside(flat, b)`: every point of the flat ring lies strictly inside the bounds.
+fn ring_inside(flat: &[f64], b: &Bounds) -> bool {
+    flat.chunks_exact(2).all(|p| matches!(p, [x, y] if *x > b.min_x && *x < b.max_x && *y > b.min_y && *y < b.max_y))
+}
+
+/// `boundaryIn(entities, pt, blocks, within)`: the smallest closed area round `pt` in the graph of the objects (those in `within` only, when given).
+fn boundary_in(entities: &[&Entity], pt: P2, blocks: Option<&Blocks>, within: Option<&Bounds>) -> Result<Vec<Vec<f64>>, BoundaryError> {
     let g = planar_graph(entities, blocks, within, false)?;
     let pts_of = |f: &GFace| g.ring_points(f);
     // 5. the smallest bounded face round the point
