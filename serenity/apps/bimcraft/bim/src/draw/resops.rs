@@ -137,7 +137,7 @@ impl ResOp {
             "placeSectionLine" => place_section(w, self.args.get_mut(0).ok_or_else(|| fail("model.err.gone"))?),
             "changeSectionLine" => change_section(w, &g0, &a1),
             "removeSectionLines" => remove_section_lines(w, &gl),
-            "placeElevationMarker" => place_elevation_marker(w, self.args.get(0).ok_or_else(|| fail("model.err.gone"))?),
+            "placeElevationMarker" => place_elevation_marker(w, self.args.first().ok_or_else(|| fail("model.err.gone"))?),
             "placeDevice" => place_device(w, self.args.get_mut(0).ok_or_else(|| fail("model.err.gone"))?),
             "changeDevice" => change_device(w, &g0, &a1),
             "linkLight" => {
@@ -1004,7 +1004,7 @@ fn place_section(w: &mut W<'_>, spec: &mut J) -> R<Out> {
     } else if let Some(p) = spec.get("points").and_then(J::as_array) {
         let pts: Vec<[f64; 2]> = p
             .iter()
-            .map(|q| [q.get(0).and_then(J::as_f64).unwrap_or(f64::NAN), q.get(1).and_then(J::as_f64).unwrap_or(f64::NAN)])
+            .map(|q| [q.get(0usize).and_then(J::as_f64).unwrap_or(f64::NAN), q.get(1usize).and_then(J::as_f64).unwrap_or(f64::NAN)])
             .collect();
         if let Some(n) = crate::section_jog::normalize_points(&pts).filter(|n| n.len() > 2) {
             rows.push(row("Points", "IFCTEXT", P::s(&crate::section_jog::points_to_text(&n))));
@@ -1049,7 +1049,7 @@ fn change_section(w: &mut W<'_>, guid: &str, ch: &J) -> R<Out> {
         let np = if crate::jsv::truthy(Some(pv)) {
             let pts: Option<Vec<[f64; 2]>> = pv.as_array().map(|a| {
                 a.iter()
-                    .map(|q| [q.get(0).and_then(J::as_f64).unwrap_or(f64::NAN), q.get(1).and_then(J::as_f64).unwrap_or(f64::NAN)])
+                    .map(|q| [q.get(0usize).and_then(J::as_f64).unwrap_or(f64::NAN), q.get(1usize).and_then(J::as_f64).unwrap_or(f64::NAN)])
                     .collect()
             });
             pts.and_then(|p| crate::section_jog::normalize_points(&p))
