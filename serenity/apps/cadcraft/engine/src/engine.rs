@@ -1024,6 +1024,7 @@ impl Engine {
         cc_cad::groups::install();
         // clip-cad.js: a click on a mask's member selects the whole set (expandHooks), and a full copy of a mask is a new mask (Doc.editHooks)
         cc_cad_geom::clip_cad::install_hooks();
+        cc_cad_geom::mline_copy::install_hooks();
         cc_cad::i18n::set_catalog(lang.cat());
         cc_gcons::finish_load(&mut doc);
         let sh = Rc::new(Shared {

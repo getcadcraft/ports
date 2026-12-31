@@ -142,7 +142,7 @@ pub fn install_expand_hook() {
 }
 
 /// The `Math.random` of the copy hook: new on every call (a test replaces it with [`with_random`]).
-fn random_unit() -> f64 {
+pub(crate) fn random_unit() -> f64 {
     static FRESH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(v) = RANDOM.with(|r| r.borrow_mut().as_mut().map(|f| f())) {
         return v;

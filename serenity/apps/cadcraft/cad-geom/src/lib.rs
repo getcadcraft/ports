@@ -100,6 +100,7 @@ pub mod linfile;
 pub mod lisp_curve;
 pub mod materials;
 pub mod mleaderstyle;
+pub mod mline_copy;
 pub mod mline_edit;
 pub mod mtext;
 pub mod mtext_draw;
