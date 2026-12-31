@@ -250,6 +250,7 @@ pub mod kernel_asm;
 pub mod kernel_checks;
 pub mod kernel_edge;
 pub mod kernel_keys;
+pub mod kernel_links;
 pub mod kernel_more;
 pub mod kernel_section;
 pub mod kicad;
