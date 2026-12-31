@@ -382,6 +382,7 @@
   "plate.size": "Plate {w} × {h} mm, {t} mm thick.",
   "plate.volume": "Volume differs from the file by {diff} %.",
   "plate.windows": "Slots and windows kept in the sketch: {n}.",
+  "round.err.face_gone": "The round face this sketch is on is gone from {name}.",
   "rule.err.sharp_cmp": "Sharp is compared with < or >, for example sharp > 45.",
   "s3d.sweep.tight": "The path curves tighter than the profile is wide, so the solid would fold into itself. Ease the bend or make the profile smaller.",
   "shape.err.ellipse_wall": "The wall must be under {max} mm for this ellipse: a thicker even wall would cross itself at the long ends.",
