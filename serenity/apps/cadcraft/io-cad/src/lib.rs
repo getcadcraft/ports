@@ -35,6 +35,7 @@ pub mod addons_file;
 pub mod attrs;
 pub mod backupfile;
 mod cc_chunks;
+pub mod cvt_cdr;
 pub mod cvt_eps;
 pub mod cvt_gerber;
 pub mod cvt_svg;
