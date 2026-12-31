@@ -76,10 +76,18 @@ impl Reach {
 /// `driveReach(kind, n)`.
 pub fn drive_reach(kind: &str, n: &Drive) -> Reach {
     if kind == "gear" {
-        return Reach { centre: n.module * (n.teeth + n.mate_teeth) / 2.0, r1: n.module * (n.teeth + 2.0) / 2.0, r2: n.module * (n.mate_teeth + 2.0) / 2.0 };
+        return Reach {
+            centre: n.module * (n.teeth + n.mate_teeth) / 2.0,
+            r1: n.module * (n.teeth + 2.0) / 2.0,
+            r2: n.module * (n.mate_teeth + 2.0) / 2.0,
+        };
     }
     let r = |z: f64| z * n.pitch / (2.0 * std::f64::consts::PI) + 1.5; // pitch radius and the belt's thickness
-    Reach { centre: whole_centre(n.teeth, n.mate_teeth, n.pitch, if n.centre.is_nan() { BELT_START.centre } else { n.centre }), r1: r(n.teeth), r2: r(n.mate_teeth) }
+    Reach {
+        centre: whole_centre(n.teeth, n.mate_teeth, n.pitch, if n.centre.is_nan() { BELT_START.centre } else { n.centre }),
+        r1: r(n.teeth),
+        r2: r(n.mate_teeth),
+    }
 }
 
 /// `longestCentre(info, i, distance, r2)`: the longest distance between the centres that fits from `distance` to the member's end (0 when
@@ -92,7 +100,9 @@ pub fn longest_centre(info: &Value, i: usize, distance: f64, r2: f64) -> f64 {
 
 /// `wholeCentre(teeth, mateTeeth, pitch, want)`: the distance between the centres a whole belt allows nearest to `want`.
 pub fn whole_centre(teeth: f64, mate_teeth: f64, pitch: f64, want: f64) -> f64 {
-    let b = belt_facts(&json!({"beltTeeth": jv::num(teeth), "mateTeeth": jv::num(mate_teeth), "beltPitch": jv::num(pitch), "centreDist": jv::num(want)}));
+    let b = belt_facts(
+        &json!({"beltTeeth": jv::num(teeth), "mateTeeth": jv::num(mate_teeth), "beltPitch": jv::num(pitch), "centreDist": jv::num(want)}),
+    );
     if jv::truthy(Some(&b)) && !jv::truthy(b.get("why")) { jv::as_num(b.get("centre")).unwrap_or(f64::NAN) } else { want }
 }
 
@@ -159,7 +169,9 @@ pub fn cover_at(info: &Value, i: usize, face: &Value, from: f64, to: f64) -> Vec
 /// face `dir` ('+u' ...), reaching `reach` (`driveReach`). `{ plane, at, angle, warnings }` or
 /// `{ error: 'no_face' | 'past_end' | 'too_long', length, longest }`.
 pub fn drive_spot(info: &Value, i: usize, distance: f64, dir: &str, reach: Option<&Reach>) -> Value {
-    let face = at(info.get("drive").and_then(|d| d.get("faces")), i).and_then(Value::as_array).and_then(|l| l.iter().find(|c| jv::is_str(c.get("dir"), dir)));
+    let face = at(info.get("drive").and_then(|d| d.get("faces")), i)
+        .and_then(Value::as_array)
+        .and_then(|l| l.iter().find(|c| jv::is_str(c.get("dir"), dir)));
     let mem = at(info.get("members"), i);
     let (Some(face), Some(mem)) = (face, mem) else { return json!({"error": "no_face"}) };
     let l = number(mem.get("length"));
@@ -217,7 +229,8 @@ pub fn new_gear_pair(spot: &Value, n: &Drive) -> Value {
 }
 
 fn words(p: &Problem) -> String {
-    let vars: Vec<(&str, F)> = p.vars.iter().map(|(k, v)| (*k, if let Some(x) = v.as_f64() { F::N(x) } else { F::S(js::str_of(Some(v))) })).collect();
+    let vars: Vec<(&str, F)> =
+        p.vars.iter().map(|(k, v)| (*k, if let Some(x) = v.as_f64() { F::N(x) } else { F::S(js::str_of(Some(v))) })).collect();
     t(p.key, &vars)
 }
 

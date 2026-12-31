@@ -29,7 +29,12 @@ fn hole_shape_against_js() {
     let k = &root["consts"];
     same(&k["up"], &json!(h::PRINT_UP), "up", &mut bad);
     same(&k["shapes"], &json!(h::HOLE_SHAPES), "shapes", &mut bad);
-    same(&json!([k["tip"], k["min"], k["max"], k["upto"]]), &json!([h::ROOF_TIP, h::ROOF_MIN, h::ROOF_MAX, h::ROUND_UP_TO]), "limits", &mut bad);
+    same(
+        &json!([k["tip"], k["min"], k["max"], k["upto"]]),
+        &json!([h::ROOF_TIP, h::ROOF_MIN, h::ROOF_MAX, h::ROUND_UP_TO]),
+        "limits",
+        &mut bad,
+    );
     for (i, c) in root["uses"].as_array().unwrap().iter().enumerate() {
         same(&c["r"]["r"], &json!(h::uses_hole_shape(&c["part"])), &format!("uses[{i}]"), &mut bad);
     }
@@ -47,7 +52,12 @@ fn hole_shape_against_js() {
     }
     for (i, c) in root["outline"].as_array().unwrap().iter().enumerate() {
         let got = h::hole_outline(&shape(&c["s"]), c["d"].as_f64().unwrap(), c["n"].as_f64().unwrap_or(64.0));
-        same(&c["r"]["r"], &json!({"poly": got.poly, "flats": got.flats, "reach": got.reach}), &format!("outline[{i}] {} {} {}", c["s"], c["d"], c["n"]), &mut bad);
+        same(
+            &c["r"]["r"],
+            &json!({"poly": got.poly, "flats": got.flats, "reach": got.reach}),
+            &format!("outline[{i}] {} {} {}", c["s"], c["d"], c["n"]),
+            &mut bad,
+        );
     }
     for (i, c) in root["area"].as_array().unwrap().iter().enumerate() {
         same(&c["r"]["r"], &json!(h::hole_shape_area(&shape(&c["s"]), c["d"].as_f64().unwrap())), &format!("area[{i}]"), &mut bad);

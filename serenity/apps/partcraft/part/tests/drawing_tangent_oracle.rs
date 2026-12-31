@@ -67,10 +67,20 @@ fn drawing_tangent_against_js() {
             _ => None,
         };
         let got = dt::tangent_segments(&mesh, tri_face.as_deref(), &edges, owner.as_deref());
-        same(&c["r"], &Value::Array(got.iter().map(out_seg).collect()), &format!("tangent[{i}] {} owner {}", c["mesh"], c["owner"]), &mut bad);
+        same(
+            &c["r"],
+            &Value::Array(got.iter().map(out_seg).collect()),
+            &format!("tangent[{i}] {} owner {}", c["mesh"], c["owner"]),
+            &mut bad,
+        );
     }
     for (i, c) in root["clip"].as_array().unwrap().iter().enumerate() {
-        let segs: Vec<dt::Seg3> = c["segs"].as_array().unwrap().iter().map(|s| dt::Seg3 { p: seg6(&s["p"]), body: Some(s["body"].clone()).filter(|b| !b.is_null()) }).collect();
+        let segs: Vec<dt::Seg3> = c["segs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| dt::Seg3 { p: seg6(&s["p"]), body: Some(s["body"].clone()).filter(|b| !b.is_null()) })
+            .collect();
         let n = arr(&c["n"]);
         let got = dt::clip_segments(&segs, [n[0], n[1], n[2]], c["d"].as_f64().unwrap());
         same(&c["r"], &Value::Array(got.iter().map(out_seg).collect()), &format!("clip[{i}] {} {}", c["n"], c["d"]), &mut bad);

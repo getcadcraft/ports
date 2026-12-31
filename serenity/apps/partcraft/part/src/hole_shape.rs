@@ -18,7 +18,9 @@ pub const ROUND_UP_TO: f64 = 16.0;
 
 /// `usesHoleShape(part)`: does a hole of the part ask for a print shape?
 pub fn uses_hole_shape(part: &Value) -> bool {
-    part.get("features").and_then(Value::as_array).is_some_and(|a| a.iter().any(|f| jv::is_str(f.get("type"), "hole") && jv::truthy(f.get("printShape"))))
+    part.get("features")
+        .and_then(Value::as_array)
+        .is_some_and(|a| a.iter().any(|f| jv::is_str(f.get("type"), "hole") && jv::truthy(f.get("printShape"))))
 }
 
 fn shape_of(f: &Value) -> Option<&str> {
@@ -95,7 +97,12 @@ pub fn hole_shape_at(f: &Value, frame: &AxisFrame, d: Option<f64>) -> ShapeAt {
         Some(v) if !v.is_null() => jv::as_num(Some(v)).unwrap_or(f64::NAN),
         _ => ROOF_TIP,
     };
-    ShapeAt { shape: if ps == "flatroof" { "flatroof" } else { "teardrop" }, why: "", point: js::atan2(dot(frame.y), dot(frame.x)) * 180.0 / std::f64::consts::PI, tip }
+    ShapeAt {
+        shape: if ps == "flatroof" { "flatroof" } else { "teardrop" },
+        why: "",
+        point: js::atan2(dot(frame.y), dot(frame.x)) * 180.0 / std::f64::consts::PI,
+        tip,
+    }
 }
 
 /// The outline of a shaped hole round (0, 0): `poly` (counter-clockwise), `flats` (its straight edges) and `reach` (the farthest point

@@ -20,7 +20,14 @@ fn num(v: &Value) -> f64 {
 }
 fn drive(v: &Value) -> fd::Drive {
     let g = |k: &str| v.get(k).map_or(f64::NAN, num);
-    fd::Drive { module: g("module"), teeth: g("teeth"), mate_teeth: g("mateTeeth"), pitch: g("pitch"), centre: g("centre"), width: g("width") }
+    fd::Drive {
+        module: g("module"),
+        teeth: g("teeth"),
+        mate_teeth: g("mateTeeth"),
+        pitch: g("pitch"),
+        centre: g("centre"),
+        width: g("width"),
+    }
 }
 fn infos<'a>(root: &'a Value, k: &str) -> Option<&'a Value> {
     root["infos"].get(k).filter(|v| !v.is_null())
@@ -33,12 +40,27 @@ fn frame_drives_against_js() {
     let mut unported = 0;
     same(&root["consts"]["wide"], &json!(fd::BELT_WIDE), "wide", &mut bad);
     let (b, g) = (&root["consts"]["belt"], &root["consts"]["gear"]);
-    same(&json!([b["teeth"], b["mateTeeth"], b["pitch"], b["centre"]]), &json!([fd::BELT_START.teeth, fd::BELT_START.mate_teeth, fd::BELT_START.pitch, fd::BELT_START.centre]), "belt start", &mut bad);
-    same(&json!([g["module"], g["teeth"], g["mateTeeth"], g["width"]]), &json!([fd::GEAR_START.module, fd::GEAR_START.teeth, fd::GEAR_START.mate_teeth, fd::GEAR_START.width]), "gear start", &mut bad);
+    same(
+        &json!([b["teeth"], b["mateTeeth"], b["pitch"], b["centre"]]),
+        &json!([fd::BELT_START.teeth, fd::BELT_START.mate_teeth, fd::BELT_START.pitch, fd::BELT_START.centre]),
+        "belt start",
+        &mut bad,
+    );
+    same(
+        &json!([g["module"], g["teeth"], g["mateTeeth"], g["width"]]),
+        &json!([fd::GEAR_START.module, fd::GEAR_START.teeth, fd::GEAR_START.mate_teeth, fd::GEAR_START.width]),
+        "gear start",
+        &mut bad,
+    );
     let empty = json!({});
     for (i, c) in root["faces"].as_array().unwrap().iter().enumerate() {
         let info = infos(&root, c["k"].as_str().unwrap()).unwrap_or(&empty);
-        same(&c["r"]["r"], &Value::Array(fd::face_list(info, c["i"].as_u64().unwrap() as usize)), &format!("faces[{i}] {} {}", c["k"], c["i"]), &mut bad);
+        same(
+            &c["r"]["r"],
+            &Value::Array(fd::face_list(info, c["i"].as_u64().unwrap() as usize)),
+            &format!("faces[{i}] {} {}", c["k"], c["i"]),
+            &mut bad,
+        );
     }
     for (i, c) in root["reach"].as_array().unwrap().iter().enumerate() {
         let r = fd::drive_reach(c["kind"].as_str().unwrap(), &drive(&c["n"]));
@@ -60,7 +82,13 @@ fn frame_drives_against_js() {
         let got = fd::cover_at(info, mi, face, num(&c["from"]), num(&c["to"]));
         same(&c["r"]["r"], &json!(got), &format!("cover[{i}] {} {mi} {fi} {} {}", c["k"], c["from"], c["to"]), &mut bad);
     }
-    let reaches = [None, Some(fd::Reach { centre: 100.0, r1: 20.0, r2: 20.0 }), Some(fd::Reach { centre: 250.0, r1: 10.0, r2: 10.0 }), Some(fd::Reach { centre: 60.0, r1: 8.0, r2: 12.0 }), Some(fd::Reach { centre: 300.0, r1: 0.0, r2: 0.0 })];
+    let reaches = [
+        None,
+        Some(fd::Reach { centre: 100.0, r1: 20.0, r2: 20.0 }),
+        Some(fd::Reach { centre: 250.0, r1: 10.0, r2: 10.0 }),
+        Some(fd::Reach { centre: 60.0, r1: 8.0, r2: 12.0 }),
+        Some(fd::Reach { centre: 300.0, r1: 0.0, r2: 0.0 }),
+    ];
     for (i, c) in root["spot"].as_array().unwrap().iter().enumerate() {
         let info = infos(&root, c["k"].as_str().unwrap()).unwrap_or(&empty);
         let reach = reaches[c["ri"].as_u64().unwrap() as usize];
@@ -84,7 +112,15 @@ fn frame_drives_against_js() {
                 let want = match key.as_array() {
                     None => String::new(),
                     Some(k) => {
-                        let vars: Vec<(&str, F)> = k.get(1).and_then(Value::as_object).map(|o| o.iter().map(|(n, v)| (n.as_str(), v.as_f64().map_or_else(|| F::S(v.as_str().unwrap_or("").to_string()), F::N))).collect()).unwrap_or_default();
+                        let vars: Vec<(&str, F)> = k
+                            .get(1)
+                            .and_then(Value::as_object)
+                            .map(|o| {
+                                o.iter()
+                                    .map(|(n, v)| (n.as_str(), v.as_f64().map_or_else(|| F::S(v.as_str().unwrap_or("").to_string()), F::N)))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                         t(k[0].as_str().unwrap(), &vars)
                     }
                 };

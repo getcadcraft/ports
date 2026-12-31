@@ -34,7 +34,9 @@ pub fn tangent_mode(d: Option<&Value>, id: &str, body: Option<&str>) -> Value {
 
 /// `asksPerBody(d)`: does any view say something for a body of its own? Only then are the edges worked out body by body.
 pub fn asks_per_body(d: Option<&Value>) -> bool {
-    d.and_then(|d| d.get("layout")).and_then(Value::as_object).is_some_and(|l| l.values().any(|v| v.get("perBody").is_some_and(|p| jv::truthy(Some(p)) && p.as_object().is_some_and(|o| !o.is_empty()))))
+    d.and_then(|d| d.get("layout")).and_then(Value::as_object).is_some_and(|l| {
+        l.values().any(|v| v.get("perBody").is_some_and(|p| jv::truthy(Some(p)) && p.as_object().is_some_and(|o| !o.is_empty())))
+    })
 }
 
 fn on(v: Option<&Value>) -> bool {
@@ -45,7 +47,10 @@ pub fn asks_tangent(d: Option<&Value>) -> bool {
     let Some(d) = d.filter(|d| jv::truthy(Some(d))) else { return false };
     on(d.get("tangent"))
         || d.get("layout").and_then(Value::as_object).is_some_and(|l| {
-            l.values().any(|v| on(v.get("tangent")) || v.get("perBody").and_then(Value::as_object).is_some_and(|p| p.values().any(|e| on(e.get("tangent")))))
+            l.values().any(|v| {
+                on(v.get("tangent"))
+                    || v.get("perBody").and_then(Value::as_object).is_some_and(|p| p.values().any(|e| on(e.get("tangent"))))
+            })
         })
 }
 
@@ -53,7 +58,9 @@ pub fn asks_tangent(d: Option<&Value>) -> bool {
 /// `drawing.hiddenEdges` ('off'); absent = drawn.
 pub fn hidden_edges_on(d: Option<&Value>, id: &str, body: Option<&str>) -> bool {
     let own = body.and_then(|b| view_of(d, id).and_then(|v| v.get("perBody")).and_then(|p| p.get(b)).and_then(|e| e.get("hiddenEdges")));
-    let mode = truthy_val(own).or_else(|| truthy_val(view_of(d, id).and_then(|v| v.get("hiddenEdges")))).or_else(|| truthy_val(d.and_then(|d| d.get("hiddenEdges"))));
+    let mode = truthy_val(own)
+        .or_else(|| truthy_val(view_of(d, id).and_then(|v| v.get("hiddenEdges"))))
+        .or_else(|| truthy_val(d.and_then(|d| d.get("hiddenEdges"))));
     mode.and_then(Value::as_str) != Some("off")
 }
 
@@ -83,7 +90,12 @@ struct Face {
 /// (`tri_face`, one id per triangle, negative = none) whose triangles meet at less than the sharp limit (`edges` =
 /// `meshEdges(mesh)`). Two flat faces are never tangent to each other, so a flat face split by two features, and the facets of an
 /// imported mesh, give none. A mesh with no faces (`tri_face` None) gives none. `owner` (MW.1272): triangle to body id.
-pub fn tangent_segments(mesh: &DMesh, tri_face: Option<&[i32]>, edges: &[Edge], owner: Option<&dyn Fn(usize) -> Option<Value>>) -> Vec<Seg3> {
+pub fn tangent_segments(
+    mesh: &DMesh,
+    tri_face: Option<&[i32]>,
+    edges: &[Edge],
+    owner: Option<&dyn Fn(usize) -> Option<Value>>,
+) -> Vec<Seg3> {
     let Some(f_of) = tri_face else { return Vec::new() };
     let (p, idx) = (&mesh.positions, &mesh.indices);
     let nt = idx.len() / 3;
@@ -145,7 +157,8 @@ pub fn tangent_segments(mesh: &DMesh, tri_face: Option<&[i32]>, edges: &[Edge], 
         if a == b || (faces.get(&a).is_some_and(|f| f.flat) && faces.get(&b).is_some_and(|f| f.flat)) {
             continue;
         }
-        let seg = Seg3 { p: [pos(e.a * 3), pos(e.a * 3 + 1), pos(e.a * 3 + 2), pos(e.b * 3), pos(e.b * 3 + 1), pos(e.b * 3 + 2)], body: None };
+        let seg =
+            Seg3 { p: [pos(e.a * 3), pos(e.a * 3 + 1), pos(e.a * 3 + 2), pos(e.b * 3), pos(e.b * 3 + 1), pos(e.b * 3 + 2)], body: None };
         out.push(tag_body(seg, owner.and_then(|o| o(e.t1))));
     }
     out

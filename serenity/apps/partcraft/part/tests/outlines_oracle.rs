@@ -47,7 +47,12 @@ fn outlines_against_js() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|s| o::PickedSketch { id: s["id"].as_str().unwrap().into(), name: s["name"].as_str().unwrap().into(), frame: frame(&s["frame"]), closed: s["closed"].as_bool().unwrap() })
+            .map(|s| o::PickedSketch {
+                id: s["id"].as_str().unwrap().into(),
+                name: s["name"].as_str().unwrap().into(),
+                frame: frame(&s["frame"]),
+                closed: s["closed"].as_bool().unwrap(),
+            })
             .collect();
         let got = o::outlines_problem(&s).map_or(Value::Null, |(key, vars)| {
             json!({"key": key, "vars": vars.into_iter().map(|(k, v)| (k.to_string(), Value::String(v))).collect::<serde_json::Map<_, _>>()})
@@ -56,7 +61,12 @@ fn outlines_against_js() {
     }
     for (i, c) in root["read"].as_array().unwrap().iter().enumerate() {
         let ids: HashSet<String> = c["ctx"]["ids"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect();
-        let types: HashMap<String, String> = c["ctx"]["types"].as_array().unwrap().iter().map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_str().unwrap().to_string())).collect();
+        let types: HashMap<String, String> = c["ctx"]["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_str().unwrap().to_string()))
+            .collect();
         let mut g = json!({"id": "f1", "type": "outlines", "name": "Out 1"});
         let got = o::read_outlines(&c["f"], &mut g, &o::ReadCtx { ids: &ids, types: &types });
         let tag = format!("read[{i}] {}", c["f"]);

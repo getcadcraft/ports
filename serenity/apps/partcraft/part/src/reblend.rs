@@ -59,10 +59,12 @@ pub fn read_reblend(f: &Value, g: &mut Value, c: &Ctx) -> Result<(), String> {
     need(jv::as_arr(f.get("faces")).is_some_and(|a| a.len() <= MAX_REBLEND_FACES), "model.file.bad.its_face_list")?;
     let mut faces = Vec::new();
     for r in jv::arr(f.get("faces")) {
-        let ok = jv::truthy(Some(r)) && rd::good_name(r.get("name")) && re::name_features(jv::s(r, "name")).iter().all(|x| c.ids.contains(x));
+        let ok =
+            jv::truthy(Some(r)) && rd::good_name(r.get("name")) && re::name_features(jv::s(r, "name")).iter().all(|x| c.ids.contains(x));
         need(ok, "model.file.bad.a_face_reference")?;
         let at_ok = r.get("at").is_none()
-            || jv::as_arr(r.get("at")).is_some_and(|a| a.len() == 3 && a.iter().all(|x| jv::finite(Some(x)).is_some_and(|v| js::abs(v) <= 1e9)));
+            || jv::as_arr(r.get("at"))
+                .is_some_and(|a| a.len() == 3 && a.iter().all(|x| jv::finite(Some(x)).is_some_and(|v| js::abs(v) <= 1e9)));
         need(at_ok, "model.file.bad.a_face_position")?;
         let mut o = jv::obj(vec![("name", r.get("name").cloned().unwrap_or(Value::Null))]);
         if jv::truthy(r.get("at")) {
