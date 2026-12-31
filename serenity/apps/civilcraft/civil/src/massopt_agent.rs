@@ -20,7 +20,7 @@ pub struct ToolErr {
     pub retry: &'static str,
 }
 
-fn err(code: &'static str, message: &str, next: &[&str]) -> ToolErr {
+pub(crate) fn err(code: &'static str, message: &str, next: &[&str]) -> ToolErr {
     ToolErr { code: Some(code), message: message.to_string(), next: next.iter().map(|s| (*s).to_string()).collect(), retry: "never" }
 }
 
