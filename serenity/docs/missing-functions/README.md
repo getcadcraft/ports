@@ -41,3 +41,16 @@ part-links and names tracking, the 0.17 shell, draft and up-to-curved paths, `re
 sheet builders (`drawPart`, `cornerBlock`, `saddleSheets`, `bentPrims`, `view3d`), the BimCraft 0.17 family reader and views,
 the CivilCraft IFC native reader and `landXmlOf`, CadCraft `GRREAD` (it needs a new prompt kind in the studio crates) and
 about 250 unledgered ModelCraft rows.
+
+
+## Port wave 6 (2026-12-31)
+
+`ledger-wave5.csv` (1,819 rows: module, function, status, path or reason, slice; a function two slices touched appears once with
+the better status) records what the 26 slices of wave 6 decided against the 0.17.0 releases: 1,172 `ported`, 59 `exists`, 27 `ui`,
+561 `blocked`. Slice names: `p1` to `p6` PartCraft, `k1` to `k3` the PartCraft kernel, `b1` to `b6` BimCraft, `s1` to `s4` shared, `c1`
+and `c2` CadCraft, `v1` to `v3` CivilCraft, `d1` and `d2` DetailCraft and ModelCraft. A blocked row says either which piece is
+missing or that the slice ran out of budget before it (`not reached`); the second kind is not a real blocker. The lists above were
+regenerated afterwards: 12,776 functions before, 11,553 after, by name matching (the same caveats as before: a name match proves no
+behaviour, and a miss proves no gap). Each ported module has a test against the 0.17.0 JavaScript run under node, with its generator
+script committed next to its data. The largest open pieces are the PartCraft kernel, the IFC writer and alignment writer, the DetailCraft
+shop and field-detail builders, the BCF 3.0 rewrite, the CivilCraft V1 module list and about 150 undecided modules per PartCraft slice list.

@@ -19,7 +19,6 @@ cad-linework.js,isFeatureLine,3,civilcraft
 cad-linework.js,cadFeatureLines,1,civilcraft
 civil-agent.js,moreTools,141,civilcraft
 civil-agent.js,civilRollback,4,civilcraft
-civil-agent.js,landXmlOf,1,civilcraft
 climate-mount.js,siteClimate,16,civilcraft
 contour-smooth.js,bary,11,civilcraft
 contour-smooth.js,triangleOf,5,civilcraft
@@ -48,8 +47,6 @@ feature-source.js,updateVertical,1,civilcraft
 feature-templates.js,installFeatureTemplates,71,civilcraft
 feature-templates.js,cleanFeatureTemplate,19,civilcraft
 geo-agent.js,geoTools,123,civilcraft
-geo-state.js,cleanGeo,39,civilcraft
-geo-state.js,geoCount,1,civilcraft
 geotech.js,stress2to1,7,civilcraft
 geotech.js,interpZ,4,civilcraft
 geotiff-write.js,aborted,1,civilcraft
@@ -84,9 +81,6 @@ ifc-civil-read.js,applyIfcImport,1,civilcraft
 ifc-civil.js,fileOrigin,13,civilcraft
 ifc-civil.js,writeCivilIfc,1,civilcraft
 ifc-massing.js,writeMassingIfc,1,civilcraft
-ifc-native.js,readNative,20,civilcraft
-ifc-native.js,prettyJsonParts,16,civilcraft
-ifc-native.js,productHashes,1,civilcraft
 ifc-native.js,writePair,1,civilcraft
 inlet.js,GR,18,civilcraft
 inlet.js,gg0,5,civilcraft
@@ -117,15 +111,6 @@ landscape/ls-agent.js,landscapeTools,142,civilcraft
 landscape/plant-library.js,mergeMine,13,civilcraft
 landscape/plant-library.js,forLibrary,10,civilcraft
 landscape/plant-library.js,saveList,1,civilcraft
-landscape/planted.js,cleanAreas,19,civilcraft
-landscape/planted.js,areaQuantityItems,13,civilcraft
-landscape/planted.js,areaRegion,9,civilcraft
-landscape/planted.js,cutDist,9,civilcraft
-landscape/planted.js,areaDefaults,5,civilcraft
-landscape/planted.js,areaQuantities,5,civilcraft
-landscape/planted.js,areaScene,3,civilcraft
-landscape/planted.js,areaElements,1,civilcraft
-landscape/planted.js,asBed,1,civilcraft
 landscape/planting.js,useSpeciesIndex,1,civilcraft
 landscape/planting.js,speciesIndexNow,1,civilcraft
 landscape/problems-landscape.js,pavingZ,9,civilcraft
@@ -155,7 +140,6 @@ landscape/tool-panels.js,createToolPanels,1,civilcraft
 landscape/ws-sources.js,defaultWorksheets,10,civilcraft
 landscape/ws-sources.js,wsRows,1,civilcraft
 landxml-lists.js,localName,1,civilcraft
-landxml.js,edgeMasker,8,civilcraft
 landxml.js,writtenCoordGeomMeasure,7,civilcraft
 landxml.js,coordGeomPointCells,6,civilcraft
 landxml.js,intersectCoordGeomAxis,6,civilcraft
@@ -168,7 +152,6 @@ massopt-agent.js,massOptTools,37,civilcraft
 measure-tools.js,bearingOpts,1,civilcraft
 navis/obj.js,scanObj,1,civilcraft
 navis/package.js,isIfcGuid,17,civilcraft
-navis/package.js,readPackage,16,civilcraft
 navis/package.js,shapeModel,15,civilcraft
 navis/rows.js,topicsToRows,15,civilcraft
 navis/rows.js,stateFromNav,11,civilcraft
@@ -199,8 +182,6 @@ parking-apply.js,removeLot,16,civilcraft
 parking-apply.js,buildLot,1,civilcraft
 pipe-profile.js,outletsOf,4,civilcraft
 pipe-profile.js,pipeProfile,1,civilcraft
-pit-surface.js,pitGround,23,civilcraft
-pit-view.js,pitScene,21,civilcraft
 plot.js,markerStroke,11,civilcraft
 plot.js,tint,4,civilcraft
 point-controls.js,newLog,2,civilcraft
@@ -281,7 +262,6 @@ site3d.js,solarInput,3,civilcraft
 site3d.js,buildSite3D,1,civilcraft
 sitelink-civil-apply.js,lotChange,24,civilcraft
 sitelink-civil-apply.js,parseId,6,civilcraft
-sitelink-civil-apply.js,applyChange,1,civilcraft
 sitelink-civil.js,lotObjects,25,civilcraft
 sitelink-civil.js,wallObjects,16,civilcraft
 sitelink-civil.js,roadObjects,16,civilcraft

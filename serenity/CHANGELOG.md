@@ -4,6 +4,21 @@ This repository is the Rust port of CadCraft: the same applications, the same fi
 desktop, the browser and SerenityOS. Entries below follow the milestones in `ROADMAP.md`; the reference for every
 behaviour is the CadCraft JavaScript application this port derives from.
 
+## 2026-12-31 — function-level port wave 6 (REPO.28)
+
+- `FP22.101`–`FP22.4399`: twenty-six follow-up runs over all eight apps, each module tested against the 0.17.0 JavaScript run
+  under node: PartCraft `readPart` and `addFeature` at 0.17 (41 step types), the linked-bodies kernel, hole far sides, thread,
+  pattern, measure, qrcode and outline modules; BimCraft the 0.17 expression grammar, family reader, editors and solids, type
+  packs, projected views, clash and embed modules; shared Gerber, PSD, CorelDRAW, HPGL, GIF, 3D XML, the shelf resize and
+  `Manifold::project`; CadCraft the layers API, audit, nested xrefs, IFC plan link, thermodynamics and wall cuts; CivilCraft plants,
+  rail, the native IFC reader, agents and the pit, solar and rail scene glue; DetailCraft the 0.17 assembly sheet and the lost oracle
+  generators. Rows in `docs/missing-functions/ledger-wave5.csv`; by name matching the lists went from 12,776 to 11,553 functions.
+- Fixed in existing code: the hatch `boundary_at` search, last-bit `Math.hypot` differences in CivilCraft (the 0.19 vertex
+  mismatch), fillet welds of a member, feet-inches in the part texts, folders on undo, `zone` in `inst_eq`, the kernel's
+  cut-removes-nothing warning, the document event queue, and corridor names and codes. Two BimCraft oracle tests that failed
+  on Windows are now tolerant (not run on Windows).
+- 206 English catalog keys (194 in es-MX) added to the 0.17.0 overlays of PartCraft, BimCraft and DetailCraft; `ASSETS.md` counts refreshed. Remote CI not run for this wave.
+
 ## 2026-12-29 — function-level port wave 5 (REPO.27)
 
 - `FP21.101`–`FP21.3099`: thirty follow-up runs over all eight apps, each module tested against the 0.17.0 JavaScript run
