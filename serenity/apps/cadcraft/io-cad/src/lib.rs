@@ -96,6 +96,7 @@ pub mod vstyle_cmd;
 pub mod vstyle_view;
 pub mod xlink_file;
 pub mod xmlnode;
+pub mod xrec_dwg;
 pub mod xref_inplace;
 pub mod xref_session;
 pub mod zip;

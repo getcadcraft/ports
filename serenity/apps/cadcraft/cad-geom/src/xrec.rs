@@ -116,7 +116,7 @@ fn clean_value(code: &Value, v: &Value) -> Option<Value> {
 }
 
 /// `cleanRecord(r)`.
-fn clean_record(r: &Value) -> Option<Value> {
+pub fn clean_record(r: &Value) -> Option<Value> {
     let o = r.as_object()?;
     let name = o.get("name")?.as_str()?;
     if name.is_empty() || utf16_len(name) > MAX_NAME || name.chars().any(|c| (c as u32) < 0x20) || reserved(name) || name == "__proto__" {

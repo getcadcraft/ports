@@ -547,6 +547,20 @@ impl<'a> Imp<'a> {
             small::tag_from_xdata(cv, e.get("xdata"));
         }
         let mut c = self.with_props(c, e);
+        // s-3210: other programs' data records on the object
+        if jsv::truthy(e.get("extDict")) {
+            let (records, skipped) = crate::xrec_dwg::xrec_from_dwg(e, &self.obj_by_h);
+            let one = match c.as_mut() {
+                Some(V::Arr(a)) => a.first_mut(),
+                other => other,
+            };
+            if let (Some(V::Obj(one)), Some(r)) = (one, records) {
+                one.set("xrec", jsv::from_json(&r));
+            }
+            if skipped > 0 {
+                self.inc("xrecSkipped", jsv::us2f(skipped));
+            }
+        }
         let et = jsv::s(e.get("type"));
         if et == Some("INSERT") {
             let one = match c.as_mut() {
