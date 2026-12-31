@@ -256,6 +256,7 @@ pub mod select_look_mc;
 pub mod shading_bake;
 pub mod shading_compile;
 pub mod shading_decal;
+pub mod shading_doc;
 pub mod shading_graph;
 pub mod shading_images;
 pub mod shading_lib;
