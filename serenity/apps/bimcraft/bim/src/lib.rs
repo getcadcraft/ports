@@ -169,6 +169,7 @@ pub mod model_links;
 pub mod number_rules;
 pub mod number_rules_model;
 pub mod people_model;
+pub mod permit_checklist;
 pub mod pin_core;
 pub mod pipe_specs;
 pub mod pipe_specs_model;
