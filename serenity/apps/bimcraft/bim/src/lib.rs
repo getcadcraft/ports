@@ -279,3 +279,4 @@ pub mod res_terrain_site;
 
 // FP22 slice b1
 pub mod measure_shapes;
+pub mod section_volume;
