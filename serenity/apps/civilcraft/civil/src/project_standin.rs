@@ -80,10 +80,10 @@ impl Project {
         };
         let align_lines: HashMap<String, Vec<Value>> = ctl_alignments
             .iter()
-            .filter_map(|(id, _, al, pr)| crate::target_lines::alignment_line(al, pr.as_ref(), &units).map(|l| (id.clone(), l)))
+            .filter_map(|(id, _, al, pr)| crate::target_lines::alignment_line(al, pr.as_ref(), units).map(|l| (id.clone(), l)))
             .collect();
         let offset_lines: HashMap<String, Vec<Value>> =
-            ctl_offsets.iter().filter_map(|(id, _, _, oa)| crate::target_lines::offset_line(oa, &units).map(|l| (id.clone(), l))).collect();
+            ctl_offsets.iter().filter_map(|(id, _, _, oa)| crate::target_lines::offset_line(oa, units).map(|l| (id.clone(), l))).collect();
         CtlParts { alignments: ctl_alignments, offsets: ctl_offsets, feature_lines, align_lines, offset_lines }
     }
 
@@ -125,7 +125,7 @@ impl Project {
                         o.insert("rail".into(), r.clone());
                     }
                 }
-                let mut asm = crate::corridor::read_assembly(&cj, &units);
+                let mut asm = crate::corridor::read_assembly(&cj, units);
                 resolve_corridor_target_lines(&mut asm, &ctl.feature_lines, &ctl.align_lines, &ctl.offset_lines);
                 asm.ctl_env = Some(std::sync::Arc::new(crate::corridor::CtlEnv {
                     alignment_id: cid.clone(),
@@ -142,7 +142,17 @@ impl Project {
                     let cn = crate::js::string_of(cobj.get("name"));
                     tr!("tpl.corr.name", name = aname.as_str(), corridor = cn.as_str())
                 };
-                out.push(CorrSpec { id: cid.clone(), alignment: Some(aid.clone()), name, a: a.clone(), cobj: cobj.clone(), cj: cj.clone(), al: al.clone(), prof: prof.clone(), asm });
+                out.push(CorrSpec {
+                    id: cid.clone(),
+                    alignment: Some(aid.clone()),
+                    name,
+                    a: a.clone(),
+                    cobj: cobj.clone(),
+                    cj: cj.clone(),
+                    al: al.clone(),
+                    prof: prof.clone(),
+                    asm,
+                });
             }
         }
         out
@@ -183,9 +193,14 @@ impl Project {
             // flat ground under the alignment, wide enough for its daylight (the profile's rise and fall at the flattest slope)
             let pl = al.polyline(crate::js::max(al.length / 200.0, 1.0), std::f64::consts::PI / 360.0);
             let zs = if basis == "profile" { zs_of(&pvis) } else { vec![0.0] };
-            let dz = zs.iter().fold(f64::NEG_INFINITY, |s, x| crate::js::max(s, *x)) - zs.iter().fold(f64::INFINITY, |s, x| crate::js::min(s, *x));
+            let dz = zs.iter().fold(f64::NEG_INFINITY, |s, x| crate::js::max(s, *x))
+                - zs.iter().fold(f64::INFINITY, |s, x| crate::js::min(s, *x));
             let pad = (if m { 60.0 } else { 200.0 }) + 6.0 * dz;
-            let ext = |f: &dyn Fn(&(f64, f64, f64)) -> f64, lo: bool| pl.iter().map(f).fold(if lo { f64::INFINITY } else { f64::NEG_INFINITY }, |s, x| if lo { crate::js::min(s, x) } else { crate::js::max(s, x) });
+            let ext = |f: &dyn Fn(&(f64, f64, f64)) -> f64, lo: bool| {
+                pl.iter().map(f).fold(if lo { f64::INFINITY } else { f64::NEG_INFINITY }, |s, x| {
+                    if lo { crate::js::min(s, x) } else { crate::js::max(s, x) }
+                })
+            };
             let x0 = ext(&|q| q.0, true) - pad;
             let x1 = ext(&|q| q.0, false) + pad;
             let y0 = ext(&|q| q.1, true) - pad;
@@ -201,8 +216,11 @@ impl Project {
             let cp = corridor_patch(&flat, Some(&al), Some(&prof), &asm);
             let zt = crate::js::to_fixed(z, 2);
             let unit = if m { "m" } else { "ft" };
-            let text =
-                if basis == "profile" { tr!("corr.standin", z = zt.as_str(), unit = unit) } else { tr!("corr.standin.zero", z = zt.as_str(), unit = unit) };
+            let text = if basis == "profile" {
+                tr!("corr.standin", z = zt.as_str(), unit = unit)
+            } else {
+                tr!("corr.standin.zero", z = zt.as_str(), unit = unit)
+            };
             let mut o = serde_json::Map::new();
             o.insert("id".into(), json!(cs.id));
             if let Some(al_id) = &cs.alignment {

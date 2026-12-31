@@ -4,12 +4,12 @@
 //! line, alignment, offset alignment or curve return) and `featureTemplateRig(ft)`; the Rust project has neither `refPoints` nor
 //! the 0.17 rig, so the host supplies them.
 
-use crate::js::JsHypot;
 use crate::corridor_parts::section_hit;
 use crate::feature_templates_17::Rig;
 use crate::feature_templates_17::{MAX_RANGES, clean_feature_template_17};
 use crate::geo::P3;
 use crate::intersection_corridor::{Found, outer_loop};
+use crate::js::JsHypot;
 use crate::js::{self, max, min};
 use crate::tin::point_in_poly;
 use serde_json::{Map, Value, json};

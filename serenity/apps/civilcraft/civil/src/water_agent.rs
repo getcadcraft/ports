@@ -94,8 +94,10 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
     match name {
         "water_describe" => {
             let w = water_of(p);
-            Ok(json!({ "units": units_obj(u), "settings": w.get("settings").cloned().unwrap_or(Value::Null), "nodes": w.get("nodes").cloned().unwrap_or(Value::Null),
-                "links": w.get("pipes").cloned().unwrap_or(Value::Null) }))
+            Ok(
+                json!({ "units": units_obj(u), "settings": w.get("settings").cloned().unwrap_or(Value::Null), "nodes": w.get("nodes").cloned().unwrap_or(Value::Null),
+                "links": w.get("pipes").cloned().unwrap_or(Value::Null) }),
+            )
         }
         "water_build" => {
             let nodes_in = arr(a.get("nodes")).to_vec();
@@ -105,7 +107,8 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
             }
             let replace = truthy(a.get("replace"));
             let w0 = water_of(p);
-            let mut have: Vec<String> = if replace { Vec::new() } else { arr(w0.get("nodes")).iter().map(|n| text_of(n.get("id"))).collect() };
+            let mut have: Vec<String> =
+                if replace { Vec::new() } else { arr(w0.get("nodes")).iter().map(|n| text_of(n.get("id"))).collect() };
             let mut given: Vec<Value> = Vec::new();
             for n in &nodes_in {
                 let mut n = n.clone();
@@ -163,13 +166,17 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
                 ns.extend(given2.iter().cloned());
                 let mut ps: Vec<Value> = arr(base.get("pipes")).to_vec();
                 ps.extend(links2.iter().cloned());
-                let merged = clean_water(Some(&json!({ "nodes": ns, "pipes": ps, "settings": base.get("settings").cloned().unwrap_or(Value::Null) })), u);
+                let merged = clean_water(
+                    Some(&json!({ "nodes": ns, "pipes": ps, "settings": base.get("settings").cloned().unwrap_or(Value::Null) })),
+                    u,
+                );
                 s["water"] = merged;
             });
             let now = water_of(p);
             let (nn, nl) = (arr(now.get("nodes")).len(), arr(now.get("pipes")).len());
             let (dn, dl) = (nn.saturating_sub(before_n), nl.saturating_sub(before_l));
-            let dropped = |given: usize, made: usize| -> i64 { i64::try_from(given).unwrap_or(0).saturating_sub(i64::try_from(made).unwrap_or(0)) };
+            let dropped =
+                |given: usize, made: usize| -> i64 { i64::try_from(given).unwrap_or(0).saturating_sub(i64::try_from(made).unwrap_or(0)) };
             Ok(json!({ "nodes": dn, "links": dl, "droppedNodes": dropped(given.len(), dn), "droppedLinks": dropped(links.len(), dl) }))
         }
         "water_solve" => {
@@ -183,21 +190,30 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
         "water_fire_flow" => {
             let w = water_of(p);
             let node = text_of(a.get("node"));
-            let f = fire_flow(&w, u, &node, &json!({ "flow": a.get("flow").cloned().unwrap_or(Value::Null), "residual": a.get("residual").cloned().unwrap_or(Value::Null) }));
+            let f = fire_flow(
+                &w,
+                u,
+                &node,
+                &json!({ "flow": a.get("flow").cloned().unwrap_or(Value::Null), "residual": a.get("residual").cloned().unwrap_or(Value::Null) }),
+            );
             if f.get("error").is_some_and(|v| truthy(Some(v))) {
                 return Err(format!("Fire flow is drawn at a junction: {node} is not one."));
             }
             let at_flow = match f.get("atFlow").filter(|v| v.is_object()) {
-                Some(af) => json!({ "flow": a.get("flow").cloned().unwrap_or(Value::Null), "nodePressure": r3(af.get("nodePressure")), "minPressure": r3(af.get("minPressure")),
-                    "at": af.get("at").cloned().unwrap_or(Value::Null), "problems": af.get("problems").cloned().unwrap_or(Value::Null) }),
+                Some(af) => {
+                    json!({ "flow": a.get("flow").cloned().unwrap_or(Value::Null), "nodePressure": r3(af.get("nodePressure")), "minPressure": r3(af.get("minPressure")),
+                    "at": af.get("at").cloned().unwrap_or(Value::Null), "problems": af.get("problems").cloned().unwrap_or(Value::Null) })
+                }
                 None => f.get("atFlow").cloned().unwrap_or(Value::Null),
             };
             let available = match f.get("available") {
                 Some(v) if !v.is_null() => r3(Some(v)),
                 _ => Value::Null,
             };
-            Ok(json!({ "units": units_obj(u), "note": AID, "residual": f.get("residual").cloned().unwrap_or(Value::Null), "basePressureMin": r3(f.get("base")),
-                "available": available, "atFlow": at_flow }))
+            Ok(
+                json!({ "units": units_obj(u), "note": AID, "residual": f.get("residual").cloned().unwrap_or(Value::Null), "basePressureMin": r3(f.get("base")),
+                "available": available, "atFlow": at_flow }),
+            )
         }
         "water_inp" => match a.get("text").filter(|v| !v.is_null()) {
             None => {
@@ -215,13 +231,18 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
                 };
                 let ru = r.get("units").and_then(Value::as_str).unwrap_or("");
                 if ru != u {
-                    return Err(format!("The file is in {} units and this project is in {u}.", if ru == "m" { "SI (LPS)" } else { "US (GPM)" }));
+                    return Err(format!(
+                        "The file is in {} units and this project is in {u}.",
+                        if ru == "m" { "SI (LPS)" } else { "US (GPM)" }
+                    ));
                 }
                 let w2 = water.clone();
                 p.change("Assistant: read EPANET text", &mut |s: &mut Value| {
                     s["water"] = w2.clone();
                 });
-                Ok(json!({ "nodes": arr(water.get("nodes")).len(), "links": arr(water.get("pipes")).len(), "notes": r.get("notes").cloned().unwrap_or(json!([])) }))
+                Ok(
+                    json!({ "nodes": arr(water.get("nodes")).len(), "links": arr(water.get("pipes")).len(), "notes": r.get("notes").cloned().unwrap_or(json!([])) }),
+                )
             }
         },
         "water_fittings" => {
@@ -249,8 +270,10 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
                     Value::Object(o)
                 })
                 .collect();
-            Ok(json!({ "note": format!("{AID} The derived fittings are what the layout implies, not a bill of quantities."), "units": units_obj(u),
-                "cover": l.get("cover").cloned().unwrap_or(Value::Null), "fixtures": fixtures, "schedule": sch }))
+            Ok(
+                json!({ "note": format!("{AID} The derived fittings are what the layout implies, not a bill of quantities."), "units": units_obj(u),
+                "cover": l.get("cover").cloned().unwrap_or(Value::Null), "fixtures": fixtures, "schedule": sch }),
+            )
         }
         "water_fitting_add" => {
             let w = water_of(p);
@@ -278,7 +301,14 @@ pub fn run(name: &str, p: &mut Project, a: &Value, ground_at: Option<&dyn Fn(f64
                 return Err("A hydrant stands on a junction: give node.".into());
             }
             let id = p.next_id("wf");
-            let nm: String = a.get("name").filter(|v| truthy(Some(v))).map(|v| crate::js::to_js_string(v)).unwrap_or_default().chars().take(60).collect();
+            let nm: String = a
+                .get("name")
+                .filter(|v| truthy(Some(v)))
+                .map(|v| crate::js::to_js_string(v))
+                .unwrap_or_default()
+                .chars()
+                .take(60)
+                .collect();
             let rec = json!({ "id": id, "kind": kind, "host": host, "name": nm, "note": "" });
             p.change(&format!("Assistant: place a {kind}"), &mut |s: &mut Value| {
                 if !s.get("water").is_some_and(|w| truthy(Some(w))) {

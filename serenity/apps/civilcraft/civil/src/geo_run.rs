@@ -5,8 +5,8 @@
 //! Ported here: `runJunction`, `runStripe`, `runTurnout`, `runClearance`, `planEntities`, `runDrawing` (with its layers). The ones that run
 //! the soil, mining, telecom and network engines are in the other modules of this crate and are not composed here.
 
-use crate::js::JsHypot;
 use crate::intersection::{P, crossings_for, intersection, isd, sight_triangle, signs_for, stripe, triangle_blocked};
+use crate::js::JsHypot;
 use crate::js::{arr, jnum, numf, string_of, truthy};
 use crate::turnout::{crossover, curve_allowance, diverging_speed, envelope_at, min_spacing, turnout};
 use serde_json::{Map, Value, json};

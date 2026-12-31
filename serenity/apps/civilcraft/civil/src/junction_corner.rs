@@ -18,9 +18,9 @@
     clippy::manual_range_contains
 )]
 
-use crate::js::JsHypot;
 use crate::alignment::Alignment;
 use crate::intersection::corner_fillet;
+use crate::js::JsHypot;
 use crate::js::arr;
 use crate::junction::{MIN_ANGLE, P, Road, pad_z_at, tangent_cross};
 use serde_json::{Map, Value, json};

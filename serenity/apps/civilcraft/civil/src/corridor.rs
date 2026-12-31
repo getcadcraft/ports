@@ -294,7 +294,9 @@ impl Info {
         let h = crate::rail::cant_at(r.get("plan")?, sta);
         let hn = |k: &str| h.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let units = r.get("units").and_then(Value::as_str).unwrap_or("ft");
-        Some(json!({ "z0": z0, "E": h.get("E").cloned().unwrap_or(Value::Null), "shape": crate::rail::track_shape(r.get("rail")?, hn("L"), hn("R"), units) }))
+        Some(
+            json!({ "z0": z0, "E": h.get("E").cloned().unwrap_or(Value::Null), "shape": crate::rail::track_shape(r.get("rail")?, hn("L"), hn("R"), units) }),
+        )
     }
 }
 
@@ -406,8 +408,9 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
     }
     let rail_on = a.rail.as_ref().and_then(|r| r.get("on")).is_some_and(|v| truthy(Some(v))); // 0.7.1 71.26
     let tpl_on = !rail_on && !a.regions.is_empty() && !a.templates.is_empty();
-    let custom =
-        !rail_on && !tpl_on && a.parts.as_ref().and_then(Value::as_object).is_some_and(|p| !arr(p.get("L")).is_empty() || !arr(p.get("R")).is_empty());
+    let custom = !rail_on
+        && !tpl_on
+        && a.parts.as_ref().and_then(Value::as_object).is_some_and(|p| !arr(p.get("L")).is_empty() || !arr(p.get("R")).is_empty());
     let asm_j = serde_json::json!({ "parts": a.parts.clone().unwrap_or(Value::Null), "laneSlope": a.lane_slope, "lane": a.lane });
     let nc = if custom { crate::corridor_parts::nc_of(Some(&asm_j)) } else { a.lane_slope };
     let mut from = max(alignment.start, profile.start);
@@ -1043,7 +1046,9 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
     let rail = match (&rp, &a.rail) {
         (Some(rp), Some(rl)) => {
             let secs: Vec<Value> = sections.iter().map(Section::site_json).collect();
-            Some(json!({ "plan": rp, "rail": rl, "units": a.units, "quantities": crate::rail::track_quantities(Some(&Value::Array(secs)), Some(rl), &a.units) }))
+            Some(
+                json!({ "plan": rp, "rail": rl, "units": a.units, "quantities": crate::rail::track_quantities(Some(&Value::Array(secs)), Some(rl), &a.units) }),
+            )
         }
         _ => None,
     };

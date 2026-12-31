@@ -334,8 +334,18 @@ pub fn gunzip(b: &[u8]) -> R<String> {
     let body = b.get(i..end).ok_or("short")?;
     let out = miniz_oxide::inflate::decompress_to_vec_with_limit(body, 1 << 30).map_err(|e| format!("inflate: {e:?}"))?;
     let tail = b.get(end..).ok_or("short")?;
-    let crc = u32::from_le_bytes([tail.first().copied().unwrap_or(0), tail.get(1).copied().unwrap_or(0), tail.get(2).copied().unwrap_or(0), tail.get(3).copied().unwrap_or(0)]);
-    let isize_ = u32::from_le_bytes([tail.get(4).copied().unwrap_or(0), tail.get(5).copied().unwrap_or(0), tail.get(6).copied().unwrap_or(0), tail.get(7).copied().unwrap_or(0)]);
+    let crc = u32::from_le_bytes([
+        tail.first().copied().unwrap_or(0),
+        tail.get(1).copied().unwrap_or(0),
+        tail.get(2).copied().unwrap_or(0),
+        tail.get(3).copied().unwrap_or(0),
+    ]);
+    let isize_ = u32::from_le_bytes([
+        tail.get(4).copied().unwrap_or(0),
+        tail.get(5).copied().unwrap_or(0),
+        tail.get(6).copied().unwrap_or(0),
+        tail.get(7).copied().unwrap_or(0),
+    ]);
     if crc != crc32(&out) || u64::from(isize_) != (out.len() as u64) & 0xFFFF_FFFF {
         return Err("gzip checksum".into());
     }
@@ -348,7 +358,9 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn b64_enc(b: &[u8]) -> String {
     let mut out = String::with_capacity(b.len().div_ceil(3).saturating_mul(4));
     for c in b.chunks(3) {
-        let n = (u32::from(c.first().copied().unwrap_or(0)) << 16) | (u32::from(c.get(1).copied().unwrap_or(0)) << 8) | u32::from(c.get(2).copied().unwrap_or(0));
+        let n = (u32::from(c.first().copied().unwrap_or(0)) << 16)
+            | (u32::from(c.get(1).copied().unwrap_or(0)) << 8)
+            | u32::from(c.get(2).copied().unwrap_or(0));
         let at = |k: u32| char::from(B64.get(usize::try_from((n >> k) & 63).unwrap_or(0)).copied().unwrap_or(b'A'));
         out.push(at(18));
         out.push(at(12));
@@ -361,7 +373,7 @@ pub fn b64_enc(b: &[u8]) -> String {
 /// `b64.dec(text)` (`atob`: the forgiving-base64 decode; an error where `atob` throws).
 pub fn b64_dec(text: &str) -> R<Vec<u8>> {
     let mut s: Vec<u8> = text.bytes().filter(|c| !matches!(c, b' ' | b'\t' | b'\n' | 0x0c | b'\r')).collect();
-    if s.len() % 4 == 0 {
+    if s.len().is_multiple_of(4) {
         if s.ends_with(b"==") {
             s.truncate(s.len() - 2);
         } else if s.ends_with(b"=") {
@@ -490,9 +502,7 @@ pub fn stringify_indent1(v: &Value) -> String {
 pub fn collapse(s: &str) -> String {
     use std::sync::OnceLock;
     static RE: OnceLock<Option<regex::Regex>> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        regex::Regex::new(r#"\[\n\s*(-?\d[^,\[\]{}"\n]*(?:,\n\s*-?\d[^,\[\]{}"\n]*)*)\n\s*\]"#).ok()
-    });
+    let re = RE.get_or_init(|| regex::Regex::new(r#"\[\n\s*(-?\d[^,\[\]{}"\n]*(?:,\n\s*-?\d[^,\[\]{}"\n]*)*)\n\s*\]"#).ok());
     let Some(re) = re else { return s.to_string() };
     let sep = regex::Regex::new(r",\n\s*").ok();
     re.replace_all(s, |c: &regex::Captures<'_>| {

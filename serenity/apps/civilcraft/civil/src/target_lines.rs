@@ -2,8 +2,8 @@
 //! from the alignment, its elevation from the design profile; z = `$NaN` where it has none), the chord length and the
 //! ids a corridor's targets name.
 
-use crate::js::JsHypot;
 use crate::alignment::Alignment;
+use crate::js::JsHypot;
 use crate::offset_alignment::OffsetAlignment;
 use crate::profile::Profile;
 use serde_json::{Value, json};

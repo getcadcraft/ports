@@ -4,9 +4,9 @@
 //! swept area's outline loops — the sparse envelope (swept-envelope.js) and the dense grid — and the plan items of a
 //! swept path (`sweptItems`).
 
-use crate::js::JsHypot;
 use crate::alignment::{Alignment, Element};
 use crate::i18n::t0;
+use crate::js::JsHypot;
 use crate::js::{arr, hypot, is_object, jnum, max, min, slice16_range, string_of, string_or_empty, strip_controls, trim, truthy};
 use serde_json::{Value, json};
 

@@ -7,11 +7,11 @@
 //!
 //! Words (catalog keys `cret.*`) come from the Rust catalog; a key it does not hold stays as the key (the lead adds them).
 
-use crate::js::JsHypot;
 use crate::alignment::{Alignment, Arc, At, Element, Pi, build_alignment};
 use crate::element_styles::style_keys;
 use crate::geo::P2;
 use crate::i18n::{F, t};
+use crate::js::JsHypot;
 use crate::js::{self, max, min, sign, to_js_string};
 use crate::profile::{Profile, Pvi, build_profile};
 use crate::tr;
@@ -542,9 +542,11 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
     let at = |v: &Vec<f64>, i: usize| v.get(i).copied().unwrap_or(f64::NAN);
     let near = fin(rec.get("near").and_then(|n| n.get("x"))).zip(fin(rec.get("near").and_then(|n| n.get("y"))));
     let x = match near {
-        Some((nx, ny)) => {
-            all.iter().copied().reduce(|m, q| if (q.x - nx).hypot2(q.y - ny) < (m.x - nx).hypot2(m.y - ny) { q } else { m }).unwrap_or(all[0])
-        }
+        Some((nx, ny)) => all
+            .iter()
+            .copied()
+            .reduce(|m, q| if (q.x - nx).hypot2(q.y - ny) < (m.x - nx).hypot2(m.y - ny) { q } else { m })
+            .unwrap_or(all[0]),
         None => all[0],
     };
     let ga = if rec["sa"] == json!("L") { -1.0 } else { 1.0 };

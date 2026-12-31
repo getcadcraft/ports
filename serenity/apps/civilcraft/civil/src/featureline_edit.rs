@@ -6,10 +6,10 @@
 //! The vertex helpers the JS takes from featureline.js (`segments`, `stations`, `insertVertex`, `nearestOnFeature`) are written here
 //! on the same objects (the Rust [`crate::featureline::Feature`] keeps bulges apart and has no `ep` mark).
 
-use crate::js::JsHypot;
 use crate::featureline::{Arc, arc_of, ok_bulge, point_on_seg};
 use crate::featureline_arc::arc_frac as arc_frac_a;
 use crate::geo::P3;
+use crate::js::JsHypot;
 use crate::js::{self, max, min, sign};
 use serde_json::{Map, Value, json};
 

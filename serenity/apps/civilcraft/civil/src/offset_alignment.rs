@@ -19,9 +19,9 @@
     clippy::cast_sign_loss
 )]
 
-use crate::js::JsHypot;
 use crate::alignment::{Alignment, Element};
 use crate::geo::P2;
+use crate::js::JsHypot;
 use crate::js::arr;
 use crate::profile::{Profile, Pvi, build_profile};
 use serde_json::{Map, Value, json};

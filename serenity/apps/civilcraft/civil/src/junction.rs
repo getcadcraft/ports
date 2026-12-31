@@ -16,8 +16,8 @@
     clippy::cast_sign_loss
 )]
 
-use crate::js::JsHypot;
 use crate::alignment::Alignment;
+use crate::js::JsHypot;
 use crate::js::arr;
 use serde_json::{Value, json};
 

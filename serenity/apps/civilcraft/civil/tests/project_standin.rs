@@ -80,7 +80,11 @@ fn stand_in_corridors_match_the_javascript() {
             let want_lines: Vec<Value> = w["lines"].as_array().cloned().unwrap_or_default();
             assert_eq!(lines.len(), want_lines.len(), "{m} lines");
             for (l, wl) in lines.iter().zip(&want_lines) {
-                assert_same(&json!({ "k": wl["k"], "n": wl["n"], "sx": wl["sx"], "sy": wl["sy"], "sz": wl["sz"] }), l, &format!("{m} line {}", wl["k"]));
+                assert_same(
+                    &json!({ "k": wl["k"], "n": wl["n"], "sx": wl["sx"], "sy": wl["sy"], "sz": wl["sz"] }),
+                    l,
+                    &format!("{m} line {}", wl["k"]),
+                );
             }
             if w["rail"].is_object() {
                 assert_same(&w["rail"]["quantities"], &g["rail"]["quantities"], &format!("{m} rail quantities"));
@@ -94,7 +98,14 @@ fn stand_in_corridors_match_the_javascript() {
         let mut n = 1;
         for x in (0..=400).step_by(50) {
             for y in (0..=400).step_by(50) {
-                pts.push(Pt { n: n.to_string(), x: f64::from(x) * k_of(units), y: f64::from(y) * k_of(units), z: Some(99.0 + f64::from(x + y) / 100.0), d: "G".into(), blk: None });
+                pts.push(Pt {
+                    n: n.to_string(),
+                    x: f64::from(x) * k_of(units),
+                    y: f64::from(y) * k_of(units),
+                    z: Some(99.0 + f64::from(x + y) / 100.0),
+                    d: "G".into(),
+                    blk: None,
+                });
                 n += 1;
             }
         }

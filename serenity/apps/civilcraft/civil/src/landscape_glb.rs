@@ -18,8 +18,8 @@
     clippy::cast_precision_loss
 )]
 
-use crate::js::JsHypot;
 use crate::js;
+use crate::js::JsHypot;
 use serde_json::Value;
 
 /// `GLB_LIMITS`.

@@ -18,8 +18,8 @@
     clippy::map_unwrap_or
 )]
 
-use crate::js::JsHypot;
 use crate::gis_poly::{Multi, point_in};
+use crate::js::JsHypot;
 use crate::js::arr;
 use serde_json::{Value, json};
 use std::cmp::Ordering;

@@ -3,8 +3,8 @@
 //! and one ray toward the sun (`isLit`: the prism's exact footprint crossings and the terrain marched a cell at a time).
 //! Named time zones (the Intl lookup) are not ported; a numeric offset is used as typed.
 
-use crate::js::JsHypot;
 use crate::drive;
+use crate::js::JsHypot;
 use crate::js::{arr, fin, max, min};
 use serde_json::{Value, json};
 

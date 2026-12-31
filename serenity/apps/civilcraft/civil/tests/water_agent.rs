@@ -12,7 +12,10 @@ use serde_json::{Value, json};
 fn the_definitions_are_the_seven_tools() {
     let defs = water_tool_defs();
     let names: Vec<&str> = defs.iter().filter_map(|d| d["name"].as_str()).collect();
-    assert_eq!(names, ["water_describe", "water_build", "water_solve", "water_fire_flow", "water_inp", "water_fittings", "water_fitting_add"]);
+    assert_eq!(
+        names,
+        ["water_describe", "water_build", "water_solve", "water_fire_flow", "water_inp", "water_fittings", "water_fitting_add"]
+    );
     assert_eq!(defs[1]["group"], json!("edit"));
     assert_eq!(defs[1]["rollbackPreview"], json!(true));
 }
@@ -37,7 +40,10 @@ fn a_session_matches_the_javascript() {
                 (Err(e), Some(false)) => assert_eq!(e, st["error"].as_str().unwrap_or(""), "{m}"),
                 (g, w) => panic!("{m}: {g:?} vs ok={w:?}"),
             }
-            if matches!(name, "water_build" | "water_fitting_add" | "water_inp") && got.is_ok() && !(name == "water_inp" && st["args"].get("text").is_none()) {
+            if matches!(name, "water_build" | "water_fitting_add" | "water_inp")
+                && got.is_ok()
+                && !(name == "water_inp" && st["args"].get("text").is_none())
+            {
                 changed += 1;
             }
             assert_eq!(changed, st["changed"].as_i64().unwrap_or(-1), "{m}: edits");
