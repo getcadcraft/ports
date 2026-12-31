@@ -276,6 +276,7 @@ pub mod model_tabs;
 pub mod outside_shell;
 pub mod purchase;
 pub mod tji_table;
+pub mod walk_drive_model;
 pub mod workplane_plane;
 pub mod ramp_rules;
 pub mod res_seat;
