@@ -545,7 +545,7 @@ pub fn locale_n(v: f64) -> String {
     }
     let mut grouped = String::new();
     for (i, d) in int.iter().enumerate() {
-        if i > 0 && (int.len() - i) % 3 == 0 {
+        if i > 0 && (int.len() - i).is_multiple_of(3) {
             grouped.push(',');
         }
         grouped.push(char::from(b'0' + d));

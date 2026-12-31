@@ -260,7 +260,7 @@ fn percent_decode(s: &str) -> Option<String> {
     let mut out: Vec<u8> = Vec::new();
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() + 0 && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit() {
+        if b[i] == b'%' && i + 2 < b.len() && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit() {
             out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).ok()?);
             i += 3;
         } else {
@@ -570,7 +570,7 @@ pub fn check_frame_message(m: &J) -> Check {
     if !FRAME_TO_PAGE.contains(&kind) {
         return no("unknown");
     }
-    if (kind == "save" || kind == "got") && !matches!(get(m, "bytes").and_then(|b| get(b, "$arraybuffer")), Some(_)) {
+    if (kind == "save" || kind == "got") && get(m, "bytes").and_then(|b| get(b, "$arraybuffer")).is_none() {
         return no("bad");
     }
     Check::good()
