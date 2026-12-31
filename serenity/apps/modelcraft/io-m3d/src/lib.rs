@@ -85,6 +85,7 @@ pub mod print_repair;
 pub mod print_solid;
 pub mod print_split;
 pub mod print_spools;
+pub mod threedxml;
 pub mod print_supports;
 pub mod printmc;
 pub mod printprep;
