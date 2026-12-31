@@ -31,7 +31,7 @@
 
 use serde_json::{Map, Value as J};
 
-use cc_cad::expr;
+use crate::expr17 as expr;
 
 use crate::family_categories::is_paper_category;
 use crate::family_model as fm;
@@ -459,7 +459,7 @@ pub fn add_param(fam: &Family, opts: &J) -> EditResult {
         value
     };
     let pv = clean_value(&k, Some(&cv_in));
-    let mut q = Param { key, kind: k, value: pv, instance: false, label: None, formula: None, min: None, max: None, choices: None };
+    let mut q = Param { key, kind: k, value: pv, instance: false, label: None, formula: None, min: None, max: None, choices: None, shared: None, lookup: None };
     let label = opts.get("label").cloned().unwrap_or_else(|| J::String(String::new()));
     if truthy(&label) {
         q.label = Some(js::slice16(&js_string(Some(&label)), fm::LIMIT_NAME));

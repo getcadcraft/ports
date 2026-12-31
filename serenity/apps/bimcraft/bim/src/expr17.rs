@@ -1004,7 +1004,7 @@ pub fn lookups_in(ast: &Ast) -> Vec<&Ast> {
     out
 }
 
-fn has_lookup(src: &str) -> bool {
+pub fn has_lookup(src: &str) -> bool {
     // /lookup\s*\(/i
     let u: Vec<char> = src.to_lowercase().chars().collect();
     let w: Vec<char> = "lookup".chars().collect();

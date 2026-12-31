@@ -14,7 +14,7 @@
 //! (BIM-002) the Lua/Python preludes, `sourceFor` and the starter scripts. Still absent: the sealed-worker run
 //! (`family-script-run.js`), which needs the scripting add-on.
 
-use cc_cad::expr;
+use crate::expr17 as expr;
 use regex::Regex;
 
 use crate::js;
