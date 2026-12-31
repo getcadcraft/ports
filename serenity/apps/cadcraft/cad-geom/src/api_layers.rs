@@ -4,15 +4,15 @@
 //!
 //! A refusal (a locked layer, layer 0, the current layer, an unknown name) is a [`Said`] — a catalog key and its variables, the words are
 //! the caller's — and the call "returns false"; wrong arguments (a developer's mistake) are an [`ApiError::Bad`] with the reference's
-//! text. Not ported: the add-on object itself (`track`, `ctx.print`) and the change subscription `doc.on(check)`: the engine has no
-//! document change events to hang it on; [`signature`] and [`changed_kinds`] are its comparison, ready for one.
+//! text. Not ported: the add-on object itself (`track`, `ctx.print`). The change subscription `doc.on(check)` of `onChange` is [`LayersWatcher`]:
+//! it listens to the drawing ([`Doc::subscribe`]) and [`LayersWatcher::poll`] is `check()`.
 
 use std::collections::HashSet;
 
 use cc_cad::entity::{Color, Entity};
 use cc_cad::groups::{groups_of, list_groups};
 use cc_cad::layertools::{change_layers, merge_layers};
-use cc_cad::{Doc, DocError, MODEL, Obj, SpaceId, aci_hex, js};
+use cc_cad::{Doc, DocError, MODEL, Obj, SpaceId, Subscription, aci_hex, js};
 use serde_json::{Value, json};
 
 use crate::layermove::{MoveError, Moved, duplicate_layer_with, find_layer, layer_name_problem, move_to_layer};
@@ -471,4 +471,38 @@ pub fn changed_kinds(last: Option<&Signature>, now: &Signature) -> Vec<&'static 
         k.push("objects");
     }
     k
+}
+
+/// `onChange(fn)`'s listener (`start` / `check` / `stop`): the layer table, the current layer and who is on which layer are compared after each
+/// change of the drawing. The JavaScript calls `check` from `doc.on`; here the owner calls [`LayersWatcher::poll`] when it is idle and gets
+/// what `fn(kinds[0], kinds)` would have got.
+#[derive(Debug)]
+pub struct LayersWatcher {
+    sub: Subscription,
+    last: Option<Signature>,
+}
+impl LayersWatcher {
+    /// `start()`: record the signature and listen.
+    pub fn start(doc: &mut Doc) -> LayersWatcher {
+        let last = Some(signature(doc));
+        LayersWatcher { sub: doc.subscribe(), last }
+    }
+    /// `check()`: the kinds that changed ("layers", "current", "objects") since the last look; empty when the drawing did not change, a change is
+    /// open (the events wait for it to end), or nothing the watcher compares moved. The first kind is what `fn` gets as its first argument.
+    pub fn poll(&mut self, doc: &mut Doc) -> Vec<&'static str> {
+        if doc.in_change() {
+            return Vec::new();
+        }
+        if doc.poll(&self.sub).is_empty() {
+            return Vec::new();
+        }
+        let now = signature(doc);
+        let kinds = changed_kinds(self.last.as_ref(), &now);
+        self.last = Some(now);
+        kinds
+    }
+    /// `stop()` (the last `off()`): stop listening.
+    pub fn stop(self, doc: &mut Doc) {
+        doc.unsubscribe(self.sub);
+    }
 }

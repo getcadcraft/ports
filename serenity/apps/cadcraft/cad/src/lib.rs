@@ -15,7 +15,7 @@
 //! Left out of M4 (kept only so `load` accepts and keeps what a file brings):
 //! - split screen (panes.js), UCS (ucs.js): `vports` / `ucs` kept as given, not cleaned.
 //! - add-on edit hooks and name hooks, the block editor (BEDIT), Studio Live hooks, `swapContent`.
-//! - listeners: events queue up instead ([`doc::Doc::drain_events`]).
+//! - listeners: events queue up instead ([`doc::Doc::drain_events`]), and a listener that wants its own list subscribes ([`doc::Doc::subscribe`]).
 
 #![forbid(unsafe_code)]
 #![deny(
@@ -68,5 +68,5 @@ pub mod vphide;
 pub mod xdata;
 
 pub use color::{aci_hex, nearest_aci, type_name};
-pub use doc::{Block, Doc, DocError, DocEvent, Layer, Layout, MODEL, SpaceId, View};
+pub use doc::{Block, Doc, DocError, DocEvent, Layer, Layout, MODEL, SpaceId, Subscription, View};
 pub use entity::{Color, Entity, Ents, Extra, Geo, Obj, Vertex, num, pt};

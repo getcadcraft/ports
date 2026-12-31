@@ -387,6 +387,16 @@ impl LispSession {
         }
     }
 
+    /// A drawing opened, or another tab's drawing moved in (react-watch.js `doc.on('load')`): what is there has been seen.
+    pub fn watch_load(&self) {
+        if let Some(sh) = self.shared()
+            && self.watch.borrow().active()
+        {
+            let doc = sh.doc.borrow();
+            self.watch.borrow_mut().on_load(&doc);
+        }
+    }
+
     /// The object events of a change made with no command running (react-watch.js `outside`), and how many steps they came from.
     pub fn events_outside(&self, busy: bool) -> Option<(Vec<cc_lisp::reactors::ReactEvent>, usize)> {
         let sh = self.shared()?;

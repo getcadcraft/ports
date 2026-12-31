@@ -8,7 +8,7 @@
 //! Every change goes through [`Doc::change`]: the closure calls add / update / remove (entities), define_block /
 //! remove_block, set_layouts, set_meta, set_style, set_views, set_layer_state; the whole change is one undo step.
 //! Instead of listeners, the events doc.js emits ('change', 'layers', 'load', 'space') queue up in order:
-//! [`Doc::drain_events`].
+//! [`Doc::drain_events`]. A listener of its own (`doc.on(fn)`) is [`Doc::subscribe`]: it asks for what came since it last asked ([`Doc::poll`]).
 
 #[allow(unused_imports)]
 use core::fmt;
@@ -516,6 +516,13 @@ pub struct Step {
     pub order: Vec<(SpaceId, Vec<u64>)>,
 }
 
+/// A listener of the drawing's events (`doc.on(fn)` gives `off`): see [`Doc::subscribe`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct Subscription(u64);
+
+/// The most events a listener's queue holds (the oldest go first; a repeat of the newest is not queued twice).
+pub const MAX_QUEUED: usize = 256;
+
 /// What doc.js emits to its listeners.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocEvent {
@@ -690,6 +697,9 @@ pub struct Doc {
     layers_moved: bool,
     space_lost: bool,
     events: Vec<DocEvent>,
+    /// `doc.on(fn)` listeners: each subscription's own queue of the events since it last looked ([`Doc::subscribe`])
+    subs: Vec<(u64, Vec<DocEvent>)>,
+    next_sub: u64,
     // ---- kept, not ported (see the crate doc): round-tripped as the file gave them
     /// split screen (panes.js shape), as given to load
     pub vports: Option<Value>,
@@ -804,6 +814,8 @@ impl Doc {
             layers_moved: false,
             space_lost: false,
             events: Vec::new(),
+            subs: Vec::new(),
+            next_sub: 0,
             vports: None,
             ucs: None,
             view_twist: 0.0,
@@ -836,6 +848,37 @@ impl Doc {
     // ---- events
     pub(crate) fn emit(&mut self, e: DocEvent) {
         self.events.push(e);
+        for (_, q) in &mut self.subs {
+            // a listener that has not looked since the same event came again hears it once; a listener far behind keeps the newest
+            if q.last() == Some(&e) {
+                continue;
+            }
+            if q.len() >= MAX_QUEUED {
+                q.remove(0);
+            }
+            q.push(e);
+        }
+    }
+    /// `doc.on(fn)`: listen to the drawing's events. Rust has no callbacks that may reach the drawing, so the listener asks: the events that came
+    /// since it last asked wait in its own queue ([`Doc::poll`]), in order. [`Doc::unsubscribe`] is the `off()` the JavaScript returns.
+    pub fn subscribe(&mut self) -> Subscription {
+        self.next_sub = self.next_sub.wrapping_add(1);
+        self.subs.push((self.next_sub, Vec::new()));
+        Subscription(self.next_sub)
+    }
+    /// `off()`: stop listening (false when it had stopped already).
+    pub fn unsubscribe(&mut self, s: Subscription) -> bool {
+        let n = self.subs.len();
+        self.subs.retain(|(k, _)| *k != s.0);
+        self.subs.len() != n
+    }
+    /// The events that came since the listener last asked (or subscribed), oldest first; none for a listener that has stopped.
+    pub fn poll(&mut self, s: &Subscription) -> Vec<DocEvent> {
+        self.subs.iter_mut().find(|(k, _)| *k == s.0).map(|(_, q)| core::mem::take(q)).unwrap_or_default()
+    }
+    /// How many listeners are subscribed.
+    pub fn listeners(&self) -> usize {
+        self.subs.len()
     }
     /// The events since the last call, in order.
     pub fn drain_events(&mut self) -> Vec<DocEvent> {
