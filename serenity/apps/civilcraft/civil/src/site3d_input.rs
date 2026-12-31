@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use crate::geo::P2;
+use crate::geo::{P2, P3};
 use crate::js::{arr, truthy};
 use crate::landscape_planted::placed;
 use crate::landscape_planting::{Index, species_index, unit_m};
@@ -50,6 +50,26 @@ pub fn corridor_ext(it: &GradedItem) -> Option<CorrExt> {
         clip,
         warnings,
     })
+}
+
+/// A stand-in corridor (`Project::stand_in_corridors`, a JSON object) as the closed bodies read it.
+pub fn corridor_ext_value(x: &Value) -> CorrExt {
+    CorrExt {
+        id: x.get("id").cloned(),
+        name: x.get("name").cloned(),
+        sections: arr(x.get("sections3d")).to_vec(),
+        corner_fill: arr(x.get("cornerFill")).to_vec(),
+        clip: None,
+        warnings: arr(x.get("warnings")).iter().map(|w| w.get("text").or(Some(w)).map_or_else(String::new, crate::js::to_js_string)).collect(),
+    }
+}
+
+/// The feature lines of a stand-in corridor: `lines` is `{ name: [{ x, y, z }] }`.
+pub fn lines_of_value(x: &Value) -> Vec<(String, Vec<P3>)> {
+    x.get("lines")
+        .and_then(Value::as_object)
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), arr(Some(v)).iter().map(crate::geo::read_p3).collect())).collect())
+        .unwrap_or_default()
 }
 
 impl Project {
@@ -281,11 +301,17 @@ pub fn fill_ext(project: &mut Project, ext: &mut SiteExt) {
 
 /// [`fill_ext`] with the host's plant list (`siteInput(project, { species })`).
 pub fn fill_ext_with(project: &mut Project, ext: &mut SiteExt, species: Option<&Index>) {
+    let _ = fill_ext_on(project, ext, species, None);
+}
+
+/// [`fill_ext_with`] on the ground of the scene: `cut` is the existing ground with the pits dug out of it (`pitScene(project).ground`), which
+/// the plants stand on when there is no graded surface; then the saved solar arrays, the pits and the corridors built as tracks.
+pub fn fill_ext_on(project: &mut Project, ext: &mut SiteExt, species: Option<&Index>, cut: Option<&crate::tin::Surface>) -> Vec<Value> {
     let g = project.graded();
     let has_eg = project.eg().surface.is_some();
     {
         let eg = project.eg();
-        let surf = g.surface.as_deref().or(eg.surface.as_ref());
+        let surf = g.surface.as_deref().or(cut).or(eg.surface.as_ref());
         let z_at = |x: f64, y: f64| surf.and_then(|s| s.elevation_at(x, y, 1e-6)).filter(|z| z.is_finite());
         let (plants, unknown) = landscape_plants(&project.state, species, if surf.is_some() { Some(&z_at) } else { None });
         ext.plants = plants;
@@ -315,6 +341,27 @@ pub fn fill_ext_with(project: &mut Project, ext: &mut SiteExt, species: Option<&
             .filter_map(|s| Some((s.get("id").map(crate::js::to_js_string)?, crate::js::to_js_string(s.get("type")?))))
             .collect();
     }
+    // 0.8 EG.15: the saved ground PV arrays as tables on the terrain (`solarInput`)
+    let arrays: Vec<Value> = arr(project.state.get("solar").and_then(|s| s.get("arrays"))).to_vec();
+    ext.solar = arrays
+        .iter()
+        .map(|a| json!({ "id": a.get("id"), "name": a.get("name"), "plan": (*crate::solar_run::plan_array(project, a)).clone() }))
+        .filter(|x| truthy(x["plan"].get("ok")) && truthy(x["plan"].get("count")))
+        .collect();
+    // 0.7.1 71.26: corridors built as railway tracks (`railInput`): the project's own, or the stand-in ones when there is no existing ground
+    let items: Vec<Value> = if has_eg {
+        g.items
+            .iter()
+            .map(|x| json!({ "id": x.id, "name": x.name, "kind": x.kind, "rail": x.info.get("rail"), "sections": x.sections3d }))
+            .collect()
+    } else {
+        project.stand_in_corridors()
+    };
+    ext.tracks = crate::site3d_rail::rail_input(&items);
+    let stand_in: Vec<Value> = if has_eg { Vec::new() } else { items };
+    if !has_eg {
+        ext.cbodies = stand_in.iter().map(corridor_ext_value).collect();
+    }
     let styles = Arc::new(crate::element_styles::styles_of(Some(&project.state)));
     if !styles.is_empty() {
         let state = Arc::new(project.state.clone());
@@ -322,4 +369,5 @@ pub fn fill_ext_with(project: &mut Project, ext: &mut SiteExt, species: Option<&
         ext.component_color = Some(Box::new(move |cp| crate::element_scene::body_looks_3d(&st1, &s1).component(cp)));
         ext.wall_color = Some(Box::new(move |o| crate::element_scene::body_looks_3d(&state, &styles).wall(o)));
     }
+    stand_in
 }

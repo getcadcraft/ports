@@ -234,6 +234,7 @@ impl Project {
                     o.insert(k.clone(), v.clone());
                 }
             }
+            o.insert("sections3d".into(), Value::Array(cp.info.sections.iter().map(crate::corridor::Section::site_json).collect()));
             o.insert("standIn".into(), json!({ "z": crate::js::jnum(z), "basis": basis }));
             o.insert(
                 "warnings".into(),
