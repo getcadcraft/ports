@@ -22,7 +22,8 @@ fn cs_edit_tools_matches_the_js() {
         let p = c["p"].as_str().unwrap_or("");
         let lines: Vec<String> = p.split('\n').map(str::to_string).collect();
         let got = ce::fold_blocks(&lines, c["lang"].as_str().filter(|l| *l != "default").unwrap_or("craft"));
-        let want: Vec<(u64, u64)> = arr(&c["r"]).iter().map(|f| (f["start"].as_u64().unwrap_or(0), f["end"].as_u64().unwrap_or(0))).collect();
+        let want: Vec<(u64, u64)> =
+            arr(&c["r"]).iter().map(|f| (f["start"].as_u64().unwrap_or(0), f["end"].as_u64().unwrap_or(0))).collect();
         let have: Vec<(u64, u64)> = got.iter().map(|f| (f.start as u64, f.end as u64)).collect();
         assert_eq!(want, have, "fold {} {p:?}", c["lang"]);
         folded += want.len();
@@ -44,7 +45,10 @@ fn cs_edit_tools_matches_the_js() {
         } else {
             let t = text_of(&c["t"]);
             let got: Vec<(f64, u64, u64)> = ce::markers_in(&t).iter().map(|m| (m.id, m.at as u64, m.len as u64)).collect();
-            let want: Vec<(f64, u64, u64)> = arr(&c["markers"]).iter().map(|m| (m["id"].as_f64().unwrap_or(0.0), m["at"].as_u64().unwrap_or(0), m["len"].as_u64().unwrap_or(0))).collect();
+            let want: Vec<(f64, u64, u64)> = arr(&c["markers"])
+                .iter()
+                .map(|m| (m["id"].as_f64().unwrap_or(0.0), m["at"].as_u64().unwrap_or(0), m["len"].as_u64().unwrap_or(0)))
+                .collect();
             assert_eq!(want, got, "markersIn {t:?}");
             assert_eq!(text_of(&c["strip"]), ce::strip_markers(&format!("{t}\u{200b}q")), "stripMarkers {t:?}");
         }

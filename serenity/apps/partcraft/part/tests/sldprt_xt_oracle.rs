@@ -38,8 +38,13 @@ fn sldprt_xt_matches_the_js() {
             (Ok(r), None) => {
                 ok += 1;
                 let nodes: Vec<Value> = r.xt.nodes.iter().map(|(k, v)| json!([k.parse::<f64>().unwrap_or(f64::NAN), v])).collect();
-                let layouts: Vec<Value> = r.layouts.iter().map(|(t, l)| json!([t, l.name, l.variable, l.fields.iter().map(|f| json!([f.name, f.ty, f.n])).collect::<Vec<_>>()])).collect();
-                let got = json!({"version": r.version, "schema": r.schema, "nodes": nodes, "counts": r.counts, "layouts": layouts, "end": r.end});
+                let layouts: Vec<Value> = r
+                    .layouts
+                    .iter()
+                    .map(|(t, l)| json!([t, l.name, l.variable, l.fields.iter().map(|f| json!([f.name, f.ty, f.n])).collect::<Vec<_>>()]))
+                    .collect();
+                let got =
+                    json!({"version": r.version, "schema": r.schema, "nodes": nodes, "counts": r.counts, "layouts": layouts, "end": r.end});
                 same(&c["out"]["ok"], &got, name, &mut bad);
             }
             (Err(e), Some(w)) => {

@@ -128,7 +128,13 @@ pub fn linear_frames(spacing: f64, dir: V3, dir2: Option<V3>) -> impl Fn(f64) ->
 
 /// `circleFrames(o, d, at, boxes, reverse)`: a circular pattern about the axis `(o, d)`; `at(k)` the copy's matrix, `boxes()` the
 /// original's, `reverse` the pattern's direction.
-pub fn circle_frames<'a>(o: V3, d: V3, at: &'a dyn Fn(f64) -> M4, boxes: &'a dyn Fn() -> Vec<Bx>, reverse: bool) -> impl FnMut(f64) -> Frame3 + 'a {
+pub fn circle_frames<'a>(
+    o: V3,
+    d: V3,
+    at: &'a dyn Fn(f64) -> M4,
+    boxes: &'a dyn Fn() -> Vec<Bx>,
+    reverse: bool,
+) -> impl FnMut(f64) -> Frame3 + 'a {
     let up = norm(d);
     let mut reference: Option<V3> = None;
     move |k| {

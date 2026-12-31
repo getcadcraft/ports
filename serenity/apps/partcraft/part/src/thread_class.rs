@@ -88,11 +88,7 @@ pub fn parse_class(text: &str) -> Option<Class> {
     if l2 != l1 {
         return None;
     }
-    let ok = if external {
-        grade(pg).is_some() && CREST_EXT.contains(&cg)
-    } else {
-        (4..=8).contains(&pg) && CREST_INT.contains(&cg)
-    };
+    let ok = if external { grade(pg).is_some() && CREST_EXT.contains(&cg) } else { (4..=8).contains(&pg) && CREST_INT.contains(&cg) };
     if !ok {
         return None;
     }

@@ -313,10 +313,14 @@ pub fn cylinders_of(f: &Facts, b: &[V3; 3], patches: &[Patch], tol: f64) -> Resu
         }
         let cyl = Cyl { k, c, r, lo: ends[0], hi: ends[1], deg: *span_deg, convex: turn > 0.0, area: p.area };
         let same = out.iter_mut().find(|x| {
-            x.k == k && x.convex == cyl.convex && (x.r - r).abs() <= js::max(tol, 0.02 * r) && {
-                let [i, j] = others(k);
-                js::hypot2(x.c[i] - c[i], x.c[j] - c[j]) <= js::max(tol, 0.02 * r)
-            } && x.lo <= cyl.hi + tol
+            x.k == k
+                && x.convex == cyl.convex
+                && (x.r - r).abs() <= js::max(tol, 0.02 * r)
+                && {
+                    let [i, j] = others(k);
+                    js::hypot2(x.c[i] - c[i], x.c[j] - c[j]) <= js::max(tol, 0.02 * r)
+                }
+                && x.lo <= cyl.hi + tol
                 && cyl.lo <= x.hi + tol
         });
         match same {
@@ -559,7 +563,9 @@ pub fn read_features(f: &Facts, patches: &[Patch], tol: f64) -> Result<Features,
         }
         let mut sides: Vec<(usize, f64)> = Vec::new();
         for i in others(c.k) {
-            let s = [-1.0, 1.0].into_iter().find(|x| (c.c[i] - ((if *x > 0.0 { hi[i] } else { lo[i] }) - x * c.r)).abs() <= js::max(3.0 * tol, 0.05 * c.r));
+            let s = [-1.0, 1.0]
+                .into_iter()
+                .find(|x| (c.c[i] - ((if *x > 0.0 { hi[i] } else { lo[i] }) - x * c.r)).abs() <= js::max(3.0 * tol, 0.05 * c.r));
             let Some(s) = s else { return Err(plain("round")) };
             sides.push((i, s));
         }

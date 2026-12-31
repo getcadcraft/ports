@@ -43,7 +43,13 @@ pub fn block_words(line: &str, lang: &str, block: &mut bool) -> Vec<BlockWord> {
     let starts = |i: usize, s: &str| s.chars().enumerate().all(|(k, c)| ch.get(i + k) == Some(&c));
     let find = |from: usize, s: &str| -> Option<usize> { (from..n).find(|j| starts(*j, s)) };
     if *block {
-        let e = if lua { find(0, "]]") } else if js::trim(line) == "%}" { Some(0) } else { None };
+        let e = if lua {
+            find(0, "]]")
+        } else if js::trim(line) == "%}" {
+            Some(0)
+        } else {
+            None
+        };
         let Some(e) = e else { return out };
         *block = false;
         i = if lua { e + 2 } else { n };
@@ -121,7 +127,8 @@ pub fn fold_blocks(lines: &[String], lang: &str) -> Vec<Fold> {
         return Vec::new();
     }
     let l = if lang == "lua" { "lua" } else { "craft" };
-    let opens: &[&str] = if l == "lua" { &["function", "do", "if", "repeat"] } else { &["if", "for", "while", "switch", "try", "function", "parfor"] };
+    let opens: &[&str] =
+        if l == "lua" { &["function", "do", "if", "repeat"] } else { &["if", "for", "while", "switch", "try", "function", "parfor"] };
     let closes: &[&str] = if l == "lua" { &["end", "until"] } else { &["end"] };
     let (mut stack, mut out) = (Vec::new(), Vec::new());
     let mut block = false;

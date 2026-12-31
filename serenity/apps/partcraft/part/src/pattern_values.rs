@@ -87,10 +87,18 @@ pub fn fields_of_seed(seed: Option<&Value>) -> Vec<&'static str> {
             })
             .collect(),
         Some("extrude") => {
-            if !jv::truthy(seed.get("end")) || kind_of(seed, "end", "blind") || kind_of(seed, "end", "mid") { vec!["depth"] } else { Vec::new() }
+            if !jv::truthy(seed.get("end")) || kind_of(seed, "end", "blind") || kind_of(seed, "end", "mid") {
+                vec!["depth"]
+            } else {
+                Vec::new()
+            }
         }
         Some("revolve") => {
-            if jv::truthy(seed.get("end")) { Vec::new() } else { vec!["angle"] }
+            if jv::truthy(seed.get("end")) {
+                Vec::new()
+            } else {
+                vec!["angle"]
+            }
         }
         _ => Vec::new(),
     }
@@ -266,7 +274,11 @@ pub fn rename_in_values(features: &mut [Value], from: &str, to: &str) {
         let ty = f.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         if ty == "qrcode" || ty == "braille" {
             let text = js::str_of(f.get("text"));
-            let repl = if to.starts_with('(') { to.chars().skip(1).collect::<Vec<_>>().iter().rev().skip(1).rev().collect::<String>() } else { format!("{{{to}}}") };
+            let repl = if to.starts_with('(') {
+                to.chars().skip(1).collect::<Vec<_>>().iter().rev().skip(1).rev().collect::<String>()
+            } else {
+                format!("{{{to}}}")
+            };
             jv::set(f, "text", Value::String(text.split(&format!("{{{from}}}")).collect::<Vec<_>>().join(&repl)));
             continue;
         }
@@ -329,7 +341,10 @@ pub fn parse_block(text: &str, names: &[String]) -> Vec<Vec<String>> {
         })
         .map(|r| r.into_iter().map(|c| js::trim(&c).to_string()).collect())
         .collect();
-    if rows.len() > 1 && rows[0].iter().any(|c| !c.is_empty()) && rows[0].iter().all(|c| c.is_empty() || expr::parse(c, Some(names)).is_err()) {
+    if rows.len() > 1
+        && rows[0].iter().any(|c| !c.is_empty())
+        && rows[0].iter().all(|c| c.is_empty() || expr::parse(c, Some(names)).is_err())
+    {
         rows.remove(0);
     }
     rows

@@ -48,12 +48,15 @@ pub fn has_size_step(f: &Value) -> bool {
 /// `usesPatternBounds(part)`.
 pub fn uses_pattern_bounds(part: &Value) -> bool {
     jv::arr(part.get("features")).iter().any(|f| {
-        is_pattern(f) && (jv::truthy(f.get("bounds")) || ["sizeStep", "sizeStep2", "spacingStep", "spacingStep2"].iter().any(|k| f.get(*k).is_some()))
+        is_pattern(f)
+            && (jv::truthy(f.get("bounds")) || ["sizeStep", "sizeStep2", "spacingStep", "spacingStep2"].iter().any(|k| f.get(*k).is_some()))
     })
 }
 /// `usesAngleOrBodyStep(part)`.
 pub fn uses_angle_or_body_step(part: &Value) -> bool {
-    jv::arr(part.get("features")).iter().any(|f| is_pattern(f) && (f.get("angleStep").is_some() || (!jv::arr(f.get("bodies")).is_empty() && f.get("sizeStep").is_some())))
+    jv::arr(part.get("features"))
+        .iter()
+        .any(|f| is_pattern(f) && (f.get("angleStep").is_some() || (!jv::arr(f.get("bodies")).is_empty() && f.get("sizeStep").is_some())))
 }
 
 /// `readPatternBounds(f, g, ids)`: part.js `readPart`: damaged values are refused in words.
@@ -68,7 +71,8 @@ pub fn read_pattern_bounds(f: &Value, g: &mut Value, ids: &HashSet<String>) -> R
     let mut set: Vec<(&str, Value)> = Vec::new();
     if let Some(b) = f.get("bounds").filter(|b| !b.is_null()) {
         let sk = b.get("sketch").and_then(Value::as_str);
-        if !(b.is_object() && sk.is_some_and(|s| ids.contains(s))) || !(b.get("margin").is_none() || num(b.get("margin"), 0.0, MARGIN_MAX)) {
+        if !(b.is_object() && sk.is_some_and(|s| ids.contains(s))) || !(b.get("margin").is_none() || num(b.get("margin"), 0.0, MARGIN_MAX))
+        {
             return Err(fail(name()));
         }
         let margin = match b.get("margin").and_then(Value::as_f64) {
@@ -77,7 +81,8 @@ pub fn read_pattern_bounds(f: &Value, g: &mut Value, ids: &HashSet<String>) -> R
         };
         set.push(("bounds", serde_json::json!({"sketch": sk.unwrap_or(""), "margin": jv::num(margin)})));
     }
-    let keys: &[&str] = if is_type(g, "lpattern") { &["spacingStep", "spacingStep2", "sizeStep", "sizeStep2"] } else { &["sizeStep", "angleStep"] };
+    let keys: &[&str] =
+        if is_type(g, "lpattern") { &["spacingStep", "spacingStep2", "sizeStep", "sizeStep2"] } else { &["sizeStep", "angleStep"] };
     for k in keys {
         let Some(v) = f.get(*k) else { continue };
         if !num(Some(v), STEP_MIN, STEP_MAX) {
@@ -260,7 +265,11 @@ pub fn pattern_plan<'a>(f: &'a Value, h: &Hold<'a>) -> Result<Plan<'a>, Say> {
         if mx.s > SIZE_MAX {
             return Err(Say { key: "pattern.bounds.err.large", vars: vec![("n", SayVar::N(mx.k))] });
         }
-        jv::set(&mut out.info, "sizes", serde_json::json!({"min": {"k": jv::num(mn.k), "s": jv::num(mn.s)}, "max": {"k": jv::num(mx.k), "s": jv::num(mx.s)}}));
+        jv::set(
+            &mut out.info,
+            "sizes",
+            serde_json::json!({"min": {"k": jv::num(mn.k), "s": jv::num(mn.s)}, "max": {"k": jv::num(mx.k), "s": jv::num(mx.s)}}),
+        );
         // the point that stays put: the original's middle, on the plane of its first sketch
         let mut c = mid;
         if jv::arr(f.get("bodies")).is_empty() {
@@ -307,7 +316,8 @@ pub fn pattern_plan<'a>(f: &'a Value, h: &Hold<'a>) -> Result<Plan<'a>, Say> {
             places.push(on_plane(frame.o, frame.x, frame.y, if k != 0.0 { apply_mat(&(h.at)(k), mid) } else { mid }));
             k += 1.0;
         }
-        let margin = f.get("bounds").and_then(|b| b.get("margin")).and_then(Value::as_f64).filter(|m| *m != 0.0 && !m.is_nan()).unwrap_or(0.0);
+        let margin =
+            f.get("bounds").and_then(|b| b.get("margin")).and_then(Value::as_f64).filter(|m| *m != 0.0 && !m.is_nan()).unwrap_or(0.0);
         let outside: BTreeSet<i64> = inside_list(&places, &loops, margin).into_iter().collect();
         let inside = h.total - 1.0 - outside.len() as f64;
         jv::set(&mut out.info, "bounds", serde_json::json!({"inside": jv::num(inside), "copies": jv::num(h.total - 1.0)}));

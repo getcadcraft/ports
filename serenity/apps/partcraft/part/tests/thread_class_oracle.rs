@@ -23,14 +23,18 @@ fn num(v: &Value) -> f64 {
 }
 fn class_json(c: Option<Class>) -> Value {
     match c {
-        Some(c) => json!({"external": c.external, "pitchGrade": c.pitch_grade, "crestGrade": c.crest_grade, "letter": c.letter.to_string(), "text": c.text}),
+        Some(c) => {
+            json!({"external": c.external, "pitchGrade": c.pitch_grade, "crestGrade": c.crest_grade, "letter": c.letter.to_string(), "text": c.text})
+        }
         None => Value::Null,
     }
 }
 fn lim_json(l: Option<&Limits>) -> Value {
     match l {
-        Some(l) => json!({"cls": l.cls, "external": l.external, "dev": jv::num(l.dev), "major": l.major.map(|a| jv::nums(&a)), "pitch": jv::nums(&l.pitch),
-            "minor": l.minor.map(|a| jv::nums(&a)), "mid": {"major": l.mid.major.map(jv::num), "pitch": jv::num(l.mid.pitch), "minor": l.mid.minor.map(jv::num)}}),
+        Some(l) => {
+            json!({"cls": l.cls, "external": l.external, "dev": jv::num(l.dev), "major": l.major.map(|a| jv::nums(&a)), "pitch": jv::nums(&l.pitch),
+            "minor": l.minor.map(|a| jv::nums(&a)), "mid": {"major": l.mid.major.map(jv::num), "pitch": jv::num(l.mid.pitch), "minor": l.mid.minor.map(jv::num)}})
+        }
         None => Value::Null,
     }
 }

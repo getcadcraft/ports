@@ -38,11 +38,7 @@ pub fn second(f: &Value) -> bool {
 }
 /// `copyTotal(f)`: how many places the pattern has, the original included.
 pub fn copy_total(f: &Value) -> f64 {
-    if is_type(f, "lpattern") || is_type(f, "cpattern") {
-        places(f)
-    } else {
-        jv::finite(f.get("count")).unwrap_or(1.0)
-    }
+    if is_type(f, "lpattern") || is_type(f, "cpattern") { places(f) } else { jv::finite(f.get("count")).unwrap_or(1.0) }
 }
 /// `usesPattern2(part)`: a pattern with a second direction (file version 8).
 pub fn uses_pattern2(part: &Value) -> bool {
@@ -163,7 +159,11 @@ pub fn set_skipped(f: &mut Value, n: f64, on: bool) {
     // the JS Set holds the number as given (a non-integer stays, then cleanSkip drops it)
     let k = if js::is_integer(n) { Some(n as i64) } else { None };
     if let Some(k) = k {
-        if on { s.insert(k) } else { s.remove(&k) };
+        if on {
+            s.insert(k)
+        } else {
+            s.remove(&k)
+        };
     }
     // a Set that holds a number cleanSkip will drop still has a size
     if s.is_empty() && !(on && k.is_none()) {

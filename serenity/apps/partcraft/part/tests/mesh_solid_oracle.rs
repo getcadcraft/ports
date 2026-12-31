@@ -30,7 +30,14 @@ fn patch(p: &Value) -> Patch {
     let m = &p["model"];
     let kind = match p["kind"].as_str().unwrap_or("") {
         "plane" => PatchKind::Plane { n: v3(&m["n"]), o: v3(&m["o"]) },
-        "cylinder" => PatchKind::Cylinder { a: v3(&m["a"]), c: v3(&m["c"]), z0: f(&m["z0"]), z1: f(&m["z1"]), r: f(&m["r"]), span_deg: f(&m["spanDeg"]) },
+        "cylinder" => PatchKind::Cylinder {
+            a: v3(&m["a"]),
+            c: v3(&m["c"]),
+            z0: f(&m["z0"]),
+            z1: f(&m["z1"]),
+            r: f(&m["r"]),
+            span_deg: f(&m["spanDeg"]),
+        },
         "sphere" => PatchKind::Sphere { r: f(&m["r"]) },
         _ => PatchKind::Other,
     };
@@ -71,7 +78,9 @@ fn mesh_solid_matches_the_js() {
                 read += 1;
                 let base = match &r.base {
                     Base::Box { lo, hi } => json!({"type": "box", "lo": nums(lo), "hi": nums(hi)}),
-                    Base::Cylinder { k, c, r, lo, hi } => json!({"type": "cylinder", "k": k, "c": nums(c), "r": jv::num(*r), "lo": jv::num(*lo), "hi": jv::num(*hi)}),
+                    Base::Cylinder { k, c, r, lo, hi } => {
+                        json!({"type": "cylinder", "k": k, "c": nums(c), "r": jv::num(*r), "lo": jv::num(*lo), "hi": jv::num(*hi)})
+                    }
                 };
                 let bosses: Vec<Value> = r.bosses.iter().map(|b| json!({"k": b.k, "s": b.s, "c": nums(&b.c), "r": jv::num(b.r), "from": jv::num(b.from), "height": jv::num(b.height)})).collect();
                 let holes: Vec<Value> = r.holes.iter().map(|h| json!({"k": h.k, "s": h.s, "c": nums(&h.c), "r": jv::num(h.r), "from": jv::num(h.from), "depth": jv::num(h.depth), "through": h.through})).collect();
@@ -87,13 +96,21 @@ fn mesh_solid_matches_the_js() {
         same(&c["r"], &plane_ref(v3(&c["n"]), v3(&c["p"])), &format!("planeRef {} {}", c["n"], c["p"]), &mut bad);
     }
     let t = |k: &str, v: &[(&str, String)]| {
-        let body: Vec<String> = v.iter().map(|(a, b)| format!("{}:{}", serde_json::to_string(a).unwrap_or_default(), serde_json::to_string(b).unwrap_or_default())).collect();
+        let body: Vec<String> = v
+            .iter()
+            .map(|(a, b)| format!("{}:{}", serde_json::to_string(a).unwrap_or_default(), serde_json::to_string(b).unwrap_or_default()))
+            .collect();
         format!("{k}|{{{}}}", body.join(","))
     };
     for c in jv::arr(root.get("texts")) {
         let list: Vec<FitFace> = jv::arr(c["fit"].get("list"))
             .iter()
-            .map(|x| FitFace { name: x["name"].as_str().unwrap_or("").into(), kind: x["kind"].as_str().unwrap_or("").into(), radius: if x["radius"].is_null() { None } else { Some(f(&x["radius"])) }, max: f(&x["max"]) })
+            .map(|x| FitFace {
+                name: x["name"].as_str().unwrap_or("").into(),
+                kind: x["kind"].as_str().unwrap_or("").into(),
+                radius: if x["radius"].is_null() { None } else { Some(f(&x["radius"])) },
+                max: f(&x["max"]),
+            })
             .collect();
         let got = face_text(&list, &t, &default_num);
         same(&c["out"], &json!(got), "faceText", &mut bad);

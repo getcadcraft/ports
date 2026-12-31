@@ -93,7 +93,20 @@ fn pattern_skip_matches_the_js() {
     }
     // the same sequence the JS ran
     let mut ft = json!({"type": "lpattern", "count": 9});
-    let seq = [(1.0, true), (3.0, true), (2.0, true), (3.0, false), (1.0, false), (2.0, false), (2.0, false), (7.0, true), (0.0, true), (2.5, true), (1001.0, true), (5.0, false)];
+    let seq = [
+        (1.0, true),
+        (3.0, true),
+        (2.0, true),
+        (3.0, false),
+        (1.0, false),
+        (2.0, false),
+        (2.0, false),
+        (7.0, true),
+        (0.0, true),
+        (2.5, true),
+        (1001.0, true),
+        (5.0, false),
+    ];
     let steps = jv::arr(sk.get("set"));
     for (i, (n, on)) in seq.iter().enumerate() {
         ps::set_skipped(&mut ft, *n, *on);
@@ -111,11 +124,17 @@ fn pattern_skip_matches_the_js() {
     for c in jv::arr(sk.get("names")) {
         let s = |v: &Value| match v {
             Value::String(t) => Some(t.clone()),
-            Value::Number(n) => Some(jv::num(n.as_f64().unwrap_or(0.0)).to_string()).map(|_| cc_part::js::num_str(n.as_f64().unwrap_or(0.0))),
+            Value::Number(n) => {
+                Some(jv::num(n.as_f64().unwrap_or(0.0)).to_string()).map(|_| cc_part::js::num_str(n.as_f64().unwrap_or(0.0)))
+            }
             _ => None,
         };
         let falsy = |v: &Value| v.is_null() || v == "" || v.as_f64() == Some(0.0);
-        let got = if falsy(&c["n"]) || falsy(&c["id"]) { 0.0 } else { ps::copy_of_name(&s(&c["n"]).unwrap_or_default(), &s(&c["id"]).unwrap_or_default()) };
+        let got = if falsy(&c["n"]) || falsy(&c["id"]) {
+            0.0
+        } else {
+            ps::copy_of_name(&s(&c["n"]).unwrap_or_default(), &s(&c["id"]).unwrap_or_default())
+        };
         same(&c["r"]["r"], &jv::num(got), &format!("copyOfName {} {}", c["n"], c["id"]), &mut bad);
     }
     report("pattern_skip", &bad);
@@ -166,7 +185,24 @@ fn pattern_moved_matches_the_js() {
         let (x, y, z) = (d[0] / n, d[1] / n, d[2] / n);
         let (c, s) = (a.cos(), a.sin());
         let t = 1.0 - c;
-        let mut r = [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0.0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0.0, t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let mut r = [
+            t * x * x + c,
+            t * x * y + s * z,
+            t * x * z - s * y,
+            0.0,
+            t * x * y - s * z,
+            t * y * y + c,
+            t * y * z + s * x,
+            0.0,
+            t * x * z + s * y,
+            t * y * z - s * x,
+            t * z * z + c,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+        ];
         r[12] = o[0] - (r[0] * o[0] + r[4] * o[1] + r[8] * o[2]);
         r[13] = o[1] - (r[1] * o[0] + r[5] * o[1] + r[9] * o[2]);
         r[14] = o[2] - (r[2] * o[0] + r[6] * o[1] + r[10] * o[2]);
@@ -207,7 +243,15 @@ fn pattern_moved_matches_the_js() {
 }
 
 fn loops_of(v: &Value) -> Vec<Vec<[f64; 2]>> {
-    jv::arr(Some(v)).iter().map(|l| jv::arr(Some(l)).iter().map(|p| [f(&p.as_array().map_or(Value::Null, |a| a[0].clone())), f(&p.as_array().map_or(Value::Null, |a| a[1].clone()))]).collect()).collect()
+    jv::arr(Some(v))
+        .iter()
+        .map(|l| {
+            jv::arr(Some(l))
+                .iter()
+                .map(|p| [f(&p.as_array().map_or(Value::Null, |a| a[0].clone())), f(&p.as_array().map_or(Value::Null, |a| a[1].clone()))])
+                .collect()
+        })
+        .collect()
 }
 fn p2(v: &Value) -> [f64; 2] {
     let a = jv::arr(Some(v));
@@ -240,11 +284,21 @@ fn pattern_bounds_matches_the_js() {
         same(&c["g"], &g, &format!("read g {}", c["f"]), &mut bad);
     }
     for c in jv::arr(b.get("dist")) {
-        same(&c["d"], &jv::num(pb::edge_distance(&loops_of(&c["loops"]), p2(&c["p"]))), &format!("dist {} {}", c["loops"], c["p"]), &mut bad);
+        same(
+            &c["d"],
+            &jv::num(pb::edge_distance(&loops_of(&c["loops"]), p2(&c["p"]))),
+            &format!("dist {} {}", c["loops"], c["p"]),
+            &mut bad,
+        );
     }
     for c in jv::arr(b.get("inside")) {
         let places: Vec<[f64; 2]> = jv::arr(c.get("places")).iter().map(p2).collect();
-        same(&c["r"], &ints(pb::inside_list(&places, &loops_of(&c["loops"]), f(&c["margin"]))), &format!("inside {}", c["margin"]), &mut bad);
+        same(
+            &c["r"],
+            &ints(pb::inside_list(&places, &loops_of(&c["loops"]), f(&c["margin"]))),
+            &format!("inside {}", c["margin"]),
+            &mut bad,
+        );
     }
     for c in jv::arr(b.get("mid")) {
         let boxes: Vec<Bx> = jv::arr(c.get("b")).iter().map(|x| Bx { min: v3(&x["min"]), max: v3(&x["max"]) }).collect();
@@ -261,7 +315,12 @@ fn pattern_bounds_matches_the_js() {
     for c in jv::arr(b.get("factor")) {
         let ring = ring_of(&c["ring"]);
         for (j, k) in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 11.0].iter().enumerate() {
-            same(&c["r"][j]["r"], &jv::num(pb::size_factor(&c["f"], *k, ring.as_deref())), &format!("factor {} {} k={k}", c["f"], c["ring"]), &mut bad);
+            same(
+                &c["r"][j]["r"],
+                &jv::num(pb::size_factor(&c["f"], *k, ring.as_deref())),
+                &format!("factor {} {} k={k}", c["f"], c["ring"]),
+                &mut bad,
+            );
         }
     }
     for c in jv::arr(b.get("range")) {
@@ -346,9 +405,15 @@ fn pattern_values_matches_the_js() {
     for c in jv::arr(v.get("columns")) {
         let id = c["id"].as_str().unwrap_or("");
         let pat = jv::arr(part.get("features")).iter().find(|x| x["id"] == id).expect("pattern");
-        let got: Vec<Value> = pv::value_columns(part, pat).iter().map(|x| json!({"key": x.key, "field": x.field, "kind": x.kind, "base": jv::num(x.base), "seed": x.seed["id"]})).collect();
+        let got: Vec<Value> = pv::value_columns(part, pat)
+            .iter()
+            .map(|x| json!({"key": x.key, "field": x.field, "kind": x.kind, "base": jv::num(x.base), "seed": x.seed["id"]}))
+            .collect();
         let want: Vec<Value> = jv::arr(c["r"].get("r")).iter().cloned().chain(jv::arr(Some(&c["r"])).iter().cloned()).collect();
-        let want: Vec<Value> = want.iter().map(|w| json!({"key": w["key"], "field": w["field"], "kind": w["kind"], "base": w["base"], "seed": w["seed"]})).collect();
+        let want: Vec<Value> = want
+            .iter()
+            .map(|w| json!({"key": w["key"], "field": w["field"], "kind": w["kind"], "base": w["base"], "seed": w["seed"]}))
+            .collect();
         same(&json!(want), &json!(got), &format!("columns {id}"), &mut bad);
     }
     for c in jv::arr(v.get("vars")) {
@@ -412,11 +477,17 @@ fn pattern_values_matches_the_js() {
         };
         // the JS Map keeps insertion order, a BTreeMap sorts: compare as sets of entries
         let norm = |v: &Value| -> Value {
-            Value::Object(v.as_object().into_iter().flatten().map(|(k, e)| {
-                let mut a: Vec<String> = jv::arr(Some(e)).iter().map(|x| x.to_string()).collect();
-                a.sort();
-                (k.clone(), json!(a))
-            }).collect())
+            Value::Object(
+                v.as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, e)| {
+                        let mut a: Vec<String> = jv::arr(Some(e)).iter().map(|x| x.to_string()).collect();
+                        a.sort();
+                        (k.clone(), json!(a))
+                    })
+                    .collect(),
+            )
         };
         same(&norm(&c["after"]), &norm(&dump(&ctx)), "hold after", &mut bad);
         pv::restore_notes(&mut ctx, &held, "f1");
