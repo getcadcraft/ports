@@ -292,6 +292,7 @@ pub mod part_place;
 pub mod part_refs_read;
 pub mod part_units;
 pub mod pattern_extent;
+pub mod pattern_skip;
 pub mod pcscript;
 pub mod plainbearing;
 pub mod plate_read;
