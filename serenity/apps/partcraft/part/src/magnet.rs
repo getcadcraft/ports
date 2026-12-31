@@ -213,7 +213,7 @@ pub fn table(points: &[[f64; 2]]) -> Result<Material, String> {
             return (hs + (b - bs) / MU0, 1.0 / MU0);
         }
         let (mut lo, mut hi) = (0i64, i64::try_from(n).unwrap_or(2) - 2);
-        let at = |k: i64| usize::try_from(k).ok().and_then(|k| p.get(k as usize)).map_or(f64::NAN, |q| q[0]);
+        let at = |k: i64| usize::try_from(k).ok().and_then(|k| p.get(k)).map_or(f64::NAN, |q| q[0]);
         while lo < hi {
             let mid = (lo + hi + 1) >> 1;
             if at(mid) <= b {
