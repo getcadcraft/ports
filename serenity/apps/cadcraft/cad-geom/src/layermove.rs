@@ -172,7 +172,13 @@ pub fn duplicate_layer(doc: &mut Doc, name: &str, word: &str, label: &str) -> Re
 }
 
 /// `duplicateLayer(doc, name, { objects })`: as [`duplicate_layer`]; with `objects` false only the layer's settings are copied.
-pub fn duplicate_layer_with(doc: &mut Doc, name: &str, word: &str, label: &str, objects: bool) -> Result<Option<(String, usize)>, DocError> {
+pub fn duplicate_layer_with(
+    doc: &mut Doc,
+    name: &str,
+    word: &str,
+    label: &str,
+    objects: bool,
+) -> Result<Option<(String, usize)>, DocError> {
     let Some(from) = find_layer(doc, name) else { return Ok(None) };
     let Some(src) = doc.layers.get(&from).cloned() else { return Ok(None) };
     let to = copy_layer_name(&from, doc.layers.keys(), word);

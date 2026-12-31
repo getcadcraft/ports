@@ -15,7 +15,7 @@ use cc_cad::layertools::{change_layers, merge_layers};
 use cc_cad::{Doc, DocError, MODEL, Obj, SpaceId, aci_hex, js};
 use serde_json::{Value, json};
 
-use crate::layermove::{Moved, MoveError, duplicate_layer_with, find_layer, layer_name_problem, move_to_layer};
+use crate::layermove::{MoveError, Moved, duplicate_layer_with, find_layer, layer_name_problem, move_to_layer};
 
 /// What the reference throws (`api.layers.<what>`) or the drawing refused.
 #[derive(Clone, Debug, PartialEq)]
@@ -448,8 +448,10 @@ pub fn signature(doc: &Doc) -> Signature {
     let table: Vec<Value> = doc
         .layers
         .values()
-        .map(|l| json!({ "name": l.name, "color": l.color.to_value(), "on": l.on, "frozen": l.frozen, "locked": l.locked, "plot": l.plot,
-                          "linetype": l.linetype, "lineweight": l.lineweight, "extra": l.extra }))
+        .map(|l| {
+            json!({ "name": l.name, "color": l.color.to_value(), "on": l.on, "frozen": l.frozen, "locked": l.locked, "plot": l.plot,
+                          "linetype": l.linetype, "lineweight": l.lineweight, "extra": l.extra })
+        })
         .collect();
     let ix = layer_index(doc, doc.space);
     let objs = ix.by_layer.iter().map(|(k, v, s)| format!("{k}:{}:{}", v.len(), js::num_to_string(*s))).collect::<Vec<_>>().join("|");

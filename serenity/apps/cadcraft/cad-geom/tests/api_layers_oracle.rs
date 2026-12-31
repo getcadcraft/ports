@@ -20,7 +20,11 @@ fn same(a: &Value, b: &Value, what: &str) {
             }
         }
         (Value::Object(x), Value::Object(y)) => {
-            assert_eq!(x.keys().collect::<std::collections::BTreeSet<_>>(), y.keys().collect::<std::collections::BTreeSet<_>>(), "{what}: keys");
+            assert_eq!(
+                x.keys().collect::<std::collections::BTreeSet<_>>(),
+                y.keys().collect::<std::collections::BTreeSet<_>>(),
+                "{what}: keys"
+            );
             for (k, p) in x {
                 same(p, &y[k], &format!("{what}.{k}"));
             }

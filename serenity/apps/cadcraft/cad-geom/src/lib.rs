@@ -33,8 +33,10 @@ pub mod acis_plan;
 pub mod anno_scale_cad;
 pub mod anno_scale_lists;
 pub mod annoscale;
+pub mod api_layers;
 #[allow(unused_imports)]
 pub mod arrays;
+pub mod audit;
 pub mod autocomplete;
 pub mod bestfit;
 pub mod bidi;
@@ -89,7 +91,6 @@ pub mod holenote;
 pub mod ifc_link;
 pub mod ix;
 pub mod jsmath;
-pub mod api_layers;
 pub mod layermove;
 pub mod leader;
 pub mod legacy_text;
