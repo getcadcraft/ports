@@ -392,6 +392,7 @@ pub mod thermal_history_tet;
 pub mod thermal_study;
 pub mod thermal_worker;
 pub mod thin_region;
+pub mod thread_class;
 pub mod threads;
 pub mod threads_inch;
 pub mod tool_sweep;
