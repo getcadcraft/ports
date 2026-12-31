@@ -38,13 +38,18 @@ pub fn same(a: &J, b: &J, path: &str) -> Result<(), String> {
 /// Runs every case through `run(fn, args)`: `Some(Ok(v))` a result, `Some(Err(text))` where the JavaScript throws, `None` no such function.
 /// Returns the failures; `min` is the least number of cases that must have run.
 pub fn check(oracle: &str, min: usize, run: &dyn Fn(&str, &[J]) -> Option<Result<J, String>>) -> Vec<String> {
+    check_doc(oracle, min, &|f, a, _| run(f, a))
+}
+
+/// As [`check`], the dispatcher also gets the whole oracle document (for the shared inputs an oracle keeps beside its cases).
+pub fn check_doc(oracle: &str, min: usize, run: &dyn Fn(&str, &[J], &J) -> Option<Result<J, String>>) -> Vec<String> {
     let doc: J = serde_json::from_str(oracle).expect("the oracle file is JSON");
     let mut bad = Vec::new();
     let mut ran = 0;
     for (i, c) in doc["cases"].as_array().expect("cases").iter().enumerate() {
         let f = c["fn"].as_str().unwrap_or("");
         let args: Vec<J> = c["args"].as_array().cloned().unwrap_or_default();
-        match run(f, &args) {
+        match run(f, &args, &doc) {
             None => bad.push(format!("case {i}: no Rust function for {f}")),
             Some(got) => {
                 ran += 1;

@@ -8,9 +8,9 @@ export const clean = (x) => JSON.parse(JSON.stringify(x === undefined ? null : x
 export const cases = [];
 /** run('fn', args, f): records { fn, args, out: { ok } | { throws } }; f gets the args spread. */
 export const run = (fn, args, f) => { let out; try { out = { ok: clean(f(...args)) }; } catch (e) { out = { throws: String(e.key ?? e.message) }; } cases.push({ fn, args: clean(args), out }); };
-export function save(name) {
+export function save(name, extra = {}) {
   fs.mkdirSync(OUT, { recursive: true });
-  const text = JSON.stringify({ cases });
+  const text = JSON.stringify({ ...extra, cases });
   fs.writeFileSync(path.join(OUT, name), text);
   console.log(name, cases.length, 'cases', text.length, 'bytes');
 }

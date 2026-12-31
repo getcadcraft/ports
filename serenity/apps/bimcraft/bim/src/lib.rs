@@ -274,6 +274,7 @@ pub mod ground_followers;
 pub mod guides_arcs;
 pub mod model_tabs;
 pub mod purchase;
+pub mod tji_table;
 pub mod ramp_rules;
 pub mod res_seat;
 pub mod res_terrain_brush;
