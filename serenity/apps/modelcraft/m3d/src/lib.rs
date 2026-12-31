@@ -279,6 +279,7 @@ pub mod smlib_blend;
 pub mod smlib_convert;
 pub mod smlib_convert_brep;
 pub mod smlib_convert_nurbs;
+pub mod smlib_hull;
 pub mod smlib_index;
 pub mod smlib_offset;
 pub mod smlib_offset_round;
