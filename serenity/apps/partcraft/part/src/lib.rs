@@ -291,6 +291,7 @@ pub mod part_notes;
 pub mod part_place;
 pub mod part_refs_read;
 pub mod part_units;
+pub mod pattern_bounds;
 pub mod pattern_extent;
 pub mod pattern_moved;
 pub mod pattern_skip;
