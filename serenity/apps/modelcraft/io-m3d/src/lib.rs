@@ -47,6 +47,7 @@ pub mod fbx_import;
 pub mod fbx_parse;
 pub mod fbx_write;
 pub mod formats_small;
+pub mod gif_read;
 pub mod gltf;
 pub mod gltf_import;
 pub mod gltf_read;
