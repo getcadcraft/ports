@@ -28,7 +28,35 @@ pub const NOZZLE_STD: f64 = 0.4;
 /// Where a value came from (`SOURCE_KINDS`).
 pub const SOURCE_KINDS: [&str; 4] = ["measured", "drawing", "datasheet", "guess"];
 
-/// `{ name, expr, note?, from?, slider?, fav? }`.
+/// 0.16 MW.1149: the kinds of a text variable.
+pub const TEXT_KINDS: [&str; 2] = ["word", "choice"];
+const LIMIT_WORD: usize = 200;
+const LIMIT_CHOICES: usize = 50;
+const LIMIT_CHOICE: usize = 60;
+/// `checkChoices(raw)`: a choice list → the choices, or the words that refuse it.
+fn check_choices(raw: Option<&Value>) -> Result<Vec<String>, String> {
+    let l: Vec<String> =
+        jv::arr(raw).iter().map(|x| js::trim(&js::strip_ctrl(&js::str_of(Some(x)))).to_string()).filter(|x| !x.is_empty()).collect();
+    if l.is_empty() {
+        return Err(t("param.choices_none", &[]));
+    }
+    if l.len() > LIMIT_CHOICES {
+        return Err(t("param.choices_many", &[("max", F::N(50.0))]));
+    }
+    if l.iter().any(|c| js::len16(c) > LIMIT_CHOICE) {
+        return Err(t("param.choice_long", &[("max", F::N(60.0))]));
+    }
+    let mut seen: Vec<&String> = Vec::new();
+    for c in &l {
+        if seen.contains(&c) {
+            return Err(t("param.choice_repeat", &[("c", F::S(c.clone()))]));
+        }
+        seen.push(c);
+    }
+    Ok(l)
+}
+
+/// `{ name, expr, note?, from?, slider?, fav?, kind?, text?, choices? }`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Var {
     pub name: String,
@@ -39,6 +67,10 @@ pub struct Var {
     /// 0.14 MW.177: the slider offer (`cleanSlider`: `{ min, max, stops?|step? }`), or none.
     pub slider: Option<Value>,
     pub fav: bool,
+    /// 0.16 MW.1149: `kind` 'word' or 'choice' makes the variable a piece of text: `text` is its value, a choice also holds `choices`.
+    pub kind: Option<String>,
+    pub text: Option<String>,
+    pub choices: Option<Vec<String>>,
 }
 /// `{ target, expr }`.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +106,15 @@ impl Params {
                 if v.fav {
                     jv::set(&mut o, "fav", true.into());
                 }
+                if let Some(k) = &v.kind {
+                    jv::set(&mut o, "kind", k.as_str().into());
+                }
+                if let Some(x) = &v.text {
+                    jv::set(&mut o, "text", x.as_str().into());
+                }
+                if let Some(c) = &v.choices {
+                    jv::set(&mut o, "choices", Value::Array(c.iter().map(|x| x.as_str().into()).collect()));
+                }
                 o
             })
             .collect();
@@ -96,6 +137,9 @@ impl Params {
                 from: clean_from(x.get("from")),
                 slider: clean_slider(x.get("slider")).map(|sl| sl.to_json()),
                 fav: jv::is_true(x.get("fav")),
+                kind: x.get("kind").and_then(Value::as_str).map(str::to_string),
+                text: x.get("text").and_then(Value::as_str).map(str::to_string),
+                choices: x.get("choices").and_then(Value::as_array).map(|a| a.iter().map(|c| js::str_of(Some(c))).collect()),
             })
             .collect();
         let links =
@@ -119,7 +163,7 @@ pub fn has_params(p: Option<&Params>) -> bool {
 }
 /// `isDriving(v)`: its expression is a plain number.
 pub fn is_driving(v: &Var) -> bool {
-    expr::literal(&v.expr).is_some()
+    v.kind.is_none() && expr::literal(&v.expr).is_some()
 }
 
 /// `TARGET_RE` = /^[A-Za-z0-9_.:@#-]{1,120}$/.
@@ -179,18 +223,43 @@ pub fn read_params(raw: &Value, target_keys: Option<&HashSet<String>>) -> Result
             return Err(t("param.parameter", &[("name", F::S(js::text(v.get("name"), 40))), ("bad", F::S(bad))]));
         }
         let name = jv::s(v, "name").to_string();
-        let ok = match v.get("expr") {
-            Some(Value::String(e)) => js::len16(e) <= LIMIT_EXPR && expr::parses(e),
-            _ => false,
-        };
-        if !ok {
-            return Err(t("param.parameter_value_not_valid", &[("name", F::S(name))]));
+        let (mut kind, mut text, mut choices) = (None, None, None);
+        let expr_s;
+        if let Some(k) = v.get("kind") {
+            let ks = k.as_str().filter(|k| TEXT_KINDS.contains(k));
+            let (Some(ks), Some(txt)) = (ks, v.get("text").and_then(Value::as_str)) else {
+                return Err(t("param.word_file_bad", &[("name", F::S(js::text(v.get("name"), 40)))]));
+            };
+            let w = js::strip_ctrl(txt);
+            if js::len16(&w) > LIMIT_WORD {
+                return Err(format!("{}: {}", js::text(v.get("name"), 40), t("param.word_too_long", &[("max", F::N(200.0))])));
+            }
+            if ks == "choice" {
+                let cs = check_choices(v.get("choices")).map_err(|e| format!("{}: {e}", js::text(v.get("name"), 40)))?;
+                if !cs.contains(&w) {
+                    return Err(t("param.choice_not_listed", &[("name", F::S(name)), ("value", F::S(js::slice16(&w, 40)))]));
+                }
+                choices = Some(cs);
+            }
+            kind = Some(ks.to_string());
+            text = Some(w);
+            expr_s = "0".to_string();
+        } else {
+            let ok = match v.get("expr") {
+                Some(Value::String(e)) => js::len16(e) <= LIMIT_EXPR && expr::parses(e),
+                _ => false,
+            };
+            if !ok {
+                return Err(t("param.parameter_value_not_valid", &[("name", F::S(name))]));
+            }
+            expr_s = jv::s(v, "expr").to_string();
         }
+        let is_text = kind.is_some();
         let note = if jv::truthy(v.get("note")) { Some(js::text(v.get("note"), LIMIT_NOTE)) } else { None };
         let from = clean_from(v.get("from"));
-        let slider = clean_slider(v.get("slider")).map(|sl| sl.to_json());
+        let slider = if is_text { None } else { clean_slider(v.get("slider")).map(|sl| sl.to_json()) };
         let fav = jv::is_true(v.get("fav"));
-        out.vars.push(Var { name, expr: jv::s(v, "expr").to_string(), note, from, slider, fav });
+        out.vars.push(Var { name, expr: expr_s, note, from, slider, fav, kind, text, choices });
     }
     let mut seen = HashSet::new();
     for l in links {
