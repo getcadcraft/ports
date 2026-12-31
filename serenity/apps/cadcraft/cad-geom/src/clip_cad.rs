@@ -7,16 +7,16 @@
 //! else its closed objects: the clip is their union. [`shape_set`] says which.
 //!
 //! Not here: `setEdit` / `editing` (the view's "editing this mask" state, `doc.clipEdit`, with its `clipedit` event: the caller keeps it and
-//! clears it when [`release_mask`] frees the mask being edited) and `clipCopyHook` (a copy of a whole mask is a new mask: the Doc's change hook,
-//! see the ledger).
+//! clears it when [`release_mask`] frees the mask being edited). `clipCopyHook` (a copy of a whole mask is a new mask) is [`clip_copy_hook`],
+//! a pass of `Doc::change` ([`cc_cad::doc::install_op_hook`]); [`install_hooks`] turns it and the expand hook on.
 
-use cc_cad::doc::SpaceId;
+use cc_cad::doc::{EntOp, MODEL, SpaceId};
 use cc_cad::entity::Entity;
 use cc_cad::groups::{groups_of, list_groups, pick_style};
 use cc_cad::{Doc, DocError};
 
 use crate::clip_geom::shape_loops;
-use crate::vectorfx::{CLIP_APP, Plan, clips_of, drop_clip, new_mask_id, plan_masks, set_clip};
+use crate::vectorfx::{CLIP_APP, Clip, Plan, clips_of, drop_clip, new_mask_id, plan_masks, set_clip, with_clips};
 
 /// The objects of the space in order, and the plan of its masks.
 fn plan_of(doc: &Doc, sp: SpaceId) -> Option<(Plan, Vec<Option<u64>>)> {
@@ -139,6 +139,108 @@ fn expand(doc: &Doc, ids: Vec<u64>, sp: SpaceId) -> Vec<u64> {
 /// `expandHooks.add((doc, ids, map) => maskMates(doc, ids, map))`: once at start.
 pub fn install_expand_hook() {
     cc_cad::groups::add_expand_hook(expand);
+}
+
+/// The `Math.random` of the copy hook: new on every call (a test replaces it with [`with_random`]).
+fn random_unit() -> f64 {
+    static FRESH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if let Some(v) = RANDOM.with(|r| r.borrow_mut().as_mut().map(|f| f())) {
+        return v;
+    }
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let mut x = u64::try_from(t & u128::from(u64::MAX)).unwrap_or(0)
+        ^ FRESH.fetch_add(0x9E37_79B9_7F4A_7C15, std::sync::atomic::Ordering::Relaxed).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 31;
+    x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 29;
+    (x >> 11) as f64 / 9_007_199_254_740_992.0
+}
+type RandomFn = Box<dyn FnMut() -> f64>;
+thread_local! {
+    static RANDOM: std::cell::RefCell<Option<RandomFn>> = const { std::cell::RefCell::new(None) };
+}
+/// Run `f` with the copy hook's random numbers taken from `source` on this thread (the JavaScript's tests fix `Math.random` the same way).
+pub fn with_random<R>(source: RandomFn, f: impl FnOnce() -> R) -> R {
+    let old = RANDOM.with(|r| r.borrow_mut().replace(source));
+    let out = f();
+    RANDOM.with(|r| *r.borrow_mut() = old);
+    out
+}
+
+/// `clipCopyHook(doc, ops)`: a change that adds as many objects of a mask as the mask had (a COPY, a paste, an array) gives each full set a
+/// mask id of its own, so the copy is a new independent mask. A lone object added with the id (a copy of one member through the add-on API)
+/// stays in the mask.
+pub fn clip_copy_hook(doc: &mut Doc, ops: &[EntOp]) -> Result<(), DocError> {
+    // space -> mask id -> [object] (in order of first sight)
+    type ByMask = Vec<(String, Vec<Entity>)>;
+    let mut added: Vec<(SpaceId, ByMask)> = Vec::new();
+    for (n, op) in ops.iter().enumerate() {
+        if op.before.is_some() {
+            continue;
+        }
+        let Some(after) = &op.after else { continue };
+        // `op.map.get(op.id) === op.after`: the object this op made is still the one in the space (a later operation of the change on the same
+        // id replaced or removed it). The Rust operations carry the object as it is now, so a later operation on the id is the test.
+        let replaced = ops.iter().skip(n + 1).any(|o| o.space == op.space && o.id == op.id);
+        if !has_clip(after) || replaced || doc.get_in(op.space, op.id) != Some(after) {
+            continue;
+        }
+        let si = match added.iter().position(|(s, _)| *s == op.space) {
+            Some(i) => i,
+            None => {
+                added.push((op.space, Vec::new()));
+                added.len() - 1
+            }
+        };
+        let Some((_, by)) = added.get_mut(si) else { continue };
+        for c in clips_of(after) {
+            match by.iter_mut().find(|(n, _)| *n == c.id) {
+                Some((_, v)) => v.push(after.clone()),
+                None => by.push((c.id, vec![after.clone()])),
+            }
+        }
+    }
+    for (space, by) in added {
+        if !(space == MODEL || doc.layouts.iter().any(|l| l.space == space)) {
+            continue;
+        }
+        let mut have: Vec<(String, usize)> = Vec::new();
+        for e in doc.space_entities(space).filter(|e| has_clip(e)) {
+            for c in clips_of(e) {
+                match have.iter_mut().find(|(n, _)| *n == c.id) {
+                    Some((_, k)) => *k += 1,
+                    None => have.push((c.id, 1)),
+                }
+            }
+        }
+        let mut taken: Vec<String> = have.iter().map(|(n, _)| n.clone()).collect();
+        for (id, ents) in by {
+            let had = have.iter().find(|(n, _)| *n == id).map_or(0, |(_, k)| *k);
+            // objects the mask had before this change
+            let before = had.saturating_sub(ents.len());
+            if before < 1 || ents.len() % before != 0 {
+                continue;
+            }
+            for chunk in ents.chunks(before) {
+                let fresh = new_mask_id(&taken, &mut random_unit);
+                taken.push(fresh.clone());
+                for e in chunk {
+                    let Some(eid) = e.id else { continue };
+                    let Some(cur) = doc.get_in(space, eid).cloned() else { continue };
+                    let list: Vec<Clip> =
+                        clips_of(&cur).into_iter().map(|c| if c.id == id { Clip { id: fresh.clone(), ..c } } else { c }).collect();
+                    doc.update_in(eid, with_clips(&cur, &list), space)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What clip-cad.js does when it loads: `expandHooks.add(maskMates)` and `Doc.editHooks.add(clipCopyHook)` (once each).
+pub fn install_hooks() {
+    install_expand_hook();
+    cc_cad::doc::install_op_hook(clip_copy_hook);
 }
 
 /// What [`make_mask`] made, or why not (`error`: 'shape', 'members' or 'cycle').
