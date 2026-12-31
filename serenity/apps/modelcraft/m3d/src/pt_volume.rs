@@ -53,6 +53,9 @@ fn js_to_i32(x: f64) -> i32 {
     if m >= 2147483648.0 { (m - 4294967296.0) as i32 } else { m as i32 }
 }
 
+/// Fog inside a body: how forward it scatters (0.17: `BODY_FOG_G` of `pt-volume.js`, shared by `pt-ref.js` and the kernel).
+pub const BODY_FOG_G: f64 = 0.6;
+
 /// The extinction (1/m) of a fog that lets a black target be seen at the visibility V (m).
 pub fn fog_sigma(visibility_m: f64) -> f64 {
     FOG_K / jmax(1e-3, visibility_m)
