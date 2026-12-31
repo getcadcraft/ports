@@ -67,8 +67,12 @@ pub fn clean_areas(list: Option<&Value>, units: &str) -> Vec<Value> {
             continue;
         }
         let kind = a.get("kind").and_then(Value::as_str).filter(|k| AREA_KINDS.contains(k)).unwrap_or("bed");
-        let pts: Vec<Value> =
-            arr(a.get("pts")).iter().take(5000).filter_map(|q| XY(Some(q))).map(|p| json!({ "x": js::jnum(p.x), "y": js::jnum(p.y) })).collect();
+        let pts: Vec<Value> = arr(a.get("pts"))
+            .iter()
+            .take(5000)
+            .filter_map(|q| XY(Some(q)))
+            .map(|p| json!({ "x": js::jnum(p.x), "y": js::jnum(p.y) }))
+            .collect();
         if pts.len() < 3 {
             continue;
         }
@@ -113,7 +117,10 @@ pub fn clean_areas(list: Option<&Value>, units: &str) -> Vec<Value> {
         );
         row.insert("mix".into(), Value::Array(mix));
         row.insert("spacing".into(), spacing.map_or(Value::Null, js::jnum));
-        row.insert("pattern".into(), json!(if a.get("pattern").and_then(Value::as_str) == Some("square") { "square" } else { "triangular" }));
+        row.insert(
+            "pattern".into(),
+            json!(if a.get("pattern").and_then(Value::as_str) == Some("square") { "square" } else { "triangular" }),
+        );
         row.insert("angle".into(), js::jnum(angle));
         row.insert("seed".into(), js::jnum(seed));
         row.insert("level".into(), level.map_or(Value::Null, js::jnum));

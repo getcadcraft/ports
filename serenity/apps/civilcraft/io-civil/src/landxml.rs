@@ -344,7 +344,8 @@ impl Marked {
 pub fn edge_masker(marked: Option<&Marked>, pts: &[(f64, f64)]) -> impl Fn(&[u32; 3]) -> u32 {
     let mut set: std::collections::HashSet<String> = std::collections::HashSet::new();
     fn side(p: (f64, f64), q: (f64, f64)) -> String {
-        let at = |x: f64, y: f64| format!("{} {}", num_to_string(cc_civil::js::round(x * 1e4)), num_to_string(cc_civil::js::round(y * 1e4)));
+        let at =
+            |x: f64, y: f64| format!("{} {}", num_to_string(cc_civil::js::round(x * 1e4)), num_to_string(cc_civil::js::round(y * 1e4)));
         let (a, b) = (at(p.0, p.1), at(q.0, q.1));
         if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }
     }
@@ -366,8 +367,10 @@ pub fn edge_masker(marked: Option<&Marked>, pts: &[(f64, f64)]) -> impl Fn(&[u32
         }
         let mut m = 0u32;
         for k in 0..3usize {
-            let (Some(a), Some(b)) = (f.get(k).and_then(|i| pts.get(usize::try_from(*i).ok()?)), f.get(k.saturating_add(1) % 3).and_then(|i| pts.get(usize::try_from(*i).ok()?)))
-            else {
+            let (Some(a), Some(b)) = (
+                f.get(k).and_then(|i| pts.get(usize::try_from(*i).ok()?)),
+                f.get(k.saturating_add(1) % 3).and_then(|i| pts.get(usize::try_from(*i).ok()?)),
+            ) else {
                 continue;
             };
             if set.contains(&side(*a, *b)) {

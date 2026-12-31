@@ -39,10 +39,30 @@ fn project(units: &str) -> Project {
     rail3["minSpeed"] = json!(30);
     p.state["units"] = json!(units);
     p.state["alignments"] = json!([
-        al("a1", "Main line", json!([{ "x": 0, "y": 0 }, { "x": 300.0 * k, "y": 0 }, { "x": 500.0 * k, "y": 100.0 * k, "r": 400.0 * k }, { "x": 700.0 * k, "y": 300.0 * k }]),
-            Some((100.0, 104.0)), 760.0 * k, json!({ "rail": rail, "design": { "speed": sp, "unit": un } })),
-        al("a2", "Road", json!([{ "x": 0, "y": 200.0 * k }, { "x": 400.0 * k, "y": 200.0 * k }]), Some((100.0, 101.0)), 400.0 * k, json!({})),
-        al("a3", "No profile", json!([{ "x": 0, "y": 400.0 * k }, { "x": 300.0 * k, "y": 400.0 * k }]), None, 0.0, json!({ "rail": rail3, "design": { "speed": 50, "unit": "km/h" } })),
+        al(
+            "a1",
+            "Main line",
+            json!([{ "x": 0, "y": 0 }, { "x": 300.0 * k, "y": 0 }, { "x": 500.0 * k, "y": 100.0 * k, "r": 400.0 * k }, { "x": 700.0 * k, "y": 300.0 * k }]),
+            Some((100.0, 104.0)),
+            760.0 * k,
+            json!({ "rail": rail, "design": { "speed": sp, "unit": un } })
+        ),
+        al(
+            "a2",
+            "Road",
+            json!([{ "x": 0, "y": 200.0 * k }, { "x": 400.0 * k, "y": 200.0 * k }]),
+            Some((100.0, 101.0)),
+            400.0 * k,
+            json!({})
+        ),
+        al(
+            "a3",
+            "No profile",
+            json!([{ "x": 0, "y": 400.0 * k }, { "x": 300.0 * k, "y": 400.0 * k }]),
+            None,
+            0.0,
+            json!({ "rail": rail3, "design": { "speed": 50, "unit": "km/h" } })
+        ),
         al("a4", "Broken", json!([{ "x": 0, "y": 0 }]), None, 0.0, json!({ "rail": rail })),
     ]);
     let t = |id: &str, name: &str, al: &str, n: f64, side: &str, sta: f64, extra: Value| {
@@ -124,7 +144,8 @@ fn the_railway_parts_of_the_project_are_the_javascripts() {
             }
         }
         assert_same(&w, &g, &format!("{units} turnouts"));
-        let all: Vec<Value> = p.all_turnouts().iter().map(|(a, pl)| json!({ "alignment": a["id"], "n": pl.as_array().map_or(0, Vec::len) })).collect();
+        let all: Vec<Value> =
+            p.all_turnouts().iter().map(|(a, pl)| json!({ "alignment": a["id"], "n": pl.as_array().map_or(0, Vec::len) })).collect();
         assert_same(&want["all"], &json!(all), &format!("{units} all"));
         let site: Vec<Value> = site_input(&mut p)
             .ext

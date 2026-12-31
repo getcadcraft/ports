@@ -52,7 +52,13 @@ fn grid() -> Vec<P2> {
 }
 fn region_of(r: &Region, probes: &[P2]) -> Value {
     let ins: String = probes.iter().map(|q| if r.inside(q.x, q.y) { '1' } else { '0' }).collect();
-    let near: Vec<Value> = probes.iter().map(|q| { let d = r.near(q.x, q.y); if d.is_finite() { json!(d) } else { json!("inf") } }).collect();
+    let near: Vec<Value> = probes
+        .iter()
+        .map(|q| {
+            let d = r.near(q.x, q.y);
+            if d.is_finite() { json!(d) } else { json!("inf") }
+        })
+        .collect();
     let edges: Vec<Value> = r.edges.iter().map(|e| json!([e.a.x, e.a.y, e.b.x, e.b.y, e.from()])).collect();
     let sum: f64 = r.edges.iter().map(|e| e.a.x + e.a.y + e.b.x + e.b.y).sum();
     json!({ "area": r.area, "perimeter": r.perimeter, "outlineLength": r.outline_length, "cutLength": r.cut_length, "capped": r.capped,
@@ -64,7 +70,8 @@ fn clip_region_is_the_javascripts() {
     let o = oracle();
     let g = grid();
     let nan = p(20.0, f64::NAN);
-    let cases: Vec<(&str, Vec<P2>, Vec<Vec<P2>>)> = vec![
+    type Case<'a> = (&'a str, Vec<P2>, Vec<Vec<P2>>);
+    let cases: Vec<Case> = vec![
         ("square", sq(0.0, 0.0, 20.0, 20.0), vec![]),
         ("one hole", sq(0.0, 0.0, 20.0, 20.0), vec![sq(5.0, 5.0, 6.0, 6.0)]),
         ("two overlapping holes", sq(0.0, 0.0, 20.0, 20.0), vec![sq(4.0, 4.0, 8.0, 8.0), sq(8.0, 8.0, 8.0, 8.0)]),
@@ -166,7 +173,10 @@ fn planted_areas_are_filled_and_measured_as_the_javascript_does() {
     let ls = ls_of(&o);
     let index = index_of(&ls);
     let g = grid();
-    let obs: Vec<Value> = obstacles(&ls).iter().map(|b| json!({ "id": b.id, "kind": b.kind, "pts": b.pts.iter().map(|q| json!({ "x": q.x, "y": q.y })).collect::<Vec<_>>() })).collect();
+    let obs: Vec<Value> = obstacles(&ls)
+        .iter()
+        .map(|b| json!({ "id": b.id, "kind": b.kind, "pts": b.pts.iter().map(|q| json!({ "x": q.x, "y": q.y })).collect::<Vec<_>>() }))
+        .collect();
     assert_same(&o["obstacles"], &json!(obs), "obstacles");
     let areas: Vec<Value> = ls["areas"].as_array().cloned().unwrap_or_default();
     let mut got = Vec::new();
@@ -185,7 +195,8 @@ fn planted_areas_are_filled_and_measured_as_the_javascript_does() {
     assert_same(&o["elementsNoZ"], &json!(area_elements(&ls, &index, "m", None)), "elementsNoZ");
     let grade: Vec<Value> = area_grade_items(&ls);
     assert_same(&o["gradeItems"], &json!(grade), "gradeItems");
-    let scene: Vec<Value> = area_scene(&ls, &index, "m").iter().map(|s| json!({ "id": s.a["id"], "area": s.region.area, "n": s.fill.pts.len() })).collect();
+    let scene: Vec<Value> =
+        area_scene(&ls, &index, "m").iter().map(|s| json!({ "id": s.a["id"], "area": s.region.area, "n": s.fill.pts.len() })).collect();
     assert_same(&o["scene"], &json!(scene), "scene");
 }
 
@@ -246,7 +257,12 @@ fn site_summary(pr: &mut Project, species: Option<&Index>) -> Value {
         .collect();
     let mut owners: Vec<String> = Vec::new();
     for q in pl {
-        let s = format!("{}:{}:{}", q.owner.kind, q.owner.id.as_ref().and_then(Value::as_str).unwrap_or(""), q.owner.name.as_ref().and_then(Value::as_str).unwrap_or(""));
+        let s = format!(
+            "{}:{}:{}",
+            q.owner.kind,
+            q.owner.id.as_ref().and_then(Value::as_str).unwrap_or(""),
+            q.owner.name.as_ref().and_then(Value::as_str).unwrap_or("")
+        );
         if !owners.contains(&s) {
             owners.push(s);
         }

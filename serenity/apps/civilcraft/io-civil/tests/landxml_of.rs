@@ -66,7 +66,14 @@ fn the_landxml_of_a_project_is_the_javascripts() {
     let mut n = 1usize;
     for x in (0..=40).step_by(10) {
         for y in (0..=30).step_by(10) {
-            g.push(Pt { n: n.to_string(), x: f64::from(x), y: f64::from(y), z: Some(100.0 + f64::from(x) * 0.01 + f64::from(y) * 0.02), d: "G".into(), blk: None });
+            g.push(Pt {
+                n: n.to_string(),
+                x: f64::from(x),
+                y: f64::from(y),
+                z: Some(100.0 + f64::from(x) * 0.01 + f64::from(y) * 0.02),
+                d: "G".into(),
+                blk: None,
+            });
             n += 1;
         }
     }
