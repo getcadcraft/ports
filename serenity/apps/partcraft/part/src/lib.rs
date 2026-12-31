@@ -266,6 +266,7 @@ pub mod laser_register;
 pub mod laser_rotary;
 pub mod lineage;
 pub mod lipgroove;
+pub mod magnet;
 pub mod magnetmesh;
 pub mod make_rules;
 pub mod marking_menu;
