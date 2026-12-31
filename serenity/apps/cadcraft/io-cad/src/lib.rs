@@ -59,6 +59,7 @@ pub mod gis_import;
 pub mod guides_file;
 pub mod htmlpage;
 pub mod i18n;
+pub mod ifc_plan;
 pub mod jsv;
 pub mod laser_file;
 pub mod layer_xdata;

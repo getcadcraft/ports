@@ -665,6 +665,7 @@ dependencies = [
  "cc-gcons",
  "cc-geom",
  "cc-io-dwg",
+ "cc-io-ifc",
  "cc-lang",
  "cc-m3d",
  "encoding_rs",
