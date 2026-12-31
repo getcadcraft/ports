@@ -103,6 +103,7 @@ pub mod landscape_planting;
 pub mod line_limits;
 pub mod masshaul;
 pub mod massing;
+pub mod massopt_agent;
 pub mod massing_options;
 pub mod massing_shape;
 pub mod measure_tools;
