@@ -48,6 +48,7 @@ pub mod ops;
 pub mod pdf;
 pub mod place;
 pub mod plan;
+pub mod projected_views;
 pub mod projecting_window;
 pub mod qty_rules;
 pub mod rail_types;

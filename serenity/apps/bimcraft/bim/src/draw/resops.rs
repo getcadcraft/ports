@@ -876,6 +876,12 @@ pub struct Section {
     pub b: V2,
     pub look: String,
     pub depth: f64,
+    /// `kind`: "section" | "elevation" (an elevation marker is the same record)
+    pub kind: String,
+    /// MW.491 `points`: a jogged line's points in mm (more than two), else None
+    pub points: Option<Vec<[f64; 2]>>,
+    /// MW.1486 `hidden`
+    pub hidden: bool,
 }
 
 pub fn read_sections(w: &mut W<'_>) -> R<Vec<Section>> {
@@ -904,13 +910,27 @@ pub fn read_sections(w: &mut W<'_>) -> R<Vec<Section>> {
             b: [numv("BX") * um, numv("BY") * um],
             look: if s("Look") == "right" { "right".into() } else { "left".into() },
             depth: depth * um,
+            kind: if s("Kind") == "elevation" { "elevation".into() } else { "section".into() },
+            points: ps
+                .get("Points")
+                .filter(|v| v.truthy())
+                .and_then(|v| crate::section_jog::points_from_text(&v.string()))
+                .filter(|p| p.len() > 2),
+            hidden: ps.get("Hidden").is_some_and(|v| v.truthy() && !hidden_false(&v.string())),
         });
     }
     Ok(out)
 }
+/// `/^(false|\.?f\.?)$/i`
+fn hidden_false(t: &str) -> bool {
+    let l = t.to_ascii_lowercase();
+    matches!(l.as_str(), "false" | "f" | ".f" | "f." | ".f.")
+}
 /// `sectionDir(sl)` → (o, the way it looks, along it)
 pub fn section_dir(sl: &Section) -> (V2, V2, V2) {
-    let d = [sl.b[0] - sl.a[0], sl.b[1] - sl.a[1]];
+    // MW.491: a jogged line looks along its first piece
+    let q = sl.points.as_ref().and_then(|p| p.get(1).copied()).unwrap_or(sl.b);
+    let d = [q[0] - sl.a[0], q[1] - sl.a[1]];
     let l = m::hypot(d[0], d[1]);
     let l = if l != 0.0 && !l.is_nan() { l } else { 1.0 };
     let u = [d[0] / l, d[1] / l];
@@ -931,8 +951,22 @@ fn place_section(w: &mut W<'_>, spec: &mut J) -> R<Out> {
     let guid = fix_guid(w, spec);
     let level = st(spec, "level").unwrap_or_default();
     let storey = w.by_guid(&level)?.ok_or_else(|| fail("model.err.nolevel"))?;
+    // MW.1507/MW.1649: kind = 'elevation' (an elevation marker, named 1, 2, ...), points (a jogged line), hidden
+    let elev = st(spec, "kind").as_deref() == Some("elevation");
     let name = match st(spec, "name").filter(|n| !n.is_empty()) {
         Some(n) => n,
+        None if elev => {
+            let have: Vec<String> = read_sections(w)?.into_iter().filter(|x| x.kind == "elevation").map(|x| x.name).collect();
+            let mut k = 1;
+            while have.contains(&k.to_string()) {
+                k += 1;
+            }
+            let n = k.to_string();
+            if let Some(o) = spec.as_object_mut() {
+                o.insert("name".into(), J::String(n.clone()));
+            }
+            n
+        }
         None => {
             let have: Vec<String> = read_sections(w)?.into_iter().map(|x| x.name).collect();
             let n = "ABCDEFGHJKLMNPQRSTUVWXYZ".chars().map(String::from).find(|c| !have.contains(c)).unwrap_or_else(|| "S".into());
@@ -942,10 +976,10 @@ fn place_section(w: &mut W<'_>, spec: &mut J) -> R<Out> {
             n
         }
     };
-    let nm = w.l(&t("res.sec.name", &[("name", &name)]));
+    let nm = w.l(&t(if elev { "res.elv.name" } else { "res.sec.name" }, &[("name", &name)]));
     let pl = place_on(w, storey)?;
     let oh = w.owner_history();
-    let ot = w.l("Section line");
+    let ot = w.l(if elev { "Elevation marker" } else { "Section line" });
     let gj = w.gid_jv(&guid);
     let mut args = vec![gj, oh, nm, JV::Null, ot, pl, JV::Null];
     if w.x3 {
@@ -954,7 +988,7 @@ fn place_section(w: &mut W<'_>, spec: &mut J) -> R<Out> {
     let id = w.make("IFCANNOTATION", args)?;
     w.note_guid(&guid, id);
     w.contain(id, storey)?;
-    let rows = vec![
+    let mut rows = vec![
         row("Level", "IFCIDENTIFIER", P::s(&level)),
         row("Name", "IFCLABEL", P::s(&name)),
         len_row(w, "AX", a[0]),
@@ -964,6 +998,20 @@ fn place_section(w: &mut W<'_>, spec: &mut J) -> R<Out> {
         row("Look", "IFCLABEL", P::s(&look)),
         len_row(w, "Depth", depth),
     ];
+    if elev {
+        rows.push(row("Kind", "IFCLABEL", P::s("elevation")));
+    } else if let Some(p) = spec.get("points").and_then(J::as_array) {
+        let pts: Vec<[f64; 2]> = p
+            .iter()
+            .map(|q| [q.get(0).and_then(J::as_f64).unwrap_or(f64::NAN), q.get(1).and_then(J::as_f64).unwrap_or(f64::NAN)])
+            .collect();
+        if let Some(n) = crate::section_jog::normalize_points(&pts).filter(|n| n.len() > 2) {
+            rows.push(row("Points", "IFCTEXT", P::s(&crate::section_jog::points_to_text(&n))));
+        }
+    }
+    if spec.get("hidden").is_some_and(|v| crate::jsv::truthy(Some(v))) {
+        rows.push(row("Hidden", "IFCBOOLEAN", P::Bool(true)));
+    }
     w.upsert_pset(id, SECTION_PSET, &rows)?;
     Ok((Some(id), vec![id], vec![(guid, id)]))
 }

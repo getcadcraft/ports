@@ -234,6 +234,7 @@ pub mod res_stair_layout;
 pub mod res_terrain_clip;
 pub mod res_terrain_pure;
 pub mod rvt_reader;
+pub mod section_jog;
 pub mod services_row;
 pub mod services_view;
 pub mod sheet_order;
