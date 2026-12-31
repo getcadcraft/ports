@@ -5982,6 +5982,16 @@ mod tests {
         }
     }
     fn check(name: &str, got: &J, want: &J) {
+        // this oracle was recorded before the JS result carried voids / points / measure (FP22.3501): leave them out where it has none
+        let mut trimmed = got.clone();
+        if let (Some(o), Some(wo)) = (trimmed.as_object_mut(), want.as_object()) {
+            for k in ["voids", "points", "measure"] {
+                if !wo.contains_key(k) {
+                    o.remove(k);
+                }
+            }
+        }
+        let got = &trimmed;
         if !same(got, want) {
             let g = got.to_string();
             let w = want.to_string();
