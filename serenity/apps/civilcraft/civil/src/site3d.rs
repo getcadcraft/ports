@@ -179,12 +179,15 @@ impl Show {
 pub enum SurfRef {
     Built(Arc<Built>),
     Graded(Arc<GradedResult>),
+    /// the existing ground with the pits dug out of it (`pitScene(project).ground`)
+    Cut(Arc<Surface>),
 }
 impl SurfRef {
     pub fn get(&self) -> Option<&Surface> {
         match self {
             SurfRef::Built(b) => b.surface.as_ref(),
             SurfRef::Graded(g) => g.surface.as_deref(),
+            SurfRef::Cut(s) => Some(s.as_ref()),
         }
     }
 }
@@ -321,13 +324,24 @@ fn or1(v: Option<&Value>, d: f64) -> f64 {
 
 /// `siteInput(project)`.
 pub fn site_input(project: &mut Project) -> SiteInput {
+    site_input_with(project, None)
+}
+
+/// `siteInput(project, { species })`: with the host's plant list (an index by key); without it the project's own palette.
+pub fn site_input_with(project: &mut Project, species: Option<&crate::landscape_planting::Index>) -> SiteInput {
     let units = crate::js::to_js_string(project.state.get("units").unwrap_or(&Value::Null));
     let eg_b = project.eg();
+    let ps = crate::pit_view::pit_scene(project);   // 0.8 EG.27: the ground with the pits dug out of it
+    let cut: Option<Arc<Surface>> = ps.ground.map(Arc::new);
     let g = project.graded();
     let has_eg = eg_b.surface.is_some();
     let has_fg = g.surface.is_some();
     let d = project.state.get("display").cloned().unwrap_or(Value::Null);
-    let contours_eg = if has_eg { project.contours() } else { Arc::new(Vec::new()) };
+    let contours_eg = match &cut {
+        Some(c) => Arc::new(project.contours_of(c)),
+        None if has_eg => project.contours(),
+        None => Arc::new(Vec::new()),
+    };
     let contours_fg = if has_fg { project.contours_fg() } else { Arc::new(Vec::new()) };
     // breaklines: point groups' (owner group:<name>) and drawn ones (owner drawn:<index>); feature lines separately
     let mut breaklines = Vec::new();
@@ -422,7 +436,7 @@ pub fn site_input(project: &mut Project) -> SiteInput {
     // 0.7 LC.1 M2: each mass on the ground it was set on (existing, or the graded one by choice; no graded surface: existing)
     let mut ext = crate::site3d_ext::SiteExt::default();
     {
-        let eg_s = eg_b.surface.as_ref();
+        let eg_s = cut.as_deref().or(eg_b.surface.as_ref());
         let fg_s = g.surface.as_deref();
         for m in arr(project.state.get("masses")) {
             let Some(mass) = crate::massing::clean_mass(m, &units) else { continue };
@@ -439,10 +453,16 @@ pub fn site_input(project: &mut Project) -> SiteInput {
             });
         }
     }
-    crate::site3d_input::fill_ext(project, &mut ext);
+    let stand_in = crate::site3d_input::fill_ext_on(project, &mut ext, species, cut.as_deref());
+    let corridors = if has_eg { corridors } else { stand_in.iter().map(crate::site3d_input::lines_of_value).collect() };
+    ext.pits = ps.pits;
     SiteInput {
         units,
-        eg: if has_eg { Some(SurfRef::Built(eg_b)) } else { None },
+        eg: match &cut {
+            Some(c) => Some(SurfRef::Cut(c.clone())),
+            None if has_eg => Some(SurfRef::Built(eg_b)),
+            None => None,
+        },
         fg: if has_fg { Some(SurfRef::Graded(g.clone())) } else { None },
         contours_eg,
         contours_fg,

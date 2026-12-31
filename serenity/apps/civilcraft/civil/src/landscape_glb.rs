@@ -19,6 +19,7 @@
 )]
 
 use crate::js;
+use crate::js::JsHypot;
 use serde_json::Value;
 
 /// `GLB_LIMITS`.
@@ -331,7 +332,7 @@ fn mul(a: &M, b: &M) -> M {
     }
     o
 }
-/// `Math.hypot(a, b, c, d)` (V8's).
+/// `Math.hypot2(a, b, c, d)` (V8's).
 fn hypot4(v: [f64; 4]) -> f64 {
     cc_m3d::js::hypot(&v)
 }

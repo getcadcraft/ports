@@ -34,6 +34,8 @@ arithmetic_side_effects = "allow"
 cc-clock.workspace = true
 cc-civil.workspace = true
 cc-io-dwg.workspace = true
+# ifc-native.js: the JS-shaped IFC file model (productHashes, readNative)
+cc-io-ifc.workspace = true
 cc-cad.workspace = true
 cc-m3d.workspace = true
 serde_json.workspace = true

@@ -1,6 +1,7 @@
 //! pv/pv.js (0.8 EG.15): the PV module table — `STARTER_MODULE` (labelled generic values, not a maker's datasheet) and
 //! `cleanModule` (a module row made safe: positive numbers, Vmp < Voc, Imp < Isc, coefficients in a sane range).
 
+use crate::js::JsHypot;
 use crate::js::{int32, jnum, max, min, round, string_or_empty, to_number, truthy};
 use serde_json::{Map, Value, json};
 
@@ -131,9 +132,9 @@ pub fn frame_of(site: Option<&Value>) -> Frame {
         .and_then(|s| s.get("north"))
         .and_then(Value::as_array)
         .map(|a| [a.first().and_then(Value::as_f64).unwrap_or(f64::NAN), a.get(1).and_then(Value::as_f64).unwrap_or(f64::NAN)])
-        .filter(|n| n[0].hypot(n[1]) > 1e-9)
+        .filter(|n| n[0].hypot2(n[1]) > 1e-9)
         .unwrap_or([0.0, 1.0]);
-    let l = n[0].hypot(n[1]);
+    let l = n[0].hypot2(n[1]);
     let north = [n[0] / l, n[1] / l];
     Frame { north, east: [north[1], -north[0]] }
 }
@@ -189,7 +190,7 @@ pub fn basis_of(tilt: f64, az: f64, site: Option<&Value>) -> Value {
 /// `basisOfNormal(n, site)`: the basis from an exact unit normal (a nearly flat normal gives the flat basis).
 pub fn basis_of_normal(n: [f64; 3], site: Option<&Value>) -> Value {
     let f = frame_of(site);
-    let h = n[0].hypot(n[1]);
+    let h = n[0].hypot2(n[1]);
     if h < 0.0087 {
         return json!({ "n": [0.0, 0.0, 1.0], "u": [f.east[0], f.east[1], 0.0], "v": [f.north[0], f.north[1], 0.0] });
     }
@@ -374,7 +375,7 @@ fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn unit3(a: [f64; 3]) -> [f64; 3] {
-    let l = a[0].hypot(a[1]).hypot(a[2]);
+    let l = crate::js::hypot3(a[0], a[1], a[2]);
     let l = if l == 0.0 { 1.0 } else { l };
     [a[0] / l, a[1] / l, a[2] / l]
 }
@@ -415,7 +416,7 @@ pub fn roof_faces(
         let c = [tris[i + 6], tris[i + 7], tris[i + 8]];
         i += 9;
         let cr = cross3(sub3(b, a), sub3(c, a));
-        let l = cr[0].hypot(cr[1]).hypot(cr[2]);
+        let l = crate::js::hypot3(cr[0], cr[1], cr[2]);
         if l < 1e-6 {
             continue;
         }
@@ -830,8 +831,8 @@ pub fn pv_site(site: Option<&Value>) -> PvSite {
 }
 
 fn frame_of_site(site: &PvSite) -> Frame {
-    let n = site.north.filter(|n| n[0].hypot(n[1]) > 1e-9).unwrap_or([0.0, 1.0]);
-    let l = n[0].hypot(n[1]);
+    let n = site.north.filter(|n| n[0].hypot2(n[1]) > 1e-9).unwrap_or([0.0, 1.0]);
+    let l = n[0].hypot2(n[1]);
     let north = [n[0] / l, n[1] / l];
     Frame { north, east: [north[1], -north[0]] }
 }

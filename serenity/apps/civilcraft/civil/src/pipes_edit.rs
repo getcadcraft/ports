@@ -2,6 +2,7 @@
 //! invert moves) and [`set_pipe_length`] (the lower structure moves along the pipe's own line, the slope stays) — with their
 //! helpers [`pipe_ends`] and [`off_seg`], and the default diameters ([`default_pipe_dia`], [`default_struct_dia`]).
 
+use crate::js::JsHypot;
 use crate::js::{max, min};
 use crate::pipes::{Network, Pipe, Structure, per_unit};
 
@@ -31,7 +32,7 @@ pub fn pipe_ends(net: &Network, pipe_id: &str) -> Option<Ends> {
         return None;
     }
     let (sa, sb) = (&net.structures[a], &net.structures[b]);
-    Some(Ends { p, a, b, len: (sb.x - sa.x).hypot(sb.y - sa.y) })
+    Some(Ends { p, a, b, len: (sb.x - sa.x).hypot2(sb.y - sa.y) })
 }
 
 /// What the two setters give: the new network (`None` when refused), the problem (`pipe`, `noinv`, `slope`, `length`, `crosses`) and
@@ -65,7 +66,7 @@ pub fn off_seg(x: f64, y: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let l = dx * dx + dy * dy;
     let u = if l != 0.0 && !l.is_nan() { max(0.0, min(1.0, ((x - a.0) * dx + (y - a.1) * dy) / l)) } else { 0.0 };
-    (x - a.0 - dx * u).hypot(y - a.1 - dy * u)
+    (x - a.0 - dx * u).hypot2(y - a.1 - dy * u)
 }
 
 /// `setPipeLength(net, pipeId, length, units)`: the pipe `length` long: the lower structure moves along the pipe's own line (its other
@@ -88,13 +89,13 @@ pub fn set_pipe_length(net: &Network, pipe_id: &str, length: f64, units: &str) -
             return false;
         }
         let reach = rad(s) + rad(sb);
-        (off_seg(s.x, s.y, (sb.x, sb.y), to) < reach && (s.x - sb.x).hypot(s.y - sb.y) >= reach)
+        (off_seg(s.x, s.y, (sb.x, sb.y), to) < reach && (s.x - sb.x).hypot2(s.y - sb.y) >= reach)
             || (off_seg(s.x, s.y, (sa.x, sa.y), to) < rad(s) && off_seg(s.x, s.y, (sa.x, sa.y), (sb.x, sb.y)) >= rad(s))
     });
     if let Some((_, s)) = hit {
         return Edit { net: None, problem: Some("crosses"), other: Some(s.clone()) };
     }
-    if (to.0 - sa.x).hypot(to.1 - sa.y) < rad(sa) + rad(sb) && length < e.len {
+    if (to.0 - sa.x).hypot2(to.1 - sa.y) < rad(sa) + rad(sb) && length < e.len {
         return Edit { net: None, problem: Some("crosses"), other: Some(sa.clone()) };
     }
     let p = &net.pipes[e.p];

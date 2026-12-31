@@ -4,6 +4,7 @@
 //! Named time zones (the Intl lookup) are not ported; a numeric offset is used as typed.
 
 use crate::drive;
+use crate::js::JsHypot;
 use crate::js::{arr, fin, max, min};
 use serde_json::{Value, json};
 
@@ -354,7 +355,7 @@ fn lit_local(world: &World, px: f64, py: f64, pz: f64, sx: f64, sy: f64, sz: f64
     if let Some(t) = &world.terrain
         && pz < world.zmax
     {
-        let h = sx.hypot(sy);
+        let h = sx.hypot2(sy);
         if h > 1e-9 {
             let ds = t.cell;
             let rise = (sz / h) * ds;
@@ -515,7 +516,7 @@ pub fn sun_hours(
             let (xa, ya) = (p.xs.get(a).copied().unwrap_or(0.0), p.ys.get(a).copied().unwrap_or(0.0));
             let (xb, yb) = (p.xs.get(b).copied().unwrap_or(0.0), p.ys.get(b).copied().unwrap_or(0.0));
             let (dx, dy) = (xb - xa, yb - ya);
-            let len = dx.hypot(dy);
+            let len = dx.hypot2(dy);
             if len < 1e-9 {
                 continue;
             }

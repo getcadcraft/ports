@@ -9,6 +9,7 @@ use crate::feature_templates_17::Rig;
 use crate::feature_templates_17::{MAX_RANGES, clean_feature_template_17};
 use crate::geo::P3;
 use crate::intersection_corridor::{Found, outer_loop};
+use crate::js::JsHypot;
 use crate::js::{self, max, min};
 use crate::tin::point_in_poly;
 use serde_json::{Map, Value, json};
@@ -51,7 +52,7 @@ pub fn dist_to_loop(q: (f64, f64), lp: &[P3]) -> f64 {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let den = dx * dx + dy * dy;
         let u = max(0.0, min(1.0, ((q.0 - a.x) * dx + (q.1 - a.y) * dy) / if den == 0.0 || den.is_nan() { 1.0 } else { den }));
-        best = min(best, (q.0 - a.x - dx * u).hypot(q.1 - a.y - dy * u));
+        best = min(best, (q.0 - a.x - dx * u).hypot2(q.1 - a.y - dy * u));
     }
     best
 }
@@ -68,7 +69,7 @@ pub fn outside_share(pts: &[P3], lp: &[P3], tol: f64) -> f64 {
     let (mut all, mut outer) = (0.0, 0.0);
     for i in 1..pts.len() {
         let (a, b) = (pts[i - 1], pts[i]);
-        let len = (b.x - a.x).hypot(b.y - a.y);
+        let len = (b.x - a.x).hypot2(b.y - a.y);
         let n = max(1.0, min(200.0, (len / (tol * 20.0)).ceil()));
         let nn = n as usize;
         for k in 0..nn {
@@ -87,7 +88,7 @@ pub fn pairs(loose: &[(f64, f64)], most: usize) -> Vec<Value> {
     let mut all: Vec<(f64, usize, usize)> = Vec::new();
     for i in 0..l.len() {
         for j in i + 1..l.len() {
-            all.push(((l[i].0 - l[j].0).hypot(l[i].1 - l[j].1), i, j));
+            all.push(((l[i].0 - l[j].0).hypot2(l[i].1 - l[j].1), i, j));
         }
     }
     js::sort_by(&mut all, |a, b| a.0 - b.0);

@@ -314,14 +314,99 @@ pub fn date_parts(ms: f64) -> (i64, i64, i64, i64, i64, i64) {
     (y, m, d, f(h), f(mi), f(s))
 }
 
+/// A TIN read from a file whose breakline sides are marked (`surface.tin` / the surface's `marked`: `{ pts, edges: [[i, j]] }`).
+#[derive(Clone, Debug, Default)]
+pub struct Marked {
+    pub pts: Vec<Option<P2>>,
+    pub edges: Vec<(f64, f64)>,
+}
+impl Marked {
+    /// Read `{ pts: [{ x, y }], edges: [[i, j]] }`; `None` when it is not an object.
+    pub fn read(v: Option<&Value>) -> Option<Marked> {
+        let v = v.filter(|v| v.is_object())?;
+        let pts = cc_civil::js::arr(v.get("pts"))
+            .iter()
+            .map(|p| p.is_object().then(|| P2 { x: cc_civil::js::number(p.get("x")), y: cc_civil::js::number(p.get("y")) }))
+            .collect();
+        let edges = cc_civil::js::arr(v.get("edges"))
+            .iter()
+            .map(|e| {
+                let a = cc_civil::js::arr(Some(e));
+                (cc_civil::js::number(a.first()), cc_civil::js::number(a.get(1)))
+            })
+            .collect();
+        Some(Marked { pts, edges })
+    }
+}
+
+/// `edgeMasker(marked, pts)`: face (indexes into `pts`) → its LandXML `b` mask. The sides are matched by plan position, so they follow
+/// the surface through a rebuild or a triangle edit; a side that no longer exists is not written.
+pub fn edge_masker(marked: Option<&Marked>, pts: &[(f64, f64)]) -> impl Fn(&[u32; 3]) -> u32 {
+    let mut set: std::collections::HashSet<String> = std::collections::HashSet::new();
+    fn side(p: (f64, f64), q: (f64, f64)) -> String {
+        let at =
+            |x: f64, y: f64| format!("{} {}", num_to_string(cc_civil::js::round(x * 1e4)), num_to_string(cc_civil::js::round(y * 1e4)));
+        let (a, b) = (at(p.0, p.1), at(q.0, q.1));
+        if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }
+    }
+    let get = |m: &Marked, i: f64| -> Option<P2> {
+        if i.is_finite() && i >= 0.0 && i.fract() == 0.0 { m.pts.get(cc_civil::js::usize_of(i)?).copied().flatten() } else { None }
+    };
+    if let Some(m) = marked.filter(|m| !m.edges.is_empty()) {
+        for (i, j) in &m.edges {
+            if let (Some(p), Some(q)) = (get(m, *i), get(m, *j)) {
+                set.insert(side((p.x, p.y), (q.x, q.y)));
+            }
+        }
+    }
+    let pts: Vec<(f64, f64)> = pts.to_vec();
+    let empty = set.is_empty();
+    move |f: &[u32; 3]| {
+        if empty {
+            return 0;
+        }
+        let mut m = 0u32;
+        for k in 0..3usize {
+            let (Some(a), Some(b)) = (
+                f.get(k).and_then(|i| pts.get(usize::try_from(*i).ok()?)),
+                f.get(k.saturating_add(1) % 3).and_then(|i| pts.get(usize::try_from(*i).ok()?)),
+            ) else {
+                continue;
+            };
+            if set.contains(&side(*a, *b)) {
+                m |= 1u32 << k;
+            }
+        }
+        m
+    }
+}
+
 /// `writeLandXml({ name, units, points, surfaces, alignments, networks, date, crs })`. `date_ms` is on the local wall
 /// clock (`Zone::local_ms`): the JS writes `date` / `time` with `getFullYear()` … `getSeconds()`.
-#[allow(clippy::too_many_arguments, clippy::arithmetic_side_effects)]
+#[allow(clippy::too_many_arguments)]
 pub fn write_land_xml(
     name: &str,
     units: &str,
     points: &[Pt],
     surfaces: &[WSurface],
+    alignments: &[WAlignment],
+    networks: &[WNetwork],
+    features: &[Feature],
+    date_ms: f64,
+    crs: Option<&Value>,
+) -> String {
+    write_land_xml_marked(name, units, points, surfaces, &[], alignments, networks, features, date_ms, crs)
+}
+
+/// [`write_land_xml`] with the surfaces' marked breakline sides (`marked[i]` belongs to `surfaces[i]`): the faces that have such a side
+/// are written `<F b="mask">`.
+#[allow(clippy::too_many_arguments, clippy::arithmetic_side_effects)]
+pub fn write_land_xml_marked(
+    name: &str,
+    units: &str,
+    points: &[Pt],
+    surfaces: &[WSurface],
+    marked: &[Option<Marked>],
     alignments: &[WAlignment],
     networks: &[WNetwork],
     features: &[Feature],
@@ -541,7 +626,7 @@ pub fn write_land_xml(
 
     if !surfaces.is_empty() {
         l.push(format!("  <Surfaces name=\"{}\">", esc(name)));
-        for s in surfaces {
+        for (si, s) in surfaces.iter().enumerate() {
             let Some(sf) = s.surface else { continue };
             let st = sf.stats();
             l.push(format!(
@@ -593,8 +678,12 @@ pub fn write_land_xml(
             }
             l.push("        </Pnts>".into());
             l.push("        <Faces>".into());
+            let xy: Vec<(f64, f64)> = pts.iter().map(|p| (p.x, p.y)).collect();
+            let mask = edge_masker(marked.get(si).and_then(Option::as_ref), &xy);
             for f in &faces {
-                l.push(format!("          <F>{} {} {}</F>", u64::from(f[0]) + 1, u64::from(f[1]) + 1, u64::from(f[2]) + 1));
+                let b = mask(f);
+                let attr = if b != 0 { format!(" b=\"{b}\"") } else { String::new() };
+                l.push(format!("          <F{attr}>{} {} {}</F>", u64::from(f[0]) + 1, u64::from(f[1]) + 1, u64::from(f[2]) + 1));
             }
             l.push("        </Faces>".into());
             l.push("      </Definition>".into());

@@ -19,6 +19,7 @@
 )]
 
 use crate::gis_poly::{Multi, point_in};
+use crate::js::JsHypot;
 use crate::js::arr;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
@@ -55,7 +56,7 @@ pub fn directions(k: i32) -> Vec<Dir> {
     for dy in -k..=k {
         for dx in -k..=k {
             if (dx != 0 || dy != 0) && gcd(dx, dy) == 1 {
-                out.push(Dir { dx, dy, a: f64::from(dy).atan2(f64::from(dx)), n: f64::from(dx).hypot(f64::from(dy)) });
+                out.push(Dir { dx, dy, a: f64::from(dy).atan2(f64::from(dx)), n: f64::from(dx).hypot2(f64::from(dy)) });
             }
         }
     }
@@ -199,7 +200,7 @@ impl Heap {
 
 /// `findRoute(ground, from, to, opts)`.
 pub fn find_route(ground: &dyn Fn(f64, f64) -> Option<f64>, from: (f64, f64), to: (f64, f64), opts: &RouteOpts) -> Value {
-    let dist = (to.0 - from.0).hypot(to.1 - from.1);
+    let dist = (to.0 - from.0).hypot2(to.1 - from.1);
     if !(dist > 0.0) {
         return json!({ "found": false, "reason": "same" });
     }
@@ -285,7 +286,7 @@ pub fn find_route(ground: &dyn Fn(f64, f64) -> Option<f64>, from: (f64, f64), to
     let h_of = |cell: usize| -> f64 {
         let cx = b[0] + ((cell % nx) as f64 + 0.5) * c;
         let cy = b[1] + ((cell / nx) as f64 + 0.5) * c;
-        opts.unit_cost * min_fac * (cx - tx).hypot(cy - ty)
+        opts.unit_cost * min_fac * (cx - tx).hypot2(cy - ty)
     };
     let mut g = vec![f64::INFINITY; n_cells * h_n];
     let mut prev = vec![-1_i32; n_cells * h_n];
@@ -304,7 +305,7 @@ pub fn find_route(ground: &dyn Fn(f64, f64) -> Option<f64>, from: (f64, f64), to
         let gs = g[s];
         let cx = b[0] + ((cell % nx) as f64 + 0.5) * c;
         let cy = b[1] + ((cell / nx) as f64 + 0.5) * c;
-        if (cx - to.0).hypot(cy - to.1) <= (end_tol * 0.5).max(c * 0.75) && gs.is_finite() {
+        if (cx - to.0).hypot2(cy - to.1) <= (end_tol * 0.5).max(c * 0.75) && gs.is_finite() {
             goal = Some(s);
             break;
         }
@@ -377,7 +378,7 @@ pub fn find_route(ground: &dyn Fn(f64, f64) -> Option<f64>, from: (f64, f64), to
         pts.push((b[0] + ((cell % nx) as f64 + 0.5) * c, b[1] + ((cell / nx) as f64 + 0.5) * c));
     }
     let last = *pts.last().unwrap_or(&from);
-    let snapped = (to.0 - last.0).hypot(to.1 - last.1);
+    let snapped = (to.0 - last.0).hypot2(to.1 - last.1);
     pts.push(to);
     let mut path: Vec<Pt3> = Vec::new();
     for p in pts {
@@ -430,7 +431,7 @@ pub fn route_stats(path: &[Pt3], ground: &dyn Fn(f64, f64) -> Option<f64>, opts:
     for i in 1..path.len() {
         let a = path[i - 1];
         let b = path[i];
-        let l = (b.x - a.x).hypot(b.y - a.y);
+        let l = (b.x - a.x).hypot2(b.y - a.y);
         length += l;
         if l > 0.0 {
             max_grade = max_grade.max((b.z - a.z).abs() / l);
@@ -473,8 +474,8 @@ pub fn route_curves(path: &[Pt3]) -> Vec<Curve> {
         let a = path[i - 1];
         let b = path[i];
         let c = path[i + 1];
-        let l1 = (b.x - a.x).hypot(b.y - a.y);
-        let l2 = (c.x - b.x).hypot(c.y - b.y);
+        let l1 = (b.x - a.x).hypot2(b.y - a.y);
+        let l2 = (c.x - b.x).hypot2(c.y - b.y);
         d += l1;
         let t1 = (b.y - a.y).atan2(b.x - a.x);
         let t2 = (c.y - b.y).atan2(c.x - b.x);
@@ -505,7 +506,7 @@ pub fn route_profile(path: &[Pt3]) -> Vec<(f64, f64)> {
     let mut d = 0.0;
     for (i, p) in path.iter().enumerate() {
         if i > 0 {
-            d += (p.x - path[i - 1].x).hypot(p.y - path[i - 1].y);
+            d += (p.x - path[i - 1].x).hypot2(p.y - path[i - 1].y);
         }
         out.push((d, p.z));
     }
@@ -719,8 +720,8 @@ pub fn ui_alignment_pis(path: &[Pt3], radius: f64) -> Vec<Value> {
             if i > 0 && i + 1 < path.len() && radius > 0.0 {
                 let a = path[i - 1];
                 let b = path[i + 1];
-                let l1 = (q.x - a.x).hypot(q.y - a.y);
-                let l2 = (b.x - q.x).hypot(b.y - q.y);
+                let l1 = (q.x - a.x).hypot2(q.y - a.y);
+                let l2 = (b.x - q.x).hypot2(b.y - q.y);
                 let t1 = (q.y - a.y).atan2(q.x - a.x);
                 let t2 = (b.y - q.y).atan2(b.x - q.x);
                 let mut d = (t2 - t1).abs();

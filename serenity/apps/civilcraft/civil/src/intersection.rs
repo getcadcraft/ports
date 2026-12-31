@@ -18,6 +18,7 @@
     clippy::cast_sign_loss
 )]
 
+use crate::js::JsHypot;
 use crate::js::arr;
 use serde_json::{Map, Value, json};
 use std::f64::consts::{PI, TAU};
@@ -31,7 +32,7 @@ fn sub(a: P, b: P) -> P {
     P { x: a.x - b.x, y: a.y - b.y }
 }
 fn len(a: P) -> f64 {
-    a.x.hypot(a.y)
+    a.x.hypot2(a.y)
 }
 fn unit(a: P) -> P {
     let l = len(a);

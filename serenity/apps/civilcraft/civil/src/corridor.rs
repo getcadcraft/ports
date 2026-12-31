@@ -49,6 +49,8 @@ pub struct Assembly {
     /// `corridor.ranges` (s-3311): the station-to-station point controls of a feature template, rows
     /// `{ code, from, to, off, off2?, line?, z?, src? }` (a row with `src` carries `line`, the 3D points of its source)
     pub ranges: Vec<Value>,
+    /// `corridor.rail` (0.7.1 71.26, rail.js): with `on`, the corridor is a track (ballast, sub-ballast, cant) and not a road
+    pub rail: Option<Value>,
 }
 /// The control sources of a corridor: its own alignment id, every alignment with its design profile, and the built
 /// offset alignments (id, name, parent alignment id).
@@ -117,6 +119,7 @@ pub fn default_assembly(units: &str) -> Assembly {
             targets: Vec::new(),
             ctl_env: None,
             ranges: Vec::new(),
+            rail: None,
         }
     } else {
         Assembly {
@@ -144,6 +147,7 @@ pub fn default_assembly(units: &str) -> Assembly {
             targets: Vec::new(),
             ctl_env: None,
             ranges: Vec::new(),
+            rail: None,
         }
     }
 }
@@ -236,6 +240,8 @@ pub struct Section {
     /// the template path's `sec.L` / `sec.R` quadruple parts (JS: `[cl, eop, sh, dl]`): where the pavement ends and the point before the daylight
     pub eop: [Option<CP>; 2],
     pub sh: [Option<CP>; 2],
+    /// `sec.track` (0.7.1 71.26): `{ E, hL, hR, shape, p, r, z0 }` of a track section
+    pub track: Option<Value>,
 }
 impl J for Section {
     fn j(&self) -> Value {
@@ -246,6 +252,7 @@ impl J for Section {
             .set("R", &self.r)
             .opt("comps", self.comps.as_ref())
             .opt("region", self.region)
+            .opt("track", self.track.as_ref())
             .done()
     }
 }
@@ -274,7 +281,22 @@ impl Section {
         if detailed {
             o = o.set("det", crate::jo! { "L" => &self.l, "R" => &self.r });
         }
-        o.opt("comps", self.comps.as_ref()).opt("region", self.region).done()
+        o.opt("comps", self.comps.as_ref()).opt("region", self.region).opt("track", self.track.as_ref()).done()
+    }
+}
+
+impl Info {
+    /// `info.rail.at(sta)` (0.7.1 71.26): that station's track shape in absolute z, `{ z0, E, shape }`; None without a track or a profile
+    /// elevation there.
+    pub fn rail_at(&self, profile: &Profile, sta: f64) -> Option<Value> {
+        let r = self.rail.as_ref()?;
+        let z0 = profile.elevation_at(sta)?;
+        let h = crate::rail::cant_at(r.get("plan")?, sta);
+        let hn = |k: &str| h.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let units = r.get("units").and_then(Value::as_str).unwrap_or("ft");
+        Some(
+            json!({ "z0": z0, "E": h.get("E").cloned().unwrap_or(Value::Null), "shape": crate::rail::track_shape(r.get("rail")?, hn("L"), hn("R"), units) }),
+        )
     }
 }
 
@@ -299,6 +321,8 @@ pub struct Info {
     pub targets: Option<Vec<Value>>,
     /// `info.courses` (0.7.1 71.24): each part with courses, its inner and outer top edge at every section
     pub courses: Option<Vec<Value>>,
+    /// `info.rail` (0.7.1 71.26): `{ plan, rail, units, quantities }` of a track corridor (the JS `at(sta)` is [`Info::rail_at`])
+    pub rail: Option<Value>,
 }
 impl J for Info {
     fn j(&self) -> Value {
@@ -311,6 +335,7 @@ impl J for Info {
             if self.full { o.set("from", self.from).set("to", self.to).set("assembly", &self.assembly).set("super", &self.sup) } else { o };
         let o = o.opt("targets", self.targets.clone());
         let o = o.opt("courses", self.courses.clone());
+        let o = o.opt("rail", self.rail.clone());
         match &self.controls {
             Some(c) => o.set("controls", c).done(),
             None => o.done(),
@@ -381,9 +406,11 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
     if !(a.cut > 0.0 && a.fill > 0.0) {
         return empty(t("corr.err.slopes", &[]));
     }
-    let tpl_on = !a.regions.is_empty() && !a.templates.is_empty();
-    let custom =
-        !tpl_on && a.parts.as_ref().and_then(Value::as_object).is_some_and(|p| !arr(p.get("L")).is_empty() || !arr(p.get("R")).is_empty());
+    let rail_on = a.rail.as_ref().and_then(|r| r.get("on")).is_some_and(|v| truthy(Some(v))); // 0.7.1 71.26
+    let tpl_on = !rail_on && !a.regions.is_empty() && !a.templates.is_empty();
+    let custom = !rail_on
+        && !tpl_on
+        && a.parts.as_ref().and_then(Value::as_object).is_some_and(|p| !arr(p.get("L")).is_empty() || !arr(p.get("R")).is_empty());
     let asm_j = serde_json::json!({ "parts": a.parts.clone().unwrap_or(Value::Null), "laneSlope": a.lane_slope, "lane": a.lane });
     let nc = if custom { crate::corridor_parts::nc_of(Some(&asm_j)) } else { a.lane_slope };
     let mut from = max(alignment.start, profile.start);
@@ -486,8 +513,23 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             }
         }
     }
+    let rp: Option<Value> = if rail_on {
+        let rl = a.rail.clone().unwrap_or(Value::Null);
+        let num = |k: &str| rl.get(k).and_then(Value::as_f64);
+        let txt = |k: &str| rl.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        Some(crate::rail::cant_plan(alignment, &rl, num("speed"), num("minSpeed"), &a.units, &txt("id"), &txt("name")))
+    } else {
+        None
+    };
+    if let Some(rp) = &rp {
+        for s in arr(rp.get("stations")).iter().filter_map(Value::as_f64) {
+            if s > from && s < to {
+                add(round_fixed(s, 6), &mut st);
+            }
+        }
+    }
     let sp = match &a.sup {
-        Some(sup) if sup.on => {
+        Some(sup) if sup.on && !rail_on => {
             Some(super_plan(alignment, Some(sup), nc, if custom { crate::corridor_parts::lane_run_width(Some(&asm_j)) } else { a.lane }))
         }
         _ => None,
@@ -537,6 +579,59 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             Some(sp) => slopes_at(sp, sta, nc),
             None => (nc, nc),
         };
+        if let (Some(rp), Some(rl)) = (&rp, &a.rail) {
+            // 0.7.1 71.26: the track's ballast top at this station's cant, then the daylight from the cess edge
+            let h = crate::rail::cant_at(rp, sta);
+            let hn = |k: &str| h.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            let shape = crate::rail::track_shape(rl, hn("L"), hn("R"), &a.units);
+            let mut sides: [Vec<CP>; 2] = [Vec::new(), Vec::new()];
+            let mut eop: [Option<CP>; 2] = [None, None];
+            let mut sh: [Option<CP>; 2] = [None, None];
+            for (k, sx) in [(0usize, -1.0f64), (1usize, 1.0f64)] {
+                let ux = rx * sx;
+                let uy = ry * sx;
+                let side_name = if k == 0 { "L" } else { "R" };
+                let mut det: Vec<CP> = arr(shape.get("top").and_then(|t| t.get(side_name)))
+                    .iter()
+                    .map(|q| {
+                        let o = q.get("o").and_then(Value::as_f64).unwrap_or(f64::NAN);
+                        let z = q.get("z").and_then(Value::as_f64).unwrap_or(f64::NAN);
+                        CP {
+                            part: None,
+                            layers: None,
+                            ctl: None,
+                            x: p.x + rx * o,
+                            y: p.y + ry * o,
+                            z: z0 + z,
+                            kind: None,
+                            code: q.get("code").and_then(Value::as_str).map(str::to_string),
+                        }
+                    })
+                    .collect();
+                let Some(last) = det.last().cloned() else { continue };
+                let r = cast_slope(surface, crate::geo::p2(last.x, last.y), ux, uy, last.z, a.cut, a.fill, 1.0, max(0.1, step / 20.0), far);
+                if r.kind == "off" {
+                    off += 1;
+                }
+                if let Some(e) = eop.get_mut(k) {
+                    *e = det.iter().find(|q| q.code.as_deref() == Some("BSH")).cloned();
+                }
+                if let Some(h) = sh.get_mut(k) {
+                    *h = Some(last);
+                }
+                det.push(CP { part: None, layers: None, ctl: None, x: r.x, y: r.y, z: r.z, kind: Some(r.kind), code: Some("DL".into()) });
+                if let Some(side) = sides.get_mut(k) {
+                    *side = det;
+                }
+            }
+            let [l, r] = sides;
+            let track = json!({
+                "E": h.get("E").cloned().unwrap_or(Value::Null), "hL": hn("L"), "hR": hn("R"), "shape": shape,
+                "p": { "x": p.x, "y": p.y }, "r": { "x": rx, "y": ry }, "z0": z0
+            });
+            sections.push(Section { sta, slopes: sp.as_ref().map(|_| sl), l, r, comps: None, region: None, eop, sh, track: Some(track) });
+            continue;
+        }
         if tpl_on {
             let ri = usize::try_from(crate::templates::region_at(&a.regions, sta).max(0)).unwrap_or(0);
             let reg = a.regions.get(ri).cloned().unwrap_or(Value::Null);
@@ -574,6 +669,7 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
                 region: Some(ri),
                 eop,
                 sh,
+                track: None,
             });
             continue;
         }
@@ -618,6 +714,7 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
                 region: None,
                 eop: [None, None],
                 sh: [None, None],
+                track: None,
             });
             continue;
         }
@@ -625,7 +722,7 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
         for (k, sx) in [(0usize, -1.0f64), (1usize, 1.0f64)] {
             let ux = rx * sx;
             let uy = ry * sx;
-            let cl = CP { part: None, layers: None, ctl: None, x: p.x, y: p.y, z: z0, kind: None, code: Some("CL".into()) };
+            let cl = CP { part: None, layers: None, ctl: None, x: p.x, y: p.y, z: z0, kind: None, code: None };
             let side_name = if k == 0 { "L" } else { "R" };
             let wi = tg_of(&tgs, side_name, "width", "eop");
             let h_w_eop = tg_hit(&mut tgs, wi, p.x, p.y, ux, uy);
@@ -678,6 +775,7 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             region: None,
             eop: [None, None],
             sh: [None, None],
+            track: None,
         });
     }
     if sections.len() < 2 {
@@ -690,7 +788,7 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
     let line = |left: bool, k: usize| -> Vec<CP> {
         sections.iter().map(|s| (if left { &s.l } else { &s.r }).get(k).cloned().unwrap_or_else(|| cp0.clone())).collect()
     };
-    let lines: Vec<(String, Vec<CP>)> = if tpl_on {
+    let lines: Vec<(String, Vec<CP>)> = if tpl_on || rail_on {
         // 0.9 SU.1110: the corridor's seven lines, then a line for every code; a code that stops and starts again (another region) gets one
         // line per run
         let pick = |left: bool, which: u8| -> Vec<CP> {
@@ -717,6 +815,30 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             ("DL_R".into(), pick(false, 3)),
         ];
         for (side_name, left) in [("L", true), ("R", false)] {
+            if rail_on {
+                // 0.7.1 71.26: a line for every other code of the first section (SLP_L, BSH_R, BTOE_L, CESS_R …)
+                let first = sections.first().map(|s| if left { &s.l } else { &s.r });
+                let mut codes: Vec<String> = Vec::new();
+                for q in first.into_iter().flatten() {
+                    if let Some(cd) = q.code.as_deref().filter(|cd| *cd != "DL" && *cd != "EOP")
+                        && !codes.iter().any(|x| x == cd)
+                    {
+                        codes.push(cd.to_string());
+                    }
+                }
+                for cd in codes {
+                    let key = format!("{cd}_{side_name}");
+                    if ls.iter().any(|(k, _)| k == &key) {
+                        continue;
+                    }
+                    let pts: Vec<CP> = sections
+                        .iter()
+                        .filter_map(|s| (if left { &s.l } else { &s.r }).iter().find(|q| q.code.as_deref() == Some(cd.as_str())).cloned())
+                        .collect();
+                    ls.push((key, pts));
+                }
+                continue;
+            }
             let mut codes: Vec<String> = Vec::new();
             for sec in &sections {
                 for q in if left { &sec.l } else { &sec.r } {
@@ -921,6 +1043,15 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
             Value::Object(o)
         })
         .collect();
+    let rail = match (&rp, &a.rail) {
+        (Some(rp), Some(rl)) => {
+            let secs: Vec<Value> = sections.iter().map(Section::site_json).collect();
+            Some(
+                json!({ "plan": rp, "rail": rl, "units": a.units, "quantities": crate::rail::track_quantities(Some(&Value::Array(secs)), Some(rl), &a.units) }),
+            )
+        }
+        _ => None,
+    };
     let info = Info {
         sections,
         lines,
@@ -933,6 +1064,7 @@ pub fn corridor_patch(surface: &Surface, alignment: Option<&Alignment>, profile:
         controls,
         targets: Some(tg_info),
         courses: Some(courses),
+        rail,
     };
     CorridorPatch { patch: Patch { problems, region: Some(region), points, breaklines, info: info.j(), ..Patch::default() }, info }
 }
@@ -974,6 +1106,7 @@ pub fn read_assembly(v: &Value, units: &str) -> Assembly {
         targets: crate::corridor_parts::clean_targets(v.get("targets")),
         ctl_env: None,
         ranges: arr(v.get("ranges")).to_vec(),
+        rail: v.get("rail").filter(|r| r.is_object()).cloned(),
     }
 }
 

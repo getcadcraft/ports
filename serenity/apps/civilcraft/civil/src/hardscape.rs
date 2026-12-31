@@ -22,7 +22,7 @@ pub const PATTERNS: [&str; 10] =
 fn finv(v: Option<&Value>) -> Option<f64> {
     fin(v)
 }
-fn str_n(v: Option<&Value>, n: usize) -> String {
+pub(crate) fn str_n(v: Option<&Value>, n: usize) -> String {
     let s = match v {
         None | Some(Value::Null) => String::new(),
         Some(x) => js::to_js_string(x),
@@ -30,7 +30,7 @@ fn str_n(v: Option<&Value>, n: usize) -> String {
     js::slice16(&js::strip_controls(&s, " "), n)
 }
 #[allow(non_snake_case)]
-fn XY(q: Option<&Value>) -> Option<P2> {
+pub(crate) fn XY(q: Option<&Value>) -> Option<P2> {
     let q = q.filter(|v| truthy(Some(v)))?;
     let (x, y) = (fin(q.get("x"))?, fin(q.get("y"))?);
     if x.abs() < 1e9 && y.abs() < 1e9 { Some(P2 { x, y }) } else { None }

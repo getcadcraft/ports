@@ -9,6 +9,7 @@
 use crate::featureline::{Arc, arc_of, ok_bulge, point_on_seg};
 use crate::featureline_arc::arc_frac as arc_frac_a;
 use crate::geo::P3;
+use crate::js::JsHypot;
 use crate::js::{self, max, min, sign};
 use serde_json::{Map, Value, json};
 
@@ -33,7 +34,7 @@ fn pts_of(f: &Value) -> &[Value] {
     js::arr(f.get("pts"))
 }
 fn dist(a: &Value, b: &Value) -> f64 {
-    (nf(b, "x") - nf(a, "x")).hypot(nf(b, "y") - nf(a, "y"))
+    (nf(b, "x") - nf(a, "x")).hypot2(nf(b, "y") - nf(a, "y"))
 }
 fn closed(f: &Value) -> bool {
     js::truthy(f.get("closed"))
@@ -150,7 +151,7 @@ pub fn nearest_on_feature(f: &Value, x: f64, y: f64) -> Option<Near> {
         let (a, b) = (&pts[s.i], &pts[s.j]);
         let u = match &s.arc {
             Some(ar) => arc_frac_a(ar, (y - ar.cy).atan2(x - ar.cx)).unwrap_or_else(|| {
-                if (x - nf(a, "x")).hypot(y - nf(a, "y")) <= (x - nf(b, "x")).hypot(y - nf(b, "y")) { 0.0 } else { 1.0 }
+                if (x - nf(a, "x")).hypot2(y - nf(a, "y")) <= (x - nf(b, "x")).hypot2(y - nf(b, "y")) { 0.0 } else { 1.0 }
             }),
             None => max(
                 0.0,
@@ -161,7 +162,7 @@ pub fn nearest_on_feature(f: &Value, x: f64, y: f64) -> Option<Near> {
             ),
         };
         let p = point_on_seg(p3(a), p3(b), bulge(a), u);
-        let d = (p.x - x).hypot(p.y - y);
+        let d = (p.x - x).hypot2(p.y - y);
         if best.is_none_or(|bb| d < bb.d) {
             best = Some(Near { i: s.i, u, x: p.x, y: p.y, z: nf(a, "z") + s.dz * u, d });
         }
@@ -208,7 +209,7 @@ fn line_circle(p: (f64, f64), d: (f64, f64), c: (f64, f64), r: f64) -> Vec<f64> 
 /// Two circles: their crossing points.
 fn circle_circle(c0: (f64, f64), r0: f64, c1: (f64, f64), r1: f64) -> Vec<(f64, f64)> {
     let (dx, dy) = (c1.0 - c0.0, c1.1 - c0.1);
-    let d = dx.hypot(dy);
+    let d = dx.hypot2(dy);
     if d < 1e-12 || d > r0 + r1 + 1e-9 || d < (r0 - r1).abs() - 1e-9 {
         return Vec::new();
     }

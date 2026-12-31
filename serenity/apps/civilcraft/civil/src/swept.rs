@@ -6,6 +6,7 @@
 
 use crate::alignment::{Alignment, Element};
 use crate::i18n::t0;
+use crate::js::JsHypot;
 use crate::js::{arr, hypot, is_object, jnum, max, min, slice16_range, string_of, string_or_empty, strip_controls, trim, truthy};
 use serde_json::{Value, json};
 
@@ -222,13 +223,13 @@ fn unit_dims(v: &Value) -> Vec<Unit> {
 /// Move a follower at distance L behind a leader that goes in a straight line from A to B: the exact tractrix.
 fn tractrix(f: (f64, f64), a: (f64, f64), b: (f64, f64), l: f64) -> (f64, f64) {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let d = dx.hypot(dy);
+    let d = dx.hypot2(dy);
     if d < 1e-15 {
         return f;
     }
     let (wx, wy) = (dx / d, dy / d);
     let (bx, by) = (f.0 - a.0, f.1 - a.1);
-    let bl = bx.hypot(by);
+    let bl = bx.hypot2(by);
     let bl = if bl == 0.0 { 1.0 } else { bl };
     let cos_a = -(bx * wx + by * wy) / bl;
     let sin_a = (bx * wy - by * wx) / bl;
@@ -310,7 +311,7 @@ pub fn simulate(vehicle: &Value, path: Option<&Value>, mode: &str, step: Option<
         let (a, b) = (pts[i - 1], pts[i]);
         let a3 = P3 { x: a.0, y: a.1, z: 0.0 };
         let b3 = P3 { x: b.0, y: b.1, z: 0.0 };
-        let l = arc_of(a3, b3, a.2).map_or((b.0 - a.0).hypot(b.1 - a.1), |arc| arc.l);
+        let l = arc_of(a3, b3, a.2).map_or((b.0 - a.0).hypot2(b.1 - a.1), |arc| arc.l);
         if l > 1e-12 {
             segs.push((a, b, l));
         }
@@ -436,7 +437,7 @@ pub fn simulate(vehicle: &Value, path: Option<&Value>, mode: &str, step: Option<
                 }
                 if c < 1e-6 {
                     r = h_new;
-                    th = if (h_new.0 - h_old.0).hypot(h_new.1 - h_old.1) > 1e-12 {
+                    th = if (h_new.0 - h_old.0).hypot2(h_new.1 - h_old.1) > 1e-12 {
                         (h_old.1 - h_new.1).atan2(h_old.0 - h_new.0)
                     } else {
                         before[i - 1].th
@@ -451,7 +452,7 @@ pub fn simulate(vehicle: &Value, path: Option<&Value>, mode: &str, step: Option<
         // the steering angle: tan δ = wheelbase × the curvature of the tractor's rear axle path
         {
             let q = units[0];
-            let dl = (q.x - prev0.x).hypot(q.y - prev0.y);
+            let dl = (q.x - prev0.x).hypot2(q.y - prev0.y);
             let along = (q.x - prev0.x) * q.th.cos() + (q.y - prev0.y) * q.th.sin();
             if dl > 1e-12 {
                 steer = ((u[0].l * ang_diff(q.th, prev0.th)) / if along < 0.0 { -dl } else { dl }).atan();

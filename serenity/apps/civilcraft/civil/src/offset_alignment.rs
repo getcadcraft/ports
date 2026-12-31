@@ -21,6 +21,7 @@
 
 use crate::alignment::{Alignment, Element};
 use crate::geo::P2;
+use crate::js::JsHypot;
 use crate::js::arr;
 use crate::profile::{Profile, Pvi, build_profile};
 use serde_json::{Map, Value, json};
@@ -301,7 +302,7 @@ impl OffsetAlignment {
         let b = self.al.point_at(g.s1).unwrap_or(crate::alignment::At { x: 0.0, y: 0.0, dir: 0.0 });
         let q0 = P2 { x: a.x + g.o0 * a.dir.sin(), y: a.y - g.o0 * a.dir.cos() };
         let q1 = P2 { x: b.x + g.o1 * b.dir.sin(), y: b.y - g.o1 * b.dir.cos() };
-        let len = (q1.x - q0.x).hypot(q1.y - q0.y);
+        let len = (q1.x - q0.x).hypot2(q1.y - q0.y);
         let dir = (q1.y - q0.y).atan2(q1.x - q0.x);
         let u = (psta - g.s0) / (g.s1 - g.s0);
         (q0.x + (q1.x - q0.x) * u, q0.y + (q1.y - q0.y) * u, dir, len / (g.s1 - g.s0))
@@ -318,7 +319,7 @@ impl OffsetAlignment {
     fn speed(&self, p: &Piece, x: f64) -> f64 {
         let (o, d) = self.off(x, &p.g);
         let k = p.el.as_ref().map_or(0.0, |e| self.kappa_el(e, x));
-        (1.0 + k * o).hypot(d)
+        (1.0 + k * o).hypot2(d)
     }
     fn geom(&self, p: &Piece, psta: f64) -> (f64, f64, f64, f64) {
         if p.chord {
@@ -697,7 +698,7 @@ impl OffsetAlignment {
         let off = (x - gx) * gd.sin() - (y - gy) * gd.cos();
         let along = (x - gx) * gd.cos() + (y - gy) * gd.sin();
         json!({ "sta": s, "psta": psta, "off": off, "parentOff": parent_off, "x": gx, "y": gy, "dir": gd, "z": g.get("z").cloned().unwrap_or(Value::Null),
-            "dist": (x - gx).hypot(y - gy), "outside": (s <= self.start + 1e-9 && along < -1e-9) || (s >= self.end - 1e-9 && along > 1e-9) })
+            "dist": (x - gx).hypot2(y - gy), "outside": (s <= self.start + 1e-9 && along < -1e-9) || (s >= self.end - 1e-9 && along > 1e-9) })
     }
     /// `facts()`.
     pub fn facts(&self) -> Option<Value> {
@@ -930,12 +931,12 @@ fn build_pieces(oa: &mut OffsetAlignment) {
             let is_line_arc = matches!(p.el, Some(Element::Line { .. } | Element::Arc(_)));
             p.const_speed = is_line_arc && (p.g.flat || p.g.o0 == p.g.o1 || (k0 == 0.0 && p.g.tr != "curve"));
             if p.const_speed {
-                p.speed = (1.0 + k0 * off_mid).hypot(oa0);
+                p.speed = (1.0 + k0 * off_mid).hypot2(oa0);
             }
             let speed_needed = |x: f64| -> f64 {
                 let (o, d) = off_of(&p.g, x);
                 let k = p.el.as_ref().map_or(0.0, |el| kappa(&al, el));
-                (1.0 + k * o).hypot(d)
+                (1.0 + k * o).hypot2(d)
             };
             p.len = if p.const_speed { p.speed * (p.b - p.a) } else { gauss(&speed_needed, p.a, p.b, 8) };
             for k in 0..=16 {
@@ -967,7 +968,7 @@ fn chord_speed(oa: &OffsetAlignment, g: &G) -> f64 {
     let b = oa.al.point_at(g.s1).unwrap_or(crate::alignment::At { x: 0.0, y: 0.0, dir: 0.0 });
     let q0 = P2 { x: a.x + g.o0 * a.dir.sin(), y: a.y - g.o0 * a.dir.cos() };
     let q1 = P2 { x: b.x + g.o1 * b.dir.sin(), y: b.y - g.o1 * b.dir.cos() };
-    (q1.x - q0.x).hypot(q1.y - q0.y) / (g.s1 - g.s0)
+    (q1.x - q0.x).hypot2(q1.y - q0.y) / (g.s1 - g.s0)
 }
 
 /// `Project.prototype.offsetAlignment(rec)`: the offset alignment record built against its parent alignment and design

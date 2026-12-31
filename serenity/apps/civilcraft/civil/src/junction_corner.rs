@@ -20,6 +20,7 @@
 
 use crate::alignment::Alignment;
 use crate::intersection::corner_fillet;
+use crate::js::JsHypot;
 use crate::js::arr;
 use crate::junction::{MIN_ANGLE, P, Road, pad_z_at, tangent_cross};
 use serde_json::{Map, Value, json};
@@ -37,7 +38,7 @@ fn ease(u: f64) -> f64 {
     }
 }
 fn hyp(a: P, b: P) -> f64 {
-    (b.x - a.x).hypot(b.y - a.y)
+    (b.x - a.x).hypot2(b.y - a.y)
 }
 fn dot(a: P, b: P) -> f64 {
     a.x * b.x + a.y * b.y
@@ -410,7 +411,7 @@ fn nearest_edge_dist(q: P, poly: &[Value]) -> f64 {
         let (ex, ey) = (b.x - a.x, b.y - a.y);
         let l = ex * ex + ey * ey;
         let u = if l != 0.0 { (((q.x - a.x) * ex + (q.y - a.y) * ey) / l).clamp(0.0, 1.0) } else { 0.0 };
-        best = best.min((q.x - a.x - ex * u).hypot(q.y - a.y - ey * u));
+        best = best.min((q.x - a.x - ex * u).hypot2(q.y - a.y - ey * u));
     }
     best
 }

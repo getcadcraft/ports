@@ -6,6 +6,7 @@
 //! for GeoJSON). The registry (`KINDS`, the field-name tables and the 19 `SOURCES`) is the JavaScript's own data, kept as
 //! `site_sources_registry.json` (generated from `site-sources.js`, text unchanged).
 
+use crate::js::JsHypot;
 use serde_json::{Map, Value, json};
 use std::sync::OnceLock;
 
@@ -404,7 +405,7 @@ pub fn site_at(layers: &[LayerIn], o: &SiteOpts) -> Value {
     let mut buildings: Vec<(f64, Value)> = Vec::new();
     for h in feats("buildings") {
         let c = centroid(h.g);
-        let d = ((c.0 - x) * kx).hypot((c.1 - y) * ky);
+        let d = ((c.0 - x) * kx).hypot2((c.1 - y) * ky);
         if d > radius {
             continue;
         }

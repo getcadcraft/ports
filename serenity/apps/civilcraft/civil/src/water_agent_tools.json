@@ -1,0 +1,328 @@
+[
+ {
+  "name": "water_describe",
+  "group": "read",
+  "untrusted": true,
+  "title": "Describe the water mains",
+  "description": "The water network of the open site: junctions, reservoirs, tanks, pipes, pumps and pressure reducing valves with their data, and the limits it is checked against."
+ },
+ {
+  "name": "water_build",
+  "group": "edit",
+  "rollbackPreview": true,
+  "title": "Build water mains",
+  "description": "Add nodes (junction, reservoir, tank) and links (pipe, pump, prv) to the water network in one undo step. Link ends name node ids. With replace: true the old network goes first. A junction with no z takes the ground elevation. A calculation aid, not a stamped design: an engineer checks every result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "nodes": {
+     "description": "Nodes to add: junction, reservoir or tank, with id, x, y and data.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "name": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "z": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Elevation; null takes it from the ground."
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "junction",
+         "reservoir",
+         "tank"
+        ]
+       },
+       "demand": {
+        "type": "number",
+        "minimum": 0,
+        "description": "Junction demand (gpm | L/s)."
+       },
+       "head": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Reservoir total head (blank = its elevation)."
+       },
+       "level": {
+        "type": "number"
+       },
+       "minLevel": {
+        "type": "number"
+       },
+       "maxLevel": {
+        "type": "number"
+       },
+       "diameter": {
+        "type": "number",
+        "description": "Tank diameter, in length units."
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 2000
+    },
+    "links": {
+     "description": "Links to add: pipe, pump or prv, with id, the two node ids and data.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "name": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "a": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "b": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "pipe",
+         "pump",
+         "prv"
+        ]
+       },
+       "length": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Null = along the plan."
+       },
+       "d": {
+        "type": "number",
+        "description": "Diameter (in | mm)."
+       },
+       "c": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "minor": {
+        "type": "number",
+        "minimum": 0
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "open",
+         "closed"
+        ]
+       },
+       "check": {
+        "type": "boolean"
+       },
+       "setting": {
+        "type": "number",
+        "description": "PRV: the pressure it holds downstream (psi | kPa)."
+       },
+       "curve": {
+        "type": "array",
+        "maxItems": 3,
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "description": "Pump: [[flow, head]] (one design point, or shutoff + two points)."
+       }
+      },
+      "required": [
+       "a",
+       "b"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 4000
+    },
+    "replace": {
+     "description": "true replaces the whole network instead of adding to it (default false).",
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "water_solve",
+  "group": "read",
+  "title": "Solve the water mains",
+  "description": "Steady-state heads, pressures, flows and velocities (Hazen–Williams, the gradient method), with every problem found: low or high pressure, fast pipes, cut-off nodes, a solver that did not settle. A calculation aid, not a stamped design: an engineer checks every result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "demandMultiplier": {
+     "description": "Multiplies every demand (default 1).",
+     "type": "number",
+     "minimum": 0
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "water_fire_flow",
+  "group": "read",
+  "title": "Fire flow",
+  "description": "Draw a flow at one junction (others as they are): the pressure there and the lowest anywhere; and the flow available while the weakest node keeps the residual pressure. A calculation aid, not a stamped design: an engineer checks every result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "node": {
+     "description": "Id of the junction to draw the flow at.",
+     "type": "string",
+     "maxLength": 255
+    },
+    "flow": {
+     "description": "Flow to draw there, in the project flow unit.",
+     "type": "number",
+     "minimum": 0
+    },
+    "residual": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "Pressure to keep (psi | kPa); default 20 psi | 140 kPa."
+    }
+   },
+   "required": [
+    "node"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "water_inp",
+  "group": "edit",
+  "rollbackPreview": true,
+  "title": "EPANET-format text",
+  "description": "Without `text`: the water network as EPANET-format text (GPM/ft/in/psi, or LPS/m/mm). With `text`: read such text into the open site (one undo step), replacing the water network. Pumps with power ratings, other valve types and other flow units are named and left out.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "description": "EPANET-format text to read into the project; without it the network is returned as text.",
+     "type": "string",
+     "maxLength": 8000000
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "water_fittings",
+  "group": "read",
+  "title": "Hydrants, valves and fittings",
+  "description": "The objects on the water mains: hydrants and valves placed by the person, and the tees, crosses, bends, reducers and caps the layout implies, each with its place and size, plus a schedule that counts them and the mains by size. Mains are laid at the ground less the cover. A calculation aid, not a stamped design: an engineer checks every result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "fixtures": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "schedule": {
+     "type": "object"
+    }
+   }
+  }
+ },
+ {
+  "name": "water_fitting_add",
+  "group": "edit",
+  "rollbackPreview": true,
+  "title": "Place a hydrant or valve",
+  "description": "Place a hydrant on a junction (node), or a valve, air valve, blow-off or meter on a node or along a main (pipe, t from 0 at its start to 1 at its end). One undo step.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "description": "What to place.",
+     "type": "string",
+     "enum": [
+      "hydrant",
+      "valve",
+      "airvalve",
+      "blowoff",
+      "meter"
+     ]
+    },
+    "node": {
+     "description": "A junction id (hydrants go here).",
+     "type": "string",
+     "maxLength": 255
+    },
+    "pipe": {
+     "description": "A main id, for a valve and the like.",
+     "type": "string",
+     "maxLength": 255
+    },
+    "t": {
+     "description": "Where along the main, 0–1. Default 0.5.",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "name": {
+     "description": "A label for the plan.",
+     "type": "string",
+     "maxLength": 60
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "fitting": {
+     "type": "string"
+    }
+   }
+  }
+ }
+]

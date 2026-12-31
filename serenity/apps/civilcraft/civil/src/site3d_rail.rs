@@ -5,6 +5,7 @@
 //!
 //! Tracks and sections are the JS objects (the section's `track` holds `p`, `r`, `z0` and the `shape` of its tracks), read from JSON.
 
+use crate::js::JsHypot;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -288,7 +289,7 @@ pub fn sleeper_instances(tracks: &[Track], l: &dyn Fn(f64, f64, f64) -> [f64; 3]
             let mut cum = vec![0.0f64];
             for i in 1..p.len() {
                 let (Some(a), Some(b), Some(&prev)) = (p.get(i), p.get(i - 1), cum.last()) else { continue };
-                cum.push(prev + (a.x - b.x).hypot(a.y - b.y));
+                cum.push(prev + (a.x - b.x).hypot2(a.y - b.y));
             }
             let len = cum.last().copied().unwrap_or(0.0);
             let count = ((len / spacing + 1e-9).floor() + 1.0).max(0.0);

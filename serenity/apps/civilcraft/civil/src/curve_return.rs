@@ -11,6 +11,7 @@ use crate::alignment::{Alignment, Arc, At, Element, Pi, build_alignment};
 use crate::element_styles::style_keys;
 use crate::geo::P2;
 use crate::i18n::{F, t};
+use crate::js::JsHypot;
 use crate::js::{self, max, min, sign, to_js_string};
 use crate::profile::{Profile, Pvi, build_profile};
 use crate::tr;
@@ -252,13 +253,13 @@ pub fn parallel_meet(a: &Leg, da: f64, b: &Leg, db: f64, s: f64, t0: f64) -> Opt
     let h = 0.01;
     let gap = |u: f64, v: f64| {
         let (p, q) = (par(a, u, da), par(b, v, db));
-        (p.0 - q.0).hypot(p.1 - q.1)
+        (p.0 - q.0).hypot2(p.1 - q.1)
     };
     let (mut u, mut v) = (s, t0);
     for _ in 0..120 {
         let (p, q) = (par(a, u, da), par(b, v, db));
         let (fx, fy) = (p.0 - q.0, p.1 - q.1);
-        let f = fx.hypot(fy);
+        let f = fx.hypot2(fy);
         if f < 1e-9 {
             break;
         }
@@ -316,7 +317,7 @@ pub fn crossings(a: &Leg, b: &Leg, ext: f64) -> Vec<Meet> {
             let (c, d) = (&q[j - 1], &q[j]);
             let (ex, ey) = (d.x - c.x, d.y - c.y);
             let den = dx * ey - dy * ex;
-            if den.abs() < 1e-14 * max(1.0, dx.hypot(dy) * ex.hypot(ey)) {
+            if den.abs() < 1e-14 * max(1.0, dx.hypot2(dy) * ex.hypot2(ey)) {
                 continue;
             }
             let u = ((c.x - pa.x) * ey - (c.y - pa.y) * ex) / den;
@@ -326,7 +327,7 @@ pub fn crossings(a: &Leg, b: &Leg, ext: f64) -> Vec<Meet> {
                 continue;
             }
             if let Some(r) = parallel_meet(a, 0.0, b, 0.0, pa.s + (pb.s - pa.s) * u, c.s + (d.s - c.s) * v) {
-                if !out.iter().any(|q| (q.x - r.x).hypot(q.y - r.y) < 1e-4) {
+                if !out.iter().any(|q| (q.x - r.x).hypot2(q.y - r.y) < 1e-4) {
                     out.push(r);
                 }
             }
@@ -541,9 +542,11 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
     let at = |v: &Vec<f64>, i: usize| v.get(i).copied().unwrap_or(f64::NAN);
     let near = fin(rec.get("near").and_then(|n| n.get("x"))).zip(fin(rec.get("near").and_then(|n| n.get("y"))));
     let x = match near {
-        Some((nx, ny)) => {
-            all.iter().copied().reduce(|m, q| if (q.x - nx).hypot(q.y - ny) < (m.x - nx).hypot(m.y - ny) { q } else { m }).unwrap_or(all[0])
-        }
+        Some((nx, ny)) => all
+            .iter()
+            .copied()
+            .reduce(|m, q| if (q.x - nx).hypot2(q.y - ny) < (m.x - nx).hypot2(m.y - ny) { q } else { m })
+            .unwrap_or(all[0]),
         None => all[0],
     };
     let ga = if rec["sa"] == json!("L") { -1.0 } else { 1.0 };
@@ -572,7 +575,7 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
         };
         let fx = |s: f64| {
             let q = par(l, s, g * f);
-            (q.0 - c.x).hypot(q.1 - c.y) - d
+            (q.0 - c.x).hypot2(q.1 - c.y) - d
         };
         let lo0 = s0;
         let mut hi = s0 + away * max(0.0, 2.0 * o * d - o * o).sqrt() * 1.05 + away * 1e-6;
@@ -597,7 +600,7 @@ pub fn build_curve_return(rec: &Value, a: Option<&Leg>, b: Option<&Leg>) -> Curv
         }
         let s = (lo + hi) / 2.0;
         let q = par(l, s, g * f);
-        let w = (c.x - q.0).hypot(c.y - q.1);
+        let w = (c.x - q.0).hypot2(c.y - q.1);
         Some(Flat { s, c: P2 { x: q.0, y: q.1 }, r: f, pcc: P2 { x: c.x + ((c.x - q.0) / w) * rad, y: c.y + ((c.y - q.1) / w) * rad } })
     };
     let fa = if kind > 1 { flat(la, ga, at(&rr, 0), oa, m.s, x.s) } else { None };
