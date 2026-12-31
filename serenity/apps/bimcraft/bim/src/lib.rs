@@ -190,6 +190,7 @@ pub mod pv_yield;
 pub mod qto;
 pub mod qty_methods;
 pub mod quantity_method;
+pub mod register;
 pub mod res_elec;
 pub mod snap_core;
 pub mod snap_feats;

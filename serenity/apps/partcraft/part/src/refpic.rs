@@ -1,6 +1,6 @@
 //! refpic.js (lib/refpic) — reference pictures placed on the part's faces (0.14 MW.206). Ported so far: `MAX_PICS`,
-//! `MAX_PIC_BYTES`, `MAX_TOTAL_BYTES`, `MAX_SIDE`, `planeFrame` and `cleanPics`. The rest (picToWorld, worldToPic,
-//! corners, moveBy, the edit helpers) is still open.
+//! `MAX_PIC_BYTES`, `MAX_TOTAL_BYTES`, `MAX_SIDE`, `planeFrame` and `cleanPics` (0.17: with the brightness and contrast of a
+//! picture). The rest (picToWorld, worldToPic, corners, moveBy, the edit helpers, rectify) is in `refpic_ops.rs`.
 
 use crate::js;
 use crate::jv;
@@ -159,7 +159,7 @@ pub fn clean_pics(raw: Option<&Value>) -> Value {
             Some(s) => js::slice16(s, 80),
             None => String::new(),
         };
-        pics.push(jv::obj(vec![
+        let mut fields = vec![
             ("id", id.unwrap_or_default().into()),
             ("name", name.into()),
             ("data", data.into()),
@@ -175,7 +175,15 @@ pub fn clean_pics(raw: Option<&Value>) -> Value {
             ("opacity", jv::num(opacity)),
             ("locked", (r.get("locked") == Some(&Value::Bool(true))).into()),
             ("hidden", (r.get("hidden") == Some(&Value::Bool(true))).into()),
-        ]));
+        ];
+        // 0.17 (refpic tone): brightness and contrast, whole numbers -100 to 100, kept only when not 0
+        for k in ["brightness", "contrast"] {
+            let t = r.get(k).and_then(Value::as_f64).map_or(0.0, crate::refpic_ops::tone);
+            if t != 0.0 {
+                fields.push((k, jv::num(t)));
+            }
+        }
+        pics.push(jv::obj(fields));
     }
     jv::obj(vec![("pics", Value::Array(pics)), ("dropped", Value::Array(dropped))])
 }

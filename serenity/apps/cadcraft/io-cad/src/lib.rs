@@ -38,6 +38,7 @@ mod cc_chunks;
 pub mod cvt_cdr;
 pub mod cvt_eps;
 pub mod cvt_gerber;
+pub mod cvt_hpgl;
 pub mod cvt_svg;
 pub mod docx_place;
 pub mod docx_read;

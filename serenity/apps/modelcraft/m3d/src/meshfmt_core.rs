@@ -230,7 +230,7 @@ const DBASE: [u16; 30] = [
 const DEXT: [u8; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 
 /// Raw deflate → (bytes, input bytes used). Err = damaged or cut short.
-fn inflate_raw(d: &[u8], cap: usize) -> Result<(Vec<u8>, usize), ()> {
+pub(crate) fn inflate_raw(d: &[u8], cap: usize) -> Result<(Vec<u8>, usize), ()> {
     let mut b = Bits { d, pos: 0, bit: 0, nbits: 0 };
     let mut out: Vec<u8> = Vec::new();
     loop {

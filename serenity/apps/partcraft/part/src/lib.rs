@@ -305,6 +305,7 @@ pub mod refgeom;
 pub mod refimport;
 pub mod refpic;
 pub mod refpic_file;
+pub mod refpic_ops;
 pub mod rim_corners_words;
 pub mod rim_round;
 pub mod scaleface;
