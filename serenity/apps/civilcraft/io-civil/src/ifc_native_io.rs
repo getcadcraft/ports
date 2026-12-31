@@ -517,3 +517,36 @@ pub fn collapse(s: &str) -> String {
 pub fn pretty_json(obj: &Value) -> String {
     collapse(&stringify_indent1(obj))
 }
+
+/// `prettyJsonParts(project, obj)` (ifc-native.js, for a project of millions of points): `prettyJson` of `obj` with `points` written row by row —
+/// each row as `JSON.stringify(row, null, 1)` puts it at that depth, lists of plain numbers collapsed — in place of the points. The JS keeps the
+/// result as a list of parts (`TextChunks`, one string cannot hold it); here it is the one text those parts make. `Err` when `obj` already holds
+/// the marker text (cannot happen: it is random in the JS).
+pub fn pretty_json_parts(table: &cc_civil::point_table::PointTable, obj: &Value) -> R<String> {
+    let token = "ccpts:fixed-marker-of-the-parts-writer";
+    let mut o = obj.clone();
+    if let Some(m) = o.as_object_mut() {
+        m.insert("points".into(), json!(token));
+    }
+    let text = pretty_json(&o);
+    let mark = serde_json::to_string(token).map_err(|e| e.to_string())?;
+    let at = text.find(&mark).filter(|a| text.rfind(&mark) == Some(*a)).ok_or_else(|| "the project file could not be written in parts".to_string())?;
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..at]);
+    if table.count() == 0 {
+        out.push_str("[]");
+    } else {
+        out.push('[');
+        let mut first = true;
+        for b in 0..table.block_count() {
+            for row in table.block_rows_pretty(b, Some(&|s: String| collapse(&s))) {
+                out.push_str(if first { "\n  " } else { ",\n  " });
+                out.push_str(&row);
+                first = false;
+            }
+        }
+        out.push_str("\n ]");
+    }
+    out.push_str(&text[at + mark.len()..]);
+    Ok(out)
+}
