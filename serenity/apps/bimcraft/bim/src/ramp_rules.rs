@@ -29,8 +29,17 @@ pub struct RuleSet {
     pub source_key: &'static str,
 }
 
-const US: RuleValues = RuleValues { slope: 12.0, flight_rise: 30.0 * IN, landing: 60.0 * IN, width: 36.0 * IN, handrail_rise: 6.0 * IN, handrail_length: 0.0, edge: 2.0 * IN };
-const INTL: RuleValues = RuleValues { slope: 12.0, flight_rise: 500.0, landing: 1200.0, width: 1000.0, handrail_rise: 150.0, handrail_length: 0.0, edge: 100.0 };
+const US: RuleValues = RuleValues {
+    slope: 12.0,
+    flight_rise: 30.0 * IN,
+    landing: 60.0 * IN,
+    width: 36.0 * IN,
+    handrail_rise: 6.0 * IN,
+    handrail_length: 0.0,
+    edge: 2.0 * IN,
+};
+const INTL: RuleValues =
+    RuleValues { slope: 12.0, flight_rise: 500.0, landing: 1200.0, width: 1000.0, handrail_rise: 150.0, handrail_length: 0.0, edge: 100.0 };
 
 pub const RULE_SETS: [RuleSet; 3] = [
     RuleSet { id: "us", name_key: "model.ramp.rules.us", own: false, values: US, source_key: "model.ramp.rules.source.us" },

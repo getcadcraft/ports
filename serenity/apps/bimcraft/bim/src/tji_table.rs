@@ -252,7 +252,12 @@ impl Table {
                 let spans: Vec<J> = r
                     .spans
                     .iter()
-                    .map(|(k, l)| J::Array(vec![jstr(k), J::Array(l.iter().map(|s| jobj(vec![("spacing", jn(s.spacing)), ("max", jn(s.max))])).collect())]))
+                    .map(|(k, l)| {
+                        J::Array(vec![
+                            jstr(k),
+                            J::Array(l.iter().map(|s| jobj(vec![("spacing", jn(s.spacing)), ("max", jn(s.max))])).collect()),
+                        ])
+                    })
                     .collect();
                 jobj(vec![("series", jstr(&r.series)), ("depth", jn(r.depth)), ("label", jstr(&r.label)), ("spans", J::Array(spans))])
             })
@@ -479,7 +484,14 @@ pub fn pick_tji(table: Option<&Table>, span: f64, spacing: f64, case_id: &str) -
             ],
         ));
     };
-    Ok(Pick { series: pick.0.series.clone(), depth: pick.0.depth, size: row_size(pick.0, t.metric), max: pick.1, spacing, case_id: cs.id.clone() })
+    Ok(Pick {
+        series: pick.0.series.clone(),
+        depth: pick.0.depth,
+        size: row_size(pick.0, t.metric),
+        max: pick.1,
+        spacing,
+        case_id: cs.id.clone(),
+    })
 }
 
 /// `tjiMaxSpan(table, size, spacing, caseId)`: the listed maximum clear span (mm) of the row a framing named by its size label, at this
@@ -567,7 +579,12 @@ pub fn tji_statement(table: &Table, case_id: &str, t: &dyn Fn(&str, Option<&J>) 
         out.push(t("tji.example", None));
     }
     let defl = if a.deflection.is_empty() { t("tji.unstated", None) } else { a.deflection.clone() };
-    let fill = jobj(vec![("live", jstr(&val(a.live, unit))), ("dead", jstr(&val(a.dead, unit))), ("defl", jstr(&defl)), ("bearing", jstr(&bearing))]);
+    let fill = jobj(vec![
+        ("live", jstr(&val(a.live, unit))),
+        ("dead", jstr(&val(a.dead, unit))),
+        ("defl", jstr(&defl)),
+        ("bearing", jstr(&bearing)),
+    ]);
     out.push(t("tji.line.loads", Some(&fill)));
     out.push(t("tji.line.source", Some(&jobj(vec![("table", jstr(&a.table)), ("source", jstr(&a.source))]))));
     out.push(t("tji.statement", None));

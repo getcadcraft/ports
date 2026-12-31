@@ -30,7 +30,11 @@ pub fn same(a: &J, b: &J, path: &str) -> Result<(), String> {
             Ok(())
         }
         _ => {
-            if a == b { Ok(()) } else { Err(format!("{path}: {a} vs {b}")) }
+            if a == b {
+                Ok(())
+            } else {
+                Err(format!("{path}: {a} vs {b}"))
+            }
         }
     }
 }
@@ -62,7 +66,9 @@ pub fn check_doc(oracle: &str, min: usize, run: &dyn Fn(&str, &[J], &J) -> Optio
                     }
                     (Err(_), None, Some(_)) => {}
                     (Err(e), Some(_), _) => bad.push(format!("{f}#{i}: Rust fails ({e}), the JavaScript returns (args {})", c["args"])),
-                    (Ok(g), None, Some(t)) => bad.push(format!("{f}#{i}: the JavaScript throws ({t}), Rust returns {g} (args {})", c["args"])),
+                    (Ok(g), None, Some(t)) => {
+                        bad.push(format!("{f}#{i}: the JavaScript throws ({t}), Rust returns {g} (args {})", c["args"]))
+                    }
                     _ => bad.push(format!("{f}#{i}: odd oracle row")),
                 }
             }

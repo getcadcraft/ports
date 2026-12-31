@@ -176,7 +176,16 @@ pub fn clean_arc(x: &J, seen: &mut HashSet<String>, next_id: &mut dyn FnMut() ->
     let c = pt_of(a.get("c"))?;
     let (r, s0, s1) = (num(a.get("r")), num(a.get("a0")), num(a.get("a1")));
     let sweep = s1 - s0;
-    if !(r > 0.0) || r > 1e9 || c[0].abs() > 1e9 || c[1].abs() > 1e9 || !fin(s0) || !fin(s1) || !(sweep > 1e-9) || sweep > TAU + 1e-9 || s0.abs() > 1e6 {
+    if !(r > 0.0)
+        || r > 1e9
+        || c[0].abs() > 1e9
+        || c[1].abs() > 1e9
+        || !fin(s0)
+        || !fin(s1)
+        || !(sweep > 1e-9)
+        || sweep > TAU + 1e-9
+        || s0.abs() > 1e6
+    {
         return None;
     }
     let k = a0of(s0);
@@ -242,7 +251,10 @@ pub fn arc_through(a: &J, m: &J, b: &J) -> Option<Arc> {
     let a2 = ax[0] * ax[0] + ax[1] * ax[1];
     let m2 = mx[0] * mx[0] + mx[1] * mx[1];
     let b2 = bx[0] * bx[0] + bx[1] * bx[1];
-    let c = [(a2 * (mx[1] - bx[1]) + m2 * (bx[1] - ax[1]) + b2 * (ax[1] - mx[1])) / d, (a2 * (bx[0] - mx[0]) + m2 * (ax[0] - bx[0]) + b2 * (mx[0] - ax[0])) / d];
+    let c = [
+        (a2 * (mx[1] - bx[1]) + m2 * (bx[1] - ax[1]) + b2 * (ax[1] - mx[1])) / d,
+        (a2 * (bx[0] - mx[0]) + m2 * (ax[0] - bx[0]) + b2 * (mx[0] - ax[0])) / d,
+    ];
     let r = (ax[0] - c[0]).hypot(ax[1] - c[1]);
     if !(r > 0.0) || !fin(r) || !fin(c[0]) || !fin(c[1]) {
         return None;
@@ -327,7 +339,10 @@ pub fn cross_arc(a: &Arc, o: &Other) -> Vec<[f64; 2]> {
         Other::Arc(x) => (Other::Circle(Circle { c: x.c, r: x.r }), Some(*x)),
         o => (o.clone(), None),
     };
-    cross_circle(&Circle { c: a.c, r: a.r }, &other).into_iter().filter(|q| in_arc(a, *q) && oa.as_ref().is_none_or(|b| in_arc(b, *q))).collect()
+    cross_circle(&Circle { c: a.c, r: a.r }, &other)
+        .into_iter()
+        .filter(|q| in_arc(a, *q) && oa.as_ref().is_none_or(|b| in_arc(b, *q)))
+        .collect()
 }
 
 /// `onCircle(ci, p)`: the rim point nearest p.

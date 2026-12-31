@@ -33,7 +33,15 @@ fn line(v: &J) -> PD {
     PD { p: pt(&v["p"]).unwrap_or([f64::NAN; 2]), d: pt(&v["d"]).unwrap_or([f64::NAN; 2]) }
 }
 fn guide(v: &J) -> Guide {
-    Guide { id: v["id"].as_str().unwrap_or("").into(), scope: "model".into(), level: String::new(), p: pt(&v["p"]).unwrap_or([0.0; 2]), d: pt(&v["d"]).unwrap_or([0.0; 2]), view: None, plane: None }
+    Guide {
+        id: v["id"].as_str().unwrap_or("").into(),
+        scope: "model".into(),
+        level: String::new(),
+        p: pt(&v["p"]).unwrap_or([0.0; 2]),
+        d: pt(&v["d"]).unwrap_or([0.0; 2]),
+        view: None,
+        plane: None,
+    }
 }
 /// What `crossArc` / `crossCircle` take as the other: an arc form, a circle or a line.
 fn other(v: &J) -> Option<ga::Other> {
@@ -106,7 +114,9 @@ fn run(f: &str, a: &[J]) -> Option<Result<J, String>> {
             poly_j(&ga::arc_of(&a0).map(|x| ga::arc_polyline(&x, per)).unwrap_or_default())
         }
         "arcThrough" => ga::arc_through(&a0, &a1, a.get(2).unwrap_or(&J::Null)).map_or(J::Null, |x| arc_j(&x)),
-        "arcBy" => ga::arc_of(&a0).and_then(|x| ga::arc_by(&x, a1.as_str().unwrap_or(""), a.get(2).unwrap_or(&J::Null))).map_or(J::Null, |x| arc_j(&x)),
+        "arcBy" => ga::arc_of(&a0)
+            .and_then(|x| ga::arc_by(&x, a1.as_str().unwrap_or(""), a.get(2).unwrap_or(&J::Null)))
+            .map_or(J::Null, |x| arc_j(&x)),
         "circleOf" => ga::circle_of(&a0, &a1).map_or(J::Null, |c| json!({ "c": c.c, "r": c.r })),
         "crossCircle" => pts_j(&ga::cross_circle(&circle(&a0), &other(&a1)?)),
         "crossArc" => match ga::arc_of(&a0) {

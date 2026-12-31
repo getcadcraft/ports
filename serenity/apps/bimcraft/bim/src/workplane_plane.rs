@@ -23,10 +23,24 @@ fn unit(a: V3) -> Option<V3> {
 }
 /// `Math.sign` (NaN stays NaN, 0 stays 0).
 fn sign(c: f64) -> f64 {
-    if c.is_nan() || c == 0.0 { c } else if c > 0.0 { 1.0 } else { -1.0 }
+    if c.is_nan() || c == 0.0 {
+        c
+    } else if c > 0.0 {
+        1.0
+    } else {
+        -1.0
+    }
 }
 fn snap0(v: V3) -> V3 {
-    let f = |c: f64| if c.abs() < 1e-12 { 0.0 } else if (c.abs() - 1.0).abs() < 1e-12 { sign(c) } else { c };
+    let f = |c: f64| {
+        if c.abs() < 1e-12 {
+            0.0
+        } else if (c.abs() - 1.0).abs() < 1e-12 {
+            sign(c)
+        } else {
+            c
+        }
+    };
     [f(v[0]), f(v[1]), f(v[2])]
 }
 
@@ -184,7 +198,11 @@ fn simplify(lp: &[V2], tol: f64) -> Vec<V2> {
             let b = p[i];
             let c = p[(i + 1) % p.len()];
             let l = (c[0] - a[0]).hypot(c[1] - a[1]);
-            let d = if l < 1e-9 { (b[0] - a[0]).hypot(b[1] - a[1]) } else { ((c[0] - a[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (c[1] - a[1])).abs() / l };
+            let d = if l < 1e-9 {
+                (b[0] - a[0]).hypot(b[1] - a[1])
+            } else {
+                ((c[0] - a[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (c[1] - a[1])).abs() / l
+            };
             if d <= tol * 0.5 {
                 p.remove(i);
                 changed = true;
@@ -284,10 +302,14 @@ pub fn face_outline(f: &Frame, tris: &[f64], tol: f64) -> Option<FaceOutline> {
             loops.push(simplify(&lp, tol));
         }
     }
-    let mut good: Vec<(Vec<V2>, f64)> = loops.into_iter().filter(|l| l.len() >= 3).map(|l| {
-        let a = poly_area(&l);
-        (l, a)
-    }).collect();
+    let mut good: Vec<(Vec<V2>, f64)> = loops
+        .into_iter()
+        .filter(|l| l.len() >= 3)
+        .map(|l| {
+            let a = poly_area(&l);
+            (l, a)
+        })
+        .collect();
     good.sort_by(|p, q| js::num_cmp(q.1.abs(), p.1.abs()));
     let first = good.first()?;
     let outline = if first.1 < 0.0 { first.0.iter().rev().copied().collect() } else { first.0.clone() };

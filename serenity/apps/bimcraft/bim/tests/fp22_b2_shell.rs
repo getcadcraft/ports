@@ -24,11 +24,28 @@ fn frame(v: &J) -> Frame {
 }
 fn storeys(v: &J) -> Vec<os::Storey> {
     v.as_array()
-        .map(|a| a.iter().map(|s| os::Storey { loops: s["loops"].as_array().map(|l| l.iter().map(pts).collect()).unwrap_or_default(), holes: s["holes"].as_array().map(|l| l.iter().map(pts).collect()).unwrap_or_default(), ..Default::default() }).collect())
+        .map(|a| {
+            a.iter()
+                .map(|s| os::Storey {
+                    loops: s["loops"].as_array().map(|l| l.iter().map(pts).collect()).unwrap_or_default(),
+                    holes: s["holes"].as_array().map(|l| l.iter().map(pts).collect()).unwrap_or_default(),
+                    ..Default::default()
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 fn polys(v: &J) -> Vec<os::Poly> {
-    v.as_array().map(|a| a.iter().map(|p| os::Poly { outer: pts(&p["outer"]), holes: p["holes"].as_array().map(|l| l.iter().map(pts).collect()).unwrap_or_default() }).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|p| os::Poly {
+                    outer: pts(&p["outer"]),
+                    holes: p["holes"].as_array().map(|l| l.iter().map(pts).collect()).unwrap_or_default(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 fn frame_j(f: &Frame) -> J {
     f.to_json()
@@ -51,7 +68,8 @@ fn run(f: &str, a: &[J], _doc: &J) -> Option<Result<J, String>> {
         "faceOutline" => {
             let tris: Vec<f64> = a1.as_array().map(|t| t.iter().map(|x| num(Some(x))).collect()).unwrap_or_default();
             let tol = if a2.is_null() { 0.5 } else { num(Some(&a2)) };
-            wp::face_outline(&frame(&a0), &tris, tol).map_or(J::Null, |o| json!({ "outline": poly_j(&o.outline), "area": jnum(o.area), "holes": o.holes }))
+            wp::face_outline(&frame(&a0), &tris, tol)
+                .map_or(J::Null, |o| json!({ "outline": poly_j(&o.outline), "area": jnum(o.area), "holes": o.holes }))
         }
         "meantByName" => {
             let t: Vec<String> = a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect();
@@ -69,7 +87,20 @@ fn run(f: &str, a: &[J], _doc: &J) -> Option<Result<J, String>> {
             jnum(os::outside_length(&pts(&a0), &os::Region::new(st.iter().collect())))
         }
         "roofZ" => {
-            let tris: Vec<[f64; 9]> = a0.as_array().map(|t| t.iter().map(|x| { let mut o = [0.0; 9]; for (i, s) in o.iter_mut().enumerate() { *s = num(x.get(i)); } o }).collect()).unwrap_or_default();
+            let tris: Vec<[f64; 9]> = a0
+                .as_array()
+                .map(|t| {
+                    t.iter()
+                        .map(|x| {
+                            let mut o = [0.0; 9];
+                            for (i, s) in o.iter_mut().enumerate() {
+                                *s = num(x.get(i));
+                            }
+                            o
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             os::roof_z(&tris, v2(&a1)).map_or(J::Null, jnum)
         }
         "outsideShell" => os::outside_shell(&a0, if a1.is_null() { 20.0 } else { num(Some(&a1)) }, None),

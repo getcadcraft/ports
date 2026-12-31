@@ -36,15 +36,24 @@ fn run(f: &str, a: &[J], doc: &J) -> Option<Result<J, String>> {
             let t = table_of(doc, &a0);
             let g = |k: &str| a1.get(k).and_then(J::as_f64).unwrap_or(f64::NAN);
             match tj::pick_tji(t.as_ref(), g("span"), g("spacing"), a1.get("caseId").and_then(J::as_str).unwrap_or("\u{0}none")) {
-                Ok(p) => json!({ "ok": true, "series": p.series, "depth": p.depth, "size": p.size, "max": p.max, "spacing": p.spacing, "caseId": p.case_id }),
+                Ok(p) => {
+                    json!({ "ok": true, "series": p.series, "depth": p.depth, "size": p.size, "max": p.max, "spacing": p.spacing, "caseId": p.case_id })
+                }
                 Err(e) => e.to_json(),
             }
         }
         "tjiMaxSpan" => {
             let t = table_of(doc, &a0);
-            let r = tj::tji_max_span(t.as_ref(), a1.as_str().unwrap_or(""), a.get(2)?.as_f64()?, a.get(3).and_then(J::as_str).unwrap_or("\u{0}none"));
+            let r = tj::tji_max_span(
+                t.as_ref(),
+                a1.as_str().unwrap_or(""),
+                a.get(2)?.as_f64()?,
+                a.get(3).and_then(J::as_str).unwrap_or("\u{0}none"),
+            );
             match r {
-                Some((span, c)) => json!({ "span": span, "case": { "id": c.id, "live": c.live, "dead": c.dead, "deflection": c.deflection, "bearing": c.bearing, "note": c.note } }),
+                Some((span, c)) => {
+                    json!({ "span": span, "case": { "id": c.id, "live": c.live, "dead": c.dead, "deflection": c.deflection, "bearing": c.bearing, "note": c.note } })
+                }
                 None => J::Null,
             }
         }

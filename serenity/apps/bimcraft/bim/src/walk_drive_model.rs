@@ -114,9 +114,27 @@ impl State {
 }
 
 /// `createState({ x, z, y, yf = y, h, v, steer, turn })`: every field 0 unless given; `yf` follows `y`.
-pub fn create_state(x: Option<f64>, z: Option<f64>, y: Option<f64>, yf: Option<f64>, h: Option<f64>, v: Option<f64>, steer: Option<f64>, turn: Option<f64>) -> State {
+pub fn create_state(
+    x: Option<f64>,
+    z: Option<f64>,
+    y: Option<f64>,
+    yf: Option<f64>,
+    h: Option<f64>,
+    v: Option<f64>,
+    steer: Option<f64>,
+    turn: Option<f64>,
+) -> State {
     let y = y.unwrap_or(0.0);
-    State { x: x.unwrap_or(0.0), z: z.unwrap_or(0.0), y, yf: yf.unwrap_or(y), h: h.unwrap_or(0.0), v: v.unwrap_or(0.0), steer: steer.unwrap_or(0.0), turn: turn.unwrap_or(0.0) }
+    State {
+        x: x.unwrap_or(0.0),
+        z: z.unwrap_or(0.0),
+        y,
+        yf: yf.unwrap_or(y),
+        h: h.unwrap_or(0.0),
+        v: v.unwrap_or(0.0),
+        steer: steer.unwrap_or(0.0),
+        turn: turn.unwrap_or(0.0),
+    }
 }
 
 /// What the vehicle drives through: a ray (the distance to the first solid within `far`), the floor under a plan point, the people about.
@@ -301,7 +319,13 @@ impl Why {
 }
 
 fn sign(x: f64) -> f64 {
-    if x.is_nan() || x == 0.0 { x } else if x > 0.0 { 1.0 } else { -1.0 }
+    if x.is_nan() || x == 0.0 {
+        x
+    } else if x > 0.0 {
+        1.0
+    } else {
+        -1.0
+    }
 }
 
 /// `step(s, input, dt, world, d)`: one frame; changes `s` in place → None, or why it could not go on.
@@ -435,7 +459,10 @@ impl Keep {
     }
     /// `pt([x, y])`: the whole of the move for one plan point.
     pub fn pt(&self, p: [f64; 2]) -> [f64; 2] {
-        let q = self.turn(self.o[0] + self.a[0] * p[0] + self.b[0] * p[1] - self.home.x, self.o[2] + self.a[1] * p[0] + self.b[1] * p[1] - self.home.z);
+        let q = self.turn(
+            self.o[0] + self.a[0] * p[0] + self.b[0] * p[1] - self.home.x,
+            self.o[2] + self.a[1] * p[0] + self.b[1] * p[1] - self.home.z,
+        );
         self.to_plan(q[0] + self.to.x - self.o[0], q[1] + self.to.z - self.o[2])
     }
 }
@@ -449,7 +476,8 @@ pub fn keep_transform(home: &State, to: &State, place: &dyn Fn([f64; 3]) -> [f64
     let b = [(ey[0] - o[0]) / 1000.0, (ey[2] - o[2]) / 1000.0];
     let det = a[0] * b[1] - a[1] * b[0];
     let dh = to.h - home.h;
-    let mut k = Keep { o, a, b, det, home: *home, to: *to, c: dh.cos(), sn: dh.sin(), deg: 0.0, centre: [0.0; 2], dx: 0.0, dy: 0.0, dz: 0.0 };
+    let mut k =
+        Keep { o, a, b, det, home: *home, to: *to, c: dh.cos(), sn: dh.sin(), deg: 0.0, centre: [0.0; 2], dx: 0.0, dy: 0.0, dz: 0.0 };
     let t = k.turn(a[0], a[1]);
     let dir = k.to_plan(t[0], t[1]);
     let mut deg = dir[1].atan2(dir[0]) * 180.0 / PI;

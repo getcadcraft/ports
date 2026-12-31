@@ -21,7 +21,9 @@ fn run(f: &str, a: &[J]) -> Option<Result<J, String>> {
     let map = |m: Option<Map<String, J>>| m.map_or(J::Null, J::Object);
     Some(Ok(match f {
         "parsePrice" => opt(a0.as_str().and_then(p::parse_price).or_else(|| n(&a0).and_then(|x| p::parse_price(&cc_bim::js::num_str(x))))),
-        "parseLeadDays" => opt(a0.as_str().and_then(p::parse_lead_days).or_else(|| n(&a0).and_then(|x| p::parse_lead_days(&cc_bim::js::num_str(x))))),
+        "parseLeadDays" => {
+            opt(a0.as_str().and_then(p::parse_lead_days).or_else(|| n(&a0).and_then(|x| p::parse_lead_days(&cc_bim::js::num_str(x)))))
+        }
         "addDays" => {
             let days = n(&a1).or_else(|| a1.as_str().map(cc_bim::js::str_num)).unwrap_or(f64::NAN);
             match p::add_days(a0.as_str().unwrap_or(""), days) {
@@ -58,7 +60,9 @@ fn run(f: &str, a: &[J]) -> Option<Result<J, String>> {
             J::Bool(p::line_matches(&l, a1.as_str().unwrap_or("")))
         }
         "purchaseList" => {
-            let t = |k: &str, params: Option<&J>| format!("{k}{}", params.map_or(String::new(), |q| serde_json::to_string(q).unwrap_or_default()));
+            let t = |k: &str, params: Option<&J>| {
+                format!("{k}{}", params.map_or(String::new(), |q| serde_json::to_string(q).unwrap_or_default()))
+            };
             let money = |x: f64, c: &str| format!("[{c} {}]", cc_bim::js::num_str(x));
             let custom = a1.get("money").and_then(J::as_str) == Some("custom");
             let o = p::ListOpts {

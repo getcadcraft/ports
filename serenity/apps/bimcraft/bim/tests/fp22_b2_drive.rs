@@ -40,8 +40,20 @@ struct Scene {
 fn scene(w: &J) -> Scene {
     let arr = |k: &str| w.get(k).and_then(J::as_array).cloned().unwrap_or_default();
     Scene {
-        boxes: arr("boxes").iter().map(|b| { let mut o = [0.0; 6]; for (i, s) in o.iter_mut().enumerate() { *s = num(b.get(i)); } o }).collect(),
-        floors: arr("floors").iter().map(|f| (num(f.get("x0")), num(f.get("z0")), num(f.get("x1")), num(f.get("z1")), num(f.get("y")))).collect(),
+        boxes: arr("boxes")
+            .iter()
+            .map(|b| {
+                let mut o = [0.0; 6];
+                for (i, s) in o.iter_mut().enumerate() {
+                    *s = num(b.get(i));
+                }
+                o
+            })
+            .collect(),
+        floors: arr("floors")
+            .iter()
+            .map(|f| (num(f.get("x0")), num(f.get("z0")), num(f.get("x1")), num(f.get("z1")), num(f.get("y"))))
+            .collect(),
         people: arr("people").iter().map(|p| [num(p.get(0)), num(p.get(1)), num(p.get(2))]).collect(),
     }
 }
@@ -99,7 +111,9 @@ fn run(f: &str, a: &[J], doc: &J) -> Option<Result<J, String>> {
         "createState" => state(&a0).to_json(),
         "forward" => v2(wd::forward(num(Some(&a0)))),
         "right" => v2(wd::right(num(Some(&a0)))),
-        "pointOf" => v3(wd::point_of(&state(&a0), &dims_in(&a1), num(Some(&a2)), num(a.get(3)), if g(4).is_null() { 0.0 } else { num(a.get(4)) })),
+        "pointOf" => {
+            v3(wd::point_of(&state(&a0), &dims_in(&a1), num(Some(&a2)), num(a.get(3)), if g(4).is_null() { 0.0 } else { num(a.get(4)) }))
+        }
         "vehicleGap" => jnum(wd::vehicle_gap(&state(&a0), &dims_in(&a1), num(Some(&a2)), num(a.get(3)))),
         "advance" => wd::advance(&state(&a0), &dims_in(&a1), num(Some(&a2))).to_json(),
         "driverSeat" => v3(wd::driver_seat(&state(&a0), &dims_in(&a1))),

@@ -404,7 +404,15 @@ fn storey_of(s: &J) -> Storey {
             .get("walls")
             .and_then(J::as_array)
             .map(|a| {
-                a.iter().map(|w| Wall { guid: sval(w.get("guid")), name: sval(w.get("name")), a: pt_of(w.get("a")), b: pt_of(w.get("b")), t: num(w.get("t")) }).collect()
+                a.iter()
+                    .map(|w| Wall {
+                        guid: sval(w.get("guid")),
+                        name: sval(w.get("name")),
+                        a: pt_of(w.get("a")),
+                        b: pt_of(w.get("b")),
+                        t: num(w.get("t")),
+                    })
+                    .collect()
             })
             .unwrap_or_default(),
         has_walls: truthy(s.get("hasWalls")),
@@ -421,7 +429,8 @@ pub struct Words<'a> {
 pub fn outside_shell(shell: &J, tol: f64, words: Option<&Words<'_>>) -> J {
     let wall_word = |w: &Wall| words.map_or_else(|| w.name.clone(), |x| (x.wall)(w));
     let at_word = |n: &str| words.map_or_else(|| format!(", at {n}"), |x| (x.at_wall)(n));
-    let storey_list: Vec<Storey> = shell.get("storeys").and_then(J::as_array).map(|a| a.iter().map(storey_of).collect()).unwrap_or_default();
+    let storey_list: Vec<Storey> =
+        shell.get("storeys").and_then(J::as_array).map(|a| a.iter().map(storey_of).collect()).unwrap_or_default();
     // `new Map(storeys.map((s) => [s.id, s]))`: a later storey of the same id replaces the earlier and keeps its place
     let mut by_id: Vec<&Storey> = Vec::new();
     for s in &storey_list {

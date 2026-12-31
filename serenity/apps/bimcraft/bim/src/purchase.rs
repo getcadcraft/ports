@@ -337,8 +337,19 @@ fn aliases(k: &str) -> &'static [&'static str] {
     match k {
         "supplier" => &["supplier", "vendor", "distributor", "seller", "manufacturer.supplier", "cobie.supplier"],
         "partNo" => &[
-            "partnumber", "partno", "articlenumber", "articleno", "article", "ordercode", "ordernumber", "catalognumber", "catalog number", "sku",
-            "productcode", "modelreference", "itemnumber.supplier",
+            "partnumber",
+            "partno",
+            "articlenumber",
+            "articleno",
+            "article",
+            "ordercode",
+            "ordernumber",
+            "catalognumber",
+            "catalog number",
+            "sku",
+            "productcode",
+            "modelreference",
+            "itemnumber.supplier",
         ],
         "price" => &["unitprice", "price", "listprice", "cost", "unitcost", "replacementcost"],
         "currency" => &["currency", "pricecurrency"],
@@ -616,7 +627,8 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
         let maker = if jsv::truthy(jsv::get(e, "maker")) { sval(jsv::get(e, "maker")) } else { String::new() };
         let model = if jsv::truthy(jsv::get(e, "model")) { sval(jsv::get(e, "model")) } else { String::new() };
         let part = |k: &str| if jsv::truthy(jsv::get(&p, k)) { pstr(&p, k) } else { String::new() };
-        let key = [name.clone(), maker.clone(), model.clone(), part("partNo"), part("supplier"), part("price"), part("currency")].join("\u{0}");
+        let key =
+            [name.clone(), maker.clone(), model.clone(), part("partNo"), part("supplier"), part("price"), part("currency")].join("\u{0}");
         let idx = match order.iter().position(|k| *k == key) {
             Some(i) => i,
             None => {
@@ -657,7 +669,9 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
     }
     let mut all = lines;
     all.sort_by(|a, b| {
-        locale_cmp_plain(&a.name, &b.name).then_with(|| locale_cmp_plain(&a.maker, &b.maker)).then_with(|| locale_cmp_plain(&a.model, &b.model))
+        locale_cmp_plain(&a.name, &b.name)
+            .then_with(|| locale_cmp_plain(&a.maker, &b.maker))
+            .then_with(|| locale_cmp_plain(&a.model, &b.model))
     });
     for l in &mut all {
         l.ordered_qty = 0.0;
@@ -682,7 +696,11 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
             } else if has("received") {
                 undated = true;
             }
-            if (has("ordered") || has("received")) && !has("received") && has("due") && (l.due.is_empty() || cmp16(&pstr(&p, "due"), &l.due) == Ordering::Less) {
+            if (has("ordered") || has("received"))
+                && !has("received")
+                && has("due")
+                && (l.due.is_empty() || cmp16(&pstr(&p, "due"), &l.due) == Ordering::Less)
+            {
                 l.due = pstr(&p, "due");
             }
             if has("orderNo") {
@@ -709,7 +727,11 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
         } else {
             "onorder".into()
         };
-        l.late = !l.no_order && !o.today.is_empty() && !l.due.is_empty() && cmp16(o.today, &l.due) == Ordering::Greater && l.received_qty < l.qty;
+        l.late = !l.no_order
+            && !o.today.is_empty()
+            && !l.due.is_empty()
+            && cmp16(o.today, &l.due) == Ordering::Greater
+            && l.received_qty < l.qty;
     }
     let list: Vec<Line> = all.into_iter().filter(|l| line_matches(l, o.show)).collect();
     let mut list = list;
@@ -741,7 +763,8 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
     let nof = |n: f64, big: f64| t("purchase.n_of", Some(&jobj(vec![("n", jnum(n)), ("N", jnum(big))])));
     let tk = |k: &str| t(k, None);
     let head: Vec<String> = [
-        "item", "maker", "model", "supplier", "partno", "qty", "price", "total", "lead", "link", "order", "ordered", "due", "received", "status",
+        "item", "maker", "model", "supplier", "partno", "qty", "price", "total", "lead", "link", "order", "ordered", "due", "received",
+        "status",
     ]
     .iter()
     .map(|k| tk(&format!("purchase.col.{k}")))
@@ -762,7 +785,11 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
                 num_str(l.qty),
                 if has("price") { fmt(jsv::num(jsv::get(p, "price")), &cur) } else { String::new() },
                 l.total.map_or(String::new(), |x| fmt(x, &cur)),
-                if has("leadDays") { t("purchase.days", Some(&jobj(vec![("n", jnum(jsv::num(jsv::get(p, "leadDays"))))]))) } else { String::new() },
+                if has("leadDays") {
+                    t("purchase.days", Some(&jobj(vec![("n", jnum(jsv::num(jsv::get(p, "leadDays"))))])))
+                } else {
+                    String::new()
+                },
                 s("link"),
                 l.orders.join(", "),
                 if l.no_order || l.ordered_qty == 0.0 {
@@ -788,7 +815,13 @@ pub fn purchase_list(entries: &J, o: &ListOpts<'_>) -> PurchaseList {
     let missing = list.iter().filter(|l| !jsv::truthy(jsv::get(&l.purchase, "price"))).count();
     let late = list.iter().filter(|l| l.late).count();
     let sum_qty: f64 = list.iter().fold(0.0, |s, l| s + l.qty);
-    let mut total_row = vec![t("purchase.total.lines", Some(&jobj(vec![("n", jnum(list.len() as f64))]))), String::new(), String::new(), String::new(), String::new()];
+    let mut total_row = vec![
+        t("purchase.total.lines", Some(&jobj(vec![("n", jnum(list.len() as f64))]))),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+    ];
     total_row.push(num_str(sum_qty));
     total_row.push(String::new());
     total_row.push(total_text);

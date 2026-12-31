@@ -15,17 +15,36 @@ fn layout(v: &J) -> Option<rr::Layout> {
     }
     let pieces = v.get("pieces").and_then(J::as_array).map(|a| {
         a.iter()
-            .map(|p| rr::Piece { kind: p["kind"].as_str().unwrap_or("").into(), z0: num(p.get("z0")), z1: num(p.get("z1")), s0: num(p.get("s0")), s1: num(p.get("s1")) })
+            .map(|p| rr::Piece {
+                kind: p["kind"].as_str().unwrap_or("").into(),
+                z0: num(p.get("z0")),
+                z1: num(p.get("z1")),
+                s0: num(p.get("s0")),
+                s1: num(p.get("s1")),
+            })
             .collect()
     });
-    Some(rr::Layout { error: truthy(v.get("error")), curve: truthy(v.get("curve")), slope: num(v.get("slope")), pieces: pieces.unwrap_or_default() })
+    Some(rr::Layout {
+        error: truthy(v.get("error")),
+        curve: truthy(v.get("curve")),
+        slope: num(v.get("slope")),
+        pieces: pieces.unwrap_or_default(),
+    })
 }
 fn checks(c: &[rr::Check]) -> J {
     J::Array(c.iter().map(rr::Check::to_json).collect())
 }
 fn values_of(v: &J) -> rr::RuleValues {
     let g = |k: &str| num(v.get(k));
-    rr::RuleValues { slope: g("slope"), flight_rise: g("flightRise"), landing: g("landing"), width: g("width"), handrail_rise: g("handrailRise"), handrail_length: g("handrailLength"), edge: g("edge") }
+    rr::RuleValues {
+        slope: g("slope"),
+        flight_rise: g("flightRise"),
+        landing: g("landing"),
+        width: g("width"),
+        handrail_rise: g("handrailRise"),
+        handrail_length: g("handrailLength"),
+        edge: g("edge"),
+    }
 }
 fn strings(v: &J) -> Vec<String> {
     v.as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default()
