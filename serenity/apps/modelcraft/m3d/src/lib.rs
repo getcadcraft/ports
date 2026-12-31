@@ -265,6 +265,7 @@ pub mod shading_wgsl;
 pub mod shapesextra;
 pub mod shapeshelf;
 pub mod shapesplace;
+pub mod sheet_draw;
 pub mod shelf_brick;
 pub mod shelf_deck;
 pub mod shelf_egg;
