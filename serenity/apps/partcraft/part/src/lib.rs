@@ -54,6 +54,7 @@ pub mod asm_mate;
 pub mod asm_mirror;
 pub mod asm_motion;
 pub mod asm_numbering;
+pub mod asm_order;
 pub mod asm_origin;
 pub mod asm_out;
 pub mod asm_pack;
