@@ -222,6 +222,7 @@ pub mod folder_scan;
 pub mod formula;
 pub mod hand_lines;
 pub mod ifc_4d;
+pub mod ifc_welds;
 pub mod jsv;
 pub mod kind_template_store;
 pub mod looks3d;
