@@ -13,8 +13,14 @@ pub const PATTERNS: [&str; 7] = ["grooves", "knurl", "honeycomb", "bumps", "cell
 /// `PATTERNS` of 0.16.0: the seven above, with `woodgrain` (MW.1158) before `picture`. (`PATTERNS` itself stays the 0.14
 /// list, which an existing test pins.)
 pub const PATTERNS_016: [&str; 8] = ["grooves", "knurl", "honeycomb", "bumps", "cells", "bricks", "woodgrain", "picture"];
+/// `PATTERNS` of 0.17.0: the 0.16 eight with `rooftiles` (MW.1699) and `material` (MW.1787) after `picture`.
+pub const PATTERNS_017: [&str; 10] =
+    ["grooves", "knurl", "honeycomb", "bumps", "cells", "bricks", "woodgrain", "rooftiles", "picture", "material"];
 const R3: f64 = 1.7320508075688772;
 const CELLS: f64 = 8.0;
+// MW.1699 roof tiles: a course is COURSE tile widths long; LAP is the part of it over which the step drops to the next course
+const COURSE: f64 = 1.4;
+const LAP: f64 = 0.04;
 
 /// `PERIOD[pattern]`: the pattern repeats after [pu, pv].
 pub fn period(pattern: &str) -> [f64; 2] {
@@ -23,6 +29,7 @@ pub fn period(pattern: &str) -> [f64; 2] {
         "cells" => [CELLS, CELLS],
         "bricks" => [1.0, 2.0 / 3.0],
         "woodgrain" => [4.0, 1.0],
+        "rooftiles" => [1.0, COURSE],
         _ => [1.0, 1.0],
     }
 }
@@ -203,6 +210,13 @@ fn base_height(pattern: &str, u: f64, v: f64, seed: i32) -> f64 {
             clamp01((f2 - f1) / 0.35)
         }
         "woodgrain" => grain(u, v, seed),
+        "rooftiles" => {
+            // MW.1699: S-shaped tiles 1 wide. Across (u): a wide shallow pan (lowest at 0.32) then a narrower raised roll (crest at 0.82).
+            // Down (v is up, as everywhere): each course is a wedge highest at its lower end, stepping down onto the course below.
+            let c = 0.5 - 0.5 * (core::f64::consts::TAU * (u - 0.32)).jcos();
+            let f = frac(-v / COURSE);
+            0.75 * c * c + 0.25 * if f < 1.0 - LAP { f / (1.0 - LAP) } else { (1.0 - f) / LAP }
+        }
         "bricks" => {
             let k = (v * 3.0).floor();
             let fu = frac(u + fmod(k, 2.0) / 2.0);
@@ -224,7 +238,8 @@ pub fn height(pattern: &str, u: f64, v: f64, sharp: f64, seed: i32, image: Optio
     } else {
         base_height(pattern, u, v, seed)
     };
-    if sharp > 0.0 { clamp01((h - 0.5) / (1.0 - 0.95 * sharp) + 0.5) } else { clamp01(h) }
+    // roof tiles keep their S and their lap whatever the sharpness: clipping it would turn the roll into a flat bar
+    if sharp > 0.0 && pattern != "rooftiles" { clamp01((h - 0.5) / (1.0 - 0.95 * sharp) + 0.5) } else { clamp01(h) }
 }
 
 /// `edgeLengths(mesh)`: the mean and longest edge length.
@@ -252,9 +267,11 @@ pub fn edge_lengths(m: &Mesh) -> (f64, f64) {
 /// `[too coarse above size / a, subdivide to size / b]` for the patterns whose detail is finer than a copy.
 fn fine(pattern: &str) -> [f64; 2] {
     match pattern {
-        "picture" => [32.0, 64.0],
+        "picture" | "material" => [32.0, 64.0],
         "bricks" => [8.0, 12.0],
         "honeycomb" => [4.0, 8.0],
+        "woodgrain" => [10.0, 16.0],
+        "rooftiles" => [8.0, 10.0],
         _ => [2.0, 3.0],
     }
 }
@@ -444,6 +461,81 @@ pub fn relief_part(m: &Mesh, n_: &[f64], h: &[f64], w: Option<&[f64]>, depth: f6
     Mesh::from_lists(&pts, &faces).ok()
 }
 
+/// MW.1699, the lay Down the slope. Every face has its own frame: s runs downhill in the face (straight down with the part along the face's normal taken
+/// out), a = n × s runs level across it, so a length along s is a true length whatever the pitch. v is counted up from the lowest point of the mesh
+/// measured along s (roof tiles: a lap edge sits there, so the lowest course is whole) and u from the middle of the mesh measured along a (roof tiles: the
+/// same cut at both verges). A face level within 5° has no downhill: plan view. A vertex takes the mean over its faces, the ones that look up counting most.
+/// `h` gets the heights; `at(a, c)` turns by the angle.
+pub fn slope_heights(m: &Mesh, b: &Bounds, pattern: &str, size: f64, at: &dyn Fn(f64, f64) -> f64, h: &mut [f64]) {
+    let level = (5.0 * core::f64::consts::PI / 180.0).jcos();
+    let live: Vec<[f64; 3]> = (0..m.nv).filter(|&v| !m.vert_dead(v as i32)).map(|v| m.pos(v as i32)).collect();
+    let extent = |x: f64, y: f64, z: f64| {
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for p in &live {
+            let d = p[0] * x + p[1] * y + p[2] * z;
+            if d < lo {
+                lo = d;
+            }
+            if d > hi {
+                hi = d;
+            }
+        }
+        (lo, hi)
+    };
+    let tiles = pattern == "rooftiles";
+    let mut w = vec![0.0_f64; m.nv];
+    // faces that look the same way (to half a degree) share where their courses start
+    let mut seen: std::collections::HashMap<(i64, i64), (f64, f64)> = std::collections::HashMap::new();
+    for f in 0..m.nf {
+        if m.face_dead(f as i32) {
+            continue;
+        }
+        let n = m.face_normal_raw(f as i32);
+        let len = js::hypot3(n[0], n[1], n[2]);
+        if !(len > 0.0) {
+            continue;
+        }
+        let (nx, ny, nz) = (n[0] / len, n[1] / len, n[2] / len);
+        // the frame of a sloping face: (a, s, eave, mid)
+        let mut frame: Option<([f64; 3], [f64; 3], f64, f64)> = None;
+        if nz.abs() < level {
+            let hh = js::hypot2(nx, ny);
+            let (sx, sy, sz) = ((nz * nx) / hh, (nz * ny) / hh, -hh); // unit: |(0, 0, -1) + nz·n| = h
+            let (ax, ay, az) = (ny * sz - nz * sy, nz * sx - nx * sz, nx * sy - ny * sx);
+            let key = (js::round(ny.jatan2(nx) * 115.0) as i64, js::round(nz.jasin() * 115.0) as i64);
+            let e = *seen.entry(key).or_insert_with(|| {
+                let (lo, hi) = extent(ax, ay, az);
+                let eave = extent(sx, sy, sz).1;
+                let mid = (lo + hi) / 2.0;
+                let odd = ((hi - lo) / size + 1e-6).floor() % 2.0;
+                (eave - if tiles { (1.0 - LAP) * COURSE * size } else { 0.0 }, mid - if tiles { (odd * size) / 2.0 } else { 0.0 })
+            });
+            frame = Some(([ax, ay, az], [sx, sy, sz], e.0, e.1));
+        }
+        let up = js::max(0.0, nz).jpow(8.0) + 1e-9;
+        for c in m.face_corners(f as i32) {
+            let v = m.half_edge_vertex(c);
+            let Ok(vi) = usize::try_from(v) else { continue };
+            let p = m.pos(v);
+            let val = match &frame {
+                Some((a, s, eave, mid)) => {
+                    at(p[0] * a[0] + p[1] * a[1] + p[2] * a[2] - mid, eave - (p[0] * s[0] + p[1] * s[1] + p[2] * s[2]))
+                }
+                None => at(p[0] - b.min[0], p[1] - b.min[1]),
+            };
+            if let (Some(hv), Some(wv)) = (h.get_mut(vi), w.get_mut(vi)) {
+                *hv += up * val;
+                *wv += up;
+            }
+        }
+    }
+    for (hv, wv) in h.iter_mut().zip(&w) {
+        if *wv > 0.0 {
+            *hv /= *wv;
+        }
+    }
+}
+
 /// `relief(mesh, params, image, weights)`: with the 0.16 `weights(mesh)` (0…1 per vertex, multiplied into the depth: a mask,
 /// `mesh_mask`) and the `part` parameter (MW.1158: the pattern as a part of its own; the body's points stay).
 pub fn relief_with(mesh: &Mesh, p: &Value, image: Option<&Picture>, weights: Option<&dyn Fn(&Mesh) -> Vec<f64>>) -> ReliefOut {
@@ -502,6 +594,8 @@ pub fn relief_with(mesh: &Mesh, p: &Value, image: Option<&Picture>, weights: Opt
                 hval[v] /= f64::from(count[v]);
             }
         }
+    } else if lay == "slope" {
+        slope_heights(&m, &b, &pattern, sz, &|a, c| at(a, c, sz, cos, sin), &mut hval);
     } else if lay == "ball" {
         let bp = ball_plan(&m, &b, size);
         out.ball = Some(BallInfo { adjust: bp.adjust, far: bp.far, periods: bp.periods });
