@@ -26,7 +26,7 @@ pub struct XtError {
     /// Its variables (a JSON object).
     pub params: Value,
 }
-fn err(code: &'static str, params: Value) -> XtError {
+fn xt_err(code: &'static str, params: Value) -> XtError {
     XtError { code, params }
 }
 
@@ -267,7 +267,7 @@ struct Cursor<'a> {
 impl Cursor<'_> {
     fn need(&self, n: usize) -> Result<(), XtError> {
         if self.o.checked_add(n).is_none_or(|e| e > self.b.len()) {
-            return Err(err("ccsw.err.xt_short", json!({"at": self.o})));
+            return Err(xt_err("ccsw.err.xt_short", json!({"at": self.o})));
         }
         Ok(())
     }
@@ -300,7 +300,7 @@ impl Cursor<'_> {
             return Ok(None);
         }
         if !x.is_finite() {
-            return Err(err("ccsw.err.xt_number", json!({"at": self.o - 8})));
+            return Err(xt_err("ccsw.err.xt_number", json!({"at": self.o - 8})));
         }
         Ok(Some(x))
     }
@@ -314,12 +314,12 @@ impl Cursor<'_> {
         }
         let i = q * 32767 + r - 1;
         if i < 0 {
-            return Err(err("ccsw.err.xt_pointer", json!({"at": self.o})));
+            return Err(xt_err("ccsw.err.xt_pointer", json!({"at": self.o})));
         }
         Ok(i)
     }
     fn str(&mut self, n: i64) -> Result<String, XtError> {
-        let n = usize::try_from(n).map_err(|_| err("ccsw.err.xt_short", json!({"at": self.o})))?;
+        let n = usize::try_from(n).map_err(|_| xt_err("ccsw.err.xt_short", json!({"at": self.o})))?;
         Ok(self.take(n)?.iter().map(|b| char::from(*b)).collect())
     }
     fn short(&mut self) -> Result<String, XtError> {
@@ -356,7 +356,7 @@ fn value(c: &mut Cursor, ty: &str) -> Result<Value, XtError> {
             }
             Value::Array(v)
         }
-        _ => return Err(err("ccsw.err.xt_type", json!({"type": ty}))),
+        _ => return Err(xt_err("ccsw.err.xt_type", json!({"type": ty}))),
     })
 }
 
@@ -368,7 +368,7 @@ fn read_field(c: &mut Cursor) -> Result<Field, XtError> {
     let ty = if cls != 0 { "p".to_string() } else { c.short()? };
     let xmt = if n == 1 { c.u8()? != 0 } else { true };
     if matches!(size_of(&ty), Sz::No) || n > 100_000 {
-        return Err(err("ccsw.err.xt_schema", json!({"field": name, "type": ty})));
+        return Err(xt_err("ccsw.err.xt_schema", json!({"field": name, "type": ty})));
     }
     Ok(Field { name, ty, n: usize::try_from(n).unwrap_or(usize::MAX), xmt })
 }
@@ -381,7 +381,7 @@ fn read_layout(c: &mut Cursor, ty: u16) -> Result<(String, Vec<Field>), XtError>
         let name = c.short()?;
         c.short()?;
         if count > MAX_FIELDS {
-            return Err(err("ccsw.err.xt_schema", json!({"type": ty})));
+            return Err(xt_err("ccsw.err.xt_schema", json!({"type": ty})));
         }
         let mut fields = Vec::new();
         for _ in 0..count {
@@ -399,14 +399,14 @@ fn read_layout(c: &mut Cursor, ty: u16) -> Result<(String, Vec<Field>), XtError>
     let mut steps = 0usize;
     loop {
         if steps > 2 * MAX_FIELDS {
-            return Err(err("ccsw.err.xt_schema", json!({"type": ty})));
+            return Err(xt_err("ccsw.err.xt_schema", json!({"type": ty})));
         }
         steps += 1;
         let op = char::from(c.u8()?);
         match op {
             'Z' => break,
             'C' | 'D' => {
-                let Some(b) = base.get(at) else { return Err(err("ccsw.err.xt_schema", json!({"type": ty}))) };
+                let Some(b) = base.get(at) else { return Err(xt_err("ccsw.err.xt_schema", json!({"type": ty}))) };
                 if op == 'C' {
                     fields.push(b.clone());
                 }
@@ -418,11 +418,11 @@ fn read_layout(c: &mut Cursor, ty: u16) -> Result<(String, Vec<Field>), XtError>
                     fields.push(f);
                 }
             }
-            _ => return Err(err("ccsw.err.xt_schema", json!({"type": ty}))),
+            _ => return Err(xt_err("ccsw.err.xt_schema", json!({"type": ty}))),
         }
     }
     if fields.len() != usize::from(flag) {
-        return Err(err("ccsw.err.xt_schema", json!({"type": ty, "expected": flag, "got": fields.len()})));
+        return Err(xt_err("ccsw.err.xt_schema", json!({"type": ty, "expected": flag, "got": fields.len()})));
     }
     Ok((name, fields))
 }
@@ -438,27 +438,27 @@ fn schema_ok(s: &str) -> bool {
 pub fn read_transmit(bytes: &[u8]) -> Result<Transmit, XtError> {
     let mut c = Cursor { b: bytes, o: 0 };
     if c.str(4)? != "PS\0\0" {
-        return Err(err("ccsw.err.xt_not_binary", json!({})));
+        return Err(xt_err("ccsw.err.xt_not_binary", json!({})));
     }
     let n = i64::from(c.u16()?);
     let version = c.str(n)?;
     let n = i64::from(c.i32()?);
     let schema = c.str(n)?;
     if !schema_ok(&schema) {
-        return Err(err("ccsw.err.xt_schema", json!({"schema": schema.chars().take(60).collect::<String>()})));
+        return Err(xt_err("ccsw.err.xt_schema", json!({"schema": schema.chars().take(60).collect::<String>()})));
     }
     let parts: Vec<&str> = schema.split('_').collect();
     let embedded = parts.len() == 4;
     if embedded && parts[3] != "13006" {
-        return Err(err("ccsw.err.xt_base", json!({"base": parts[3]})));
+        return Err(xt_err("ccsw.err.xt_base", json!({"base": parts[3]})));
     }
     if !embedded {
-        return Err(err("ccsw.err.xt_base", json!({"base": parts.get(2).copied().unwrap_or("")})));
+        return Err(xt_err("ccsw.err.xt_base", json!({"base": parts.get(2).copied().unwrap_or("")})));
     }
     c.u16()?;
     let user_size = c.i32()?;
     if !(0..=16).contains(&user_size) {
-        return Err(err("ccsw.err.xt_schema", json!({"userSize": user_size})));
+        return Err(xt_err("ccsw.err.xt_schema", json!({"userSize": user_size})));
     }
     let mut layouts: Vec<(u16, Layout)> = Vec::new();
     let mut nodes = Map::new();
@@ -475,7 +475,7 @@ pub fn read_transmit(bytes: &[u8]) -> Result<Transmit, XtError> {
             None => {
                 new_types += 1;
                 if new_types > MAX_NEW_TYPES {
-                    return Err(err("ccsw.err.xt_schema", json!({"type": ty})));
+                    return Err(xt_err("ccsw.err.xt_schema", json!({"type": ty})));
                 }
                 let (name, fields) = match read_layout(&mut c, ty) {
                     Ok(l) => l,
@@ -497,7 +497,7 @@ pub fn read_transmit(bytes: &[u8]) -> Result<Transmit, XtError> {
             let l = c.i32()?;
             match usize::try_from(l) {
                 Ok(v) if v <= bytes.len() => length = v,
-                _ => return Err(err("ccsw.err.xt_length", json!({"type": ty, "length": l}))),
+                _ => return Err(xt_err("ccsw.err.xt_length", json!({"type": ty, "length": l}))),
             }
         }
         let i = c.ptr()?;
@@ -528,7 +528,7 @@ pub fn read_transmit(bytes: &[u8]) -> Result<Transmit, XtError> {
         let cnt = counts.get(&layout.name).and_then(Value::as_u64).unwrap_or(0) + 1;
         counts.insert(layout.name.clone(), json!(cnt));
         if nodes.len() > MAX_NODES {
-            return Err(err("ccsw.err.too_big", json!({})));
+            return Err(xt_err("ccsw.err.too_big", json!({})));
         }
     }
     Ok(Transmit { version, schema, xt: Xt { nodes }, counts, layouts, end: c.o })
