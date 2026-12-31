@@ -44,6 +44,9 @@ pub const LIMIT_DEPTH: usize = 6;
 
 const TYPES: [&str; 13] =
     ["line", "circle", "arc", "poly", "ellipse", "text", "point", "insert", "hatch", "dim", "mleader", "xline", "ray"];
+/// The one reader-owned field the shared store may carry: an object's extension dictionary records.
+const DWG_XRECORDS: &str = "_dwgXrecords";
+const RECORD_ENTITIES: [&str; 6] = ["point", "line", "arc", "circle", "ellipse", "poly"];
 const BAD_KEYS: [&str; 5] = ["constructor", "prototype", "toString", "valueOf", "hasOwnProperty"];
 
 /// The clipboard's contents.
@@ -132,7 +135,7 @@ fn plain(e: &Entity) -> Entity {
     c.id = None;
     c.extra.remove("id");
     c.extra.remove("field");
-    let private: Vec<String> = c.extra.keys().filter(|k| k.starts_with('_')).cloned().collect();
+    let private: Vec<String> = c.extra.keys().filter(|k| k.starts_with('_') && *k != DWG_XRECORDS).cloned().collect();
     for k in private {
         c.extra.remove(&k);
     }
@@ -270,6 +273,10 @@ pub fn make_clip(doc: &Doc, ids: &[u64], base: Option<P2>) -> Option<Clip> {
 struct Checker<'a> {
     nodes: usize,
     lang: &'a Lang,
+    /// `includeRecords`: an object's `_dwgXrecords` come through (else they are dropped)
+    records: bool,
+    /// checking a record's values: they may exceed the geometric coordinate limit (their DXF kinds are checked after)
+    in_record: bool,
 }
 
 type V<T> = Result<T, String>;
@@ -314,6 +321,7 @@ impl Checker<'_> {
         }
         match v {
             Value::Null | Value::Bool(_) => Ok(v.clone()),
+            Value::Number(n) if self.in_record && n.as_f64().is_some_and(f64::is_finite) => Ok(v.clone()),
             Value::Number(_) => Ok(num(self.num(Some(v), what)?)),
             Value::String(s) => {
                 if len16(s) > LIMIT_TEXT {
@@ -386,8 +394,29 @@ impl Checker<'_> {
             if ["id", "type", "layer", "color"].contains(&k.as_str()) {
                 continue;
             }
+            if k == DWG_XRECORDS {
+                if !self.records {
+                    continue;
+                }
+                self.in_record = true;
+                let dict = self.value(x, 1, &what);
+                self.in_record = false;
+                let dict = dict?;
+                if !RECORD_ENTITIES.contains(&typ) || !valid_records(&dict) {
+                    return Err(self.t("clip.bad.field.entity", &[("what", what.clone()), ("field", k.clone())]));
+                }
+                out.insert(k.clone(), dict);
+                continue;
+            }
             if !key_ok(k) {
                 return Err(self.t("clip.bad.field.entity", &[("what", what.clone()), ("field", js::slice16(k, 40))]));
+            }
+            if k == "xrec" {
+                let Some(clean) = cc_cad_geom::xrec::clean_xrec(x) else {
+                    return Err(self.t("clip.bad.value", &[("what", what.clone())]));
+                };
+                out.insert("xrec".into(), clean);
+                continue;
             }
             let w = format!("{what} {k}");
             let v = if k == "attrs" || k == "attloc" { self.tagged(x, &w)? } else { self.value(x, 1, &w)? };
@@ -526,8 +555,85 @@ impl Checker<'_> {
     }
 }
 
+/// `validPair(pair)`: one `[group code, value]` of a record, by the kind the code holds.
+fn valid_pair(pair: &Value) -> bool {
+    let Some([code, v]) = pair.as_array().map(Vec::as_slice).and_then(|p| <&[Value; 2]>::try_from(p).ok()) else { return false };
+    let Some(code) = code.as_f64().filter(|c| c.is_finite() && c.fract() == 0.0 && *c != 1005.0) else { return false };
+    let integer = |lo: f64, hi: f64| v.as_f64().is_some_and(|n| n.fract() == 0.0 && n >= lo && n <= hi);
+    match cc_io_dwg::w_objects::group_type(code) {
+        Some("str") => v.as_str().is_some_and(|s| len16(s) <= 65535),
+        Some("bin") => v.as_str().is_some_and(|s| len16(s) <= 510 && s.len() % 2 == 0 && s.chars().all(|c| c.is_ascii_hexdigit())),
+        Some("pt3") => v
+            .as_object()
+            .is_some_and(|o| o.len() == 3 && ["x", "y", "z"].iter().all(|k| o.get(*k).and_then(Value::as_f64).is_some_and(f64::is_finite))),
+        Some("dbl") => v.as_f64().is_some_and(f64::is_finite),
+        Some("bool") => v.as_f64().is_some_and(|n| n == 0.0 || n == 1.0),
+        Some("i8") => integer(0.0, 255.0),
+        Some("i16") => integer(-32768.0, 32767.0),
+        Some("i32") => integer(-2_147_483_648.0, 2_147_483_647.0),
+        Some("i64") => match v {
+            Value::Number(_) => v.as_f64().is_some_and(|n| n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0),
+            Value::String(s) => {
+                let digits = s.strip_prefix('-').unwrap_or(s);
+                s.len() <= 20
+                    && !digits.is_empty()
+                    && digits.chars().all(|c| c.is_ascii_digit())
+                    && (digits == "0" || !digits.starts_with('0'))
+                    && s.parse::<i64>().is_ok()
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// `validRecords(dict)`: `{ records: [{ name, data, cloning?, ownerReactor? }], hardOwner?, cloning?, ownerReactor? }`.
+fn valid_records(dict: &Value) -> bool {
+    let shape = |o: &Value, fields: &[&str]| -> bool {
+        let Some(m) = o.as_object() else { return false };
+        m.keys().all(|k| fields.contains(&k.as_str()))
+            && m.get("cloning").is_none_or(|c| c.as_f64().is_some_and(|n| n.fract() == 0.0 && (0.0..=5.0).contains(&n)))
+            && m.get("ownerReactor").is_none_or(Value::is_boolean)
+    };
+    if !shape(dict, &["records", "hardOwner", "cloning", "ownerReactor"]) {
+        return false;
+    }
+    let hard_ok = match dict.get("hardOwner") {
+        None | Some(Value::Bool(_)) => true,
+        Some(v) => v.as_f64().is_some_and(|n| n == 0.0 || n == 1.0),
+    };
+    let Some(records) = dict.get("records").and_then(Value::as_array).filter(|r| !r.is_empty()) else { return false };
+    if !hard_ok {
+        return false;
+    }
+    let mut names: Vec<String> = Vec::new();
+    for r in records {
+        let name = r.get("name").and_then(Value::as_str).unwrap_or("");
+        let data_ok = r.get("data").and_then(Value::as_array).is_some_and(|d| d.iter().all(valid_pair));
+        if !shape(r, &["name", "data", "cloning", "ownerReactor"])
+            || name.is_empty()
+            || len16(name) > 255
+            || name.to_uppercase().starts_with("ACAD_")
+            || has_control(name)
+            || name == "__proto__"
+            || BAD_KEYS.contains(&name)
+            || names.iter().any(|n| *n == name.to_uppercase())
+            || !data_ok
+        {
+            return false;
+        }
+        names.push(name.to_uppercase());
+    }
+    true
+}
+
 /// Validate clipboard contents (JSON text). → the clip, or why not.
 pub fn read_clip(input: &str, lang: &Lang) -> Result<Clip, String> {
+    read_clip_with(input, lang, true)
+}
+
+/// `readClip(input, { includeRecords })`: `include_records` false drops every object's `_dwgXrecords`.
+pub fn read_clip_with(input: &str, lang: &Lang, include_records: bool) -> Result<Clip, String> {
     let bad = |k: &str| lang.s(k);
     if input.len() > LIMIT_CHARS {
         return Err(bad("clip.clipboard_holds_too_much"));
@@ -540,7 +646,7 @@ pub fn read_clip(input: &str, lang: &Lang) -> Result<Clip, String> {
     if o.get("version").and_then(Value::as_f64) != Some(1.0) {
         return Err(bad("clip.clipboard_was_written_another"));
     }
-    let mut c = Checker { nodes: 0, lang };
+    let mut c = Checker { nodes: 0, lang, records: include_records, in_record: false };
     let Some(ents_in) = o.get("entities").and_then(Value::as_array).filter(|a| !a.is_empty()) else {
         return Err(bad("clip.clipboard_holds_no_objects"));
     };
@@ -738,7 +844,11 @@ pub struct Clipboard {
 impl Clipboard {
     /// Keep a copy; `store` offers it to the host's shared store → { shared }.
     pub fn put(&mut self, clip: Clip, store: impl FnOnce(&Clip) -> bool) -> bool {
-        let shared = store(&clip);
+        // a copy whose records the shared format would refuse stays in memory (the store would hold a clip nobody can paste)
+        let has_records = |e: &Entity| e.extra.contains_key(DWG_XRECORDS);
+        let refused = (clip.entities.iter().any(has_records) || clip.blocks.iter().any(|b| b.entities.iter().any(has_records)))
+            && read_clip(&clip.to_value().to_string(), &Lang::new(&json!({}))).is_err();
+        let shared = !refused && store(&clip);
         self.mem = Some(clip);
         shared
     }
