@@ -159,7 +159,7 @@ impl<'a> Sec<'a> {
         let (a, b) = (det.first()?, det.get(1)?);
         let (x, y) = (nf(a.get("x")), nf(a.get("y")));
         let (dx, dy) = (nf(b.get("x")) - x, nf(b.get("y")) - y);
-        let len = dx.hypot(dy);
+        let len = crate::js::hypot2(dx, dy);
         (len > 1e-9).then_some(Frame { x, y, ux: dx / len, uy: dy / len })
     }
     fn comps(&self, key: &str, s: &str) -> Option<Vec<Comp>> {
@@ -275,7 +275,7 @@ fn end_face(b: &mut dyn Sink, sec: &Sec, s: &str, l: LFn, c: &Palette, th: f64, 
     let mut n = 0;
     for j in 1..a.len() {
         let (Some(p0), Some(p1)) = (a.get(j - 1), a.get(j)) else { continue };
-        if !(fin(p0.z) && fin(p1.z)) || (p1.x - p0.x).hypot(p1.y - p0.y) < 1e-6 {
+        if !(fin(p0.z) && fin(p1.z)) || crate::js::hypot2(p1.x - p0.x, p1.y - p0.y) < 1e-6 {
             continue;
         }
         let depth = if !p1.is_dl() && !p1.layers.is_empty() { layers_total(&p1.layers) } else { th };
@@ -408,7 +408,7 @@ pub fn corridor_body_mesh(b: &mut dyn Sink, corridors: &[CorridorIn], l: LFn, c:
                         }
                     }
                     let col = rgb_of(&part_color(a1.code.as_deref(), c));
-                    if (a1.x - a0.x).hypot(a1.y - a0.y) < eps && (a1.z - a0.z).abs() > eps {
+                    if crate::js::hypot2(a1.x - a0.x, a1.y - a0.y) < eps && (a1.z - a0.z).abs() > eps {
                         n += quad(b, l(a0.x, a0.y, a0.z), l(a1.x, a1.y, a1.z), l(b1.x, b1.y, b1.z), l(b0.x, b0.y, b0.z), col, None);
                     } else {
                         n += slab(b, l, a0, a1, b0, b1, 0.0, th, col);

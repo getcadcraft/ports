@@ -131,12 +131,11 @@ fn the_scene_built_from_the_project_matches_the_javascript() {
         .iter()
         .map(|m| json!({ "key": m.key, "tris": m.indices.len() / 3, "pos": m.positions.iter().map(|v| f64::from(*v)).sum::<f64>() }))
         .collect();
-    // Known residual: in the bodies of two corridors (ft3 on an offset alignment, ft16 on a road line) one end-face vertex each lies 0.19
-    // higher in the Rust scene (local z 1.6980 vs 1.5059); everything else, the triangle counts included, matches. The position sums
-    // are therefore compared to 1e-7 relative, not 1e-9.
+    // (Fixed in FP22: the frame's unit vector used the platform hypot, which differs from V8's Math.hypot in the last bit; an end-face vertex at
+    // an offset that lies exactly on a component's edge then picked the other edge, 0.19 lower or higher.)
     for (want, have) in o["scene"]["meshes"].as_array().cloned().unwrap_or_default().iter().zip(&meshes) {
         let (a, b) = (want["pos"].as_f64().unwrap_or(f64::NAN), have["pos"].as_f64().unwrap_or(f64::NAN));
-        assert!((a - b).abs() <= 1e-7 * (1.0 + a.abs()), "{} position sum {a} vs {b}", want["key"]);
+        assert!((a - b).abs() <= 1e-9 * (1.0 + a.abs()), "{} position sum {a} vs {b}", want["key"]);
         assert_eq!(want["key"], have["key"]);
         assert_eq!(want["tris"], have["tris"], "{} triangles", want["key"]);
     }

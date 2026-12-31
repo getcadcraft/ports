@@ -154,7 +154,7 @@ fn solid_along(ctx: &mut dyn SiteIfcCtx, ax2d0: &Id, a: (f64, f64, f64), b: (f64
     }
     let u = [dx / l3, dy / l3, dz / l3];
     let hl = {
-        let h = crate::js::hypot3(u[0], u[1], 0.0);
+        let h = crate::js::hypot2(u[0], u[1]);
         if h == 0.0 || h.is_nan() { 1.0 } else { h }
     };
     let rf = [-u[1] / hl, u[0] / hl, 0.0];
@@ -343,7 +343,7 @@ pub fn write_ifc_site(ctx: &mut dyn SiteIfcCtx, model: &Value) {
             add(ctx, &mut members, sp, solid, "rail", Vec::new());
         }
         for k in arr(fm.get("pickets")) {
-            let hl = crate::js::hypot3(numf(k.get("dx")), numf(k.get("dy")), 0.0);
+            let hl = crate::js::hypot2(numf(k.get("dx")), numf(k.get("dy")));
             let hl = if hl == 0.0 || hl.is_nan() { 1.0 } else { hl };
             let kw = numf(k.get("w"));
             let thk = or_num(panel_thk, kw * 0.5);

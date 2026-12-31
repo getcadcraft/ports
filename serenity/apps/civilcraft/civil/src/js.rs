@@ -17,6 +17,11 @@ pub fn hypot3(a: f64, b: f64, c: f64) -> f64 {
     cc_m3d::js::hypot(&[a, b, c])
 }
 
+/// `Math.hypot(a, b)` (a third argument of 0 is not the same: V8's compensated sum then differs in the last bit).
+pub fn hypot2(a: f64, b: f64) -> f64 {
+    cc_m3d::js::hypot(&[a, b])
+}
+
 /// `Math.log10` (fdlibm, as V8).
 pub fn log10(x: f64) -> f64 {
     libm::log10(x)
