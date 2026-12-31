@@ -3115,10 +3115,14 @@ pub struct EvalCtx<'a> {
     pub face: Option<f64>,
     pub stack: Vec<String>,
     pub resolve: Option<&'a dyn Fn(&str) -> Option<Family>>,
+    /// MW.1657: the element's own points (a list of `[x, y, z]`, absolute or relative); none = where the editor's preview puts them.
+    pub points: Option<J>,
+    /// A mirrored element (`ctx.flip`): a span's profile mirrors and a panel thickens to the other side.
+    pub flip: bool,
 }
 impl Default for EvalCtx<'_> {
     fn default() -> Self {
-        EvalCtx { detail: None, wall_thickness: None, face: None, stack: Vec::new(), resolve: None }
+        EvalCtx { detail: None, wall_thickness: None, face: None, stack: Vec::new(), resolve: None, points: None, flip: false }
     }
 }
 
@@ -3154,6 +3158,36 @@ pub struct ESolid {
     pub angle: Option<f64>,
     pub path: Option<Vec<[f64; 3]>>,
     pub radius: Option<f64>,
+    /// MW.1647: a void (it cuts the host; it is not drawn).
+    pub void_: bool,
+    /// MW.1657 / MW.1735 / MW.1802: `op` is `mesh` and `from` says what made it (`span`, `panel`, `loft`, `sweep`).
+    pub from: Option<String>,
+    pub mesh: Option<fpts::Mesh>,
+    pub loft: Option<LoftEv>,
+    pub ends: Option<[Vec<usize>; 2]>,
+    /// MW.1802: a thin form's thickness, side and ends, and the line it was made from.
+    pub thin: Option<ThinEv>,
+    pub line: Option<Vec<[f64; 3]>>,
+    /// MW.1536: the solved guide lines of a sketch and the relations that could not be solved.
+    pub guides: Option<Vec<[f64; 4]>>,
+    pub failed: Option<Vec<String>>,
+    /// 0: an ordinary profile (three numbers a point). 3: `profile` is a thin ring, whose straight pieces have no third number;
+    /// 1: such a ring moved by `shifted` or a quarter turn on `xy` (the missing number then reads null); 2: turned from `yz` (reads 0).
+    pub ring: u8,
+}
+/// MW.1802: `{ t, side, ends }` at these values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThinEv {
+    pub t: f64,
+    pub side: String,
+    pub ends: String,
+}
+/// MW.1735: a loft at these values: its guide and sections (`at` and outline).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoftEv {
+    pub smooth: bool,
+    pub path: Vec<[f64; 3]>,
+    pub sections: Vec<(f64, Vec<[f64; 2]>)>,
 }
 impl ESolid {
     pub fn to_json(&self) -> J {
@@ -3163,8 +3197,66 @@ impl ESolid {
         m.insert("style".into(), J::String(self.style.clone()));
         m.insert("visible".into(), J::Bool(self.visible));
         m.insert("name".into(), J::String(self.name.clone()));
+        if self.void_ {
+            m.insert("void".into(), J::Bool(true));
+        }
         if let Some(mt) = &self.material {
             m.insert("material".into(), J::String(mt.clone()));
+        }
+        let pt3 = |a: &[f64; 3]| J::Array(a.iter().map(|x| js::jn(*x)).collect());
+        if let Some(t) = &self.thin {
+            let mut tm = Map::new();
+            tm.insert("t".into(), js::jn(t.t));
+            tm.insert("side".into(), J::String(t.side.clone()));
+            tm.insert("ends".into(), J::String(t.ends.clone()));
+            m.insert("thin".into(), J::Object(tm));
+        }
+        if let Some(l) = &self.line {
+            m.insert("line".into(), J::Array(l.iter().map(pt3).collect()));
+        }
+        if self.op == "mesh" {
+            if let Some(f) = &self.from {
+                m.insert("from".into(), J::String(f.clone()));
+            }
+            if let Some(me) = &self.mesh {
+                m.insert("mesh".into(), me.to_json());
+            }
+            if let Some(l) = &self.loft {
+                let mut lm = Map::new();
+                lm.insert("smooth".into(), J::Bool(l.smooth));
+                lm.insert("path".into(), J::Array(l.path.iter().map(pt3).collect()));
+                lm.insert(
+                    "sections".into(),
+                    J::Array(
+                        l.sections
+                            .iter()
+                            .map(|(at, pr)| {
+                                let mut sm = Map::new();
+                                sm.insert("at".into(), js::jn(*at));
+                                sm.insert(
+                                    "profile".into(),
+                                    J::Array(pr.iter().map(|p| J::Array(vec![js::jn(p[0]), js::jn(p[1])])).collect()),
+                                );
+                                J::Object(sm)
+                            })
+                            .collect(),
+                    ),
+                );
+                m.insert("loft".into(), J::Object(lm));
+            }
+            if let Some(en) = &self.ends {
+                m.insert("ends".into(), J::Array(en.iter().map(|v| J::Array(v.iter().map(|i| js::ju(*i)).collect())).collect()));
+            }
+            if let Some(p) = &self.path {
+                m.insert("path".into(), J::Array(p.iter().map(pt3).collect()));
+            }
+            return J::Object(m);
+        }
+        if let Some(g) = &self.guides {
+            m.insert("guides".into(), J::Array(g.iter().map(|q| J::Array(q.iter().map(|x| js::jn(*x)).collect())).collect()));
+        }
+        if let Some(f) = &self.failed {
+            m.insert("failed".into(), J::Array(f.iter().map(|x| J::String(x.clone())).collect()));
         }
         if self.op == "box" {
             if let Some(b) = &self.box_ {
@@ -3178,7 +3270,22 @@ impl ESolid {
                 m.insert("at".into(), js::jn(*a));
             }
             if let Some(pr) = &self.profile {
-                m.insert("profile".into(), J::Array(pr.iter().map(|p| J::Array(vec![js::jn(p[0]), js::jn(p[1]), js::jn(p[2])])).collect()));
+                m.insert(
+                    "profile".into(),
+                    J::Array(
+                        pr.iter()
+                            .map(|p| {
+                                let mut a = vec![js::jn(p[0]), js::jn(p[1])];
+                                if self.ring == 0 || p[2] != 0.0 || self.ring == 2 {
+                                    a.push(js::jn(p[2]));
+                                } else if self.ring == 1 {
+                                    a.push(J::Null);
+                                }
+                                J::Array(a)
+                            })
+                            .collect(),
+                    ),
+                );
             }
             if self.op == "extrude" {
                 if let Some(d) = &self.depth {
@@ -3295,6 +3402,12 @@ pub struct Eval {
     pub planes: Vec<EPlane>,
     /// Lookups that found no row (the parameter kept its default): `{ key, param, fill, keys }`.
     pub notes: Vec<J>,
+    /// MW.1647: the voids (kept apart from the solids), nested families' first.
+    pub voids: Vec<(String, ESolid)>,
+    /// MW.1657: the points the family was evaluated at (relative to the first), and what they measure (`length` of two points,
+    /// `area` of the first panel).
+    pub points: Option<Vec<fpts::V3>>,
+    pub measure: Option<(Option<f64>, Option<f64>)>,
 }
 impl Eval {
     pub fn to_json(&self) -> J {
@@ -3315,6 +3428,20 @@ impl Eval {
         }
         m.insert("texts".into(), J::Object(tm));
         m.insert("solids".into(), J::Array(self.solids.iter().map(|(k, s)| J::Array(vec![J::String(k.clone()), s.to_json()])).collect()));
+        m.insert("voids".into(), J::Array(self.voids.iter().map(|(k, s)| J::Array(vec![J::String(k.clone()), s.to_json()])).collect()));
+        if let Some(p) = &self.points {
+            m.insert("points".into(), J::Array(p.iter().map(|q| J::Array(q.iter().map(|x| js::jn(*x)).collect())).collect()));
+            let mut me = Map::new();
+            if let Some((l, a)) = &self.measure {
+                if let Some(l) = l {
+                    me.insert("length".into(), js::jn(*l));
+                }
+                if let Some(a) = a {
+                    me.insert("area".into(), js::jn(*a));
+                }
+            }
+            m.insert("measure".into(), J::Object(me));
+        }
         m.insert("roots".into(), J::Array(self.roots.iter().map(Root::to_json).collect()));
         m.insert(
             "symbol".into(),
@@ -3452,6 +3579,9 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
         let stamps: Vec<(String, fscript::ScriptVal)> = sv.iter().map(|(k, v)| (k.clone(), script_val(v))).collect();
         let stamp = fscript::stamp_of(&sc.text, &stamps);
         let built = cached_build(fam_in, &stamp).ok_or_else(|| e("fam.err.script.notbuilt"))?;
+        if built.solids.iter().any(|s| s.void_) {
+            return Err(e("fam.err.void.script"));
+        }
         let mut f2 = fam_in.clone();
         f2.script = None;
         f2.solids = built.solids;
@@ -3462,11 +3592,6 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
         None
     };
     let fam: &Family = fam_store.as_ref().unwrap_or(fam_in);
-    // 0.17 forms (points, lofts, spans, panels, thin forms, voids, sketches) are read but not yet evaluated here:
-    // say so rather than draw something else (the key is this port's own marker, there is no catalog text for it)
-    if fam.points.is_some() || fam.solids.iter().any(Solid::is_new_form) {
-        return Err(e("fam.err.eval17"));
-    }
     let rank = detail_rank_of(&ctx.detail);
     let mut env: HashMap<String, f64> = HashMap::new();
     let mut texts: HashMap<String, String> = HashMap::new();
@@ -3488,6 +3613,23 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
                 env.insert(k, n);
             }
         }
+    }
+    // MW.1657: the element's own points (ctx.points), else where the editor's preview puts them
+    let mut point_pos: Option<Vec<fpts::V3>> = None;
+    let mut panel_area: Option<f64> = None;
+    if let Some(fp) = &fam.points {
+        let given = ctx.points.clone().unwrap_or(J::Null);
+        let pos = fpts::clean_points(&given, fp.len()).unwrap_or_else(|| {
+            let at: Vec<fpts::V3> = fp.iter().map(|q| q.at).collect();
+            fpts::default_points(&at)
+        });
+        if let Some((a, b)) = fpts::same_points(&pos) {
+            return Err(ef("fam.err.pts.same", &[("a", js_u(a)), ("b", js_u(b))]));
+        }
+        for (k, v) in fpts::point_env(&pos) {
+            env.insert(k, v);
+        }
+        point_pos = Some(pos);
     }
     // driven parameters in the order their inputs become known
     let mut notes: Vec<J> = Vec::new();
@@ -3575,6 +3717,46 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
         planes.push(EPlane { name: p.name.clone(), axis: p.axis.clone(), at });
         plane_env.insert(p.name.clone(), at);
     }
+    // MW.1802: a thin form's outline from its open line at these values; `thickness` is read like any other length
+    let thin_of = |s: &Solid, line: &J, where_: &str, scope: &HashMap<String, f64>| -> Result<Thinned, FamErr> {
+        let Some(th) = &s.thin else { return Err(ef("fam.err.flat", &[("name", js_str(where_))])) };
+        let t = num(&th.t, &format!("{where_} thickness"), scope)?;
+        let thin = ThinEv { t, side: th.side.clone(), ends: th.ends.clone() };
+        Ok(match family_thin::thin_ring(line, t, &th.side, &th.ends) {
+            Ok(ring) => Thinned::Ok(ring, thin),
+            Err(er) => Thinned::Bad(
+                thin,
+                ef(
+                    &format!("fam.err.thin.{}", er.why),
+                    &[("name", js_str(where_)), ("n", js_u(er.at)), ("t", js_str(&expr::format_number(js::round(t * 100.0) / 100.0)))],
+                ),
+            ),
+        })
+    };
+    // for a loft or a sweep: arcs as chords, and the outline's point limit
+    let thin_outline =
+        |s: &Solid, line: &J, where_: &str, scope: &HashMap<String, f64>| -> Result<Result<(ThinEv, Vec<[f64; 2]>), FamErr>, FamErr> {
+            match thin_of(s, line, where_, scope)? {
+                Thinned::Bad(_, er) => Ok(Err(er)),
+                Thinned::Ok(ring, thin) => {
+                    let mut outline: Vec<[f64; 2]> = Vec::new();
+                    for (i, p) in ring.iter().enumerate() {
+                        outline.push([p.0, p.1]);
+                        if let Some(b) = p.2 {
+                            let nx = ring.get((i + 1) % ring.len()).copied().unwrap_or(*p);
+                            outline.extend(arc_points([p.0, p.1], [nx.0, nx.1], b));
+                        }
+                    }
+                    if outline.len() > family_loft::MAX_OUTLINE {
+                        return Ok(Err(ef(
+                            "fam.err.thin.long",
+                            &[("name", js_str(where_)), ("n", js_u(outline.len())), ("max", js_u(family_loft::MAX_OUTLINE))],
+                        )));
+                    }
+                    Ok(Ok((thin, outline)))
+                }
+            }
+        };
     let mut solids: Vec<(String, ESolid)> = Vec::new();
     let mut instances: Vec<(String, Vec<String>)> = Vec::new();
     for s in &fam.solids {
@@ -3594,6 +3776,7 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
             style: s.style.clone(),
             visible,
             name: s.name.clone().unwrap_or_default(),
+            void_: s.void_,
             ..ESolid::default()
         };
         if let Some(mt) = &s.material {
@@ -3631,6 +3814,32 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
                 let v = num(&p.v, &format!("{where_} {}", i + 1), &env)?;
                 epr.push([u, v, p.bulge]);
             }
+            if let Some(sk) = &s.sketch
+                && family_sketch::has_sketch(&J::Object(sk.clone()))
+            {
+                // MW.1536: a sketch with relations or guides is solved from its last solved points by gsolve.js (arcs as variables,
+                // equal spacing, locked relations), which the Rust gcons crate does not carry yet. This port's own marker (no catalog
+                // text) says so rather than drawing the unsolved profile.
+                return Err(e("fam.err.eval17"));
+            }
+            if s.thin.is_some() {
+                // MW.1802: the solved line becomes its outline, before anything turns or mirrors it
+                match thin_of(s, &line_json(&epr), &where_, &plane_env)? {
+                    Thinned::Ok(ring, thin) => {
+                        es.line = Some(epr.clone());
+                        epr = ring.iter().map(|(u, v, b)| [*u, *v, b.unwrap_or(0.0)]).collect();
+                        es.ring = 3;
+                        es.thin = Some(thin);
+                    }
+                    Thinned::Bad(thin, er) => {
+                        if visible {
+                            return Err(er);
+                        }
+                        es.line = Some(epr.clone());
+                        es.thin = Some(thin);
+                    }
+                }
+            }
             es.profile = Some(epr.clone());
             if visible && poly_area(&epr).abs() < 1.0 {
                 return Err(ef("fam.err.flat", &[("name", js_str(&where_))]));
@@ -3659,9 +3868,170 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
                 if visible && !(angle > 0.01 && angle <= 360.0) {
                     return Err(ef("fam.err.angle", &[("name", js_str(&where_))]));
                 }
-                if visible && !one_side(&epr, &eax) {
+                let side_pts: Vec<[f64; 3]> = if s.thin.is_some() {
+                    let mut out = Vec::new();
+                    for (i, q) in epr.iter().enumerate() {
+                        out.push(*q);
+                        if q[2] != 0.0 {
+                            let nx = epr[(i + 1) % epr.len()];
+                            for a in arc_points([q[0], q[1]], [nx[0], nx[1]], q[2]) {
+                                out.push([a[0], a[1], 0.0]);
+                            }
+                        }
+                    }
+                    out
+                } else {
+                    epr.clone()
+                };
+                if visible && !one_side(&side_pts, &eax) {
                     return Err(ef("fam.err.axis", &[("name", js_str(&where_))]));
                 }
+            }
+        } else if fpts::POINT_OPS.contains(&s.op.as_str()) {
+            // MW.1657: a closed mesh through the points
+            let m = if ctx.flip { -1.0 } else { 1.0 };
+            es.op = "mesh".into();
+            es.from = Some(s.op.clone());
+            es.mesh = Some(fpts::Mesh::default());
+            if visible {
+                let pos = point_pos.clone().unwrap_or_default();
+                let opt = |k: &Option<String>| k.clone().unwrap_or_default();
+                let mesh = if s.op == "span" {
+                    let start = num(&opt(&s.start), &format!("{where_} start"), &plane_env)?;
+                    let end = num(&opt(&s.end), &format!("{where_} end"), &plane_env)?;
+                    let roll = m * num(&opt(&s.roll), &format!("{where_} roll"), &plane_env)?;
+                    let shape = s.shape.clone().unwrap_or_default();
+                    let mut prof = fpts::ProfileSpec { shape: shape.clone(), width: 0.0, height: 0.0, radius: 0.0, profile: Vec::new() };
+                    if shape == "rect" {
+                        prof.width = num(&opt(&s.width), &format!("{where_} width"), &plane_env)?;
+                        prof.height = num(&opt(&s.height), &format!("{where_} height"), &plane_env)?;
+                    } else if shape == "round" {
+                        prof.radius = num(&opt(&s.radius), &format!("{where_} radius"), &plane_env)?;
+                    } else {
+                        for (i, p) in s.profile.clone().unwrap_or_default().iter().enumerate() {
+                            let w = format!("{where_} {}", i + 1);
+                            let u = m * num(&p.u, &w, &plane_env)?;
+                            let v2 = num(&p.v, &w, &plane_env)?;
+                            prof.profile.push([u, v2]);
+                        }
+                    }
+                    let at = |i: Option<i64>| -> Result<fpts::V3, FamErr> {
+                        i.and_then(|i| usize::try_from(i).ok())
+                            .and_then(|i| i.checked_sub(1))
+                            .and_then(|i| pos.get(i).copied())
+                            .ok_or_else(|| ef("fam.err.pts.ref", &[("name", js_str(&where_))]))
+                    };
+                    let spec = fpts::SpanSpec { profile: prof, start, end, roll, toward: opt(&s.toward), name: where_.clone() };
+                    fpts::span_mesh(at(s.from)?, at(s.to)?, &spec)?.0
+                } else {
+                    let thickness = num(&opt(&s.thickness), &format!("{where_} thickness"), &plane_env)?;
+                    let side = s.side.clone().unwrap_or_default();
+                    let side =
+                        if m < 0.0 && side != "middle" { (if side == "front" { "back" } else { "front" }).to_string() } else { side };
+                    let mut q: Vec<fpts::V3> = Vec::new();
+                    for i in s.pts.clone().unwrap_or_default() {
+                        let p = i
+                            .and_then(|i| usize::try_from(i).ok())
+                            .and_then(|i| i.checked_sub(1))
+                            .and_then(|i| pos.get(i).copied())
+                            .ok_or_else(|| ef("fam.err.pts.ref", &[("name", js_str(&where_))]))?;
+                        q.push(p);
+                    }
+                    let made = fpts::panel_mesh(&q, &fpts::PanelSpec { thickness, side, name: where_.clone() })?;
+                    if panel_area.is_none() {
+                        panel_area = Some(made.area);
+                    }
+                    made.mesh
+                };
+                es.mesh = Some(mesh);
+            }
+        } else if s.op == "loft" {
+            // MW.1735: a closed mesh through the sections
+            let mut lpath: Vec<[f64; 3]> = Vec::new();
+            for (i, p) in s.path.clone().unwrap_or_default().iter().enumerate() {
+                let w = format!("{where_} {}", i + 1);
+                lpath.push([num(&p[0], &w, &plane_env)?, num(&p[1], &w, &plane_env)?, num(&p[2], &w, &plane_env)?]);
+            }
+            let mut sections: Vec<(f64, Vec<[f64; 2]>)> = Vec::new();
+            for (k, c) in s.sections.clone().unwrap_or_default().iter().enumerate() {
+                let at = num(&c.at, &format!("{where_} at"), &plane_env)?;
+                let mut prof = Vec::new();
+                for (i, p) in c.profile.iter().enumerate() {
+                    let w = format!("{where_} {}.{}", k + 1, i + 1);
+                    prof.push([num(&p.u, &w, &plane_env)?, num(&p.v, &w, &plane_env)?]);
+                }
+                sections.push((at, prof));
+            }
+            let mut loft = LoftEv { smooth: !s.unsmooth, path: lpath, sections };
+            es.op = "mesh".into();
+            es.from = Some("loft".into());
+            es.mesh = Some(fpts::Mesh::default());
+            if visible {
+                if s.thin.is_some() {
+                    // MW.1802: each section thickened, then matched point for point
+                    for k in 0..loft.sections.len() {
+                        let line: Vec<[f64; 3]> = loft.sections[k].1.iter().map(|p| [p[0], p[1], 0.0]).collect();
+                        let w = format!("{where_}, Section {}", k + 1);
+                        match thin_outline(s, &line_json(&line), &w, &plane_env)? {
+                            Err(er) => return Err(er),
+                            Ok((thin, outline)) => {
+                                loft.sections[k].1 = outline;
+                                es.thin = Some(thin);
+                            }
+                        }
+                    }
+                }
+                let spec = family_loft::LoftSpec {
+                    sections: loft.sections.iter().map(|(at, pr)| family_loft::Section { at: *at, profile: pr.clone() }).collect(),
+                    path: loft.path.clone(),
+                    smooth: loft.smooth,
+                    name: where_.clone(),
+                    aligned: s.thin.is_some(),
+                };
+                let made = family_loft::loft_mesh(&spec)?;
+                es.mesh = Some(made.mesh);
+                es.ends = Some(made.ends);
+            }
+            es.loft = Some(loft);
+        } else if s.thin.is_some() {
+            // MW.1802: a profile sweep
+            let mut path: Vec<[f64; 3]> = Vec::new();
+            for (i, p) in s.path.clone().unwrap_or_default().iter().enumerate() {
+                let w = format!("{where_} {}", i + 1);
+                path.push([num(&p[0], &w, &plane_env)?, num(&p[1], &w, &plane_env)?, num(&p[2], &w, &plane_env)?]);
+            }
+            let mut line: Vec<[f64; 3]> = Vec::new();
+            for (i, p) in s.profile.clone().unwrap_or_default().iter().enumerate() {
+                let w = format!("{where_} {}", i + 1);
+                line.push([num(&p.u, &w, &plane_env)?, num(&p.v, &w, &plane_env)?, p.bulge]);
+            }
+            es.op = "mesh".into();
+            es.from = Some("sweep".into());
+            es.path = Some(path.clone());
+            es.line = Some(line.clone());
+            es.mesh = Some(fpts::Mesh::default());
+            if visible {
+                let (thin, outline) = thin_outline(s, &line_json(&line), &where_, &plane_env)??;
+                es.thin = Some(thin);
+                let spec = family_loft::LoftSpec {
+                    sections: vec![
+                        family_loft::Section { at: 0.0, profile: outline.clone() },
+                        family_loft::Section { at: 1.0, profile: outline },
+                    ],
+                    path,
+                    smooth: false,
+                    name: where_.clone(),
+                    aligned: true,
+                };
+                let swept = family_loft::loft_mesh(&spec).map_err(|er| {
+                    if er.key.ends_with(".bend") || er.key.ends_with(".cross") {
+                        FamErr { key: er.key.replace(".loft.", ".thin."), fill: er.fill }
+                    } else {
+                        er
+                    }
+                })?;
+                es.mesh = Some(swept.mesh);
+                es.ends = Some(swept.ends);
             }
         } else {
             let pa = s.path.clone().unwrap_or_default();
@@ -3710,6 +4080,7 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
     // families inside this one: each evaluated at the values this one gives it, turned in quarter turns, moved
     let mut nested_roots: Vec<Root> = Vec::new();
     let mut nested_solids: Vec<(String, ESolid)> = Vec::new();
+    let mut nested_voids: Vec<(String, ESolid)> = Vec::new();
     for p in &fam.parts {
         let where_ = format!("part {}", p.id);
         let go = match &p.visible {
@@ -3730,6 +4101,10 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
             .resolve
             .and_then(|r| r(&p.family))
             .ok_or_else(|| ef("fam.err.nestmissing", &[("name", js_str(&where_)), ("family", js_str(&p.family))]))?;
+        if child.points.is_some() {
+            // MW.1657
+            return Err(ef("fam.err.pts.nested", &[("name", js_str(&where_))]));
+        }
         let mut cv = Map::new();
         if let Some(vals) = &p.values {
             for (name, src) in vals {
@@ -3771,6 +4146,8 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
             face: ctx.face,
             stack: child_stack,
             resolve: ctx.resolve,
+            points: ctx.points.clone(),
+            flip: ctx.flip,
         };
         let cev = evaluate_family(&child, Some(&cv), &child_ctx).map_err(|e2| {
             let mut fill = match &e2.fill {
@@ -3782,7 +4159,23 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
             fill.insert("where".into(), J::String(joined));
             FamErr { key: e2.key, fill: J::Object(fill) }
         })?;
+        for n in &cev.notes {
+            let mut n2 = n.clone();
+            if let Some(o) = n2.as_object_mut() {
+                o.insert("part".into(), J::String(p.id.clone()));
+            }
+            notes.push(n2);
+        }
         let prefix = format!("{}/", p.id);
+        for (cid, ce) in &cev.voids {
+            // MW.1647
+            let mut t = ce.clone();
+            for _ in 0..k {
+                t = rot90(&t).ok_or_else(|| ef("fam.err.nestrot", &[("name", js_str(&where_))]))?;
+            }
+            let nid = format!("{prefix}{cid}");
+            nested_voids.push((nid.clone(), shifted(&t, &nid, at[0], at[1], at[2])));
+        }
         for (cid, ce) in &cev.solids {
             let mut t = ce.clone();
             for _ in 0..k {
@@ -3826,6 +4219,25 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
     }
     // the Boolean tree: a hidden first operand hides the result; a hidden second one leaves the first as it is
     let mut nodes: Vec<(String, Option<Root>)> = Vec::new();
+    // MW.1647: voids are kept apart, so bounds, symbols, quantities and the body never see them
+    let mut voids: Vec<(String, ESolid)> = nested_voids;
+    {
+        let mut kept: Vec<(String, ESolid)> = Vec::new();
+        for (id, s) in solids.drain(..) {
+            if s.void_ {
+                if s.visible {
+                    if let Some(slot) = voids.iter_mut().find(|(k, _)| *k == id) {
+                        slot.1 = s;
+                    } else {
+                        voids.push((id, s));
+                    }
+                }
+            } else {
+                kept.push((id, s));
+            }
+        }
+        solids = kept;
+    }
     for (id, s) in &solids {
         nodes.push((
             id.clone(),
@@ -3926,7 +4338,35 @@ pub fn evaluate_family(fam_in: &Family, values: Option<&Map<String, J>>, ctx: &E
             q,
         });
     }
-    Ok(Eval { values: env, texts, solids, roots, symbol, instances, hotspots, connectors, planes, notes })
+    let measure = point_pos.as_ref().map(|pp| {
+        let length = if pp.len() == 2 { pp.get(1).map(|q| js::hypot3(q[0], q[1], q[2])) } else { None };
+        (length, panel_area)
+    });
+    Ok(Eval {
+        values: env,
+        texts,
+        solids,
+        roots,
+        symbol,
+        instances,
+        hotspots,
+        connectors,
+        planes,
+        notes,
+        voids,
+        points: point_pos,
+        measure,
+    })
+}
+
+/// What `thinRing` made at these values: the ring and the thin form, or the form and the refusal.
+enum Thinned {
+    Ok(Vec<family_thin::RingPt>, ThinEv),
+    Bad(ThinEv, FamErr),
+}
+/// A line as the JSON list `thinRing` reads: `[u, v, bulge]`.
+fn line_json(line: &[[f64; 3]]) -> J {
+    J::Array(line.iter().map(|p| J::Array(vec![js::jn(p[0]), js::jn(p[1]), js::jn(p[2])])).collect())
 }
 
 /// `mapNode(n)`: the nested family's Boolean tree with the part's prefix.
@@ -3949,6 +4389,10 @@ fn map_node(n: &Root, prefix: &str) -> Root {
 /// An evaluated solid turned a quarter turn about z ((x, y) → (−y, x)); None for a revolve on a vertical plane.
 fn rot90(e: &ESolid) -> Option<ESolid> {
     let mut c = e.clone();
+    if e.op == "mesh" {
+        c.mesh = e.mesh.as_ref().map(|m| fpts::Mesh { points: m.points.iter().map(|p| [-p[1], p[0], p[2]]).collect(), ..m.clone() });
+        return Some(c);
+    }
     if e.op == "box" {
         let b = e.box_?;
         c.box_ = Some([-b[4], b[0], b[2], -b[1], b[3], b[5]]);
@@ -3959,6 +4403,9 @@ fn rot90(e: &ESolid) -> Option<ESolid> {
         return Some(c);
     }
     if e.plane.as_deref() == Some("xy") {
+        if e.ring == 3 {
+            c.ring = 1;
+        }
         c.profile = e.profile.as_ref().map(|ps| ps.iter().map(|p| [-p[1], p[0], p[2]]).collect());
         if e.op == "revolve"
             && let Some(a) = e.axis
@@ -3976,6 +4423,9 @@ fn rot90(e: &ESolid) -> Option<ESolid> {
         return Some(c);
     }
     c.plane = Some("xz".into());
+    if e.ring == 3 || e.ring == 1 {
+        c.ring = 2;
+    }
     c.profile = e.profile.as_ref().map(|ps| ps.iter().map(|p| [-p[0], p[1], -p[2]]).collect());
     Some(c)
 }
@@ -3984,6 +4434,13 @@ fn rot90(e: &ESolid) -> Option<ESolid> {
 fn shifted(e: &ESolid, id: &str, dx: f64, dy: f64, dz: f64) -> ESolid {
     let mut c = e.clone();
     c.id = id.to_string();
+    if e.op == "mesh" {
+        c.mesh = e
+            .mesh
+            .as_ref()
+            .map(|m| fpts::Mesh { points: m.points.iter().map(|p| [p[0] + dx, p[1] + dy, p[2] + dz]).collect(), ..m.clone() });
+        return c;
+    }
     if e.op == "box" {
         if let Some(b) = e.box_ {
             c.box_ = Some([b[0] + dx, b[1] + dy, b[2] + dz, b[3] + dx, b[4] + dy, b[5] + dz]);
@@ -4001,6 +4458,9 @@ fn shifted(e: &ESolid, id: &str, dx: f64, dy: f64, dz: f64) -> ESolid {
         _ => (dy, dz, dx),
     };
     c.at = Some(e.at.unwrap_or(0.0) + dn);
+    if e.ring == 3 {
+        c.ring = 1;
+    }
     c.profile = e.profile.as_ref().map(|ps| ps.iter().map(|p| [p[0] + du, p[1] + dv, p[2]]).collect());
     if e.op == "revolve"
         && let Some(a) = e.axis
@@ -5365,6 +5825,8 @@ impl EvalCtxOwned {
             face: None,
             stack: Vec::new(),
             resolve: Some(&*self.resolver),
+            points: None,
+            flip: false,
         }
     }
 }
@@ -5744,6 +6206,8 @@ mod tests {
                 face: ctx_in.get("face").and_then(J::as_f64),
                 stack,
                 resolve: if resolve_in.is_some() { Some(&resolver as &dyn Fn(&str) -> Option<Family>) } else { None },
+                points: None,
+                flip: false,
             };
             let got = eval_result_json(&evaluate_family(&fam, values.as_ref(), &ctx));
             check(&format!("eval {name}"), &got, &c["out"]);
