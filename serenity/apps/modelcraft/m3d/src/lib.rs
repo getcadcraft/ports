@@ -95,6 +95,7 @@ pub mod fzstd;
 pub mod game_set;
 pub mod game_set_names;
 pub mod gridbin;
+pub mod gridbin_dividers;
 pub mod gridbin_layout;
 pub mod group_mods;
 pub mod grow;
