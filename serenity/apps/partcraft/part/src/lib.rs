@@ -306,6 +306,7 @@ pub mod refpic;
 pub mod refpic_file;
 pub mod rim_corners_words;
 pub mod rim_round;
+pub mod rivet_nut;
 pub mod scaleface;
 pub mod screw_sizes;
 pub mod script;
