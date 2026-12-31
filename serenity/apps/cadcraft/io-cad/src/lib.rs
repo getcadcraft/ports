@@ -78,6 +78,7 @@ pub mod plot_tiles;
 pub mod plotstyle;
 pub mod props;
 pub mod proxy_graphics;
+pub mod purge_list;
 pub mod raster;
 pub mod session_file;
 pub mod shapefile;

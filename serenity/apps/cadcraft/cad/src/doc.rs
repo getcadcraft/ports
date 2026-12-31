@@ -58,7 +58,7 @@ impl fmt::Display for DocError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             DocError::NotInChange => f.write_str("Edits go through doc.change()"),
-            DocError::BadStyleTable => f.write_str("setStyle: dimStyles or textStyles"),
+            DocError::BadStyleTable => f.write_str("setStyle: dimStyles, textStyles or linetypes"),
             DocError::Failed(m) => f.write_str(m),
         }
     }
@@ -387,6 +387,7 @@ pub struct LayerState {
 pub enum StyleTable {
     DimStyles,
     TextStyles,
+    Linetypes,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1603,6 +1604,7 @@ impl Doc {
         match name {
             "dimStyles" => Ok(StyleTable::DimStyles),
             "textStyles" => Ok(StyleTable::TextStyles),
+            "linetypes" => Ok(StyleTable::Linetypes),
             _ => Err(DocError::BadStyleTable),
         }
     }
@@ -1611,6 +1613,9 @@ impl Doc {
         match table {
             StyleTable::DimStyles => self.dim_styles.get(&k).map(|o| Value::Object(o.clone())),
             StyleTable::TextStyles => self.text_styles.get(&k).map(|o| Value::Object(o.clone())),
+            StyleTable::Linetypes => self.linetypes.get(&k).map(|l| {
+                serde_json::json!({ "name": l.name, "description": l.description, "pattern": l.pattern.iter().map(|v| num(*v)).collect::<Vec<_>>() })
+            }),
         }
     }
     fn put_style(&mut self, table: StyleTable, name: &str, value: Option<&Value>) {
@@ -1623,6 +1628,20 @@ impl Doc {
             }
             (StyleTable::TextStyles, None) => {
                 self.text_styles.remove(&k);
+            }
+            (StyleTable::Linetypes, Some(v)) => {
+                let pattern =
+                    v.get("pattern").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+                let description = v.get("description").map(js::to_js_string).unwrap_or_default();
+                let lt = Linetype {
+                    name: v.get("name").and_then(Value::as_str).map_or_else(|| k.clone(), str::to_string),
+                    description,
+                    pattern,
+                };
+                self.linetypes.insert(k, lt)
+            }
+            (StyleTable::Linetypes, None) => {
+                self.linetypes.remove(&k);
             }
         }
     }
