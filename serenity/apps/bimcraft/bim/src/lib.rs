@@ -235,6 +235,7 @@ pub mod res_terrain_pure;
 pub mod rvt_reader;
 pub mod services_row;
 pub mod services_view;
+pub mod sheet_drawn;
 pub mod sheet_order;
 pub mod sheet_own_notes;
 pub mod stair_plan_graphics;
