@@ -41,6 +41,7 @@ pub mod gpkg;
 pub mod kml;
 pub mod landscape_sheets;
 pub mod landxml;
+pub mod landxml_of;
 mod landxml_geom;
 pub mod las;
 pub mod plot;
