@@ -15,6 +15,7 @@
   "mep.st.sl.name": "Camisa {size} {system}",
   "model.cutter": "Cutting solid",
   "model.err.heights.below": "{what} es menor que el espesor mínimo.",
+  "purchase.n_of": "{n} de {N}",
   "res.rt.mat.aluminium": "Aluminium",
   "res.rt.mat.frame": "Same as the rails",
   "res.rt.mat.glass": "Glass",
