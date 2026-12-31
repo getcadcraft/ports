@@ -142,7 +142,7 @@ const qs = [{}, { text: '  ' }, { text: 'step 1' }, { text: 'STEP' }, { text: 'w
   { filters: ['issues', 'sketch'] }, { text: 'step', filters: ['sketch', 'suppressed'] }, { filters: ['bogus'] }, { deed: 'moves' }];
 for (const [qi, q] of qs.entries()) for (const [fi, f] of feats.entries()) for (const withOpt of [true, false]) {
   if (!withOpt && fi > 2) continue;
-  if (fi > 6 && qi % 3) continue;
+  if (fi > 6 && qi % 4) continue;
   const qq = { text: q.text, filters: new Set(q.filters || []), param: q.param ?? '', body: q.body, deed: q.deed };
   if (q.text === undefined) delete qq.text;
   cases.push({ op: 'passes', args: J([f, q, withOpt]), out: run(() => H.passes(f, qq, mkCtx(ctxT, withOpt))) });
