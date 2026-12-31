@@ -390,9 +390,10 @@ fn flatten(pts: &[(f64, f64, bool)], tol: f64) -> Vec<[f64; 2]> {
     out
 }
 
-fn read_kern_pairs(ttf: &Ttf) -> HashMap<(u16, u16), i16> {
+fn read_kern_pairs(ttf: &Face) -> HashMap<(u16, u16), i16> {
     let mut map = HashMap::new();
     let Some(raw) = ttf.table(b"kern") else { return map };
+    let raw = &raw[..];
     if raw.len() < 4 || u16at(raw, 0).unwrap_or(0) != 0 {
         return map;
     }
@@ -428,10 +429,61 @@ fn read_kern_pairs(ttf: &Ttf) -> HashMap<(u16, u16), i16> {
     map
 }
 
+/// The outlines a font file holds: TrueType (`glyf`) or PostScript (`CFF `, read by `text_font_cff`).
+#[derive(Clone, Debug)]
+pub enum Face {
+    Ttf(Ttf),
+    Cff(Arc<crate::text_font_cff::CffFont>),
+}
+
+impl Face {
+    pub fn glyph(&self, cp: u32) -> usize {
+        match self {
+            Face::Ttf(t) => t.glyph(cp),
+            Face::Cff(c) => usize::try_from(c.glyph(cp)).unwrap_or(0),
+        }
+    }
+    pub fn advance(&self, g: usize) -> usize {
+        match self {
+            Face::Ttf(t) => t.advance(g),
+            Face::Cff(c) => c.advance(g).map_or(0, |a| usize::try_from(a).unwrap_or(0)),
+        }
+    }
+    pub fn units_per_em(&self) -> usize {
+        match self {
+            Face::Ttf(t) => t.units_per_em,
+            Face::Cff(c) => usize::try_from(c.units_per_em).unwrap_or(0),
+        }
+    }
+    fn table(&self, tag: &[u8; 4]) -> Option<Vec<u8>> {
+        match self {
+            Face::Ttf(t) => t.table(tag).map(<[u8]>::to_vec),
+            Face::Cff(c) => std::str::from_utf8(tag).ok().and_then(|k| c.table(k)).map(<[u8]>::to_vec),
+        }
+    }
+    /// `outline(cp)` of `parseFont`: the glyph's loops (empty without a glyph), its advance and whether it has one.
+    fn outline_of(&self, cp: u32, tol: f64) -> Result<Outline, String> {
+        let mut gid = self.glyph(cp);
+        let has = gid != 0;
+        if !has {
+            gid = 0;
+        }
+        let loops = if has { self.loops(gid, tol)? } else { Vec::new() };
+        Ok(Outline { loops, advance: self.advance(gid), has })
+    }
+    /// The flattened closed loops of a glyph (`tol` in font units), as `outline(cp)` takes them.
+    fn loops(&self, gid: usize, tol: f64) -> Result<Vec<Vec<[f64; 2]>>, String> {
+        match self {
+            Face::Ttf(t) => Ok(glyph_contours(t, gid, 0).iter().map(|c| flatten(c, tol)).filter(|l| l.len() >= 3).collect()),
+            Face::Cff(c) => i64::try_from(gid).map_err(|e| e.to_string()).and_then(|g| c.contours(g, tol).map_err(|e| e.to_string())),
+        }
+    }
+}
+
 /// A parsed font with what `layoutText` reads.
 #[derive(Clone, Debug)]
 pub struct Font {
-    pub ttf: Ttf,
+    pub ttf: Face,
     pub cap_height: f64,
     pub kern: HashMap<(u16, u16), i16>,
     pub kern_pairs: usize,
@@ -447,24 +499,34 @@ pub struct Outline {
 
 impl Font {
     pub fn parse(bytes: &'static [u8]) -> Result<Font, String> {
-        let ttf = Ttf::parse(bytes)?;
-        let upm = ttf.units_per_em as f64;
+        Font::from_face(Face::Ttf(Ttf::parse(bytes)?))
+    }
+
+    /// `parseFont(bytes)` for a font that is not one of the vendored files: PostScript (CFF) outlines are read by
+    /// `text_font_cff`; TrueType needs `parse` (its bytes must be `'static`).
+    pub fn parse_cff(bytes: &[u8]) -> Result<Font, String> {
+        let tables = crate::text_font_cff::sfnt_tables(bytes).map_err(|e| e.to_string())?;
+        if tables.contains_key("CFF2") {
+            return Err("CFF2".into());
+        }
+        if !tables.contains_key("CFF ") {
+            return Err("not an OpenType font with PostScript outlines".into());
+        }
+        Font::from_face(Face::Cff(Arc::new(crate::text_font_cff::read_cff(bytes).map_err(|e| e.to_string())?)))
+    }
+
+    /// `font.outline(cp)`: the glyph of a code point in font units (an error where the JS reader throws on a damaged glyph).
+    pub fn outline(&self, cp: u32) -> Result<Outline, String> {
+        self.ttf.outline_of(cp, self.ttf.units_per_em() as f64 * 0.0012)
+    }
+
+    fn from_face(ttf: Face) -> Result<Font, String> {
+        let upm = ttf.units_per_em() as f64;
         let tol = upm * 0.0012;
-        let outline = |cp: u32| -> Outline {
-            let mut gid = ttf.glyph(cp);
-            let has = gid != 0;
-            if !has {
-                gid = 0;
-            }
-            let loops: Vec<Vec<[f64; 2]>> = if has {
-                glyph_contours(&ttf, gid, 0).iter().map(|c| flatten(c, tol)).filter(|l| l.len() >= 3).collect()
-            } else {
-                Vec::new()
-            };
-            Outline { loops, advance: ttf.advance(gid), has }
-        };
+        // a damaged glyph the JS reader throws on stops `parseFont` there too (cap height and digit widths read glyphs)
+        let outline = |cp: u32| ttf.outline_of(cp, tol);
         let mut cap = 0.0f64;
-        for l in &outline(0x48).loops {
+        for l in &outline(0x48)?.loops {
             for q in l {
                 if q[1] > cap {
                     cap = q[1];
@@ -477,7 +539,7 @@ impl Font {
         let pairs = read_kern_pairs(&ttf);
         let mut wide = 0usize;
         for c in 0x30..=0x39 {
-            wide = wide.max(outline(c).advance);
+            wide = wide.max(outline(c)?.advance);
         }
         Ok(Font { ttf, cap_height: cap, kern_pairs: pairs.len(), kern: pairs, digit_width: wide })
     }
@@ -559,7 +621,7 @@ pub fn layout_text(
             "right" => -w,
             _ => 0.0,
         };
-        let dy = -(li as f64) * font.ttf.units_per_em as f64 * 1.2;
+        let dy = -(li as f64) * font.ttf.units_per_em() as f64 * 1.2;
         for l in &placed {
             let mut pts: Vec<[f64; 2]> = l.iter().map(|q| [r4((q[0] + shift) * k), r4((q[1] + dy) * k)]).collect();
             let n = pts.len();
@@ -665,26 +727,32 @@ pub fn check_fields(f: &Value) -> Result<(), String> {
 }
 
 fn outline_for(font: &Font) -> impl FnMut(u32) -> Outline + '_ {
-    let tol = font.ttf.units_per_em as f64 * 0.0012;
+    outline_checked(font, std::rc::Rc::new(std::cell::RefCell::new(None)))
+}
+
+/// `font.outline(cp)` as `layoutText` calls it; a glyph the JS reader throws on is recorded in `err` (the first one) and read as empty.
+fn outline_checked(font: &Font, err: std::rc::Rc<std::cell::RefCell<Option<String>>>) -> impl FnMut(u32) -> Outline + '_ {
     move |cp: u32| -> Outline {
-        let mut gid = font.ttf.glyph(cp);
-        let has = gid != 0;
-        if !has {
-            gid = 0;
+        match font.outline(cp) {
+            Ok(o) => o,
+            Err(e) => {
+                if let Ok(mut slot) = err.try_borrow_mut()
+                    && slot.is_none()
+                {
+                    *slot = Some(e);
+                }
+                let gid = font.ttf.glyph(cp);
+                Outline { loops: Vec::new(), advance: font.ttf.advance(gid), has: gid != 0 }
+            }
         }
-        let loops: Vec<Vec<[f64; 2]>> = if has {
-            glyph_contours(&font.ttf, gid, 0).iter().map(|c| flatten(c, tol)).filter(|l| l.len() >= 3).collect()
-        } else {
-            Vec::new()
-        };
-        Outline { loops, advance: font.ttf.advance(gid), has }
     }
 }
 
 /// `layoutText(font, rec)` for a text record.
 pub fn layout_record(font: &Font, rec: &Value) -> Result<Vec<Vec<f64>>, String> {
-    let mut outline = outline_for(font);
-    layout_text(
+    let err = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let mut outline = outline_checked(font, err.clone());
+    let r = layout_text(
         font,
         jv::s(rec, "text"),
         jv::n(rec, "size"),
@@ -693,7 +761,12 @@ pub fn layout_record(font: &Font, rec: &Value) -> Result<Vec<Vec<f64>>, String> 
         if jv::truthy(rec.get("tracking")) { jv::n(rec, "tracking") } else { 0.0 },
         jv::truthy(rec.get("tabular")),
         &mut outline,
-    )
+    );
+    // a damaged glyph throws in the JS (CFF reader error), whatever the layout made of it
+    match err.try_borrow_mut().ok().and_then(|mut e| e.take()) {
+        Some(e) => Err(e),
+        None => r,
+    }
 }
 
 /// `bake(rec, font)`: the record's own fields → its loops; none when no letter has an outline.
