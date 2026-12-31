@@ -260,6 +260,7 @@ pub mod laser_image;
 pub mod laser_plan;
 pub mod laser_register;
 pub mod laser_rotary;
+pub mod laser_vartext;
 pub mod lineage;
 pub mod lipgroove;
 pub mod magnetmesh;
