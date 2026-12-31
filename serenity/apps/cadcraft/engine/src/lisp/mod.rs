@@ -377,6 +377,27 @@ impl LispSession {
         self.watch.borrow_mut().after(&doc, name, lisp, ended, dwg)
     }
 
+    /// A command starts (react-watch.js `begin`): what was done before it is not its to report.
+    pub fn watch_begin(&self) {
+        if let Some(sh) = self.shared()
+            && self.watch.borrow().active()
+        {
+            let doc = sh.doc.borrow();
+            self.watch.borrow_mut().begin(&doc);
+        }
+    }
+
+    /// The object events of a change made with no command running (react-watch.js `outside`), and how many steps they came from.
+    pub fn events_outside(&self, busy: bool) -> Option<(Vec<cc_lisp::reactors::ReactEvent>, usize)> {
+        let sh = self.shared()?;
+        if !self.watch.borrow().active() {
+            return None;
+        }
+        let doc = sh.doc.borrow();
+        let dwg = self.cad.drawing_key_value();
+        self.watch.borrow_mut().outside_events(&doc, busy, dwg)
+    }
+
     /// Steps made since the last look are seen (after the callbacks' own changes were folded in).
     pub fn reactions_done(&self) {
         if let Some(sh) = self.shared()

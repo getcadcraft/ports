@@ -6,8 +6,9 @@
 //! that caused it (the engine delivers them before it folds the command's steps).
 //!
 //! Where it differs from the JavaScript: a step is "seen" by its place in the history, not by its identity, so a Redo is reported
-//! as a new change; the events of a command a routine ran with `(command …)` (`nested`) and a change made with no command running
-//! (`outside`) are not delivered.
+//! as a new change. The events of a command a routine ran with `(command …)` ([`ReactorWatch::nested`]) are queued and delivered with the
+//! running command's; a change made with no command running is found by [`ReactorWatch::outside_events`] (the engine's `react_outside`
+//! runs the callbacks; whoever drives the engine calls it when no command is running, where the JavaScript listens to `doc.on`).
 
 use cc_cad::doc::{Doc, MODEL, Op, SpaceId};
 use cc_lisp::reactors::ReactEvent;
@@ -52,6 +53,8 @@ pub struct ReactorWatch {
     pub fresh: bool,
     /// callbacks are running
     pub delivering: bool,
+    /// events of commands run inside the running one (`(command …)` of a routine), delivered with its own
+    queued: Vec<ReactEvent>,
     active: bool,
 }
 
@@ -67,11 +70,46 @@ impl ReactorWatch {
         let on = state.iter().sum::<usize>() > 0;
         if on && !self.active {
             self.mark_all(doc);
+            self.queued.clear();
             self.fresh = busy && !self.delivering;
             self.active = true;
         } else if !on && self.active {
             self.active = false;
+            self.queued.clear();
         }
+    }
+
+    /// `begin()`: a command starts: what was done before it is not its to report.
+    pub fn begin(&mut self, doc: &Doc) {
+        self.fresh = false;
+        self.queued.clear();
+        self.take(doc);
+    }
+
+    /// `nested(name, outcome)`: a command a routine ran with `(command …)` ended; its two events go with the running command's.
+    pub fn nested(&mut self, name: &str, ended: Ended) {
+        if self.state[0] == 0 || self.delivering || history(name) {
+            return;
+        }
+        let cmd = |event: &str| ReactEvent::Cmd { event: event.into(), name: name.into() };
+        self.queued.push(cmd("commandWillStart"));
+        self.queued.push(cmd(ended.word()));
+    }
+
+    /// A drawing opened, or another tab's drawing moved in (`doc.on('load')`): what is there has been seen.
+    pub fn on_load(&mut self, doc: &Doc) {
+        self.mark_all(doc);
+    }
+
+    /// `outside()`: a change made with no command running: the object events of the steps not seen before, and how many steps they
+    /// came from (the callbacks' own changes are folded into those). Nothing while a command or a change is open, or with no reactor.
+    pub fn outside_events(&mut self, doc: &Doc, busy: bool, dwg: Option<u64>) -> Option<(Vec<ReactEvent>, usize)> {
+        if !self.active || busy || doc.in_change() {
+            return None;
+        }
+        let steps = self.take(doc);
+        let events = self.object_events(&steps, dwg);
+        if events.is_empty() { None } else { Some((events, steps.len())) }
     }
 
     /// `markAll()`: every step so far has been seen.
@@ -124,6 +162,7 @@ impl ReactorWatch {
             return Vec::new();
         }
         let steps = self.take(doc);
+        let queued = std::mem::take(&mut self.queued);
         if history(name) {
             return Vec::new();
         }
@@ -133,6 +172,7 @@ impl ReactorWatch {
         if own {
             out.push(cmd("commandWillStart"));
         }
+        out.extend(queued);
         out.extend(self.object_events(&steps, dwg));
         if own {
             out.push(cmd(ended.word()));

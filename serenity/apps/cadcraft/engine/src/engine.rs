@@ -1169,6 +1169,35 @@ impl Engine {
         }
     }
 
+    /// react-watch.js `outside()`: a change made with no command running (a grip drag, the properties panel) is told to the reactors now, as
+    /// a command of their own would: the callbacks' changes and the change itself become one undo step. The JavaScript listens to `doc.on`;
+    /// whoever drives the engine calls this when no command is running. → whether callbacks were started.
+    pub fn react_outside(&mut self) -> bool {
+        if self.busy() {
+            return false;
+        }
+        let sess = self.sh.st.borrow().lisp.clone();
+        let Some(s) = sess else { return false };
+        let Some((events, steps)) = s.events_outside(false) else { return false };
+        let mark = self.sh.doc.borrow_mut().hold().saturating_sub(steps);
+        {
+            let mut st = self.sh.st.borrow_mut();
+            st.running = Some("_REACTOR");
+            st.cmd_mark = mark;
+            st.keep_selection = true;
+            st.reacting = true;
+        }
+        let fut: crate::prompt::CmdFuture = Box::pin(async move {
+            s.react(events).await;
+            Ok(())
+        });
+        self.runner.start(fut);
+        if !self.runner.running() {
+            self.after_poll();
+        }
+        true
+    }
+
     fn run_def(&mut self, c: cmd::CmdDef) {
         if self.busy() {
             self.escape();
@@ -1186,6 +1215,10 @@ impl Engine {
             st.running = Some(c.name);
             st.keep_selection = c.keep_selection;
             st.cmd_mark = mark;
+        }
+        let sess = self.sh.st.borrow().lisp.clone();
+        if let Some(s) = sess {
+            s.watch_begin();
         }
         self.sh.host.borrow_mut().on_command(Some(c.name));
         let echo = self.sh.tv("cmd.echo", &[("name", c.name.to_string())]);
