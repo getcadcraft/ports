@@ -1061,6 +1061,19 @@ mod tests {
             ]}"##)
     }
 
+    /// Equal JSON, numbers to 1e-9 (the plan maths calls cos/sin, which may differ in the last bit between platforms).
+    fn close_json(a: &J, b: &J) -> bool {
+        match (a, b) {
+            (J::Number(x), J::Number(y)) => match (x.as_f64(), y.as_f64()) {
+                (Some(x), Some(y)) => (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0),
+                _ => x == y,
+            },
+            (J::Array(x), J::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close_json(p, q)),
+            (J::Object(x), J::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| close_json(v, w))),
+            _ => a == b,
+        }
+    }
+
     fn read_out(input: &J) -> J {
         let (set, problems) = read_set(input);
         obj(vec![
@@ -1143,11 +1156,11 @@ mod tests {
         assert_eq!(J::Array(lost_wall_problems(lost.as_array().map(Vec::as_slice).unwrap_or(&[]))), o["lostWall"]);
 
         let sym = set.symbols[0].clone();
-        assert_eq!(symbol_bounds(&sym).json(), o["bounds"]);
-        assert_eq!(symbol_plan(&sym, [10.0, 20.0], 0.5, 2.0), o["plan"]);
+        assert!(close_json(&symbol_bounds(&sym).json(), &o["bounds"]));
+        assert!(close_json(&symbol_plan(&sym, [10.0, 20.0], 0.5, 2.0), &o["plan"]));
         assert_eq!(J::Null, o["planNull"]);
         let sym2 = set.symbols[1].clone();
-        assert_eq!(symbol_plan(&sym2, [0.0, 0.0], std::f64::consts::FRAC_PI_2, 1.0), o["plan2"]);
+        assert!(close_json(&symbol_plan(&sym2, [0.0, 0.0], std::f64::consts::FRAC_PI_2, 1.0), &o["plan2"]));
         assert_eq!(symbol_svg(&sym, 56.0, 2.0), o["svg"].as_str().unwrap_or(""));
         assert_eq!(symbol_svg(&sym2, 56.0, 2.0), o["svg2"].as_str().unwrap_or(""));
 

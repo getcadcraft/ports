@@ -2861,11 +2861,16 @@ mod tests {
 
     /// `same` with a tolerance on every number (coordinates, rounded measures and trig results are compared with
     /// 1e-6; the JS and the Rust use the same arithmetic order).
+    /// The house operations write 6-decimal numbers (rings, points) and read them back; a last-bit difference in
+    /// sin/cos/atan2 between platforms can flip the 6th decimal (a step of 1e-6) and move a hatch line cut on it by a
+    /// little more, so those comparisons allow 1e-5. Everything that is not a number stays exact.
+    const FLIP_TOL: f64 = 1e-5;
+
     fn close(a: &J, b: &J, tol: f64) -> bool {
         match (a, b) {
             (J::Number(x), J::Number(y)) => {
                 let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
-                (x - y).abs() <= tol || (x.is_nan() && y.is_nan())
+                (x - y).abs() <= tol.max(1e-9 * x.abs().max(y.abs())) || (x.is_nan() && y.is_nan())
             }
             (J::Array(x), J::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(u, v)| close(u, v, tol)),
             (J::Object(x), J::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| close(v, w, tol))),
@@ -3337,18 +3342,21 @@ mod tests {
         }
         for c in o["path"]["roundCorners"].as_array().unwrap() {
             let pts = norm_pts(&c["pts"]);
-            let got = pts_json(&crate::drafting_path::round_corners(&pts, c["closed"].as_bool().unwrap(), c["r"].as_f64().unwrap()));
-            assert!(close(&got, &c["out"], 1e-9), "roundCorners {c}");
+            // A right-angle corner sweeps exactly 12 steps of PI/24; the last bit of atan2 (which differs between math
+            // libraries) makes ceil give 12 or 13. Accept the JS answer whichever way this platform's libm falls.
+            let (closed, r) = (c["closed"].as_bool().unwrap(), c["r"].as_f64().unwrap());
+            let ok = [0i8, 1, -1]
+                .iter()
+                .any(|&t| close(&pts_json(&crate::drafting_path::round_corners_tie(&pts, closed, r, t)), &c["out"], 1e-9));
+            assert!(ok, "roundCorners {c}");
         }
         for c in o["path"]["insulationLoops"].as_array().unwrap() {
             let pts = norm_pts(&c["pts"]);
-            let got = pts_json(&insulation_loops(
-                &pts,
-                c["closed"].as_bool().unwrap(),
-                c["width"].as_f64().unwrap(),
-                c["ratio"].as_f64().unwrap(),
-            ));
-            assert!(close(&got, &c["out"], 1e-9), "insulationLoops {c}");
+            let (closed, width, ratio) = (c["closed"].as_bool().unwrap(), c["width"].as_f64().unwrap(), c["ratio"].as_f64().unwrap());
+            let ok = [0i8, 1, -1]
+                .iter()
+                .any(|&t| close(&pts_json(&crate::drafting_path::insulation_loops_tie(&pts, closed, width, ratio, t)), &c["out"], 1e-9));
+            assert!(ok, "insulationLoops {c}");
         }
         for c in o["path"]["repeatPlaces"].as_array().unwrap() {
             let pts = norm_pts(&c["pts"]);
@@ -3964,33 +3972,33 @@ mod tests {
                 }
             }
             let got_results = J::Array(results);
-            assert!(close(&got_results, &case["results"], 1e-6), "{name}: results\n got {got_results}\nwant {}", case["results"]);
+            assert!(close(&got_results, &case["results"], FLIP_TOL), "{name}: results\n got {got_results}\nwant {}", case["results"]);
             let read = read_drafting(&mut w).unwrap_or_default();
             let read_json = fix_guid(&J::Array(read.iter().map(|d| d.to_json(Some(level))).collect()), &allowed);
-            assert!(close(&read_json, &case["read"], 1e-6), "{name}: readDrafting\n got {read_json}\nwant {}", case["read"]);
+            assert!(close(&read_json, &case["read"], FLIP_TOL), "{name}: readDrafting\n got {read_json}\nwant {}", case["read"]);
             let sum = summary2(&mut w).unwrap_or(J::Null);
-            assert!(close(&sum, &case["summary"], 1e-6), "{name}: IFC summary\n got {sum}\nwant {}", case["summary"]);
+            assert!(close(&sum, &case["summary"], FLIP_TOL), "{name}: IFC summary\n got {sum}\nwant {}", case["summary"]);
             assert_eq!(w.ids("IFCFILLAREASTYLE").len() as u64, case["styleCount"].as_u64().unwrap(), "{name}: fill style count");
             let pieces = drafting_pieces::read_pieces(&mut w).unwrap_or_default();
             let pj: Vec<J> = pieces.iter().map(crate::drafting_pieces::Piece::to_json).collect();
-            assert!(close(&J::Array(pj), &case["pieces"], 1e-6), "{name}: readPieces");
+            assert!(close(&J::Array(pj), &case["pieces"], FLIP_TOL), "{name}: readPieces");
             let pats = match hatch_patterns::read_patterns(&mut w) {
                 Ok(p) => J::Array(p.iter().map(pat_json).collect()),
                 Err(e) => serde_json::json!({"error": e.0}),
             };
-            assert!(close(&pats, &case["patterns"], 1e-6), "{name}: readPatterns");
+            assert!(close(&pats, &case["patterns"], FLIP_TOL), "{name}: readPatterns");
             let mut fixed_items: Vec<J> = Vec::new();
             if let Some(items) = case.get("draftItems") {
                 for (i, want) in items.as_array().unwrap().iter().enumerate() {
                     let got = fix_guid(&drafting_item(&read[i], J::from(i as i64)), &allowed);
-                    assert!(close(&got, want, 1e-6), "{name}: draftingItem {i}\n got {got}\nwant {want}");
+                    assert!(close(&got, want, FLIP_TOL), "{name}: draftingItem {i}\n got {got}\nwant {want}");
                     fixed_items.push(got);
                 }
             }
             if let Some(masks) = case.get("outsideMasks") {
                 for (i, want) in masks.as_array().unwrap().iter().enumerate() {
                     let got = fix_guid(&outside_masks(&fixed_items, i), &allowed);
-                    assert!(close(&got, want, 1e-6), "{name}: outsideMasks {i}\n got {got}\nwant {want}");
+                    assert!(close(&got, want, FLIP_TOL), "{name}: outsideMasks {i}\n got {got}\nwant {want}");
                 }
             }
             if name == "paths_and_pieces" {
@@ -3998,7 +4006,7 @@ mod tests {
                 let plain = drafting_pieces::plain_items(&mut w, &guids).unwrap_or_default();
                 let pj = J::Array(plain.iter().map(crate::drafting_pieces::PieceItem::to_json).collect());
                 let want = case.get("plainItems").cloned().unwrap_or(J::Array(vec![]));
-                assert!(close(&pj, &want, 1e-6), "{name}: plainItems\n got {pj}\nwant {want}");
+                assert!(close(&pj, &want, FLIP_TOL), "{name}: plainItems\n got {pj}\nwant {want}");
             }
         }
     }

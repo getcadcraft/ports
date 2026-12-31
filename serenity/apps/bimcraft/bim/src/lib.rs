@@ -299,3 +299,19 @@ pub mod res_terrain_site;
 pub mod tji_table;
 pub mod walk_drive_model;
 pub mod workplane_plane;
+// FP22 slice b1
+pub mod clash_record;
+pub mod clash_results;
+pub mod clash_rules;
+pub mod embed_protocol;
+pub mod measure_shapes;
+pub mod section_volume;
+// FP22 slice b6
+pub mod clash_touch;
+pub mod duct_fan;
+pub mod export_review;
+pub mod hazard;
+pub mod insul;
+pub mod narration;
+pub mod systems_tree;
+pub mod walk_hands;

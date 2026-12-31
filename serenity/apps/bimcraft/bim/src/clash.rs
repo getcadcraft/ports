@@ -103,7 +103,7 @@ pub fn elements_of(batches: &[(&Batch, Option<&[f64; 16]>)], keys: &[f64]) -> Ve
     map.vals
 }
 
-fn overlap(a: &[f64; 6], b: &[f64; 6]) -> f64 {
+pub(crate) fn overlap(a: &[f64; 6], b: &[f64; 6]) -> f64 {
     let dx = min(a[3], b[3]) - max(a[0], b[0]);
     if dx < 0.0 {
         return -1.0;
@@ -168,7 +168,7 @@ pub fn clashes(a: &[Element], b: &[Element], tolerance: f64) -> Vec<Clash> {
     out
 }
 
-fn tri_box(t: &[f32], i: usize) -> [f64; 6] {
+pub(crate) fn tri_box(t: &[f32], i: usize) -> [f64; 6] {
     let g = |k: usize| t.get(i.saturating_mul(9).saturating_add(k)).map_or(f64::NAN, |&x| f64::from(x));
     [
         min(min(g(0), g(3)), g(6)),
@@ -181,7 +181,7 @@ fn tri_box(t: &[f32], i: usize) -> [f64; 6] {
 }
 
 /// A point where the two elements' surfaces cross, or None.
-fn crossing(a: &Element, b: &Element) -> Option<[f64; 3]> {
+pub(crate) fn crossing(a: &Element, b: &Element) -> Option<[f64; 3]> {
     let ab = &a.bx;
     let nb = b.tris.len() / 9;
     let mut near = Vec::new();
