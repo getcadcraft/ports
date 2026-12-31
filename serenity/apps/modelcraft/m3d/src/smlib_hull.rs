@@ -86,8 +86,7 @@ pub fn hull_of_points(input: &[V3]) -> Option<PointHull> {
         let x = unit(cross(if pl.n[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] }, pl.n));
         let y = cross(pl.n, x);
         let c = mul(on.iter().fold([0.0, 0.0, 0.0], |a, b| add(a, *b)), 1.0 / on.len() as f64);
-        let mut at: Vec<(V3, f64)> =
-            on.iter().map(|q| (*q, dot(sub(*q, c), y).atan2(dot(sub(*q, c), x)))).collect();
+        let mut at: Vec<(V3, f64)> = on.iter().map(|q| (*q, dot(sub(*q, c), y).atan2(dot(sub(*q, c), x)))).collect();
         at.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
         let at: Vec<V3> = at.into_iter().map(|o| o.0).collect();
         let m = at.len();
@@ -452,8 +451,7 @@ pub fn hull_of_circles(c1: &HullCircle, c2: &HullCircle, n: usize) -> Option<Cir
         let span = br.s1 - br.s0;
         let mut ts: Vec<(f64, f64)> = Vec::new();
         for i in 0..=m {
-            let s = br.s0
-                + span * if br.fold0 || br.fold1 { (i as f64 + 0.5) / (m as f64 + 1.0) } else { i as f64 / m as f64 };
+            let s = br.s0 + span * if br.fold0 || br.fold1 { (i as f64 + 0.5) / (m as f64 + 1.0) } else { i as f64 / m as f64 };
             let al = cx.pick(br.pick, s, h);
             let r = cx.ruling(s, al)?;
             ts.push((s, r.2));
@@ -502,8 +500,7 @@ pub fn hull_of_circles(c1: &HullCircle, c2: &HullCircle, n: usize) -> Option<Cir
             stops = vec![0.0, TAU / 3.0, 2.0 * TAU / 3.0, TAU];
         }
         for i in 0..stops.len() - 1 {
-            if !patch(br, stops[i], stops[i + 1], i == 0 && br.fold0, i + 2 == stops.len() && br.fold1, &mut faces, &mut samples)
-            {
+            if !patch(br, stops[i], stops[i + 1], i == 0 && br.fold0, i + 2 == stops.len() && br.fold1, &mut faces, &mut samples) {
                 return None;
             }
         }

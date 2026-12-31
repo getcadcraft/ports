@@ -210,6 +210,7 @@ pub mod openings;
 pub mod ops;
 pub mod paint;
 pub mod part;
+pub mod partlink;
 pub mod photo_match;
 pub mod picture_solid;
 pub mod pictureframe;
