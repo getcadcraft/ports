@@ -89,6 +89,7 @@ pub mod boxlid_caps_mesh;
 pub mod boxlid_mesh;
 pub mod boxlid_parts;
 pub mod boxlid_screw_mesh;
+pub mod braille;
 pub mod brep_gtrsf;
 pub mod brep_helpers;
 pub mod brep_write;
