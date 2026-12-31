@@ -170,6 +170,7 @@ pub mod cellgrid;
 pub mod cellgrid_mesh;
 pub mod clipboard;
 pub mod code_template;
+pub mod code_view_text;
 pub mod config_rules;
 pub mod configs;
 pub mod connectors;
