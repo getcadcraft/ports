@@ -26,6 +26,7 @@ pub mod areaclip;
 pub mod array;
 pub mod autopilot;
 pub mod bend;
+pub mod bent_prims;
 pub mod bolt_limits;
 pub mod build;
 pub mod builtup;
