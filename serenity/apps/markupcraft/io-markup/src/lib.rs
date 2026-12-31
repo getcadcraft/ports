@@ -29,6 +29,7 @@ pub mod forms_write;
 pub mod image;
 pub mod jsdoc;
 pub mod libdoc;
+pub mod note_identity;
 pub mod obj;
 pub mod ops;
 pub mod outline_pdf;

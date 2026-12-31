@@ -67,6 +67,16 @@ pub struct Storey {
     pub elevation: f64,
 }
 /// An Outliner folder (0.14 MW.470): it only orders the list and holds no transform.
+/// One placement a locked folder holds (`lockState()` of model.js): where it is, what it is of, its matrix, its own folder and the locked folder's name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LockHeld {
+    pub def_id: String,
+    pub iid: f64,
+    pub def: String,
+    pub m: crate::vec::M4,
+    pub fid: String,
+    pub folder: String,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Folder {
     pub id: String,
@@ -802,6 +812,7 @@ impl Model {
     pub fn change<R>(&mut self, label: &str, f: impl FnOnce(&mut Model) -> Res<R>) -> Res<R> {
         self.trash.0.clear();
         let before = self.snap();
+        let locks = self.lock_state(); // 0.14 MW.470: placements in a locked folder
         self.editing += 1;
         let r = f(self);
         self.editing -= 1;
@@ -812,6 +823,12 @@ impl Model {
                 return Err(e);
             }
         };
+        // an edit that moved, removed or took out a placement of a locked folder is undone and refused
+        if let Some(folder) = locks.as_deref().and_then(|st| self.lock_broken(st)) {
+            self.bump_version(); // the edit may have changed definitions in place: none of their kept copies is right
+            self.restore(&before)?;
+            return Err(msg_with("m3d.folder.locked", &[("folder", &folder)]));
+        }
         self.bump_version();
         let mut after = self.snap();
         if !self.share_unchanged(&before, &mut after) {
@@ -1388,6 +1405,39 @@ impl Model {
                 return None;
             }
             f = x.parent.as_deref().and_then(|p| self.folder(p));
+        }
+        None
+    }
+
+    /// `lockOf(def, iid)`: the folder locking placement `iid` of definition `def` (None: it is free, or there is no such placement).
+    pub fn lock_of(&self, def: &str, iid: f64) -> Option<&Folder> {
+        let i = self.defs.get(def)?.insts.get(iid)?;
+        self.locked_folder(i.folder.as_deref()?)
+    }
+    /// `lockState()`: what the locks hold now, a placement of a locked folder each, in the order the JS Map has them (definitions, then placements).
+    /// None when no folder is locked.
+    pub fn lock_state(&self) -> Option<Vec<LockHeld>> {
+        if !self.folders.iter().any(|f| f.locked) {
+            return None;
+        }
+        let mut out = Vec::new();
+        for (did, d) in self.defs.iter() {
+            for (iid, i) in d.insts.iter() {
+                let Some(fid) = i.folder.as_deref() else { continue };
+                let Some(f) = self.locked_folder(fid) else { continue };
+                out.push(LockHeld { def_id: did.clone(), iid, def: i.def.clone(), m: i.m, fid: fid.to_string(), folder: f.name.clone() });
+            }
+        }
+        Some(out)
+    }
+    /// `lockBroken(st)`: the name of the first locked folder whose placement is gone, moved or taken out of its folder since `st` (a [`Model::lock_state`]).
+    pub fn lock_broken(&self, st: &[LockHeld]) -> Option<String> {
+        for v in st {
+            let now = self.defs.get(v.def_id.as_str()).and_then(|d| d.insts.get(v.iid));
+            let same = now.is_some_and(|i| i.def == v.def && i.m == v.m && i.folder.as_deref() == Some(v.fid.as_str()));
+            if !same {
+                return Some(v.folder.clone());
+            }
         }
         None
     }

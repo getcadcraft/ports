@@ -34,7 +34,7 @@ pub fn inch_text(inch: f64) -> String {
         d /= 2.0;
     }
     let sign = if inch < 0.0 && n != 0.0 { "-" } else { "" };
-    let body = if f != 0.0 {
+    let body = if f != 0.0 && !f.is_nan() {
         format!(
             "{}{}/{}",
             if whole != 0.0 { format!("{} ", num_to_string(whole)) } else { String::new() },

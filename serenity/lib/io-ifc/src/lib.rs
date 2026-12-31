@@ -24,6 +24,7 @@
 pub mod conform;
 pub mod engine_geom;
 pub mod engine_step;
+pub mod face_reader;
 pub mod fixups;
 pub mod geo;
 pub mod js_json;

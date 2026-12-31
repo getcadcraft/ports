@@ -645,6 +645,25 @@ fn fmark<'a>(fm: Option<&'a FootingMarks>, id: &str) -> Option<&'a str> {
     fm.and_then(|m| m.iter().rev().find(|(k, _)| k == id)).map(|(_, v)| v.as_str())
 }
 
+/// Each outline of a bent plate (`bentPrims`) as a prim of the view.
+fn bent_in(pi: usize, part: &Part, view: &View, tag: &str) -> Vec<Prim> {
+    let bv = crate::bent_prims::BentView { r: view.r, u: view.u, n: view.n };
+    crate::bent_prims::bent_prims(part, &bv, tag)
+        .into_iter()
+        .map(|b| Prim {
+            is_loop: true,
+            pts: b.pts,
+            style: st_outline(),
+            part: Some(pi),
+            owner: None,
+            footing: None,
+            tag: b.tag,
+            along: b.along,
+            depth: Some(b.depth),
+        })
+        .collect()
+}
+
 fn ga_content(built: &Built, marks: &Marks, fm: Option<&FootingMarks>, view: &View) -> (Vec<Prim>, Option<[f64; 4]>) {
     let mut prims = Vec::new();
     let pv = |p: V3| [dot(p, view.r), dot(p, view.u)];
@@ -660,6 +679,10 @@ fn ga_content(built: &Built, marks: &Marks, fm: Option<&FootingMarks>, view: &Vi
         if !view.elevation && par > 0.02 && par < 0.98 {
             let top = if part.start[2] >= part.end[2] { part.start } else { part.end };
             if top[2] < view.lo || top[2] > view.hi {
+                continue;
+            }
+            if part.shaped.bends.is_some() {
+                prims.extend(bent_in(pi, part, view, &tag));
                 continue;
             }
             let a = pv(to_world(&part.frame, 0.0, 0.0, 0.0, part.voff));
@@ -680,6 +703,10 @@ fn ga_content(built: &Built, marks: &Marks, fm: Option<&FootingMarks>, view: &Vi
         let Some(r) = clip_axis(part, view.a, view.lo, view.hi) else { continue };
         let depth = depth_of(&box_corners(part, r[0], r[1]));
         if view.elevation && par < 0.98 && r[1] - r[0] < part.length - 1e-6 {
+            continue;
+        }
+        if part.shaped.bends.is_some() {
+            prims.extend(bent_in(pi, part, view, &tag));
             continue;
         }
         if par >= 0.98 {

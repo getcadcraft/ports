@@ -33,6 +33,7 @@ pub mod areaclip;
 pub mod autosave;
 pub mod batchlink;
 pub mod bcf;
+pub mod bcf_moved;
 pub mod bcfread;
 pub mod bidi;
 pub mod bookmarks;

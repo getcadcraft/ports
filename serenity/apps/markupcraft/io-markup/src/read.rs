@@ -214,7 +214,87 @@ pub fn extras_of(lib: &LibDoc, id: &str) -> Map<String, Value> {
             out.insert(k.to_string(), plain(Some(lib.lookup(v)), 0));
         }
     }
+    // a text box's look (0.7.1 71.4): its default style, rich text and what its appearance stream draws
+    if plain(d.get("Subtype"), 0) == "FreeText" {
+        for k in ["DS", "RC"] {
+            if let Some(v) = d.get(k) {
+                out.insert(k.to_string(), plain(Some(lib.lookup(v)), 0));
+            }
+        }
+        out.insert("APText".to_string(), ap_look(lib, d).unwrap_or(Value::Null));
+    }
     out
+}
+
+/// The form XObjects a stream's resources name, decoded down `levels` deep: `None` for one whose stream does not inflate.
+#[derive(Clone, Default)]
+struct Forms(std::collections::HashMap<String, Option<(Vec<u8>, Forms)>>);
+
+/// `form(s)` of apLook: the stream's decoded bytes with the forms its /Resources /XObject names (not a stream: `None`).
+fn form_of(lib: &LibDoc, s: Option<&Obj>, levels: usize) -> Option<Option<(Vec<u8>, Forms)>> {
+    let Some(Obj::Stream(st)) = s else { return None };
+    let Some(bytes) = crate::libdoc::decode_stream(st) else { return Some(None) };
+    let mut forms = Forms::default();
+    if levels > 0 {
+        let res = st.dict.get("Resources").map(|r| lib.lookup(r));
+        let xo = match res {
+            Some(Obj::Dict(r)) => r.get("XObject").map(|x| lib.lookup(x)),
+            _ => None,
+        };
+        if let Some(Obj::Dict(xo)) = xo {
+            for (name, v) in &xo.0 {
+                if let Some(f) = form_of(lib, Some(lib.lookup(v)), levels.saturating_sub(1)) {
+                    forms.0.insert(name.clone(), f);
+                }
+            }
+        }
+    }
+    Some(Some((bytes, forms)))
+}
+
+/// `apLook(lib, ctx, dict)`: the text colour and size an annotation's normal appearance shows (freetext.js apTextLook), or `None`
+/// (also when a stream the drawing needs does not inflate, as the JS gives up on the exception).
+fn ap_look(lib: &LibDoc, dict: &Dict) -> Option<Value> {
+    let ap = match dict.get("AP").map(|a| lib.lookup(a)) {
+        Some(Obj::Dict(ap)) => Some(ap),
+        _ => None,
+    };
+    let mut n: Option<&Obj> = ap.and_then(|ap| ap.get("N")).map(|x| lib.lookup(x));
+    if let Some(Obj::Dict(states)) = n {
+        // appearance states: the one /AS names
+        n = match dict.get("AS") {
+            Some(Obj::Name(a)) => states.get(a).map(|x| lib.lookup(x)),
+            _ => None,
+        };
+    }
+    // the forms are read to the depth apTextLook goes to (it stops past four levels of Do)
+    let (bytes, forms) = form_of(lib, n, 5)??;
+    let failed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let forms = std::rc::Rc::new(forms);
+    let found = {
+        let (failed, forms) = (failed.clone(), forms.clone());
+        let top = move |name: &str| form_lookup(&forms, &failed, name);
+        cc_markup::freetext::ap_text_look(&bytes, &top, 0, None)
+    };
+    if failed.get() { None } else { found }
+}
+
+/// What `xobject(name)` of apLook hands apTextLook: the form's bytes and its own lookup (the JS throws when a form does not inflate).
+fn form_lookup(forms: &std::rc::Rc<Forms>, failed: &std::rc::Rc<std::cell::Cell<bool>>, name: &str) -> Option<cc_markup::freetext::XObj> {
+    match forms.0.get(name)? {
+        None => {
+            failed.set(true);
+            None
+        }
+        Some((bytes, inner)) => {
+            let inner = std::rc::Rc::new(inner.clone());
+            let failed = failed.clone();
+            Some(cc_markup::freetext::XObj {
+                bytes: bytes.clone(),
+                xobject: Some(Box::new(move |n: &str| form_lookup(&inner, &failed, n))),
+            })
+        }
+    }
 }
 
 /// `daSize(da)`.

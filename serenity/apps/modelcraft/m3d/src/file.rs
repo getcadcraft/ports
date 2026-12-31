@@ -210,6 +210,10 @@ fn inst_json(id: f64, i: &Inst, o: &mut Out) {
         o.raw(",\"tag\":");
         o.str(t);
     }
+    if let Some(f) = i.folder.as_deref().filter(|f| !f.is_empty()) {
+        o.raw(",\"folder\":");
+        o.str(f);
+    }
     if let Some(c) = i.ifc_class.as_deref().and_then(|c| crate::bclass::clean_class(Some(c))) {
         o.raw(",\"ifcClass\":");
         o.str(c);
@@ -848,6 +852,9 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
             if !c.is_empty() {
                 ins.tag = Some(c);
             }
+        }
+        if let Some(f) = i.folder.as_deref().filter(|f| folder_id_ok(f)) {
+            ins.folder = Some(f.to_string());
         }
         if let Some(c) = i.ifc_class.as_deref().and_then(|c| crate::bclass::clean_class(Some(c))) {
             ins.ifc_class = Some(c.to_string());

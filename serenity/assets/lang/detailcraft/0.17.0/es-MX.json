@@ -59,8 +59,21 @@
     "other": "{n} barras colocadas en el archivo no se pudieron leer y se omitieron."
   },
   "rebar.warn.starter-hooks-out": "Los ganchos de arranque salen {over} mm fuera del lado de la zapata: use una varilla menor, acerque los arranques al centro o agrande la zapata.",
+  "sheet.bent": {
+    "one": "{mark} lleva {n} doblez: aquí se dibuja plana, como se corta; su plano de taller dice cómo doblarla",
+    "other": "{mark} lleva {n} dobleces: aquí se dibuja plana, como se corta; su plano de taller dice cómo doblarla"
+  },
   "sheet.bevel": "{part}: {text}",
+  "sheet.dims-holes": "Los agujeros se acotan en el plano de cada pieza.",
+  "sheet.dims-plates": "Los agujeros de las placas unidas se acotan en el plano de cada placa.",
+  "sheet.edgeweld.differs": "Los cordones de borde difieren entre las piezas con esta marca: revise la lista de soldaduras.",
+  "sheet.edgeweld.note": "Cordón de soldadura de filete de {n} x {size} mm a lo largo de un borde de {mark}, de {length} mm de largo.",
+  "sheet.loose.shop": "(se colocan en taller)",
+  "sheet.rolled": "{mark} se rola a R = {r} mm: aquí se dibuja recto; la vista 3D lo muestra rolado y su plano de taller dice cómo",
   "sheet.side.drawn": "Dibujó",
+  "sheet.tilt": "{mark} va soldada a {angle}° de la escuadra ({rise} mm por m).",
+  "sheet.tube-slot": "{mark}: ranurar las dos paredes para la placa {plate} de {t} mm, {lap} mm de fondo.",
+  "sheet.view.3d": "Vista 3D (sin escala)",
   "sheet.weld.cjp": "Soldadura de penetración completa (CJP), {how}, {where} ({between})",
   "sheet.weld.cjp.bar": "bisel de {angle}°, abertura de raíz de {root} mm, con barra de respaldo de acero",
   "sheet.weld.cjp.double": "doble bisel de {angle}°, abertura de raíz de {root} mm, resanado de raíz",
