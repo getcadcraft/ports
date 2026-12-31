@@ -371,6 +371,7 @@
   "mw781.nope.edge": "Esa cara no tiene arista recta. Elija otra cara.",
   "mw781.problem.held": "{name} también está sujeta por una unión o un grupo, así que su colocación de marco no se aplica.",
   "mw781.problem.lost": "No se encuentra ya el marco en {part}, así que {name} se queda donde estaba ({why}).",
+  "outlines.file.bad": "{name}: the outlines are bad.",
   "pattern.bounds.err.sketch": "Mantener dentro necesita un croquis que vaya antes del patrón y esté creado. Elija otro croquis o Ninguno.",
   "pattern.bounds.warn.none": "Ninguna copia está dentro del límite: solo se crea el original.",
   "patternvals.err.copy": "No se pudo construir la copia {n}: {error}",
