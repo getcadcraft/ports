@@ -427,21 +427,23 @@ impl Slicer<'_> {
         }
         let tol = self.tol;
         let mut used = c;
-        let r;
-        if self.in_face(c) {
+        let r = if self.in_face(c) {
             used = c - 4.0 * tol;
-            let mut below = self.cut(used);
+            let below = self.cut(used);
             if below.loops.is_empty() {
                 let above = self.cut(c + 4.0 * tol);
-                if !above.loops.is_empty() {
+                if above.loops.is_empty() {
+                    below
+                } else {
                     used = c + 4.0 * tol;
-                    below = above;
+                    above
                 }
+            } else {
+                below
             }
-            r = below;
         } else {
-            r = self.cut(c);
-        }
+            self.cut(c)
+        };
         Ok(Slice {
             loops: r.loops,
             area: r.area,

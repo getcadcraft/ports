@@ -347,7 +347,7 @@ pub fn take_in(part: &mut Value, folder_id: &str, step_id: &str) -> Value {
         return no("folders.why.component", None);
     }
     let chain = chain_idx(part, folder_id);
-    let other = folders_of_idx(part, step_id).into_iter().filter(|x| !chain.contains(x)).next_back();
+    let other = folders_of_idx(part, step_id).into_iter().rfind(|x| !chain.contains(x));
     let single = json!({"first": step_id, "last": step_id});
     if other.is_some() || p.holds(&fo, &single) {
         let x = other.map_or(&fo, |k| &all[k]);
@@ -509,7 +509,7 @@ pub fn place(part: &mut Value, ids: &[String], folder_id: Option<&str>, keep: bo
     let mut at: Vec<f64> = ids.iter().map(|i| p.id(i)).collect();
     at.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     // undefined sorts last in the JS: NaN does the same here
-    at.sort_by(|a, b| a.is_nan().cmp(&b.is_nan()));
+    at.sort_by_key(|a| a.is_nan());
     let (lo, hi) = (at.first().copied().unwrap_or(f64::NAN), at.last().copied().unwrap_or(f64::NAN));
     let all = list(part);
     let inner: Vec<usize> = if keep {

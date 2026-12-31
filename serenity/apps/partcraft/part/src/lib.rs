@@ -59,6 +59,7 @@ pub mod asm_out;
 pub mod asm_pack;
 pub mod asm_pack_ops;
 pub mod asm_params_read;
+pub mod asm_parts_list;
 pub mod asm_path;
 pub mod asm_pattern;
 pub mod asm_place;
