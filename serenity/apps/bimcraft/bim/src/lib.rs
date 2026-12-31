@@ -72,6 +72,7 @@ pub mod doc_docx;
 pub mod doc_issue_fields;
 pub mod doc_issue_history;
 pub mod doc_keynotes;
+pub mod doc_odt;
 pub mod doc_permit_package;
 pub mod doc_query;
 pub mod doc_sheet_marks;
