@@ -295,6 +295,7 @@ pub mod pattern_bounds;
 pub mod pattern_extent;
 pub mod pattern_moved;
 pub mod pattern_skip;
+pub mod pattern_values;
 pub mod pcscript;
 pub mod plainbearing;
 pub mod plate_read;
