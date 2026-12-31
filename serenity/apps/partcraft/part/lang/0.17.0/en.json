@@ -511,5 +511,12 @@
   "sheet.roll.err.pick": "A contour roll needs a sketch of the profile, or a sheet edge to start from.",
   "sheet.roll.err.radius": "The roll radius must be above 0.",
   "sheet.roll.err.sketch_plane": "The sketch of a joined roll has to be on the end face at the picked edge (square to the sheet, along the edge).",
-  "sheet.roll.flat_stretch": "{name}: the flat is unrolled at one radius; the formed sheet is up to {stretch} % longer and {shrink} % shorter than it."
+  "sheet.roll.flat_stretch": "{name}: the flat is unrolled at one radius; the formed sheet is up to {stretch} % longer and {shrink} % shorter than it.",
+  "slice.err.height": "The height is not a number.",
+  "slice.err.no_solid": "There is no solid to slice yet.",
+  "slice.err.normal": "A slicing plane needs a direction.",
+  "slice.err.plane": "The plane is top, front or right, or give a normal.",
+  "slice.err.point": "The point is three numbers.",
+  "slice.err.rows": "At most {n} rows: use a larger step.",
+  "slice.err.table": "Give a step above zero, and a From that is not above To."
 }

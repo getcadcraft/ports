@@ -484,5 +484,12 @@
   "sheet.roll.err.pick": "Un enrollado de contorno necesita un croquis del perfil, o un borde de lámina desde el que empezar.",
   "sheet.roll.err.radius": "El radio de enrollado debe ser mayor que 0.",
   "sheet.roll.err.sketch_plane": "El croquis de un enrollado unido tiene que estar en la cara final de la arista designada (perpendicular a la lámina, a lo largo de la arista).",
-  "sheet.roll.flat_stretch": "{name}: el plano se desenrolla con un solo radio; la lámina formada queda hasta {stretch} % más larga y {shrink} % más corta."
+  "sheet.roll.flat_stretch": "{name}: el plano se desenrolla con un solo radio; la lámina formada queda hasta {stretch} % más larga y {shrink} % más corta.",
+  "slice.err.height": "La altura no es un número.",
+  "slice.err.no_solid": "Todavía no hay un sólido que seccionar.",
+  "slice.err.normal": "Un plano de seccionado necesita una dirección.",
+  "slice.err.plane": "El plano es superior, frontal o derecho, o indique una normal.",
+  "slice.err.point": "El punto son tres números.",
+  "slice.err.rows": "Como máximo {n} filas: use un paso mayor.",
+  "slice.err.table": "Indique un paso mayor que cero, y un Desde que no sea mayor que Hasta."
 }
