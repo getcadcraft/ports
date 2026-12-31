@@ -98,6 +98,14 @@ pub fn point_at(pts: &[[f64; 2]], s: f64, closed: bool) -> ([f64; 2], [f64; 2]) 
 
 /// `roundCorners(pts, closed, r)`: every corner becomes an arc of radius r (less on short legs).
 pub fn round_corners(pts: &[[f64; 2]], closed: bool, r: f64) -> Vec<[f64; 2]> {
+    round_corners_tie(pts, closed, r, 0)
+}
+
+/// `round_corners` with the arc step count `ceil(|sweep| / (PI / 24))` decided by `tie` when that quotient is within
+/// 1e-9 of a whole number (a right-angle corner gives exactly 12, and the last bit of `atan2` decides 12 or 13):
+/// 0 = the quotient as computed (what the JavaScript does on the machine that ran it), 1 = always round up, -1 = always
+/// down. Only tests use 1 and -1, to accept either answer of a platform's math library.
+pub(crate) fn round_corners_tie(pts: &[[f64; 2]], closed: bool, r: f64, tie: i8) -> Vec<[f64; 2]> {
     let n = pts.len();
     if n < 3 || !(r > 0.0) {
         return pts.to_vec();
@@ -141,7 +149,14 @@ pub fn round_corners(pts: &[[f64; 2]], closed: bool, r: f64) -> Vec<[f64; 2]> {
         while sweep < -std::f64::consts::PI {
             sweep += 2.0 * std::f64::consts::PI;
         }
-        let steps = (sweep.abs() / (std::f64::consts::PI / 24.0)).ceil().max(2.0);
+        let q = sweep.abs() / (std::f64::consts::PI / 24.0);
+        let near = (q - q.round()).abs() < 1e-9;
+        let steps = match tie {
+            1 if near => q.round() + 1.0,
+            -1 if near => q.round(),
+            _ => q.ceil(),
+        }
+        .max(2.0);
         let steps = steps as usize;
         for k in 0..=steps {
             let g = a0 + sweep * k as f64 / steps as f64;
@@ -153,6 +168,11 @@ pub fn round_corners(pts: &[[f64; 2]], closed: bool, r: f64) -> Vec<[f64; 2]> {
 
 /// `insulationLoops(pts, closed, { width, ratio })`: one continuous line of round loops across a band `width` wide.
 pub fn insulation_loops(pts: &[[f64; 2]], closed: bool, width: f64, ratio: f64) -> Vec<[f64; 2]> {
+    insulation_loops_tie(pts, closed, width, ratio, 0)
+}
+
+/// `insulation_loops` with the corner-arc step count tie rule of `round_corners_tie` (tests only use non-zero `tie`).
+pub(crate) fn insulation_loops_tie(pts: &[[f64; 2]], closed: bool, width: f64, ratio: f64, tie: i8) -> Vec<[f64; 2]> {
     let w_in = if width != 0.0 && width.is_finite() { width } else { 100.0 };
     let big_w = crate::js::max(MIN_WIDTH, w_in);
     let r_in = if ratio != 0.0 && ratio.is_finite() { ratio } else { 0.4 };
@@ -160,7 +180,7 @@ pub fn insulation_loops(pts: &[[f64; 2]], closed: bool, width: f64, ratio: f64) 
     if pts.len() < 2 {
         return Vec::new();
     }
-    let rounded = round_corners(pts, closed, big_w / 2.0);
+    let rounded = round_corners_tie(pts, closed, big_w / 2.0, tie);
     let walk = Walker::new(&rounded, closed);
     let l = walk.l;
     if !(l > 0.0) {
