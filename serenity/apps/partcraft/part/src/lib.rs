@@ -246,6 +246,7 @@ pub mod hardware;
 pub mod hardware_mesh_rows;
 pub mod helix;
 pub mod hole_inspect;
+pub mod hole_shape;
 pub mod hw_lib;
 pub mod i18n;
 pub mod ifc_export;
