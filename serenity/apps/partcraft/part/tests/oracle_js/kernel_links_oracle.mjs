@@ -127,4 +127,17 @@ run('extrude along a gone face normal', partOf([link('f1', [A()]), ...own('f2', 
 run('extrude along a face made later', partOf([...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal', face: FACEREF('f1.flat:3') } }), link('f1', [A()])]));
 run('extrude along a normal not yet picked', partOf([...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'normal' } })]));
 run('extrude along points not yet picked', partOf([...own('f2', { kind: 'fixed', o: [30, 0, 0], n: [0, 0, 1] }, RECT(4, 4, 0, 0), 5, { dir: { kind: 'points', a: { kind: 'world', p: [0, 0, 0] } } })]));
+
+// a Generated step builds the mesh its last run kept; a Structural member lays its section along sketch lines (weldment.js memberTools)
+const genStep = (id, list, extra = {}) => { const k = keep(list); return { id, type: 'generated', name: 'Gen ' + id, script: { lang: 'craft', text: '' }, inputs: {}, op: 'add', up: 'z', gen: null, mesh: k.mesh, ran: '', sheet: null, ...extra }; };
+run('a generated body', partOf([genStep('f1', [A()])]));
+run('a generated body that has not run', partOf([genStep('f1', [A()], { mesh: null })]));
+run('a generated body and an own block', partOf([genStep('f1', [A()]), ...own('f2', FRONT, RECT(4, 4, 30, 0), 6)]));
+const lines = (id, P) => { const e = []; P.forEach(([x, y], i) => e.push({ id: 'q' + i, type: 'point', x, y })); P.slice(1).forEach((_, i) => e.push({ id: 'l' + (i + 1), type: 'line', p1: 'q' + i, p2: 'q' + (i + 1) })); return { id, type: 'sketch', name: id, plane: FRONT, sketch: { seq: 99, entities: e, constraints: [] } }; };
+const memberStep = (id, sk, n, extra = {}) => ({ id, type: 'member', name: 'Member ' + id, segs: Array.from({ length: n }, (_, i) => ({ sketch: sk, line: 'l' + (i + 1) })), section: 'HSS2X2X1/4', rotate: 0, anchor: 'c', corner: 'miter', caps: { t: 6 }, gussets: null, ...extra });
+run('a member along one line', partOf([lines('f1', [[0, 0], [100, 0]]), memberStep('f2', 'f1', 1)]));
+run('a frame of three members', partOf([lines('f1', [[0, 0], [100, 0], [100, 60], [0, 60]]), memberStep('f2', 'f1', 3)]));
+run('a member with a butt corner', partOf([lines('f1', [[0, 0], [100, 0], [100, 60]]), memberStep('f2', 'f1', 2, { corner: 'butt' })]));
+run('a member whose line is gone', partOf([lines('f1', [[0, 0], [100, 0]]), memberStep('f2', 'f1', 1, { segs: [{ sketch: 'f1', line: 'l9' }] })]));
+run('a member and an own block', partOf([lines('f1', [[0, 0], [100, 0]]), memberStep('f2', 'f1', 1), ...own('f3', FRONT, RECT(4, 4, 30, 30), 6)]));
 console.log(JSON.stringify({ cases }));

@@ -1103,6 +1103,58 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
 /// `FEATURES.import` / `meshImport`: a kept mesh as a body (units and up axis applied, flat faces named
 /// `<id>.flat:<k>` and offered to sketches, round surfaces `<id>.surf:<j>`; 3D print colours, solid names, reference
 /// bodies and carved solids are not ported yet).
+/// `FEATURES.generated`: a Generated feature keeps the body its last run made, as a mesh body; building it never runs a script.
+fn feat_generated(f: &Value, ctx: &mut Ctx) -> FR<Out> {
+    if !jv::truthy(f.get("mesh")) {
+        return Err(tk("gb.err.not_run"));
+    }
+    let mut g = f.clone();
+    jv::set(&mut g, "units", "mm".into());
+    jv::set(&mut g, "file", "".into());
+    feat_import(&g, ctx)
+}
+
+/// `FEATURES.member` (weldment.js `memberTools`): the structural members of a frame, each one a tool.
+fn feat_member(f: &Value, ctx: &mut Ctx) -> FR<Out> {
+    let id = js::str_of(f.get("id"));
+    let frames = ctx.frames.clone();
+    let part = ctx.part;
+    let frame = |sid: &str| frames.get(sid).copied();
+    let sketch_of = |sid: &str| -> Option<Value> {
+        part.get("features")
+            .and_then(Value::as_array)
+            .and_then(|a| a.iter().find(|x| js::str_of(x.get("id")) == sid && jv::is_str(x.get("type"), "sketch")))
+            .cloned()
+    };
+    // `planeOf(ref)`: the planar face a segment's end is bound to (`f0` / `f1`), resolved on the build as it is now
+    let mut planes: Vec<(String, Option<(V3, V3)>)> = Vec::new();
+    for sg in jv::arr(f.get("segs")) {
+        for k in ["f0", "f1"] {
+            if let Some(r) = sg.get(k).filter(|r| jv::truthy(Some(r))) {
+                planes.push((r.to_string(), resolve_plane(r, ctx).ok().map(|fr| (fr.n, fr.o))));
+            }
+        }
+    }
+    let plane_of = |r: &Value| -> Option<(V3, V3)> {
+        let key = r.to_string();
+        planes.iter().find(|(k, _)| *k == key).and_then(|(_, v)| *v)
+    };
+    let lib = crate::weld_member::Lib { frame: &frame, sketch_of: &sketch_of, plane_of: Some(&plane_of) };
+    let out = crate::weld_member::member_tools(f, ctx, &lib)?;
+    if let Some(list) = jv::as_arr(out.candidates.as_ref()) {
+        let cands: Vec<Cand> = list
+            .iter()
+            .map(|c| Cand {
+                face: js::str_of(c.get("ref").and_then(|r| r.get("face"))),
+                entity: c.get("ref").and_then(|r| r.get("entity")).and_then(Value::as_str).map(str::to_string),
+                frame: Frame::from_json(c.get("frame").unwrap_or(&Value::Null)),
+            })
+            .collect();
+        ctx.candidates.set(&id, cands);
+    }
+    Ok(Out { tools: Some(out.tools), count: Some(out.count), info: Some(out.info), ..Out::default() })
+}
+
 fn feat_import(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     let id = js::str_of(f.get("id"));
     // 0.16 MW.1508: faces and curves of another part file: no solid, added to the built part
@@ -1963,6 +2015,8 @@ fn build_feature(
         }
         "shell" => kernel_edge::shell_tools(f, ctx)?,
         "import" => feat_import(f, ctx)?,
+        "generated" => feat_generated(f, ctx)?,
+        "member" => feat_member(f, ctx)?,
         "draft" => kernel_edge::draft_tools(f, ctx)?,
         "sheetbase" => crate::sheet_mesh::sheet_base(f, ctx)?,
         "sheetflange" => crate::sheet_mesh::sheet_flange(f, ctx)?,
