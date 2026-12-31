@@ -84,6 +84,7 @@ pub mod print_job;
 pub mod print_repair;
 pub mod print_solid;
 pub mod print_split;
+pub mod print_spools;
 pub mod print_supports;
 pub mod printmc;
 pub mod printprep;
