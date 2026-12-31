@@ -78,7 +78,7 @@ pub fn pit_ground(ground: &Surface, pit: &Value, units: &str, run: Option<&Value
         })
         .collect();
     let mut faces: Vec<Vec<f64>> = Vec::new();
-    for t in s.tris.as_vec().chunks_exact(3) {
+    for t in s.tris.as_vec().as_chunks::<3>().0 {
         let at3 = |j: usize| t.get(j).and_then(|v| p.get(*v as usize)).copied();
         let (a, c, d) = (at3(0)?, at3(1)?, at3(2)?);
         let (cx, cy) = ((a.x + c.x + d.x) / 3.0, (a.y + c.y + d.y) / 3.0);
