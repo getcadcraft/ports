@@ -61,6 +61,7 @@ pub mod limit_colors;
 pub mod mesh_writers;
 pub mod meshfmt_import;
 pub mod meshimp;
+pub mod meshunit;
 pub mod meshup;
 pub mod mold_solid;
 pub mod nametag;
