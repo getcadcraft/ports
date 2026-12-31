@@ -255,6 +255,7 @@ pub mod kernel_more;
 pub mod kernel_section;
 pub mod kicad;
 pub mod knurl;
+pub mod largest_fit;
 pub mod laser;
 pub mod laser_geom;
 pub mod laser_image;
