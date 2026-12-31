@@ -150,6 +150,7 @@ pub mod vectorfx;
 pub mod vplayerovr;
 pub mod walk;
 pub mod walk_more;
+pub mod walls_cut;
 pub mod walls_joins;
 pub mod walls_tools;
 pub mod wipeout;
