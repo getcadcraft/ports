@@ -107,11 +107,13 @@ pub const TYPES: [&str; 58] = [
 ];
 /// `FEATURE_LABELS[type]` is truthy (a known type, or an `Object.prototype` name).
 pub fn known_type(ty: &str) -> bool {
-    TYPES.contains(&ty) || sketch::proto_key(ty)
+    TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) || sketch::proto_key(ty)
 }
+/// 0.17 feature types `read_part` reads that are not in `TYPES` (which keeps the 0.5-era `FEATURE_LABELS` order the other modules pin).
+pub const READ_TYPES_017: [&str; 2] = ["member", "generated"];
 /// `FEATURE_LABELS[type]`.
 pub fn feature_label(ty: &str) -> String {
-    if TYPES.contains(&ty) { t(&format!("model.feature.{ty}"), &[]) } else { "undefined".into() }
+    if TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) { t(&format!("model.feature.{ty}"), &[]) } else { "undefined".into() }
 }
 /// `EXACT_ONLY`.
 pub fn exact_only(ty: &str) -> bool {
@@ -1455,6 +1457,19 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 jv::set(&mut g, "sketch", sk);
                 crate::cutter::read_cutter(f, &mut g, &c)?;
             }
+            "member" => {
+                let section = |n: &str| crate::weldment::member_section(n).map(|s| s.name().to_string());
+                let rc = crate::weldment::ReadCtx {
+                    ids: &ids,
+                    types: &types,
+                    member_section: &section,
+                    clean_own: &crate::generated_read::clean_own,
+                };
+                crate::weldment::read_member(f, &mut g, &rc)?;
+            }
+            "generated" => {
+                crate::generated_read::read_generated(f, &mut g)?;
+            }
             "shell" => {
                 need(jv::as_arr(f.get("faces")).is_some_and(|a| a.len() <= 500), "model.file.bad.its_face_list")?;
                 let mut faces = Vec::new();
@@ -1667,7 +1682,27 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
     if let Some(raw) = j.get("configs").filter(|v| !v.is_null()) {
         let pp = part.get("params").map(crate::params::Params::from_json);
         if let Some(cf) = configs::read_configs(Some(raw), pp.as_ref())? {
-            jv::set(&mut part, "configs", cf.to_json());
+            let mut cj = cf.to_json();
+            // 0.6 LC.14: the features a row turns off: ids of the part's own features, once each, in the part's order
+            // (configs.js readConfigs `features`; `Row` has no field for it, so it is added to the JSON here)
+            let feats = jv::arr(part.get("features")).to_vec();
+            let raw_rows = jv::arr(raw.get("rows"));
+            if let Some(rows) = cj.get_mut("rows").and_then(Value::as_array_mut) {
+                for (row, rr) in rows.iter_mut().zip(raw_rows) {
+                    if let Some(offs) = jv::as_arr(rr.get("off")) {
+                        let want: Vec<&str> = offs.iter().filter_map(Value::as_str).collect();
+                        let off: Vec<Value> = feats
+                            .iter()
+                            .filter(|g| want.contains(&jv::s(g, "id")))
+                            .map(|g| g.get("id").cloned().unwrap_or(Value::Null))
+                            .collect();
+                        if !off.is_empty() {
+                            jv::set(row, "off", Value::Array(off));
+                        }
+                    }
+                }
+            }
+            jv::set(&mut part, "configs", cj);
         }
     }
     // 0.14 MW.145 (no version bump: an older reader ignores the key)
