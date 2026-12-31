@@ -375,6 +375,7 @@ pub mod solver;
 pub mod spline;
 pub mod spring;
 pub mod stackup;
+pub mod stackup_chain;
 pub mod start_offset;
 pub mod stdparts;
 pub mod surfaces;

@@ -29,7 +29,8 @@ pub fn unit(v: V3) -> V3 {
 
 /// `isVector(stack)`: a stack-up with output directions (or links that carry one).
 pub fn is_vector(stack: &Value) -> bool {
-    !jv::arr(stack.get("outputs")).is_empty() || jv::arr(stack.get("links")).iter().any(|l| jv::truthy(l.get("dir")))
+    !jv::arr(stack.get("outputs")).is_empty()
+        || jv::arr(stack.get("links")).iter().any(|l| jv::truthy(l.get("dir")) || jv::truthy(l.get("turn")))
 }
 
 fn num(v: Option<&Value>, lo: f64, hi: f64) -> Option<f64> {
@@ -676,6 +677,9 @@ fn v_cross(a: V3, b: V3) -> V3 {
 /// `analyzeVector(stack)`: the gap vector and the 1-D stack at each output direction (and the resultant gap when it has
 /// a length).
 pub fn analyze_vector(stack: &Value) -> Value {
+    if crate::asm_rows::has_turns(stack) {
+        return crate::stackup_chain::turn_result(stack);
+    }
     let mut gap = [0.0f64; 3];
     for l in jv::arr(stack.get("links")) {
         let u = if l.get("dir").is_some_and(|x| jv::truthy(Some(x))) { unit(as_v3(l.get("dir"))) } else { [1.0, 0.0, 0.0] };
