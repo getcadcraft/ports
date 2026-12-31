@@ -367,7 +367,7 @@ fn two_lines(v: Option<&Value>) -> Option<[Option<String>; 2]> {
 }
 
 /// `edgeScore(ref, rec)` on a reference and an edge record.
-fn edge_score_of(rf: &Value, rec: &Value) -> f64 {
+pub(crate) fn edge_score_of(rf: &Value, rec: &Value) -> f64 {
     let faces: Vec<String> = jv::arr(rf.get("faces")).iter().map(|x| js::str_of(Some(x))).collect();
     crate::lineage::edge_score(&faces, two_lines(rf.get("lines")).as_ref(), two_lines(rec.get("lines")).as_ref())
 }

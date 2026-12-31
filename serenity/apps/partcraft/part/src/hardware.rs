@@ -738,9 +738,6 @@ fn base_defaults(kind: &str) -> Value {
 /// `HARDWARE_DEFAULTS.hardware(kind)`: `{ ...baseDefaults(kind), ...KIND_DEFAULTS[kind] }`. `Err` for the kinds whose own starting
 /// values live in another module (pulley, seat pad's partly: its table is here in the JS but its kind is not ported).
 pub fn hardware_defaults(kind: &str) -> Result<Value, Unported> {
-    if is_hardware_kind(kind) && !ported_kind(kind) {
-        return Err(Unported(format!("HARDWARE_DEFAULTS.hardware({kind}): the kind's starting values are in another module")));
-    }
     let mut o = base_defaults(kind);
     // the starting values the kinds of 0.16 and 0.17 keep in modules of their own
     let own: Value = match kind {
@@ -751,7 +748,52 @@ pub fn hardware_defaults(kind: &str) -> Result<Value, Unported> {
         "slotpeg" => crate::slotpeg::slotpeg_defaults(),
         "drawerbox" => crate::drawerbox::drawer_defaults(),
         "adapter" => crate::adapter::adapter_defaults(),
-        _ => Value::Null,
+        "pulley" => {
+            let mut v = crate::pulley::pulley_defaults();
+            jv::set(&mut v, "op", sv("new"));
+            v
+        }
+        "nfcpocket" => crate::nfc_pocket::nfc_defaults(),
+        "spring" => crate::spring::spring_defaults(),
+        "cablechannel" => jv::obj(vec![
+            ("op", sv("new")),
+            ("width", nv(20.0)),
+            ("height", nv(15.0)),
+            ("wall", nv(2.0)),
+            ("baseT", nv(2.4)),
+            ("baseStyle", sv("screw")),
+            ("hole", nv(3.4)),
+            ("thick", nv(1.2)),
+            ("skirtH", nv(6.0)),
+            ("hook", nv(0.6)),
+            ("clearance", nv(0.2)),
+            ("length", nv(40.0)),
+            ("gap", nv(4.0)),
+        ]),
+        "cablechain" => jv::obj(vec![
+            ("op", sv("new")),
+            ("width", nv(15.0)),
+            ("height", nv(10.0)),
+            ("wall", nv(1.6)),
+            ("pitch", nv(0.0)),
+            ("bend", nv(40.0)),
+            ("pin", nv(4.0)),
+            ("clearance", nv(0.3)),
+            ("layer", nv(0.1)),
+        ]),
+        "seatpad" => jv::obj(vec![
+            ("shape", sv("round")),
+            ("size", nv(12.0)),
+            ("length", nv(16.0)),
+            ("width", nv(12.0)),
+            ("height", nv(3.0)),
+            ("holeMode", sv("none")),
+            ("hole", nv(3.2)),
+            ("depth", nv(0.0)),
+            ("fillet", nv(0.0)),
+            ("wall", nv(1.2)),
+        ]),
+        k => crate::fanplate::fanplate_defaults(k).or_else(|| crate::wallmount::wallmount_defaults(k)).unwrap_or(Value::Null),
     };
     let own_pairs: Vec<(&str, Value)> =
         own.as_object().map(|m| m.iter().map(|(k, x)| (k.as_str(), x.clone())).collect()).unwrap_or_default();

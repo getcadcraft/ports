@@ -87,6 +87,12 @@ pub struct Out {
     pub origin_ids: Vec<i32>,
     /// `out.body`: a feature that hands back the body itself (a form from a body leaves the punch's body out).
     pub body: Option<H>,
+    /// `out.apart` (MW.1451): linked bodies, kept beside the body.
+    pub apart: Vec<crate::kernel_links::Apart>,
+    /// `out.solids` (0.12): an import's solids (`regen.bodies`).
+    pub solids: Option<Value>,
+    /// `out.far` (0.14 MW.189): the hole points (sketch point ids) whose far side was cut.
+    pub far: Option<Vec<String>>,
 }
 
 /// The rebuild's working state (`ctx`).
@@ -116,6 +122,16 @@ pub struct Ctx<'a> {
     pub solve_info: Option<Value>,
     /// What the JS puts on a feature error besides its message (`FeatureError.info`, e.g. `{ code, ratio }`): the result's `info`.
     pub fail_info: Option<Value>,
+    /// `ctx.apart` (0.16 MW.1451): the solids of linked bodies, beside the body: no step joins or cuts them.
+    pub apart: Vec<crate::kernel_links::Apart>,
+    /// `ctx.refs` (MW.1508): the reference bodies of linked faces and curves (import steps with `lref`).
+    pub refs: Vec<Value>,
+    /// `ctx.placed` (MW.1810): link id → `{ last, lost }`, what `placeLinks` found for the page.
+    pub placed: OMap<Value>,
+    /// What `placeLinks` stored on `place.built` / `place.builtLost` of an import step's link, by step id.
+    pub built_places: HashMap<String, (crate::import_place::Place, bool)>,
+    /// The moves `placeLinks` asked of a layout link's sketches, planes, axes and points (link id, move).
+    pub layout_moves: Vec<(String, crate::import_place::Place)>,
     tool_count: usize,
 }
 
@@ -146,6 +162,11 @@ impl<'a> Ctx<'a> {
             edge_surfs: Vec::new(),
             solve_info: None,
             fail_info: None,
+            apart: Vec::new(),
+            refs: Vec::new(),
+            placed: OMap::new(),
+            built_places: HashMap::new(),
+            layout_moves: Vec::new(),
             tool_count: 0,
             solved: OMap::new(),
             last_named: core::cell::RefCell::new(None),
@@ -236,6 +257,9 @@ pub fn resolve_plane(r: &Value, ctx: &Ctx) -> FR<Frame> {
             _ => Err(tk("model.kernel.ref_plane_not_built")),
         };
     }
+    if kind == "round" {
+        return crate::kernel_links::round_plane(r, ctx);
+    }
     let fid = js::str_of(r.get("feature"));
     let res = ctx.results.get(&fid);
     let owner = ctx.feature(&fid);
@@ -245,20 +269,36 @@ pub fn resolve_plane(r: &Value, ctx: &Ctx) -> FR<Frame> {
             None => tk("model.kernel.face_gone_deleted"),
         });
     }
-    let face = js::str_of(r.get("face"));
+    let mut face = js::str_of(r.get("face"));
+    let mut entity: Option<Value> = r.get("entity").cloned();
+    // 0.15 MW.820: the new half of a split face. 0.15 MW.883: and a flat face of a body kept as a mesh (an imported or fixed body), as a click names it
     if face == "named" {
-        return Err(tk("kernel.mesh.named_face"));
+        let half = owner
+            .is_some_and(|o| jv::is_str(o.get("type"), "splitface") || jv::is_str(o.get("type"), "import"))
+            .then(|| flat_name_of(&js::str_of(r.get("name"))))
+            .flatten();
+        let Some(k) = half else { return Err(tk("kernel.mesh.named_face")) };
+        face = "flat".into();
+        entity = Some(Value::String(k));
     }
-    let entity = r.get("entity");
     let c = ctx.candidates.get(&fid).and_then(|l| {
         l.iter().find(|k| {
-            k.face == face && (face != "side" || jv::strict_eq(k.entity.as_ref().map(|e| Value::String(e.clone())).as_ref(), entity))
+            k.face == face
+                && ((face != "side" && face != "flat")
+                    || jv::strict_eq(k.entity.as_ref().map(|e| Value::String(e.clone())).as_ref(), entity.as_ref()))
         })
     });
     match c {
         Some(c) => Ok(c.frame),
         None => Err(t("model.kernel.face_gone_from", &[("name", F::S(owner.map(name_of).unwrap_or_default()))])),
     }
+}
+
+/// `/^(f\d+)\.flat:(\d+)$/.exec(name)`: the flat face number of a face name of a step, else None.
+fn flat_name_of(name: &str) -> Option<String> {
+    let (a, b) = name.split_once(".flat:")?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    (a.strip_prefix('f').is_some_and(digits) && digits(b)).then(|| b.to_string())
 }
 
 /// A direction reference → `{ o, d }`.
@@ -534,7 +574,7 @@ pub fn body_faces(ctx: &Ctx) -> Option<BodyFaces> {
 
 /// `faceHintsOf(gm, hints)`: triangles of a body made from a mesh (D7.49) know their flat face from manifold's faceID: below the
 /// tool's surface count it is that surface, above it a triangle on no surface (-1); -2 = not known.
-fn face_hints_of(gm: &cc_manifold::Mesh, hints: &HashMap<i32, usize>) -> Option<Vec<i32>> {
+pub(crate) fn face_hints_of(gm: &cc_manifold::Mesh, hints: &HashMap<i32, usize>) -> Option<Vec<i32>> {
     if hints.is_empty() {
         return None;
     }
@@ -559,7 +599,10 @@ fn face_hints_of(gm: &cc_manifold::Mesh, hints: &HashMap<i32, usize>) -> Option<
 }
 
 /// The mesh (positions as f32 values), each triangle's tool list index and the lists, from a result mesh.
-fn mesh_and_tools(gm: &cc_manifold::Mesh, tool_surfs: &HashMap<i32, Value>) -> (crate::faces::Mesh, Vec<i64>, Vec<Vec<Surf>>, Vec<Value>) {
+pub(crate) fn mesh_and_tools(
+    gm: &cc_manifold::Mesh,
+    tool_surfs: &HashMap<i32, Value>,
+) -> (crate::faces::Mesh, Vec<i64>, Vec<Vec<Surf>>, Vec<Value>) {
     let np = usize::try_from(gm.num_prop).unwrap_or(3).max(1);
     let nv = gm.vert_properties.len().checked_div(np).unwrap_or(0);
     let mut positions = Vec::with_capacity(nv.saturating_mul(3));
@@ -677,7 +720,7 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     }
     let lean = match dir {
         Some(_) => {
-            let d = resolve_dir(f.get("dir").unwrap_or(&Value::Null), ctx)?.1;
+            let d = crate::kernel_links::extrude_dir_of(f, ctx)?;
             match crate::extrude_dir::lean_of(d, frame.n) {
                 Ok(l) => Some(l),
                 Err(_) => return Err(tk("model.extrude_dir.in_plane")),
@@ -698,6 +741,7 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     let mut zs = 0.0;
     let mut ze_opt: Option<f64> = None;
     let mut clip: Option<(V3, V3)> = None;
+    let mut up_surf: Option<crate::kernel_links::CurvedTarget> = None;
     let up_end = end == "upto" || end == "offset" || end == "vertex" || end == "next";
     if jv::truthy(f.get("two")) && end == "blind" {
         h = (n(f, "depth") + n(f, "depth2")) * kd;
@@ -731,7 +775,15 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
             }
             Ok(())
         };
-        if end == "upto" || end == "offset" {
+        // 0.16 MW.1508: up to a curved face of a linked body
+        up_surf = if end == "upto" { crate::kernel_links::curved_target(f.get("upto"), ctx)? } else { None };
+        if let Some(us) = up_surf.as_ref() {
+            b = us.points.iter().fold(f64::NEG_INFINITY, |a, p| js::max(a, v::dot(v::sub(*p, frame.o), u)));
+            if !(b > 1e-9) {
+                return Err(tk("model.brep_design.upto_behind"));
+            }
+            b += 0.01;
+        } else if end == "upto" || end == "offset" {
             if !jv::truthy(f.get("upto")) {
                 return Err(tk("model.brep_design.upto_pick"));
             }
@@ -955,6 +1007,17 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
         None => framed,
     };
     // a slanted end: the long prism keeps the half space on the sketch's side of the plane
+    let sheared = match up_surf.as_ref() {
+        Some(us) => {
+            let u = v::mul(frame.n, sign);
+            let w = match &lean {
+                Some(l) => v::norm(v::mul(v::add(frame.n, l.s), sign)),
+                None => v::mul(frame.n, sign),
+            };
+            crate::kernel_links::up_to_curved(ctx, &sheared, us, &frame, u, w, h)?
+        }
+        None => sheared,
+    };
     let tool = match clip {
         Some((co, cn)) => ctx.t(sheared.trim_by_plane(v::mul(cn, -1.0), -v::dot(cn, co))),
         None => sheared,
@@ -971,7 +1034,8 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
             Some((co, cn)) => Cand { face: "end".into(), entity: None, frame: v::frame_for(v::mul(cn, flip), co) },
             None => Cand { face: "end".into(), entity: None, frame: v::frame_for(v::mul(u_n, flip), at(ze_c.unwrap_or(0.0))) },
         };
-        vec![start, end]
+        // a curved end is not a face a sketch can sit on
+        if up_surf.is_some() { vec![start] } else { vec![start, end] }
     } else {
         vec![
             Cand { face: "start".into(), entity: None, frame: v::frame_for(v::mul(frame.n, -flip), at_l(zs_c)) },
@@ -995,6 +1059,11 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     let id = js::str_of(f.get("id"));
     ctx.candidates.set(&id, cand);
     let end_surf = match clip {
+        _ if up_surf.is_some() => {
+            let mut o = surf_other(&format!("{id}.end"));
+            jv::set(&mut o, "hold", true.into());
+            o
+        }
         Some((co, cn)) => surf_plane(&format!("{id}.end"), cn, co),
         None => surf_plane(&format!("{id}.end"), frame.n, at_l(ze_c.unwrap_or(ze))),
     };
@@ -1036,14 +1105,74 @@ pub(crate) fn feat_extrude(f: &Value, ctx: &mut Ctx) -> FR<Out> {
 /// `FEATURES.import` / `meshImport`: a kept mesh as a body (units and up axis applied, flat faces named
 /// `<id>.flat:<k>` and offered to sketches, round surfaces `<id>.surf:<j>`; 3D print colours, solid names, reference
 /// bodies and carved solids are not ported yet).
+/// `FEATURES.generated`: a Generated feature keeps the body its last run made, as a mesh body; building it never runs a script.
+fn feat_generated(f: &Value, ctx: &mut Ctx) -> FR<Out> {
+    if !jv::truthy(f.get("mesh")) {
+        return Err(tk("gb.err.not_run"));
+    }
+    let mut g = f.clone();
+    jv::set(&mut g, "units", "mm".into());
+    jv::set(&mut g, "file", "".into());
+    feat_import(&g, ctx)
+}
+
+/// `FEATURES.member` (weldment.js `memberTools`): the structural members of a frame, each one a tool.
+fn feat_member(f: &Value, ctx: &mut Ctx) -> FR<Out> {
+    let id = js::str_of(f.get("id"));
+    let frames = ctx.frames.clone();
+    let part = ctx.part;
+    let frame = |sid: &str| frames.get(sid).copied();
+    let sketch_of = |sid: &str| -> Option<Value> {
+        part.get("features")
+            .and_then(Value::as_array)
+            .and_then(|a| a.iter().find(|x| js::str_of(x.get("id")) == sid && jv::is_str(x.get("type"), "sketch")))
+            .cloned()
+    };
+    // `planeOf(ref)`: the planar face a segment's end is bound to (`f0` / `f1`), resolved on the build as it is now
+    let mut planes: Vec<(String, Option<(V3, V3)>)> = Vec::new();
+    for sg in jv::arr(f.get("segs")) {
+        for k in ["f0", "f1"] {
+            if let Some(r) = sg.get(k).filter(|r| jv::truthy(Some(r))) {
+                planes.push((r.to_string(), resolve_plane(r, ctx).ok().map(|fr| (fr.n, fr.o))));
+            }
+        }
+    }
+    let plane_of = |r: &Value| -> Option<(V3, V3)> {
+        let key = r.to_string();
+        planes.iter().find(|(k, _)| *k == key).and_then(|(_, v)| *v)
+    };
+    let lib = crate::weld_member::Lib { frame: &frame, sketch_of: &sketch_of, plane_of: Some(&plane_of) };
+    let out = crate::weld_member::member_tools(f, ctx, &lib)?;
+    if let Some(list) = jv::as_arr(out.candidates.as_ref()) {
+        let cands: Vec<Cand> = list
+            .iter()
+            .map(|c| Cand {
+                face: js::str_of(c.get("ref").and_then(|r| r.get("face"))),
+                entity: c.get("ref").and_then(|r| r.get("entity")).and_then(Value::as_str).map(str::to_string),
+                frame: Frame::from_json(c.get("frame").unwrap_or(&Value::Null)),
+            })
+            .collect();
+        ctx.candidates.set(&id, cands);
+    }
+    Ok(Out { tools: Some(out.tools), count: Some(out.count), info: Some(out.info), ..Out::default() })
+}
+
 fn feat_import(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     let id = js::str_of(f.get("id"));
+    // 0.16 MW.1508: faces and curves of another part file: no solid, added to the built part
+    if jv::truthy(f.get("lref")) {
+        return crate::kernel_links::linked_refs(f, ctx);
+    }
     let Some(mesh_v) = f.get("mesh").filter(|m| jv::truthy(Some(m))) else {
         return Err(t("kernel.feature.not_built", &[("label", F::S(part::feature_label("import")))]));
     };
     // 0.14 MW.248: an imported reference body is shown apart and never built into the solid
     if jv::is_true(f.get("reference")) {
-        return Ok(Out::default());
+        return Ok(Out { info: Some(jv::obj(vec![("reference", true.into())])), ..Out::default() });
+    }
+    // 0.16 MW.1451: bodies of another part file: built, named, and never joined with anything
+    if jv::truthy(f.get("lk")) {
+        return crate::kernel_links::linked_bodies(f, ctx);
     }
     let src = crate::mesh_import::mesh_of(mesh_v).map_err(|_| tk("kernel.mesh.import_bad"))?;
     let unit = js::str_of(f.get("units"));
@@ -1358,6 +1487,13 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     if kind == "csink" && !(n(f, "csinkD") > n(f, "d")) {
         return Err(tk("model.kernel.csink_wider"));
     }
+    // 0.14 MW.189: where each point's far side is cut
+    let far: Option<Vec<(String, crate::corner_far::Exit)>> = if crate::corner_far::far_applies(f) {
+        let ps: Vec<(String, f64, f64)> = pts.iter().map(|p| (js::str_of(p.get("id")), jv::n(p, "x"), jv::n(p, "y"))).collect();
+        Some(kernel_edge::far_plan(f, ctx, &frame, sign, &ps, hd, depth)?)
+    } else {
+        None
+    };
     for p in &pts {
         let (px, py) = (jv::n(p, "x"), jv::n(p, "y"));
         let z0 = if sign < 0.0 { -depth } else { 0.0 };
@@ -1381,6 +1517,30 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
             let e = ctx.t(e);
             let m = ctx.t(e.translate([0.0, 0.0, cz]));
             parts.push(m);
+        }
+        let pid = js::str_of(p.get("id"));
+        if let Some((_, at)) = far.as_ref().and_then(|fp| fp.iter().find(|(k, _)| *k == pid)) {
+            // cut square to the axis from the exit deepest in the part, out past the outermost one
+            let big_r = n(f, "farD") / 2.0;
+            let end = at.hi + js::max(0.01, 0.01 * big_r);
+            let mut bore = |w0: f64, w1: f64, ctx: &mut Ctx, parts: &mut Vec<H>| {
+                let e = cs_extrude(&disk(big_r, px, py), w1 - w0, 0, 0.0, [1.0, 1.0]);
+                let e = ctx.t(e);
+                let m = ctx.t(e.translate([0.0, 0.0, if sign < 0.0 { -w1 } else { w0 }]));
+                parts.push(m);
+            };
+            if jv::is_str(f.get("far"), "cbore") {
+                bore(at.reference - n(f, "farDepth"), end, ctx, &mut parts);
+            } else {
+                let r = hd / 2.0;
+                let hc = crate::corner_far::sink_depth(n(f, "farD"), hd, n(f, "farAngle"));
+                let cone = cs_extrude(&disk(r, 0.0, 0.0), hc, 0, 0.0, [big_r / r, big_r / r]);
+                let cone = ctx.t(cone);
+                let c2 = if sign < 0.0 { ctx.t(cone.scale([1.0, 1.0, -1.0])) } else { cone };
+                let m = ctx.t(c2.translate([px, py, sign * (at.reference - hc)]));
+                parts.push(m);
+                bore(at.reference, end, ctx, &mut parts);
+            }
         }
     }
     let thread_depth = n(f, "threadDepth");
@@ -1457,6 +1617,7 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
             hd / 2.0,
             if kind == "cbore" { n(f, "cboreD") / 2.0 } else { 0.0 },
             if kind == "csink" { n(f, "csinkD") / 2.0 } else { 0.0 },
+            if far.as_ref().is_some_and(|fp| fp.iter().any(|(k, _)| *k == pid)) { n(f, "farD") / 2.0 } else { 0.0 },
         ]);
         let own = |s: Value| surf_within(s, p0, din, rmax);
         surfs.push(own(surf_cylinder(&nm("wall"), p0, din, hd / 2.0)));
@@ -1478,6 +1639,23 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
                 (big_r - r) / hc,
             )));
         }
+        if let Some((_, at)) = far.as_ref().and_then(|fp| fp.iter().find(|(k, _)| *k == pid)) {
+            // 0.14 MW.189: the far side's faces
+            surfs.push(own(surf_cylinder(&nm("fcbore"), p0, din, n(f, "farD") / 2.0)));
+            if jv::is_str(f.get("far"), "cbore") {
+                surfs.push(own(surf_plane(&nm("fcfloor"), din, v::add(p0, v::mul(din, at.reference - n(f, "farDepth"))))));
+            } else {
+                let big_r = n(f, "farD") / 2.0;
+                let r = hd / 2.0;
+                let hc = crate::corner_far::sink_depth(n(f, "farD"), hd, n(f, "farAngle"));
+                surfs.push(own(surf_cone(
+                    &nm("fcsink"),
+                    v::add(p0, v::mul(din, at.reference - big_r * hc / (big_r - r))),
+                    din,
+                    (big_r - r) / hc,
+                )));
+            }
+        }
         if thread.is_some() && modelled {
             if let Some(g) = threads::thread_dims("iso", &size) {
                 surfs.push(surf_thread(&nm("thread"), p0, din, g.d1 / 2.0 + clearance, g.d / 2.0 + clearance, 0.0, th_len));
@@ -1490,6 +1668,7 @@ fn feat_hole(f: &Value, ctx: &mut Ctx) -> FR<Out> {
     Ok(Out {
         tools: Some(vec![Tool { m: tool, op: "cut".into(), surfs: Some(Value::Array(surfs)) }]),
         count: Some(pts.len()),
+        far: far.map(|fp| fp.into_iter().map(|(k, _)| k).collect()),
         ..Out::default()
     })
 }
@@ -1630,7 +1809,10 @@ impl Resolve for MeshResolve<'_, '_> {
             let Some(q) = q else { return Err(t("model.kernel.point_gone_from", &[("name", F::S(name_of(sf)))])) };
             return Ok(v::to_world(&fr, q[0], q[1]));
         }
-        Err(tk("kernel.mesh.ref_face"))
+        if kind == "vertex" {
+            return crate::kernel_links::vertex_point(r, self.ctx);
+        }
+        Err(tk("model.kernel.point_feature_not_built"))
     }
     fn face(&self, _r: &Value) -> Result<FaceRes, String> {
         Err(tk("kernel.mesh.ref_face"))
@@ -1687,6 +1869,16 @@ pub struct Regen {
     pub raw_mesh: Option<crate::faces::Mesh>,
     /// The last `namedFaces` call of the rebuild.
     pub last_named: Option<NamedCall>,
+    /// `bodies`: the solids of the build (an import's solids, or the bodies beside a linked body's), listed in the Bodies section.
+    pub bodies: Option<Value>,
+    /// `faceBody`: the body of every face (when several bodies are shown).
+    pub face_body: Option<Value>,
+    /// `importFaceBody` (MW.1549): the imported solid of each face.
+    pub import_face_body: Option<Value>,
+    /// `placed` (MW.1810): link id → `{ last, lost }`.
+    pub placed: OMap<Value>,
+    /// The moves of layout links' items `placeLinks` asked for (link id, move): [`regenerate`] has applied them already.
+    pub layout_moves: Vec<(String, crate::import_place::Place)>,
 }
 
 fn pt_pairs(m: &OMap<(V3, V3)>) -> Value {
@@ -1701,7 +1893,7 @@ impl Regen {
     /// The JS result object (Maps as objects in insertion order, typed arrays as arrays), as the parity kit sees it.
     pub fn to_json(&self) -> Value {
         let map = |items: Vec<(String, Value)>| Value::Object(items.into_iter().collect());
-        jv::obj(vec![
+        let mut o = jv::obj(vec![
             ("results", map(self.results.iter().map(|(k, x)| (k.to_string(), x.clone())).collect())),
             ("mesh", self.mesh.clone().unwrap_or(Value::Null)),
             ("stats", self.stats.clone().unwrap_or(Value::Null)),
@@ -1730,12 +1922,53 @@ impl Regen {
             ("named", self.faces.is_some().into()),
             ("threads", map(self.threads.iter().map(|(k, x)| (k.to_string(), x.clone())).collect())),
             ("sheetmetal", map(self.sheetmetal.iter().map(|(k, x)| (k.to_string(), x.clone())).collect())),
-        ])
+        ]);
+        if let Some(b) = &self.bodies {
+            jv::set(&mut o, "bodies", b.clone());
+        }
+        if let Some(b) = &self.face_body {
+            jv::set(&mut o, "faceBody", b.clone());
+        }
+        if let Some(b) = &self.import_face_body {
+            jv::set(&mut o, "importFaceBody", b.clone());
+        }
+        if !self.placed.is_empty() {
+            jv::set(
+                &mut o,
+                "placed",
+                Value::Array(self.placed.iter().map(|(k, x)| Value::Array(vec![k.to_string().into(), x.clone()])).collect()),
+            );
+        }
+        o
     }
 }
 
 /// `regenerate(part, M, { upTo })`. Never panics; every feature problem is a result status.
+///
+/// A layout link on a point or plane moves its sketches, planes, axes and points in the JS part while the build runs
+/// (`placeLinks`); here the build is made again on a copy of the part with the moves taken (`takePlaced`), which is
+/// what the JS part is by the time the moved steps are built.
 pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
+    let r = regenerate_once(part, up_to);
+    if r.layout_moves.is_empty() {
+        return r;
+    }
+    let placed: Vec<(String, crate::part_place::Placed)> = r
+        .placed
+        .iter()
+        .filter_map(|(k, x)| {
+            let last = crate::import_place::Place::from_json(x.get("last")?)?;
+            Some((k.to_string(), crate::part_place::Placed { last, lost: jv::truthy(x.get("lost")) }))
+        })
+        .collect();
+    let mut moved = part.clone();
+    crate::part_place::take_placed(&mut moved, &placed);
+    let mut again = regenerate_once(&moved, up_to);
+    again.layout_moves.clear();
+    again
+}
+
+fn regenerate_once(part: &Value, up_to: Option<f64>) -> Regen {
     let mut ctx = Ctx::new(part);
     let mut origin: HashMap<i32, String> = HashMap::new();
     let feats = ctx.features();
@@ -1774,13 +2007,17 @@ pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
         ctx.solve_info = None;
         ctx.fail_info = None;
         let ty = js::str_of(f.get("type"));
-        if part::exact_only(&ty) && !MESH_BUILT.contains(&ty.as_str()) && !(ty == "import" && jv::truthy(f.get("mesh"))) {
+        let place_lost = crate::kernel_links::place_links(f, &mut ctx);
+        if part::exact_only(&ty)
+            && !MESH_BUILT.contains(&ty.as_str())
+            && !(ty == "import" && (jv::truthy(f.get("mesh")) || jv::truthy(f.get("lref"))))
+        {
             jv::set(&mut r, "status", "skipped".into());
             jv::set(&mut r, "message", t("kernel.feature.not_built", &[("label", F::S(part::feature_label(&ty)))]).into());
             ctx.results.set(&fid, r);
             continue;
         }
-        let res = build_feature(&ty, f, &mut ctx, &mut origin, &fid, &mut r);
+        let res = build_feature(&ty, f, &mut ctx, &mut origin, &fid, &mut r, place_lost);
         if let Err(msg) = res {
             jv::set(&mut r, "status", "error".into());
             jv::set(&mut r, "message", msg.into());
@@ -1799,7 +2036,15 @@ pub fn regenerate(part: &Value, up_to: Option<f64>) -> Regen {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, String>, fid: &str, r: &mut Value) -> FR<()> {
+fn build_feature(
+    ty: &str,
+    f: &Value,
+    ctx: &mut Ctx,
+    origin: &mut HashMap<i32, String>,
+    fid: &str,
+    r: &mut Value,
+    place_lost: Option<String>,
+) -> FR<()> {
     let mut out = match ty {
         "sketch" => feat_sketch(f, ctx)?,
         "extrude" => feat_extrude(f, ctx)?,
@@ -1822,6 +2067,8 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         }
         "shell" => kernel_edge::shell_tools(f, ctx)?,
         "import" => feat_import(f, ctx)?,
+        "generated" => feat_generated(f, ctx)?,
+        "member" => feat_member(f, ctx)?,
         "draft" => kernel_edge::draft_tools(f, ctx)?,
         "sheetbase" => crate::sheet_mesh::sheet_base(f, ctx)?,
         "sheetflange" => crate::sheet_mesh::sheet_flange(f, ctx)?,
@@ -1849,8 +2096,17 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
     if let Some(w) = out.warning {
         jv::set(r, "warning", w.into());
     }
+    if let Some(w) = place_lost {
+        jv::set(r, "warning", w.into());
+    }
+    if let Some(sl) = out.solids.take().filter(|s| !jv::arr(Some(s)).is_empty()) {
+        jv::set(r, "solids", sl);
+    }
     if let Some(c) = out.count.filter(|&c| c > 0) {
         jv::set(r, "count", jv::unum(c));
+    }
+    if let Some(fr) = out.far.take() {
+        jv::set(r, "far", Value::Array(fr.into_iter().map(Value::String).collect()));
     }
     if let Some(c) = out.corners {
         jv::set(r, "corners", c);
@@ -1863,6 +2119,12 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
     }
     for oid in &out.origin_ids {
         origin.insert(*oid, fid.to_string());
+    }
+    for tl in std::mem::take(&mut out.apart) {
+        origin.insert(tl.oid, fid.to_string());
+        ctx.tool_surfs.insert(tl.oid, tl.surfs.clone());
+        ctx.face_hints.insert(tl.oid, tl.face_hint);
+        ctx.apart.push(tl);
     }
     let Some(tools) = out.tools else { return Ok(()) };
     let hint = out.face_hint;
@@ -1881,6 +2143,14 @@ fn build_feature(ty: &str, f: &Value, ctx: &mut Ctx, origin: &mut HashMap<i32, S
         placed.push(Tool { m, op: tl.op, surfs: tl.surfs });
     }
     ctx.tools.set(fid, placed.clone());
+    // a cut that removes nothing is said on its step (asked before the cut is made; one intersection per tool, to the first that meets the part)
+    if !jv::truthy(r.get("warning")) && !placed.is_empty() && placed.iter().all(|tl| tl.op == "cut") && ctx.has_body() {
+        let meets = |a: &H, b: &H| a.intersect(b).volume() > 1e-9;
+        let hit = placed.iter().any(|tl| ctx.body.as_ref().is_some_and(|b| meets(b, &tl.m)));
+        if !hit {
+            jv::set(r, "warning", tk("model.kernel.cut_missed").into());
+        }
+    }
     let mut body = ctx.body.clone();
     for tl in &placed {
         if tl.op == "new" {
@@ -1915,14 +2185,40 @@ fn f32s(xs: &[f64]) -> Value {
     Value::Array(xs.iter().map(|&x| jv::num(x)).collect())
 }
 
+fn i32s(xs: &[i32]) -> Value {
+    Value::Array(xs.iter().map(|&x| Value::from(x)).collect())
+}
+
+/// A model's mesh as the JS object (`positions`, `indices`, `triFeature`, `featIds`, `triFace`, `edgeSegs`, `segEdge`, `triStyle`).
+fn model_mesh_json(m: &crate::kernel_links::Model) -> Value {
+    let mut mo = jv::obj(vec![
+        ("positions", f32s(&m.positions)),
+        ("indices", Value::Array(m.indices.iter().map(|&x| Value::from(x)).collect())),
+        ("triFeature", i32s(&m.tri_feature)),
+        ("featIds", jv::strs(&m.feat_ids)),
+        ("triFace", i32s(&m.tri_face)),
+    ]);
+    if m.has_segs {
+        jv::set(&mut mo, "edgeSegs", f32s(&m.edge_segs));
+        jv::set(&mut mo, "segEdge", Value::Array(m.seg_edge.iter().map(|&x| jv::unum(x)).collect()));
+    }
+    if let Some(ts) = &m.tri_style {
+        jv::set(&mut mo, "triStyle", i32s(ts));
+    }
+    mo
+}
+
 fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
     let mut mesh = None;
     let mut stats = None;
     let mut faces = None;
     let mut edges = None;
     let mut raw_mesh = None;
-    if let Some(b) = ctx.body.as_ref() {
-        let gm = b.get_mesh();
+    let mut face_body: Option<Vec<Value>> = None;
+    let mut body_list: Vec<Value> = Vec::new();
+    let links = !ctx.apart.is_empty() || !ctx.refs.is_empty();
+    let shown = ctx.shown_mesh();
+    if let Some(gm) = shown {
         let (m, tri_tool, lists, lists_json) = mesh_and_tools(&gm, &ctx.tool_surfs);
         let ntri = m.indices.len() / 3;
         let mut feat_ids: Vec<String> = Vec::new();
@@ -1947,12 +2243,14 @@ fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
                 }
             }
         }
-        let (mn, mx) = b.bounding_box();
-        let bodies = b.decompose_count();
+        let (mn, mx) = ctx.shown_box().unwrap_or(([f64::NAN; 3], [f64::NAN; 3]));
+        // MW.1451: linked bodies are not the part's volume
+        let own = ctx.body.as_ref();
+        let bodies = if ctx.apart.is_empty() { own.map_or(0, |b| b.decompose_count()) } else { ctx.shown_pieces() };
         let mut st = jv::obj(vec![
-            ("volume", jv::num(b.volume())),
-            ("area", jv::num(b.surface_area())),
-            ("genus", jv::num(b.genus() as f64)),
+            ("volume", jv::num(own.map_or(0.0, |b| b.volume()))),
+            ("area", jv::num(own.map_or(0.0, |b| b.surface_area()))),
+            ("genus", jv::num(own.map_or(0, |b| b.genus()) as f64)),
             ("tris", jv::unum(ntri)),
             ("bodies", jv::unum(bodies)),
             ("bbox", jv::obj(vec![("min", jv::pt3(mn)), ("max", jv::pt3(mx))])),
@@ -1984,9 +2282,94 @@ fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
         let nj = named.to_json();
         faces = nj.get("faces").cloned();
         edges = nj.get("edges").cloned();
+        if links {
+            let model = crate::kernel_links::Model {
+                has_mesh: true,
+                positions: m.positions.clone(),
+                indices: m.indices.clone(),
+                tri_face: named.tri_face.clone(),
+                tri_feature: tri_feature.iter().map(|&x| i32::try_from(x).unwrap_or(-1)).collect(),
+                feat_ids: feat_ids.clone(),
+                tri_style: None,
+                edge_segs: named.edge_segs.clone(),
+                seg_edge: named.seg_edge.clone(),
+                has_segs: !named.tri_face.contains(&-1),
+                faces: jv::arr(faces.as_ref()).to_vec(),
+                edges: jv::arr(edges.as_ref()).to_vec(),
+                face_body: None,
+                bodies: Vec::new(),
+            };
+            face_body = Some(crate::kernel_links::face_bodies(
+                ctx.part,
+                &model,
+                model.faces.len(),
+                &ctx.apart,
+                &gm.run_index,
+                &gm.run_original_id,
+                &mut body_list,
+            ));
+        }
         mesh = Some(mo);
         stats = Some(st);
         raw_mesh = Some(crate::faces::Mesh { tri_face: Some(named.tri_face.clone()), ..m });
+    }
+    if !ctx.refs.is_empty() {
+        // MW.1508: the reference bodies of linked faces and curves, beside the solids
+        let mut model = crate::kernel_links::Model::default();
+        if let (Some(mo), Some(rm)) = (mesh.as_ref(), raw_mesh.as_ref()) {
+            let ints = |k: &str| -> Vec<i32> { jv::arr(mo.get(k)).iter().map(|x| jv::as_num(Some(x)).map_or(-1, |n| n as i32)).collect() };
+            model.has_mesh = true;
+            model.positions = rm.positions.clone();
+            model.indices = rm.indices.clone();
+            model.tri_face = rm.tri_face.clone().unwrap_or_default();
+            model.tri_feature = ints("triFeature");
+            model.feat_ids = jv::arr(mo.get("featIds")).iter().map(|x| js::string_of(Some(x))).collect();
+            model.has_segs = mo.get("edgeSegs").is_some();
+            model.edge_segs = jv::arr(mo.get("edgeSegs")).iter().map(|x| jv::as_num(Some(x)).unwrap_or(f64::NAN)).collect();
+            model.seg_edge = jv::arr(mo.get("segEdge")).iter().map(|x| jv::as_num(Some(x)).map_or(0, |n| n as usize)).collect();
+        }
+        model.faces = jv::arr(faces.as_ref()).to_vec();
+        model.edges = jv::arr(edges.as_ref()).to_vec();
+        model.face_body = face_body.clone();
+        model.bodies = body_list.clone();
+        if let Ok(all) = crate::kernel_links::append_refs(&model, &ctx.refs) {
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for pts in [&all.positions, &all.edge_segs] {
+                for (i, x) in pts.iter().enumerate() {
+                    lo[i % 3] = js::min(lo[i % 3], *x);
+                    hi[i % 3] = js::max(hi[i % 3], *x);
+                }
+            }
+            let mut st = jv::obj(vec![("volume", jv::num(0.0)), ("area", jv::num(0.0)), ("genus", jv::num(0.0)), ("bodies", jv::num(0.0))]);
+            if let Some(Value::Object(o)) = stats.as_ref() {
+                for (k, x) in o {
+                    jv::set(&mut st, k, x.clone());
+                }
+            }
+            jv::set(&mut st, "tris", jv::unum(all.indices.len() / 3));
+            jv::set(&mut st, "faces", jv::unum(all.faces.len()));
+            jv::set(&mut st, "edges", jv::unum(all.edges.len()));
+            if lo[0].is_finite() {
+                jv::set(&mut st, "bbox", jv::obj(vec![("min", jv::pt3(lo)), ("max", jv::pt3(hi))]));
+            }
+            mesh = Some(model_mesh_json(&all));
+            raw_mesh = Some(crate::faces::Mesh {
+                positions: all.positions.clone(),
+                indices: all.indices.clone(),
+                tri_face: Some(all.tri_face.clone()),
+            });
+            faces = Some(Value::Array(all.faces.clone()));
+            edges = Some(Value::Array(all.edges.clone()));
+            face_body = all.face_body.clone();
+            body_list = all.bodies.clone();
+            stats = Some(st);
+        }
+    }
+    let mut import_bodies: Vec<Value> = Vec::new();
+    for g in ctx.features() {
+        if let Some(r) = ctx.results.get(&js::str_of(g.get("id"))).filter(|r| jv::is_str(r.get("status"), "ok")) {
+            import_bodies.extend(jv::arr(r.get("solids")).iter().cloned());
+        }
     }
     let mut threads = ctx.threads;
     let ids: Vec<String> = threads.keys().map(str::to_string).collect();
@@ -1994,6 +2377,43 @@ fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
         if !ctx.results.get(&id).is_some_and(|x| jv::is_str(x.get("status"), "ok")) {
             threads.delete(&id);
         }
+    }
+    // the imports' solids (regen.bodies) and the body of every face
+    let mut bodies_out: Option<Value> = None;
+    let mut face_body_out: Option<Value> = face_body.as_ref().map(|fb| Value::Array(fb.clone()));
+    let mut import_face_out: Option<Value> = None;
+    let n_faces = jv::arr(faces.as_ref()).len();
+    let import_faces: Option<Vec<Value>> = if face_body.is_none() && import_bodies.len() > 1 && mesh.is_some() {
+        let solids: Vec<crate::kernel_more::BoxSolid> = import_bodies
+            .iter()
+            .map(|b| {
+                let bx = jv::arr(b.get("box"));
+                let bbox = (bx.len() == 6).then(|| {
+                    let mut a = [0.0; 6];
+                    for (k, x) in bx.iter().enumerate() {
+                        a[k] = jv::as_num(Some(x)).unwrap_or(f64::NAN);
+                    }
+                    a
+                });
+                crate::kernel_more::BoxSolid { id: b.get("id").cloned().unwrap_or(Value::Null), bbox }
+            })
+            .collect();
+        raw_mesh.as_ref().and_then(|rm| {
+            crate::kernel_more::import_face_body(&rm.positions, &rm.indices, rm.tri_face.as_deref(), n_faces as f64, &solids)
+        })
+    } else {
+        None
+    };
+    // 0.16 MW.1629: a feature's own shells are bodies like any other
+    let shells_only = import_faces.is_some() && import_bodies.iter().all(|b| jv::truthy(b.get("shell")));
+    if shells_only {
+        face_body_out = import_faces.as_ref().map(|x| Value::Array(x.clone()));
+        bodies_out = Some(Value::Array(import_bodies.clone()));
+    } else if face_body.is_some() {
+        bodies_out = Some(Value::Array(body_list.clone()));
+    } else if !import_bodies.is_empty() {
+        bodies_out = Some(Value::Array(import_bodies.clone()));
+        import_face_out = import_faces.as_ref().map(|x| Value::Array(x.clone()));
     }
     Regen {
         results: ctx.results,
@@ -2011,6 +2431,11 @@ fn finish(ctx: Ctx, origin: HashMap<i32, String>) -> Regen {
         solved: ctx.solved,
         raw_mesh,
         last_named: ctx.last_named.into_inner(),
+        bodies: bodies_out,
+        face_body: face_body_out,
+        import_face_body: import_face_out,
+        placed: ctx.placed,
+        layout_moves: ctx.layout_moves,
     }
 }
 

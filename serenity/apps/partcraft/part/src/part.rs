@@ -107,11 +107,55 @@ pub const TYPES: [&str; 58] = [
 ];
 /// `FEATURE_LABELS[type]` is truthy (a known type, or an `Object.prototype` name).
 pub fn known_type(ty: &str) -> bool {
-    TYPES.contains(&ty) || sketch::proto_key(ty)
+    TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) || sketch::proto_key(ty)
 }
+/// 0.17 feature types `read_part` reads that are not in `TYPES` (which keeps the 0.5-era `FEATURE_LABELS` order the other modules pin).
+pub const READ_TYPES_017: [&str; 41] = [
+    "sketch3d",
+    "pointpattern",
+    "addonfeature",
+    "reblend",
+    "braille",
+    "outlines",
+    "pipe",
+    "toolgroove",
+    "formfill",
+    "sheetloft",
+    "sheetroll",
+    "sheetgusset",
+    "sheetflatcut",
+    "sheetprojcut",
+    "plainthread",
+    "heal",
+    "shape",
+    "moveface",
+    "splitface",
+    "offsetface",
+    "mergefaces",
+    "resizehole",
+    "tabslot",
+    "qrcode",
+    "edgeprofile",
+    "hardware",
+    "member",
+    "generated",
+    "split",
+    "separate",
+    "offsetbody",
+    "removebody",
+    "envelope",
+    "cells",
+    "web",
+    "panels",
+    "slidepocket",
+    "boundaryfill",
+    "weld",
+    "boxlid",
+    "cellgrid",
+];
 /// `FEATURE_LABELS[type]`.
 pub fn feature_label(ty: &str) -> String {
-    if TYPES.contains(&ty) { t(&format!("model.feature.{ty}"), &[]) } else { "undefined".into() }
+    if TYPES.contains(&ty) || READ_TYPES_017.contains(&ty) { t(&format!("model.feature.{ty}"), &[]) } else { "undefined".into() }
 }
 /// `EXACT_ONLY`.
 pub fn exact_only(ty: &str) -> bool {
@@ -202,6 +246,47 @@ fn base_name(ty: &str) -> &'static str {
         "deform" => "Deform",
         "lipgroove" => "LipGroove",
         "cutter" => "Cutter",
+        "sketch3d" => "Sketch3D",
+        "pointpattern" => "PointPattern",
+        "addonfeature" => "AddonFeature",
+        "reblend" => "Reblend",
+        "braille" => "Braille",
+        "outlines" => "Outlines",
+        "pipe" => "Pipe",
+        "toolgroove" => "ToolGroove",
+        "formfill" => "FormFill",
+        "split" => "Split",
+        "separate" => "Separate",
+        "removebody" => "RemoveBody",
+        "offsetbody" => "OffsetBody",
+        "envelope" => "Envelope",
+        "cells" => "Cells",
+        "web" => "Web",
+        "panels" => "Panels",
+        "weld" => "Weld",
+        "slidepocket" => "SlidePocket",
+        "boundaryfill" => "BoundaryFill",
+        "sheetloft" => "LoftedSheet",
+        "sheetroll" => "ContourRoll",
+        "sheetgusset" => "BendGusset",
+        "sheetflatcut" => "FlatCut",
+        "sheetprojcut" => "ProjectedCut",
+        "plainthread" => "MakePlain",
+        "heal" => "Heal",
+        "shape" => "Shape",
+        "moveface" => "MoveFace",
+        "splitface" => "SplitFace",
+        "offsetface" => "OffsetFace",
+        "mergefaces" => "MergeFaces",
+        "resizehole" => "ResizeHole",
+        "tabslot" => "TabSlot",
+        "qrcode" => "QRCode",
+        "edgeprofile" => "EdgeProfile",
+        "hardware" => "Hardware",
+        "boxlid" => "BoxLid",
+        "cellgrid" => "CellGrid",
+        "member" => "Member",
+        "generated" => "Generated",
         _ => "undefined",
     }
 }
@@ -238,8 +323,8 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
         "lpattern" => vec![("seeds", arr0()), ("dir", world("x")), ("count", n(3.0)), ("spacing", n(20.0)), ("reverse", false.into())],
         "cpattern" => vec![("seeds", arr0()), ("axis", world("y")), ("count", n(6.0)), ("angle", n(360.0)), ("reverse", false.into())],
         "mirror" => vec![("seeds", arr0()), ("plane", base("right"))],
-        "fillet" => vec![("edges", arr0()), ("r", n(2.0))],
-        "chamfer" => vec![("edges", arr0()), ("d", n(1.0))],
+        "fillet" => vec![("edges", arr0()), ("r", n(2.0)), ("run", true.into())],
+        "chamfer" => vec![("edges", arr0()), ("d", n(1.0)), ("run", true.into())],
         "shell" => vec![("faces", arr0()), ("t", n(2.0)), ("outward", false.into())],
         "import" => vec![("file", "".into()), ("step", "".into()), ("up", "z".into())],
         "plane" => vec![
@@ -341,7 +426,13 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
         "helix" => crate::helix::helix_default_pairs("helix"),
         "coil" => crate::helix::helix_default_pairs("coil"),
         "kerfbend" => crate::kerfbend::kerfbend_default_pairs(),
-        "deform" => crate::deform_body::deform_default_pairs(),
+        "deform" => {
+            // 0.17: a curve to bend along and what to do with the fit
+            let mut kv = crate::deform_body::deform_default_pairs();
+            kv.push(("curve", arr0()));
+            kv.push(("fit", "keep".into()));
+            kv
+        }
         "lipgroove" => crate::lipgroove::lipgroove_default_pairs(),
         "cutter" => crate::cutter::cutter_default_pairs(),
         "dome" => vec![("faces", arr0()), ("height", n(3.0)), ("shape", "round".into()), ("crown", n(0.5))],
@@ -384,6 +475,7 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
             ("mirrored", false.into()),
             ("way", "tube".into()),
             ("chain", false.into()),
+            ("trim", false.into()),
         ],
         "gear" => {
             let d = crate::gear::gear_defaults("spur");
@@ -419,6 +511,9 @@ pub fn defaults(ty: &str) -> Option<Vec<(&'static str, Value)>> {
             ] {
                 kv.push((k, d.get(k).cloned().unwrap_or(Value::Null)));
             }
+            // 0.17: the splined bore's count and root
+            kv.push(("splines", n(25.0)));
+            kv.push(("splineRoot", n(7.2)));
             kv
         }
         _ => return crate::sheetmetal::sheet_defaults(ty),
@@ -484,8 +579,22 @@ fn splice_at(at: f64, len: usize) -> usize {
     }
 }
 
-fn next_name(part: &Value, ty: &str) -> String {
+fn next_name(part: &Value, ty: &str, props: &Value) -> String {
     let b = base_name(ty);
+    let kind_name;
+    let mut b = b;
+    // 0.13 MW.17: Box1, Cylinder1; 0.14 MW.144: Perforate1
+    if ty == "shape"
+        && let Some(k) =
+            props.get("kind").and_then(Value::as_str).filter(|k| (3..=10).contains(&k.len()) && k.bytes().all(|c| c.is_ascii_lowercase()))
+    {
+        let mut ch = k.chars();
+        kind_name = ch.next().map(|c| c.to_ascii_uppercase().to_string() + ch.as_str()).unwrap_or_default();
+        b = &kind_name;
+    }
+    if ty == "cellgrid" && jv::is_true(props.get("sheet")) {
+        b = "Perforate";
+    }
     let names: HashSet<String> = features(part).iter().map(|f| js::str_of(f.get("name"))).collect();
     let mut n = 1u64;
     while names.contains(&format!("{b}{n}")) {
@@ -496,12 +605,20 @@ fn next_name(part: &Value, ty: &str) -> String {
 
 /// `addFeature(part, type, props)` → the new feature.
 pub fn add_feature(part: &mut Value, ty: &str, props: &Value) -> Result<Value, String> {
-    let defs = defaults(ty).ok_or_else(|| "DEFAULTS[type] is not a function".to_string())?;
+    let kind = props.get("kind").filter(|v| !v.is_null()).or_else(|| props.get("mode")).and_then(Value::as_str);
+    let defs: Vec<(String, Value)> = match defaults(ty) {
+        Some(d) => d.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        None => match crate::part_defaults17::defaults17(ty, kind) {
+            Some(Value::Object(m)) => m.into_iter().collect(),
+            _ => return Err("DEFAULTS[type] is not a function".to_string()),
+        },
+    };
     let seq = jv::n(part, "seq");
     jv::set(part, "seq", jv::num(seq + 1.0));
-    let mut f = jv::obj(vec![("id", format!("f{}", js::num_str(seq)).into()), ("type", ty.into()), ("name", next_name(part, ty).into())]);
+    let mut f =
+        jv::obj(vec![("id", format!("f{}", js::num_str(seq)).into()), ("type", ty.into()), ("name", next_name(part, ty, props).into())]);
     for (k, v) in defs {
-        jv::set(&mut f, k, v);
+        jv::set(&mut f, &k, v);
     }
     if let Some(o) = props.as_object() {
         for (k, v) in o {
@@ -514,6 +631,34 @@ pub fn add_feature(part: &mut Value, ty: &str, props: &Value) -> Result<Value, S
     }
     if ty == "moveface" && f.get("dir").and_then(|d| d.get("v")).is_some_and(|v| jv::truthy(Some(v))) {
         jv::del(&mut f, "distance");
+    }
+    // 0.14 MW.176: a thread given no clearance follows the part's Print clearance
+    let given = |k: &str| props.as_object().is_some_and(|o| o.contains_key(k));
+    let print_clearance = part.get("printClearance").filter(|v| !v.is_null()).cloned();
+    if ty == "thread" && !given("clearance") {
+        jv::set(&mut f, "followClearance", true.into());
+    }
+    // 0.14 MW.55: a hole (not a tapped one) follows the part's print gap
+    if ty == "hole"
+        && !given("followHole")
+        && !jv::is_str(f.get("kind"), "tapped")
+        && let Some(pc) = &print_clearance
+    {
+        jv::set(&mut f, "followHole", true.into());
+        jv::set(&mut f, "holeGap", pc.clone());
+    }
+    // 0.15 MW.650: a cable chain's joints follow the part's Print clearance
+    if ty == "hardware" && jv::is_str(f.get("kind"), "cablechain") && !given("clearance") && print_clearance.is_some() {
+        jv::set(&mut f, "followClearance", true.into());
+    }
+    if jv::truthy(f.get("followClearance"))
+        && let Some(pc) = &print_clearance
+    {
+        jv::set(&mut f, "clearance", pc.clone());
+    }
+    // MW.1712: made under the rule that a round or bevel stays on its faces
+    if ty == "chamfer" || ty == "fillet" {
+        jv::set(&mut f, "room", true.into());
     }
     let at = built_count(part);
     let len = features(part).len();
@@ -540,34 +685,101 @@ pub fn depends_on(f: &Value) -> Vec<String> {
             d.push(x.to_string());
         }
     };
+    let names = |n: Option<&Value>| re::name_features(&js::str_of(n));
+    let ty = jv::s(f, "type");
     if let Some(s) = f.get("sketch").and_then(Value::as_str) {
         add(s);
     }
-    let ty = jv::s(f, "type");
-    let plane = if ty == "sketch" || ty == "mirror" { f.get("plane") } else { None };
-    if let Some(p) = plane.filter(|p| jv::truthy(Some(p)))
-        && jv::is_str(p.get("kind"), "face")
-    {
-        add(&js::string_of(p.get("feature")));
-        if let Some(n) = p.get("name").filter(|n| jv::truthy(Some(n))) {
-            for x in re::name_features(&js::str_of(Some(n))) {
+    let plane = if ty == "sketch" || ty == "mirror" { f.get("plane").filter(|p| jv::truthy(Some(p))) } else { None };
+    if ty == "formfill" {
+        // MW.1689
+        for e in jv::arr(f.get("rim")) {
+            for n in jv::arr(e.get("faces")) {
+                for x in names(Some(n)) {
+                    add(&x);
+                }
+            }
+        }
+        for r in [f.get("on"), f.get("inner")].into_iter().flatten().filter(|r| jv::truthy(Some(r))) {
+            for x in names(r.get("name")) {
                 add(&x);
             }
         }
     }
-    if let Some(es) = jv::as_arr(f.get("edges")) {
-        for e in es {
-            for n in jv::arr(e.get("faces")) {
-                for x in re::name_features(&js::str_of(Some(n))) {
-                    add(&x);
+    if let Some(p) = plane
+        && jv::is_str(p.get("kind"), "face")
+    {
+        add(&js::string_of(p.get("feature")));
+        if let Some(n) = p.get("name").filter(|n| jv::truthy(Some(n))) {
+            for x in names(Some(n)) {
+                add(&x);
+            }
+        }
+    }
+    if let Some(p) = plane
+        && jv::is_str(p.get("kind"), "round")
+    {
+        // MW.1526
+        add(&js::string_of(p.get("feature")));
+        for x in names(p.get("face").and_then(|r| r.get("name"))) {
+            add(&x);
+        }
+    }
+    for key in ["edges", "corners"] {
+        if let Some(es) = jv::as_arr(f.get(key)) {
+            for e in es {
+                for n in jv::arr(e.get("faces")) {
+                    for x in names(Some(n)) {
+                        add(&x);
+                    }
                 }
             }
         }
     }
     if let Some(fs) = jv::as_arr(f.get("faces")) {
         for r in fs {
-            for x in re::name_features(&js::str_of(r.get("name"))) {
+            for x in names(r.get("name")) {
                 add(&x);
+            }
+        }
+    }
+    if ty == "fillet"
+        && let Some(fs) = jv::as_arr(f.get("full"))
+    {
+        for r in fs {
+            for x in names(r.get("name")) {
+                add(&x);
+            }
+        }
+    }
+    if ty == "moveface" {
+        // MW.790: the edge it moves along; MW.1494: the edge it turns about and the point the axis goes through
+        if let Some(e) = f.get("dir").and_then(|d| d.get("edge")).filter(|e| jv::truthy(Some(e))) {
+            for n in jv::arr(e.get("faces")) {
+                for x in names(Some(n)) {
+                    add(&x);
+                }
+            }
+        }
+        if let Some(turn) = f.get("turn").filter(|t| jv::truthy(Some(t))) {
+            let through = turn.get("through");
+            let mut ns: Vec<Value> = Vec::new();
+            ns.extend(jv::arr(turn.get("axis").and_then(|a| a.get("edge")).and_then(|e| e.get("faces"))).iter().cloned());
+            ns.extend(jv::arr(through.and_then(|t| t.get("edge")).and_then(|e| e.get("faces"))).iter().cloned());
+            if let Some(n) =
+                through.and_then(|t| t.get("face")).filter(|r| jv::truthy(Some(r))).map(|r| r.get("name").cloned().unwrap_or(Value::Null))
+            {
+                ns.push(n);
+            }
+            for n in &ns {
+                for x in names(Some(n)) {
+                    add(&x);
+                }
+            }
+            for k in ["sketch", "feature"] {
+                if let Some(x) = through.and_then(|t| t.get(k)).filter(|x| jv::truthy(Some(x))) {
+                    add(&js::string_of(Some(x)));
+                }
             }
         }
     }
@@ -576,32 +788,55 @@ pub fn depends_on(f: &Value) -> Vec<String> {
             add(&js::string_of(Some(s)));
         }
     }
-    let axis_obj = f.get("axis").filter(|a| jv::truthy(Some(a)) && jv::is_obj_like(Some(a)));
-    for r in [f.get("dir").filter(|v| jv::truthy(Some(v))), axis_obj] {
-        let Some(r) = r else { continue };
+    if let Some(s) = f.get("bounds").and_then(|b| b.get("sketch")).and_then(Value::as_str) {
+        add(s); // 0.16 MW.1242: the outline a pattern stays inside
+    }
+    let axis_obj = f.get("axis").filter(|a| jv::truthy(Some(a)) && a.is_object());
+    for r in [f.get("dir"), f.get("layerDir"), axis_obj].into_iter().flatten().filter(|v| jv::truthy(Some(v))) {
         if jv::is_str(r.get("kind"), "line") {
             add(&js::string_of(r.get("sketch")));
         }
-        if jv::is_str(r.get("kind"), "axis") {
+        if jv::is_str(r.get("kind"), "axis") || (jv::is_str(r.get("kind"), "ref") && jv::truthy(r.get("feature"))) {
             add(&js::string_of(r.get("feature")));
+        }
+    }
+    let nf = |n: &str| re::name_features(n);
+    if ty == "sketch3d" {
+        for x in crate::sketch3d::deps3d(f.get("sketch3d").unwrap_or(&Value::Null), &nf) {
+            add(&x);
         }
     }
     for x in rd::design_deps(f) {
         add(&x);
     }
-    for x in crate::gear::gear_deps(f) {
-        add(&x);
-    }
     for x in crate::helix::helix_deps(f) {
         add(&x);
     }
-    for x in crate::deform_body::deform_deps(f) {
+    for x in crate::read_steps17::shape_deps(f) {
+        add(&x);
+    }
+    for x in crate::gear::gear_deps(f) {
+        add(&x);
+    }
+    for x in crate::hardware::hardware_deps(f) {
+        add(&x);
+    }
+    for x in crate::boxlid::boxlid_deps(f, &nf) {
+        add(&x);
+    }
+    for x in crate::read_steps17::face_plane_deps(f, "braille") {
+        add(&x);
+    }
+    for x in crate::read_steps17::face_plane_deps(f, "qrcode") {
         add(&x);
     }
     for x in crate::corner_relief::relief_deps(f) {
         if let Some(s) = x.as_str() {
             add(s);
         }
+    }
+    for x in crate::read_steps17::splitface_deps(f) {
+        add(&x);
     }
     for x in rd::surface_deps(f) {
         add(&x);
@@ -612,10 +847,31 @@ pub fn depends_on(f: &Value) -> Vec<String> {
     for x in rd::sheet_deps(f) {
         add(&x);
     }
+    for x in crate::weldment::member_deps(f) {
+        if let Some(s) = x.as_str() {
+            add(s);
+        }
+    }
     if let Some(p) = f.get("plane").filter(|p| jv::truthy(Some(p)))
         && jv::is_str(p.get("kind"), "ref")
     {
         add(&js::string_of(p.get("feature")));
+    }
+    if ty == "offsetface"
+        && let Some(x) = f.get("to").and_then(|t| t.get("feature")).filter(|x| jv::truthy(Some(x)))
+    {
+        add(&js::string_of(Some(x)));
+    }
+    // MW.1810: what a linked part is put on; 0.17 ORS4.27: Replace face's target
+    let onto = f.get("partLink").and_then(|p| p.get("place")).and_then(|p| p.get("onto"));
+    for x in [onto.and_then(|o| o.get("point")), onto.and_then(|o| o.get("plane"))] {
+        rd::ref_deps_each(x, &mut |y| add(y));
+    }
+    for x in crate::deform_body::deform_deps(f) {
+        add(&x);
+    }
+    for x in crate::read_steps17::outlines_deps(f) {
+        add(&x);
     }
     d
 }
@@ -625,6 +881,28 @@ pub fn depends_on(f: &Value) -> Vec<String> {
 /// still counts it).
 pub fn build_deps(f: &Value) -> Vec<String> {
     let ty = jv::s(f, "type");
+    // MW.1810: a linked part whose point or plane is lost stays where it was
+    if f.get("partLink").and_then(|p| p.get("place")).and_then(|p| p.get("onto")).is_some_and(|o| jv::truthy(Some(o))) {
+        let mut g = f.clone();
+        if let Some(m) = g.as_object_mut() {
+            m.shift_remove("partLink");
+        }
+        return build_deps(&g);
+    }
+    // MW.1689 / MW.1690: a Form fill whose edge or face is gone, and a bead along a path whose sketch is gone, stay and say so
+    if (ty == "weld" && jv::truthy(f.get("along"))) || ty == "formfill" {
+        let mut g = f.clone();
+        if let Some(m) = g.as_object_mut() {
+            if ty == "weld" {
+                m.insert("along".into(), Value::Array(Vec::new()));
+            } else {
+                for k in ["rim", "on", "inner"] {
+                    m.shift_remove(k);
+                }
+            }
+        }
+        return depends_on(&g);
+    }
     if ty == "sheetflange" {
         let up = f.get("upTo");
         let stripped = up.is_some_and(|u| jv::is_str(u.get("kind"), "sketch") || jv::is_str(u.get("kind"), "ref"));
@@ -1214,6 +1492,8 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
     if j.get("mirrored") == Some(&Value::Bool(true)) {
         jv::set(&mut part, "mirrored", true.into());
     }
+    crate::part_header::read_header(j, &mut part)?;
+    crate::part_header::check_registries(j)?;
     let mut ids: HashSet<String> = HashSet::new();
     let mut types: HashMap<String, String> = HashMap::new();
     let mut max_n: f64 = 0.0;
@@ -1242,6 +1522,11 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
             if !w.is_empty() {
                 jv::set(&mut g, "buildWhen", w.into());
             }
+        }
+        if ty == "extrude"
+            && let Some(pc) = crate::part_header::read_plate_check(f)
+        {
+            jv::set(&mut g, "plateCheck", pc);
         }
         let need = |cond: bool, key: &str| if cond { Ok(()) } else { Err(t(key, &[("name", F::from(fname.as_str()))])) };
         let c = Ctx { ids: &ids, types: &types, any_id: false };
@@ -1330,39 +1615,82 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 rd::read_design(f, &mut g, &c)?;
                 rd::read_hole_thread(f, &mut g)?;
                 crate::threads::read_hole_gap(f, &mut g)?;
+                crate::corner_far::read_far(f, &mut g).map_err(|k| t(k, &[("name", F::from(fname.as_str()))]))?;
             }
             "lpattern" | "cpattern" => {
                 let seeds_ok = jv::as_arr(f.get("seeds")).is_some_and(|a| a.iter().all(|s| s.as_str().is_some_and(|s| ids.contains(s))));
                 need(seeds_ok, "model.file.bad.the_features_to_pattern")?;
                 need(jv::int(f.get("count")).is_some_and(|n| (1.0..=1000.0).contains(&n)), "model.file.bad.the_count")?;
+                let seeds = Value::Array(jv::arr(f.get("seeds")).to_vec());
                 if ty == "lpattern" {
                     need(num(f.get("spacing"), -1e6, 1e6), "model.file.bad.the_spacing")?;
                     let dir = rd::read_dir(f.get("dir"), &c, false)?;
                     set_all(
                         &mut g,
                         vec![
-                            ("seeds", Value::Array(jv::arr(f.get("seeds")).to_vec())),
+                            ("seeds", seeds),
                             ("dir", dir),
                             ("count", fv("count")),
                             ("spacing", fv("spacing")),
                             ("reverse", jv::is_true(f.get("reverse")).into()),
                         ],
                     );
+                    let c2 = f.get("count2").filter(|v| !v.is_null() && v.as_f64() != Some(1.0));
+                    if let Some(c2) = c2 {
+                        let ok2 = jv::int(Some(c2)).is_some_and(|n| (2.0..=1000.0).contains(&n) && jv::n(f, "count") * n <= 100_000.0);
+                        need(ok2, "model.file.bad.the_count")?;
+                        need(num(f.get("spacing2"), -1e6, 1e6), "model.file.bad.the_spacing")?;
+                        let dir2 = rd::read_dir(f.get("dir2"), &c, false)?;
+                        set_all(&mut g, vec![("dir2", dir2), ("count2", c2.clone()), ("spacing2", fv("spacing2"))]);
+                    }
+                    let perr: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+                    let keep = |r: Result<Value, String>| match r {
+                        Ok(v) => v,
+                        Err(e) => {
+                            perr.borrow_mut().get_or_insert(e);
+                            Value::Null
+                        }
+                    };
+                    let r = crate::pattern_extent::read_pattern_extent(f, &mut g, &|x| keep(rd::read_plane(Some(x), &c, true)), &|x| {
+                        keep(rd::point_ref(Some(x), &c))
+                    });
+                    if let Some(e) = perr.into_inner() {
+                        return Err(e);
+                    }
+                    r.map_err(|s| s.text())?;
+                    let perr: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+                    let r = crate::pattern_extent::read_pattern_layers(f, &mut g, &|x| match rd::read_dir(Some(x), &c, false) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            perr.borrow_mut().get_or_insert(e);
+                            Value::Null
+                        }
+                    });
+                    if let Some(e) = perr.into_inner() {
+                        return Err(e);
+                    }
+                    r.map_err(|s| s.text())?;
                 } else {
                     need(num(f.get("angle"), 1e-3, 360.0), "model.file.bad.the_angle")?;
                     let axis = rd::read_dir(f.get("axis"), &c, false)?;
                     set_all(
                         &mut g,
                         vec![
-                            ("seeds", Value::Array(jv::arr(f.get("seeds")).to_vec())),
+                            ("seeds", seeds),
                             ("axis", axis),
                             ("count", fv("count")),
                             ("angle", fv("angle")),
                             ("reverse", jv::is_true(f.get("reverse")).into()),
                         ],
                     );
+                    crate::pattern_extent::read_pattern_layers(f, &mut g, &|_| Value::Null).map_err(|s| s.text())?;
+                    crate::pattern_extent::read_pattern_rings(f, &mut g).map_err(|s| s.text())?;
                 }
+                crate::read_edit17::read_pattern_bounds(f, &mut g, &ids)?;
+                crate::read_steps17::read_skip(f, &mut g)?;
+                crate::read_steps17::read_moved(f, &mut g)?;
                 rd::read_bodies(f, &mut g, &c)?;
+                crate::read_edit17::read_pattern_faces(f, &mut g)?;
             }
             "mirror" => {
                 let body = jv::is_str(f.get("seeds"), "body");
@@ -1371,43 +1699,33 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 let seeds = if body { "body".into() } else { Value::Array(jv::arr(f.get("seeds")).to_vec()) };
                 let plane = rd::read_plane(f.get("plane"), &c, false)?;
                 set_all(&mut g, vec![("seeds", seeds), ("plane", plane)]);
+                if f.get("faces").is_some() {
+                    jv::set(&mut g, "seeds", Value::Array(Vec::new()));
+                    crate::read_edit17::read_pattern_faces(f, &mut g)?;
+                }
             }
             "fillet" | "chamfer" => {
-                need(jv::as_arr(f.get("edges")).is_some_and(|a| a.len() <= 2000), "model.file.bad.its_edge_list")?;
-                let mut edges = Vec::new();
-                for e in jv::arr(f.get("edges")) {
-                    let ok = jv::truthy(Some(e))
-                        && jv::as_arr(e.get("faces")).is_some_and(|fs| {
-                            fs.len() == 2
-                                && fs.iter().all(|n| rd::good_name(Some(n)))
-                                && fs.iter().all(|n| re::name_features(jv::as_str(Some(n)).unwrap_or("")).iter().all(|x| ids.contains(x)))
-                        });
-                    need(ok, "model.file.bad.an_edge_reference")?;
-                    need(e.get("at").is_none() || rd::vec3(e.get("at")), "model.file.bad.an_edge_position")?;
-                    let mut o = jv::obj(vec![("faces", Value::Array(jv::arr(e.get("faces")).to_vec()))]);
-                    if jv::truthy(e.get("at")) {
-                        jv::set(&mut o, "at", Value::Array(jv::arr(e.get("at")).to_vec()));
-                    }
-                    edges.push(o);
-                }
-                jv::set(&mut g, "edges", Value::Array(edges));
+                crate::read_edit17::read_round_edges(f, &mut g, ty == "fillet", &ids)?;
                 let key = if ty == "fillet" { "r" } else { "d" };
                 need(num(f.get(key), 1e-6, 1e5), if ty == "fillet" { "model.file.bad.the_radius" } else { "model.file.bad.the_distance" })?;
                 jv::set(&mut g, key, fv(key));
                 rd::read_design(f, &mut g, &c)?;
+                crate::read_edit17::read_round_tail(f, &mut g, ty == "fillet")?;
             }
-            "form" | "patch" | "surfloft" | "stitch" | "thicken" | "offsetsurf" | "extendsurf" | "trimsurf" | "gordon" => {
+            "form" | "formfill" | "patch" | "surfloft" | "stitch" | "thicken" | "offsetsurf" | "extendsurf" | "trimsurf" | "gordon" => {
                 rd::read_surface(f, &mut g, &c)?
             }
-            "plane" | "axis" | "point" | "sweep" | "loft" | "draft" => {
+            "plane" | "axis" | "point" | "sweep" | "loft" | "draft" | "pipe" | "toolgroove" => {
                 rd::read_design(f, &mut g, &c)?;
             }
-            "combine" | "movebody" | "scalebody" | "pathpattern" => {
+            "combine" | "movebody" | "scalebody" | "pathpattern" | "split" | "separate" | "offsetbody" | "removebody" | "envelope"
+            | "cells" | "web" | "panels" | "slidepocket" | "boundaryfill" | "weld" => {
                 rd::read_bodies(f, &mut g, &c)?;
             }
             "sheetbase" | "sheetflange" | "sheetcontour" | "sheetmiter" | "sheethem" | "sheetjog" | "sheetbend" | "sheetcorner"
-            | "sheetseam" | "sheetjoin" | "sheetrip" | "sheetform" | "sheetconvert" => {
-                rd::read_sheet(f, &mut g, &c)?;
+            | "sheetseam" | "sheetjoin" | "sheetrip" | "sheetform" | "sheetconvert" | "sheetloft" | "sheetroll" | "sheetgusset"
+            | "sheetflatcut" | "sheetprojcut" => {
+                rd::read_sheet_017(f, &mut g, &c)?;
             }
             "rib" => {
                 rd::read_rib(f, &mut g, &c)?;
@@ -1455,25 +1773,61 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
                 jv::set(&mut g, "sketch", sk);
                 crate::cutter::read_cutter(f, &mut g, &c)?;
             }
-            "shell" => {
-                need(jv::as_arr(f.get("faces")).is_some_and(|a| a.len() <= 500), "model.file.bad.its_face_list")?;
-                let mut faces = Vec::new();
-                for r in jv::arr(f.get("faces")) {
-                    let ok = jv::truthy(Some(r))
-                        && rd::good_name(r.get("name"))
-                        && re::name_features(jv::s(r, "name")).iter().all(|x| ids.contains(x));
-                    need(ok, "model.file.bad.a_face_reference")?;
-                    need(r.get("at").is_none() || rd::vec3(r.get("at")), "model.file.bad.a_face_position")?;
-                    let mut o = jv::obj(vec![("name", r.get("name").cloned().unwrap_or(Value::Null))]);
-                    if jv::truthy(r.get("at")) {
-                        jv::set(&mut o, "at", Value::Array(jv::arr(r.get("at")).to_vec()));
-                    }
-                    faces.push(o);
+            "sketch3d" => {
+                let rp = |x: &Value| rd::read_plane(Some(x), &c, true).map_err(|_| crate::sketch3d::Gone);
+                let gn = |n: &Value| rd::good_name(Some(n));
+                let sk = crate::sketch3d::read_sketch3d(f.get("sketch3d").unwrap_or(&Value::Null), &rp, &gn);
+                need(sk.is_some(), "model.file.bad.its_sketch")?;
+                if let Some(sk) = sk {
+                    jv::set(&mut g, "sketch3d", sk.to_json());
                 }
-                jv::set(&mut g, "faces", Value::Array(faces));
-                need(num(f.get("t"), 1e-6, 1e5), "model.file.bad.the_thickness")?;
-                set_all(&mut g, vec![("t", fv("t")), ("outward", jv::is_true(f.get("outward")).into())]);
             }
+            "pointpattern" => {
+                crate::read_steps17::read_pointpattern(f, &mut g, &c)?;
+            }
+            "addonfeature" => crate::read_steps17::read_addonfeature(f, &mut g, &c)?,
+            "hardware" => match crate::hardware::read_hardware(f, &mut g, &c) {
+                Ok(()) => {}
+                Err(crate::hardware::ReadError::Bad(m)) => return Err(m),
+                Err(crate::hardware::ReadError::Unported(u)) => return Err(u.0),
+            },
+            "outlines" => crate::read_steps17::read_outlines(f, &mut g, &c)?,
+            "heal" => crate::read_steps17::read_heal(f, &mut g)?,
+            "splitface" => crate::read_steps17::read_splitface(f, &mut g, &c)?,
+            "offsetface" | "mergefaces" => crate::read_steps17::read_directface(f, &mut g, &c)?,
+            "resizehole" => crate::read_steps17::read_resizehole(f, &mut g, &c)?,
+            "reblend" => crate::read_steps17::read_reblend(f, &mut g, &c)?,
+            "tabslot" => crate::read_steps17::read_tab_slot(f, &mut g, &c)?,
+            "moveface" => crate::read_steps17::read_moveface(f, &mut g, &c)?,
+            "plainthread" => crate::read_steps17::read_plainthread(f, &mut g)?,
+            "qrcode" => crate::read_steps17::read_qrcode(f, &mut g, &c)?,
+            "braille" => crate::read_steps17::read_braille(f, &mut g, &c)?,
+            "edgeprofile" => crate::read_steps17::read_edgeprofile(f, &mut g, &c)?,
+            "shape" => crate::read_steps17::read_shape(f, &mut g, &c)?,
+            "member" => {
+                let section = |n: &str| crate::weldment::member_section(n).map(|s| s.name().to_string());
+                let rc = crate::weldment::ReadCtx {
+                    ids: &ids,
+                    types: &types,
+                    member_section: &section,
+                    clean_own: &crate::generated_read::clean_own,
+                };
+                crate::weldment::read_member(f, &mut g, &rc)?;
+            }
+            "generated" => {
+                crate::generated_read::read_generated(f, &mut g)?;
+            }
+            "boxlid" => {
+                crate::boxlid::read_boxlid(f, &mut g, &c)?;
+            }
+            "cellgrid" => {
+                let has = |x: &str| ids.contains(x);
+                let good = |n: &Value| rd::good_name(Some(n));
+                let feats = |n: &Value| re::name_features(jv::as_str(Some(n)).unwrap_or(""));
+                let rc = crate::cellgrid::ReadCtx { ids: &has, good_name: &good, name_features: &feats };
+                crate::cellgrid::read_cellgrid(f, &mut g, &rc).map_err(|k| t(k, &[("name", F::from(fname.as_str()))]))?;
+            }
+            "shell" => crate::read_edit17::read_shell(f, &mut g, &ids)?,
             "import" => {
                 if let Some(mesh_v) = f.get("mesh") {
                     // a body from a mesh (D7.49): the mesh checked in full, then the small fields
@@ -1592,6 +1946,12 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
             }
             _ => {}
         }
+        if jv::is_true(f.get("followWall")) && crate::wall_rule::FOLLOW_TYPES.contains(&ty.as_str()) {
+            jv::set(&mut g, "followWall", true.into());
+        }
+        if let Some(p) = crate::part_header::picture_ok(f, &ty) {
+            jv::set(&mut g, "picture", p);
+        }
         ids.insert(fid.clone());
         types.insert(fid.clone(), ty.clone());
         max_n = js::max(max_n, js::str_num(fid.get(1..).unwrap_or("")));
@@ -1646,6 +2006,9 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
             jv::set(&mut part, "refpicData", rp.get("refpicData").cloned().unwrap_or(Value::Null));
         }
     }
+    if let Some(wr) = j.get("wallRule").filter(|v| !v.is_null()).and_then(|v| crate::wall_rule::read_wall_rule(Some(v))) {
+        jv::set(&mut part, "wallRule", wr);
+    }
     if let Some(bi) = j.get("bodyInfo").filter(|v| !v.is_null())
         && let Some(v) = rd::read_body_info(bi, &ids)?
     {
@@ -1667,7 +2030,31 @@ pub fn read_part(raw: &Value) -> Result<Value, String> {
     if let Some(raw) = j.get("configs").filter(|v| !v.is_null()) {
         let pp = part.get("params").map(crate::params::Params::from_json);
         if let Some(cf) = configs::read_configs(Some(raw), pp.as_ref())? {
-            jv::set(&mut part, "configs", cf.to_json());
+            let mut cj = cf.to_json();
+            // 0.6 LC.14: the features a row turns off: ids of the part's own features, once each, in the part's order
+            // (configs.js readConfigs `features`; `Row` has no field for it, so it is added to the JSON here)
+            let feats = jv::arr(part.get("features")).to_vec();
+            let raw_rows = jv::arr(raw.get("rows"));
+            if let Some(rows) = cj.get_mut("rows").and_then(Value::as_array_mut) {
+                for (row, rr) in rows.iter_mut().zip(raw_rows) {
+                    let vars = jv::arr(part.get("params").and_then(|p| p.get("vars"))).to_vec();
+                    if let Some(tx) = crate::part_header::read_row_texts(rr, &js::str_of(row.get("name")), &vars)? {
+                        jv::set(row, "texts", tx);
+                    }
+                    if let Some(offs) = jv::as_arr(rr.get("off")) {
+                        let want: Vec<&str> = offs.iter().filter_map(Value::as_str).collect();
+                        let off: Vec<Value> = feats
+                            .iter()
+                            .filter(|g| want.contains(&jv::s(g, "id")))
+                            .map(|g| g.get("id").cloned().unwrap_or(Value::Null))
+                            .collect();
+                        if !off.is_empty() {
+                            jv::set(row, "off", Value::Array(off));
+                        }
+                    }
+                }
+            }
+            jv::set(&mut part, "configs", cj);
         }
     }
     // 0.14 MW.145 (no version bump: an older reader ignores the key)
