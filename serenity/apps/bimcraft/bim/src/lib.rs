@@ -172,6 +172,7 @@ pub mod pipe_specs;
 pub mod pipe_specs_model;
 pub mod pipe_tables;
 pub mod poly_clip;
+pub mod project_info;
 pub mod props;
 pub mod props_sheet;
 pub mod pv_shade;
