@@ -402,6 +402,7 @@ pub mod thermal_study;
 pub mod thermal_worker;
 pub mod thin_region;
 pub mod threads;
+pub mod thread_sizes;
 pub mod threads_inch;
 pub mod tool_sweep;
 pub mod topo_refs;
