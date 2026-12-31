@@ -530,7 +530,10 @@ pub fn pretty_json_parts(table: &cc_civil::point_table::PointTable, obj: &Value)
     }
     let text = pretty_json(&o);
     let mark = serde_json::to_string(token).map_err(|e| e.to_string())?;
-    let at = text.find(&mark).filter(|a| text.rfind(&mark) == Some(*a)).ok_or_else(|| "the project file could not be written in parts".to_string())?;
+    let at = text
+        .find(&mark)
+        .filter(|a| text.rfind(&mark) == Some(*a))
+        .ok_or_else(|| "the project file could not be written in parts".to_string())?;
     let mut out = String::with_capacity(text.len());
     out.push_str(&text[..at]);
     if table.count() == 0 {

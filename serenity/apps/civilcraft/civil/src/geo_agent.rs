@@ -8,9 +8,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::geo_run::{
-    run_clearance, run_drawing, run_junction, run_net, run_profile, run_settlement, run_slope, run_stripe, run_turnout,
-};
+use crate::geo_run::{run_clearance, run_drawing, run_junction, run_net, run_profile, run_settlement, run_slope, run_stripe, run_turnout};
 use crate::geo_run_pit_link::{run_cover, run_link, run_pit};
 use crate::intersection::P;
 use crate::js::{arr, jnum, number, round, to_js_string, truthy};
@@ -37,7 +35,13 @@ fn r3(v: Option<&Value>) -> Value {
     }
 }
 fn r3f(x: f64) -> Value {
-    if x == f64::INFINITY { json!("infinite") } else if x.is_finite() { jnum(round(x * 1000.0) / 1000.0) } else { Value::Null }
+    if x == f64::INFINITY {
+        json!("infinite")
+    } else if x.is_finite() {
+        jnum(round(x * 1000.0) / 1000.0)
+    } else {
+        Value::Null
+    }
 }
 fn nf(v: Option<&Value>) -> f64 {
     number(v)
@@ -74,11 +78,7 @@ fn geo_of(p: &Project) -> Value {
 fn find(geo: &Value, col: &str, id: Option<&Value>, what: &str) -> Result<Value, ToolErr> {
     let hit = arr(geo.get(col)).iter().find(|x| x.get("id").is_some() && x.get("id") == id).cloned();
     hit.ok_or_else(|| {
-        err(
-            "not_found",
-            &format!("There is no {what} with id {}.", crate::js::string_of(id)),
-            &["Call geo_list to see the saved ids."],
-        )
+        err("not_found", &format!("There is no {what} with id {}.", crate::js::string_of(id)), &["Call geo_list to see the saved ids."])
     })
 }
 
@@ -270,7 +270,11 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             let s = find(&geo, "settles", a.get("settle"), "settlement")?;
             let r = run_settlement(&geo, &s, u);
             let Some(rows) = r.get("rows").filter(|v| truthy(Some(v))) else {
-                return Err(err("failed", &codes(r.get("problems")).join(", "), &["Save a boring first and point the settlement item at it."]));
+                return Err(err(
+                    "failed",
+                    &codes(r.get("problems")).join(", "),
+                    &["Save a boring first and point the settlement item at it."],
+                ));
             };
             let time = match r.get("time") {
                 Some(t) if truthy(Some(t)) => json!({ "t50": r3(t.get("t50")), "t90": r3(t.get("t90")), "drainagePath": r3(t.get("Hdr")) }),
@@ -279,8 +283,10 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             };
             let layers: Vec<Value> = arr(Some(rows))
                 .iter()
-                .map(|x| json!({ "depth": r3(x.get("depth")), "stressBefore": r3(x.get("sigma0")), "stressAdded": r3(x.get("dsigma")),
-                    "settlement": r3(x.get("s")), "kind": x.get("kind") }))
+                .map(|x| {
+                    json!({ "depth": r3(x.get("depth")), "stressBefore": r3(x.get("sigma0")), "stressAdded": r3(x.get("dsigma")),
+                    "settlement": r3(x.get("s")), "kind": x.get("kind") })
+                })
                 .collect();
             Ok(json!({ "note": AID, "units": { "settlement": "m", "time": "years" }, "consolidation": r3(r.get("consolidation")),
                 "immediate": r3(r.get("immediate")), "total": r3(r.get("total")), "time": time, "layers": layers, "findings": codes(r.get("problems")) }))
@@ -294,7 +300,9 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             let corner_rows: Vec<Value> = corners
                 .iter()
                 .map(|c| match c.get("fillet") {
-                    Some(f) if truthy(Some(f)) => json!({ "tangent": r3(f.get("tangent")), "arc": r3(f.get("length")), "radius": r3(f.get("radius")) }),
+                    Some(f) if truthy(Some(f)) => {
+                        json!({ "tangent": r3(f.get("tangent")), "arc": r3(f.get("length")), "radius": r3(f.get("radius")) })
+                    }
                     Some(f) => f.clone(),
                     None => Value::Null,
                 })
@@ -314,11 +322,15 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
                     json!({ "leg": c.get("leg"), "x": x, "y": y, "bars": arr(c.get("bars")).len() })
                 })
                 .collect();
-            let tri: Vec<Value> =
-                arr(r.get("triangles")).iter().map(|t| json!({ "leg": t.get("leg"), "side": t.get("side"), "blockedBy": t.get("blocked") })).collect();
-            Ok(json!({ "note": AID, "units": { "length": u }, "pavementArea": r3(ix.get("area")), "curbReturnLength": r3(ix.get("curbLength")),
+            let tri: Vec<Value> = arr(r.get("triangles"))
+                .iter()
+                .map(|t| json!({ "leg": t.get("leg"), "side": t.get("side"), "blockedBy": t.get("blocked") }))
+                .collect();
+            Ok(
+                json!({ "note": AID, "units": { "length": u }, "pavementArea": r3(ix.get("area")), "curbReturnLength": r3(ix.get("curbLength")),
                 "corners": corner_rows, "sightDistance": r3(r.get("isd")), "curb": curb, "crossings": crossings, "sightTriangles": tri,
-                "findings": codes(r.get("problems")) }))
+                "findings": codes(r.get("problems")) }),
+            )
         }
         "stripe_run" => {
             let item = if truthy(a.get("stripe")) {
@@ -350,8 +362,10 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
                 .iter()
                 .map(|s| json!({ "kind": s.get("kind"), "code": s.get("code"), "station": r3(s.get("station")), "side": s.get("side"), "x": r3(s.get("x")), "y": r3(s.get("y")) }))
                 .collect();
-            Ok(json!({ "note": AID, "units": { "length": u }, "lengthByKind": by_kind, "totalLength": r3(q.get("total")), "paintedArea": r3(q.get("paintedArea")),
-                "signs": rows, "signCounts": signs.get("counts") }))
+            Ok(
+                json!({ "note": AID, "units": { "length": u }, "lengthByKind": by_kind, "totalLength": r3(q.get("total")), "paintedArea": r3(q.get("paintedArea")),
+                "signs": rows, "signCounts": signs.get("counts") }),
+            )
         }
         "adjust_run" => {
             let net = if truthy(a.get("net")) {
@@ -362,12 +376,17 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             if !truthy(net.get("points")) || !truthy(net.get("obs")) {
                 return Err(err("invalid_argument", "Give a saved network or points and observations.", &["Pass net, or points and obs."]));
             }
-            let pts: Vec<(String, Value)> =
-                net.get("points").and_then(Value::as_object).map(|m| m.iter().map(|(id, v)| (id.clone(), v.clone())).collect()).unwrap_or_default();
+            let pts: Vec<(String, Value)> = net
+                .get("points")
+                .and_then(Value::as_object)
+                .map(|m| m.iter().map(|(id, v)| (id.clone(), v.clone())).collect())
+                .unwrap_or_default();
             let free = net.get("free").and_then(Value::as_str) == Some("yes");
             let r = run_net(&pts, free, arr(net.get("obs")), crate::adjust::AdjustOpts::default());
             let chi = match r.get("chi2") {
-                Some(c) if truthy(Some(c)) => json!({ "value": r3(c.get("value")), "low": r3(c.get("lo")), "high": r3(c.get("hi")), "pass": c.get("pass") }),
+                Some(c) if truthy(Some(c)) => {
+                    json!({ "value": r3(c.get("value")), "low": r3(c.get("lo")), "high": r3(c.get("hi")), "pass": c.get("pass") })
+                }
                 Some(c) => c.clone(),
                 None => Value::Null,
             };
@@ -418,31 +437,39 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
                 .collect();
             let ramp = r.get("ramp").cloned().unwrap_or(Value::Null);
             let road = match r.get("road") {
-                Some(rd) if truthy(Some(rd)) && !arr(rd.get("pts")).is_empty() => json!({ "note": "a sketch on the stepped block walls, meters; not a haul-road design",
+                Some(rd) if truthy(Some(rd)) && !arr(rd.get("pts")).is_empty() => {
+                    json!({ "note": "a sketch on the stepped block walls, meters; not a haul-road design",
                     "lengthM": r3(rd.get("length")), "dropM": r3(rd.get("drop")), "benches": arr(rd.get("benches")).len(), "flags": rd.get("flags"),
-                    "wallAngleDeg": r3(r.get("slopeUsed")) }),
+                    "wallAngleDeg": r3(r.get("slopeUsed")) })
+                }
                 _ => Value::Null,
             };
             let phases = match r.get("phases") {
                 Some(Value::Array(ph)) => Value::Array(
                     ph.iter()
-                        .map(|q| json!({ "revenueFactor": r3(q.get("factor")), "blocks": q.get("result").and_then(|x| x.get("blocks")),
-                            "value": r3(q.get("result").and_then(|x| x.get("value"))) }))
+                        .map(|q| {
+                            json!({ "revenueFactor": r3(q.get("factor")), "blocks": q.get("result").and_then(|x| x.get("blocks")),
+                            "value": r3(q.get("result").and_then(|x| x.get("value"))) })
+                        })
                         .collect(),
                 ),
                 Some(v) => v.clone(),
                 None => Value::Null,
             };
             let plan = match r.get("plan") {
-                Some(pl) if truthy(Some(pl)) => json!({ "npv": r3(pl.get("npv")), "undiscountedCash": r3(pl.get("undiscounted")), "blocksLeftOut": pl.get("unscheduled"),
+                Some(pl) if truthy(Some(pl)) => {
+                    json!({ "npv": r3(pl.get("npv")), "undiscountedCash": r3(pl.get("undiscounted")), "blocksLeftOut": pl.get("unscheduled"),
                     "periods": arr(pl.get("periods")).iter().map(|q| json!({ "period": q.get("period"), "ore": r3(q.get("ore")), "waste": r3(q.get("waste")),
-                        "grade": r3(q.get("grade")), "cash": r3(q.get("cash")), "presentValue": r3(q.get("pv")) })).collect::<Vec<_>>() }),
+                        "grade": r3(q.get("grade")), "cash": r3(q.get("cash")), "presentValue": r3(q.get("pv")) })).collect::<Vec<_>>() })
+                }
                 Some(pl) => pl.clone(),
                 None => Value::Null,
             };
-            Ok(json!({ "note": AID, "blocks": jnum(blocks), "minedBlocks": res.get("blocks"), "value": r3(res.get("value")), "oreTonnes": r3(res.get("ore")),
+            Ok(
+                json!({ "note": AID, "blocks": jnum(blocks), "minedBlocks": res.get("blocks"), "value": r3(res.get("value")), "oreTonnes": r3(res.get("ore")),
                 "wasteTonnes": r3(res.get("waste")), "stripRatio": r3(sm.get("strip")), "benches": benches, "gradeTonnage": gt,
-                "rampLength": { "perBench": r3(ramp.get("perBench")), "total": r3(ramp.get("total")) }, "haulRamp": road, "phases": phases, "schedule": plan }))
+                "rampLength": { "perBench": r3(ramp.get("perBench")), "total": r3(ramp.get("total")) }, "haulRamp": road, "phases": phases, "schedule": plan }),
+            )
         }
         "link_run" => {
             let l = find(&geo, "links", a.get("link"), "link")?;
@@ -456,22 +483,28 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
                 other => other,
             };
             let tightest = match los.get("min") {
-                Some(m) if truthy(Some(m)) => json!({ "atKm": r3(m.get("d")), "clearance": r3(m.get("clearance")), "fresnelRadius": r3(m.get("F1")),
-                    "clearanceOverFresnel": r3(m.get("ratio")) }),
+                Some(m) if truthy(Some(m)) => {
+                    json!({ "atKm": r3(m.get("d")), "clearance": r3(m.get("clearance")), "fresnelRadius": r3(m.get("F1")),
+                    "clearanceOverFresnel": r3(m.get("ratio")) })
+                }
                 Some(m) => m.clone(),
                 None => Value::Null,
             };
             let tower = match r.get("tower") {
-                Some(t) if truthy(Some(t)) => json!({ "shearKN": r3f(nf(t.get("shear")) / 1000.0), "momentKNm": r3f(nf(t.get("moment")) / 1000.0),
-                    "overturnFactor": r3(t.get("fsOverturn")) }),
+                Some(t) if truthy(Some(t)) => {
+                    json!({ "shearKN": r3f(nf(t.get("shear")) / 1000.0), "momentKNm": r3f(nf(t.get("moment")) / 1000.0),
+                    "overturnFactor": r3(t.get("fsOverturn")) })
+                }
                 Some(t) => t.clone(),
                 None => Value::Null,
             };
             let nul = |v: Option<&Value>| if v.is_none_or(Value::is_null) { Value::Null } else { r3(v) };
             let legs = match r.get("legs") {
-                Some(g) if truthy(Some(g)) => json!({ "note": "statics only; your tower code decides", "compressionKN": r3(g.get("compression")),
+                Some(g) if truthy(Some(g)) => {
+                    json!({ "note": "statics only; your tower code decides", "compressionKN": r3(g.get("compression")),
                     "upliftKN": r3(g.get("tension")), "useOfCapacity": nul(g.get("utilization")), "eulerLoadKN": nul(g.get("pcr")),
-                    "bucklingUse": nul(g.get("bucklingUtil")) }),
+                    "bucklingUse": nul(g.get("bucklingUtil")) })
+                }
                 Some(g) => g.clone(),
                 None => Value::Null,
             };
@@ -486,8 +519,13 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             let eg = p.eg();
             let r = run_cover(&c, u, eg.surface.as_ref());
             if !truthy(r.get("ok")) {
-                let cells = arr(r.get("problems")).first().and_then(|q| q.get("cells")).map_or_else(|| "undefined".to_string(), to_js_string);
-                return Err(err("failed", &format!("Too many cells for that radius and cell size ({cells})."), &["Use a larger cell size."]));
+                let cells =
+                    arr(r.get("problems")).first().and_then(|q| q.get("cells")).map_or_else(|| "undefined".to_string(), to_js_string);
+                return Err(err(
+                    "failed",
+                    &format!("Too many cells for that radius and cell size ({cells})."),
+                    &["Use a larger cell size."],
+                ));
             }
             let (nx, ny) = (nf(r.get("nx")), nf(r.get("ny")));
             let stride = (nx / 40.0).ceil().max(1.0);
@@ -508,9 +546,11 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
                 rows.push(Value::Array(row));
                 j += stride;
             }
-            Ok(json!({ "note": AID, "units": { "length": u }, "coveredShare": r3(r.get("covered")), "farthestCovered": r3(r.get("farthest")),
+            Ok(
+                json!({ "note": AID, "units": { "length": u }, "coveredShare": r3(r.get("covered")), "farthestCovered": r3(r.get("farthest")),
                 "cellsOverKnownGround": r.get("cells"), "cellSize": c.get("step"), "mapStride": jnum(stride), "mapDbm": rows,
-                "findings": codes(r.get("problems")) }))
+                "findings": codes(r.get("problems")) }),
+            )
         }
         "turnout_run" => {
             let t = find(&geo, "turnouts", a.get("turnout"), "turnout")?;
@@ -547,8 +587,10 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             let r = run_clearance(&c);
             let al = r.get("allowance").cloned().unwrap_or(Value::Null);
             let poly: Vec<Value> = arr(r.get("polygon")).iter().map(|q| json!({ "o": r3(q.get("o")), "z": r3(q.get("z")) })).collect();
-            Ok(json!({ "note": AID, "units": { "length": "m" }, "outlineWidth": r3(r.get("width")), "insideAllowance": r3(al.get("inside")),
-                "outsideAllowance": r3(al.get("outside")), "leastTrackSpacing": r3(r.get("spacing")), "polygon": poly }))
+            Ok(
+                json!({ "note": AID, "units": { "length": "m" }, "outlineWidth": r3(r.get("width")), "insideAllowance": r3(al.get("inside")),
+                "outsideAllowance": r3(al.get("outside")), "leastTrackSpacing": r3(r.get("spacing")), "polygon": poly }),
+            )
         }
         "traverse_run" => {
             let tv = find(&geo, "traverses", a.get("traverse"), "traverse")?;
@@ -559,11 +601,18 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
                 .collect();
             let end = tv.get("end").filter(|e| truthy(Some(e))).map(|e| (nf(e.get("x")), nf(e.get("y"))));
             let r = crate::adjust::bowditch(start, &legs, end);
-            let problems: Vec<String> = if r.precision < 5000.0 { vec![format!("geo.traverse.loose {}", to_js_string(&r3f(r.precision)))] } else { Vec::new() };
-            let precision = if r.precision == f64::INFINITY { "closed exactly".to_string() } else { format!("1 : {}", to_js_string(&jnum(round(r.precision)))) };
-            Ok(json!({ "note": AID, "units": { "length": u }, "misclosure": { "dx": r3f(r.misclosure.0), "dy": r3f(r.misclosure.1), "length": r3f(r.misclosure.2) },
+            let problems: Vec<String> =
+                if r.precision < 5000.0 { vec![format!("geo.traverse.loose {}", to_js_string(&r3f(r.precision)))] } else { Vec::new() };
+            let precision = if r.precision == f64::INFINITY {
+                "closed exactly".to_string()
+            } else {
+                format!("1 : {}", to_js_string(&jnum(round(r.precision))))
+            };
+            Ok(
+                json!({ "note": AID, "units": { "length": u }, "misclosure": { "dx": r3f(r.misclosure.0), "dy": r3f(r.misclosure.1), "length": r3f(r.misclosure.2) },
                 "perimeter": r3f(r.perimeter), "precision": precision,
-                "points": r.points.iter().map(|q| json!({ "x": r3f(q.0), "y": r3f(q.1) })).collect::<Vec<_>>(), "findings": problems }))
+                "points": r.points.iter().map(|q| json!({ "x": r3f(q.0), "y": r3f(q.1) })).collect::<Vec<_>>(), "findings": problems }),
+            )
         }
         "geo_drawing" => {
             let seg = if u == "m" { 5.0 } else { 15.0 };

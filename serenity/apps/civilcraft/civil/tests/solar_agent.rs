@@ -35,7 +35,14 @@ fn a_session_matches_the_javascript() {
                 for xi in 0..=10 {
                     for yi in 0..=8 {
                         let (x, y) = (f64::from(xi) * 10.0, f64::from(yi) * 10.0);
-                        pts.push(Pt { n: n.to_string(), x: x * k, y: y * k, z: Some(100.0 + (0.08 * x + 0.03 * y + 1.5 * (x / 15.0).sin()) * k), d: "G".into(), blk: None });
+                        pts.push(Pt {
+                            n: n.to_string(),
+                            x: x * k,
+                            y: y * k,
+                            z: Some(100.0 + (0.08 * x + 0.03 * y + 1.5 * (x / 15.0).sin()) * k),
+                            d: "G".into(),
+                            blk: None,
+                        });
                         n += 1;
                     }
                 }

@@ -35,7 +35,14 @@ fn project(units: &str, with_ground: bool, state: &Value) -> Project {
             let mut y = -50;
             while y <= 650 {
                 let (xf, yf) = (f64::from(x), f64::from(y));
-                pts.push(Pt { n: n.to_string(), x: xf * k, y: yf * k, z: Some((96.0 + 0.015 * xf + 0.01 * yf + 2.0 * (xf / 70.0).sin()) * k), d: "G".into(), blk: None });
+                pts.push(Pt {
+                    n: n.to_string(),
+                    x: xf * k,
+                    y: yf * k,
+                    z: Some((96.0 + 0.015 * xf + 0.01 * yf + 2.0 * (xf / 70.0).sin()) * k),
+                    d: "G".into(),
+                    blk: None,
+                });
                 n += 1;
                 y += 25;
             }
@@ -100,8 +107,10 @@ fn the_input_and_scene_of_pits_arrays_and_tracks_match_the_javascript() {
             .ext
             .tracks
             .iter()
-            .map(|t| json!({ "id": t.id, "name": t.name, "n": t.sections.len(), "units": t.units,
-                "tr": sum(&t.sections, |q| num(&q["track"]["z0"]) + num(&q["track"]["E"])) }))
+            .map(|t| {
+                json!({ "id": t.id, "name": t.name, "n": t.sections.len(), "units": t.units,
+                "tr": sum(&t.sections, |q| num(&q["track"]["z0"]) + num(&q["track"]["E"])) })
+            })
             .collect();
         assert_same(&want["tracks"], &json!(tracks), &format!("{name}: tracks"));
         let sc = build_site3d(&inp, &Opts::read(Some(&json!({}))));

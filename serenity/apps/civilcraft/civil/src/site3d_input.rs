@@ -60,7 +60,10 @@ pub fn corridor_ext_value(x: &Value) -> CorrExt {
         sections: arr(x.get("sections3d")).to_vec(),
         corner_fill: arr(x.get("cornerFill")).to_vec(),
         clip: None,
-        warnings: arr(x.get("warnings")).iter().map(|w| w.get("text").or(Some(w)).map_or_else(String::new, crate::js::to_js_string)).collect(),
+        warnings: arr(x.get("warnings"))
+            .iter()
+            .map(|w| w.get("text").or(Some(w)).map_or_else(String::new, crate::js::to_js_string))
+            .collect(),
     }
 }
 

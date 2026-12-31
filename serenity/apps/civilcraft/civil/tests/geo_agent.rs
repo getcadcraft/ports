@@ -36,7 +36,11 @@ fn a_session_matches_the_javascript() {
             let mut y = -20;
             while y <= 700 {
                 let (xf, yf) = (f64::from(x), f64::from(y));
-                let z = 100.0 + 0.02 * xf + 0.01 * yf + 25.0 * (-(((xf - 500.0) / 150.0).powi(2) + ((yf - 300.0) / 150.0).powi(2))).exp() + 3.0 * (xf / 40.0).sin();
+                let z = 100.0
+                    + 0.02 * xf
+                    + 0.01 * yf
+                    + 25.0 * (-(((xf - 500.0) / 150.0).powi(2) + ((yf - 300.0) / 150.0).powi(2))).exp()
+                    + 3.0 * (xf / 40.0).sin();
                 pts.push(Pt { n: n.to_string(), x: xf * k, y: yf * k, z: Some(z * k), d: "G".into(), blk: None });
                 n += 1;
                 y += 25;

@@ -331,7 +331,7 @@ pub fn site_input(project: &mut Project) -> SiteInput {
 pub fn site_input_with(project: &mut Project, species: Option<&crate::landscape_planting::Index>) -> SiteInput {
     let units = crate::js::to_js_string(project.state.get("units").unwrap_or(&Value::Null));
     let eg_b = project.eg();
-    let ps = crate::pit_view::pit_scene(project);   // 0.8 EG.27: the ground with the pits dug out of it
+    let ps = crate::pit_view::pit_scene(project); // 0.8 EG.27: the ground with the pits dug out of it
     let cut: Option<Arc<Surface>> = ps.ground.map(Arc::new);
     let g = project.graded();
     let has_eg = eg_b.surface.is_some();

@@ -100,7 +100,11 @@ pub struct PitScene {
 
 /// `pitScene(project)`.
 pub fn pit_scene(project: &mut Project) -> PitScene {
-    let list: Vec<Value> = arr(project.state.get("geo").and_then(|g| g.get("pits"))).iter().filter(|p| p.get("show3d").and_then(Value::as_str) != Some("no")).cloned().collect();
+    let list: Vec<Value> = arr(project.state.get("geo").and_then(|g| g.get("pits")))
+        .iter()
+        .filter(|p| p.get("show3d").and_then(Value::as_str) != Some("no"))
+        .cloned()
+        .collect();
     if list.is_empty() {
         return PitScene { ground: None, pits: Vec::new(), notes: Vec::new() };
     }
@@ -117,7 +121,9 @@ pub fn pit_scene(project: &mut Project) -> PitScene {
             Some(rd) if truthy(Some(rd)) && !arr(rd.get("pts")).is_empty() => {
                 let pts: Vec<Value> = arr(rd.get("pts"))
                     .iter()
-                    .map(|q| json!([crate::js::jnum(num(q.get(0)) / k), crate::js::jnum(num(q.get(1)) / k), crate::js::jnum(num(q.get(2)) / k)]))
+                    .map(|q| {
+                        json!([crate::js::jnum(num(q.get(0)) / k), crate::js::jnum(num(q.get(1)) / k), crate::js::jnum(num(q.get(2)) / k)])
+                    })
                     .collect();
                 json!({ "pts": pts, "width": p.get("rampWidth") })
             }
@@ -131,7 +137,10 @@ pub fn pit_scene(project: &mut Project) -> PitScene {
                     .filter(|l| num(l.get("area")) > 0.0)
                     .map(|l| {
                         Value::Array(
-                            arr(l.get("pts")).iter().map(|q| json!([crate::js::jnum(num(q.get(0)) / k), crate::js::jnum(num(q.get(1)) / k)])).collect(),
+                            arr(l.get("pts"))
+                                .iter()
+                                .map(|q| json!([crate::js::jnum(num(q.get(0)) / k), crate::js::jnum(num(q.get(1)) / k)]))
+                                .collect(),
                         )
                     })
                     .collect();

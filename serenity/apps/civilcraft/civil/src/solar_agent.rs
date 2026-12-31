@@ -188,7 +188,8 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             let c = build(p, a)?;
             let plan = plan_array(p, &c);
             let d = defaults();
-            let head = json!({ "note": AID, "defaults": { "tilt": d.get("tilt"), "setback": d.get("setback"), "maxSlope": d.get("maxSlope") } });
+            let head =
+                json!({ "note": AID, "defaults": { "tilt": d.get("tilt"), "setback": d.get("setback"), "maxSlope": d.get("maxSlope") } });
             Ok(merged(head, &summary(p, &plan)))
         }
         "solar_yield" => {
@@ -217,7 +218,10 @@ pub fn run(name: &str, p: &mut Project, a: &Value) -> Result<Value, ToolErr> {
             }
             let t = y.get("res").and_then(|r| r.get("total")).cloned().unwrap_or(Value::Null);
             let horizon = match y.get("shade").and_then(|s| s.get("horizon")).and_then(|h| h.get("el")).and_then(Value::as_array) {
-                Some(el) if !el.is_empty() => r2(el.iter().map(|v| number(Some(v))).fold(f64::NEG_INFINITY, |m, v| if m.is_nan() || v.is_nan() { f64::NAN } else { m.max(v) })),
+                Some(el) if !el.is_empty() => r2(el
+                    .iter()
+                    .map(|v| number(Some(v)))
+                    .fold(f64::NEG_INFINITY, |m, v| if m.is_nan() || v.is_nan() { f64::NAN } else { m.max(v) })),
                 _ => Value::Null,
             };
             let mut notes: Vec<Value> = arr(plan.get("notes")).iter().map(|n| json!(say(n))).collect();
