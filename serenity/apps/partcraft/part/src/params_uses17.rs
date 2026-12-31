@@ -387,7 +387,11 @@ pub fn rename_elsewhere(part: &mut Value, from: &str, to: &str) {
         let each = |v: &mut Value| match v {
             Value::String(s) => {
                 if s.contains("{param:") {
-                    *s = replace_groups(s, "param:", |inner, m| if js::trim(inner) == from { format!("{{param:{to}}}") } else { m.to_string() });
+                    *s = replace_groups(
+                        s,
+                        "param:",
+                        |inner, m| if js::trim(inner) == from { format!("{{param:{to}}}") } else { m.to_string() },
+                    );
                 }
             }
             other => walk(other, from, to, depth.saturating_add(1)),
@@ -470,8 +474,9 @@ pub fn param_sources(part: &Value, uses: Option<&OMap<Uses17>>) -> Result<OMap<S
     for (i, f) in features.iter().enumerate() {
         order.set(&js::str_of(f.get("id")), i);
     }
-    let name_of_feature =
-        |id: &str| -> String { features.iter().find(|f| js::str_of(f.get("id")) == id).map_or_else(|| id.to_string(), |f| js::str_of(f.get("name"))) };
+    let name_of_feature = |id: &str| -> String {
+        features.iter().find(|f| js::str_of(f.get("id")) == id).map_or_else(|| id.to_string(), |f| js::str_of(f.get("name")))
+    };
     let mut out: OMap<Source> = OMap::new();
     let build = |out: &mut OMap<Source>, name: &str, inputs: Vec<Input>, feeds: Vec<String>, other: bool| {
         let mut sorted: Vec<(usize, &Input)> = inputs.iter().enumerate().collect();
@@ -506,7 +511,11 @@ pub fn param_sources(part: &Value, uses: Option<&OMap<Uses17>>) -> Result<OMap<S
         for x in &u.direct {
             let target = js::str_of(x.get("target"));
             let own = links.iter().any(|l| js::str_of(l.get("target")) == target && js::trim(&js::string_of(l.get("expr"))) == name);
-            inputs.push(Input { label: js::str_of(x.get("label")), feature: x.get("feature").and_then(Value::as_str).map(str::to_string), own });
+            inputs.push(Input {
+                label: js::str_of(x.get("label")),
+                feature: x.get("feature").and_then(Value::as_str).map(str::to_string),
+                own,
+            });
         }
         for x in &u.when {
             inputs.push(Input {

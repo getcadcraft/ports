@@ -37,7 +37,10 @@ fn spec_of(v: &Value) -> fd::Spec {
         h: f(&v["h"]),
         openings: jv::arr(v.get("openings"))
             .iter()
-            .map(|o| fd::Opening { role: o["role"].as_str().unwrap_or("").to_string(), faces: jv::arr(o.get("faces")).iter().map(f).collect() })
+            .map(|o| fd::Opening {
+                role: o["role"].as_str().unwrap_or("").to_string(),
+                faces: jv::arr(o.get("faces")).iter().map(f).collect(),
+            })
             .collect(),
         box_: (f(&b["up"]), f(&b["down"]), f(&b["side"])),
         dir: if v.get("dir").is_some() { v3(&v["dir"]) } else { [0.0; 3] },
@@ -99,7 +102,8 @@ fn summary(d: &fd::Domain) -> Value {
 #[test]
 fn flow_domain_matches_the_js() {
     let root: Value = serde_json::from_str(DATA).expect("oracle json");
-    let meshes: BTreeMap<String, TriMesh> = root["meshes"].as_object().expect("meshes").iter().map(|(k, v)| (k.clone(), mesh_of(v))).collect();
+    let meshes: BTreeMap<String, TriMesh> =
+        root["meshes"].as_object().expect("meshes").iter().map(|(k, v)| (k.clone(), mesh_of(v))).collect();
     let nofaces = TriMesh { positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], indices: vec![0, 1, 2], tri_face: None };
     let cases = jv::arr(root.get("cases"));
     let mut bad: Vec<String> = Vec::new();
@@ -115,9 +119,8 @@ fn flow_domain_matches_the_js() {
                 fd::flow_domain(m, &spec_of(&a(1))).map(|d| summary(&d))
             }
             "faceNormal" => fd::face_normal(mesh_named(&name).expect("mesh"), f(&a(1))).map(|r| r.to_json()),
-            "faceHoleArea" => {
-                fd::face_hole_area(mesh_named(&name).expect("mesh"), f(&a(1)), v3(&a(2))).map(|(h, l)| json!({"holes": jv::num(h), "loops": l}))
-            }
+            "faceHoleArea" => fd::face_hole_area(mesh_named(&name).expect("mesh"), f(&a(1)), v3(&a(2)))
+                .map(|(h, l)| json!({"holes": jv::num(h), "loops": l})),
             "lidCells" => {
                 let m = mesh_named(&name).expect("mesh");
                 let h = f(&a(1));
@@ -143,5 +146,11 @@ fn flow_domain_matches_the_js() {
             (g, w, e) => bad.push(format!("case {i} {op}: got {g:?}, JS ok={w:?} err={e:?}")),
         }
     }
-    assert!(bad.is_empty(), "{} of {} cases differ:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ:\n{}",
+        bad.len(),
+        cases.len(),
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
 }

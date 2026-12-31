@@ -34,12 +34,15 @@ fn snapshot(s: &ts::ThreadSizes) -> Value {
     let tables: serde_json::Map<String, Value> = ts::SIZE_FORMS
         .iter()
         .map(|f| {
-            let rows: Vec<Value> = s.table_rows(f).iter().skip(builtin(f)).map(|(n, d, p)| json!([n, [jv::num(*d), jv::num(*p)]])).collect();
+            let rows: Vec<Value> =
+                s.table_rows(f).iter().skip(builtin(f)).map(|(n, d, p)| json!([n, [jv::num(*d), jv::num(*p)]])).collect();
             (f.to_string(), Value::Array(rows))
         })
         .collect();
-    let is_user: Vec<Value> =
-        ["M7x1", "M7x1.5", "Odd", "1/4-20 UNC", "nope"].iter().map(|n| json!([s.is_user_size("iso", n), s.is_user_size("unc", n)])).collect();
+    let is_user: Vec<Value> = ["M7x1", "M7x1.5", "Odd", "1/4-20 UNC", "nope"]
+        .iter()
+        .map(|n| json!([s.is_user_size("iso", n), s.is_user_size("unc", n)]))
+        .collect();
     json!({"list": s.get_list().iter().map(ts::Size::to_json).collect::<Vec<_>>(), "all": s.all_sizes(), "forms": forms, "tables": tables, "isUser": is_user})
 }
 

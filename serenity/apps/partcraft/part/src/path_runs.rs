@@ -8,8 +8,8 @@
 use crate::js;
 use crate::jv;
 use crate::sketch as s;
-use crate::sketch3d as s3;
 use crate::sketch_intersect as si;
+use crate::sketch3d as s3;
 use cc_m3d::nurbs_curve as crv;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -65,7 +65,15 @@ fn angle(a: &[f64], b: &[f64]) -> f64 {
 }
 /// `Math.max(1, ...xs)`: NaN if any is NaN.
 fn max1(xs: impl Iterator<Item = f64>) -> f64 {
-    xs.fold(1.0, |m, x| if m.is_nan() || x.is_nan() { f64::NAN } else if x > m { x } else { m })
+    xs.fold(1.0, |m, x| {
+        if m.is_nan() || x.is_nan() {
+            f64::NAN
+        } else if x > m {
+            x
+        } else {
+            m
+        }
+    })
 }
 
 const NULL_MAP: &str = "Cannot read properties of null (reading '0')";

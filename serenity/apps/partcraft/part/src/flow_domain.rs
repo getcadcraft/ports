@@ -8,10 +8,10 @@
 //! Differences: a triangle index that points past `positions`, or a `tri_face` shorter than the triangles, is an `Err` (the JS goes on with
 //! NaN); `Spec::faces` is a list indexed by face number.
 
+use crate::flow::{CX, CY, CZ, Q};
 use crate::i18n::t;
 use crate::js;
 use crate::jv;
-use crate::flow::{CX, CY, CZ, Q};
 use crate::thermal::Grid;
 use crate::voxel::{BBox, TriMesh, mesh_bbox, triangle_hash, voxelize};
 use serde_json::{Value, json};
@@ -86,7 +86,11 @@ pub fn face_normal(mesh: &TriMesh, fi: f64) -> Result<FaceNormal, String> {
         area += js::hypot3(n[0], n[1], n[2]) / 2.0;
     }
     let l = js::hypot3(s[0], s[1], s[2]);
-    Ok(FaceNormal { n: if l > 0.0 { [s[0] / l, s[1] / l, s[2] / l] } else { [0.0, 0.0, 1.0] }, flat: if area > 0.0 { l / 2.0 / area } else { 0.0 }, area })
+    Ok(FaceNormal {
+        n: if l > 0.0 { [s[0] / l, s[1] / l, s[2] / l] } else { [0.0, 0.0, 1.0] },
+        flat: if area > 0.0 { l / 2.0 / area } else { 0.0 },
+        area,
+    })
 }
 
 /// `faceHoleArea(mesh, fi, n)` → (holes, loops): the area of the holes of a flat face (mm²).
@@ -528,8 +532,7 @@ pub fn flow_domain(mesh: &TriMesh, spec: &Spec) -> Result<Domain, String> {
     let h = spec.h;
     let mut problems: Vec<String> = Vec::new();
     let bb = mesh_bbox(mesh);
-    let bx: BBox;
-    if spec.external {
+    let bx: BBox = if spec.external {
         let d = spec.dir;
         let ax = (0..3).fold(0usize, |m, a| if js::abs(d[a]) > js::abs(d[m]) { a } else { m });
         let sg = if d[ax] > 0.0 {
@@ -548,10 +551,13 @@ pub fn flow_domain(mesh: &TriMesh, spec: &Spec) -> Result<Domain, String> {
             hi[a] = bb.max[a] + pad(if a == ax { if sg > 0.0 { down } else { up } } else { side });
         }
         // one more layer outside the box for the boundary cells
-        bx = BBox { min: [lo[0] - h, lo[1] - h, lo[2] - h], max: [hi[0] + h, hi[1] + h, hi[2] + h] };
+        BBox { min: [lo[0] - h, lo[1] - h, lo[2] - h], max: [hi[0] + h, hi[1] + h, hi[2] + h] }
     } else {
-        bx = BBox { min: [bb.min[0] - 2.0 * h, bb.min[1] - 2.0 * h, bb.min[2] - 2.0 * h], max: [bb.max[0] + 2.0 * h, bb.max[1] + 2.0 * h, bb.max[2] + 2.0 * h] };
-    }
+        BBox {
+            min: [bb.min[0] - 2.0 * h, bb.min[1] - 2.0 * h, bb.min[2] - 2.0 * h],
+            max: [bb.max[0] + 2.0 * h, bb.max[1] + 2.0 * h, bb.max[2] + 2.0 * h],
+        }
+    };
     let vox = voxelize(mesh, h, Some(&bx), false)?;
     let g = &vox.grid;
     let (nx, ny, nz, origin) = (g.nx, g.ny, g.nz, g.origin);
@@ -571,7 +577,13 @@ pub fn flow_domain(mesh: &TriMesh, spec: &Spec) -> Result<Domain, String> {
         let j = ((e - i) / nx) % ny;
         (i, j, (e - i - nx * j) / nxy)
     };
-    fn flood(kind: &mut [i32], dims: (usize, usize, usize), seed: &dyn Fn(&[i32], usize) -> bool, passable: &dyn Fn(&[i32], usize) -> bool, label: i32) {
+    fn flood(
+        kind: &mut [i32],
+        dims: (usize, usize, usize),
+        seed: &dyn Fn(&[i32], usize) -> bool,
+        passable: &dyn Fn(&[i32], usize) -> bool,
+        label: i32,
+    ) {
         let (nx, ny, nz) = dims;
         let nxy = nx * ny;
         let ncell = nx * ny * nz;
@@ -727,7 +739,14 @@ pub fn flow_domain(mesh: &TriMesh, spec: &Spec) -> Result<Domain, String> {
                             Some(a) if jv::truthy(Some(&jv::num(a))) => a,
                             _ => fnorm.area,
                         };
-                        groups.push(Some(Group { opening: Some(oi), face: Some(fi), dir: Some(fnorm.n), lid: Some(false), area: Some(area), ..Group::plain(gtype) }));
+                        groups.push(Some(Group {
+                            opening: Some(oi),
+                            face: Some(fi),
+                            dir: Some(fnorm.n),
+                            lid: Some(false),
+                            area: Some(area),
+                            ..Group::plain(gtype)
+                        }));
                         match face_group.iter_mut().find(|(f, _)| *f == fi) {
                             Some(slot) => slot.1 = gi,
                             None => face_group.push((fi, gi)),

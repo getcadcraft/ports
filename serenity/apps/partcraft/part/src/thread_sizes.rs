@@ -110,7 +110,8 @@ fn built_in(name: &str) -> bool {
 
 fn class_ok(c: &str) -> bool {
     let b: Vec<char> = c.chars().collect();
-    b.first().is_some_and(char::is_ascii_alphanumeric) && b.iter().skip(1).all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '/' | '.' | '-'))
+    b.first().is_some_and(char::is_ascii_alphanumeric)
+        && b.iter().skip(1).all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '/' | '.' | '-'))
 }
 
 /// `checkSize(raw, others)`: one size as typed (or read from a file) → the cleaned entry, or the error in words. `others`: the names already taken.
@@ -148,7 +149,9 @@ pub fn check_size(raw: &Value, others: &[String]) -> Result<Size, String> {
     if others.contains(&name) {
         return no("thread.sizes.err.name_taken", &[("name", F::S(name))]);
     }
-    let Some(form) = o.get("form").and_then(Value::as_str).filter(|f| SIZE_FORMS.contains(f)) else { return no("thread.sizes.err.form", &[]) };
+    let Some(form) = o.get("form").and_then(Value::as_str).filter(|f| SIZE_FORMS.contains(f)) else {
+        return no("thread.sizes.err.form", &[]);
+    };
     let unit = match o.get("unit") {
         None | Some(Value::Null) => "mm".to_string(),
         Some(Value::String(u)) if SIZE_UNITS.contains(&u.as_str()) => u.clone(),
@@ -174,17 +177,8 @@ pub fn check_size(raw: &Value, others: &[String]) -> Result<Size, String> {
         Some(Value::String(s)) if js::len16(s) <= MAX_NOTE => s.clone(),
         _ => return no("thread.sizes.err.note", &[("max", F::from(MAX_NOTE))]),
     };
-    let mut entry = Size {
-        name,
-        form: form.to_string(),
-        d,
-        pitch,
-        unit,
-        starts,
-        note: js::trim(&note).to_string(),
-        cls_ext: None,
-        cls_int: None,
-    };
+    let mut entry =
+        Size { name, form: form.to_string(), d, pitch, unit, starts, note: js::trim(&note).to_string(), cls_ext: None, cls_int: None };
     for k in ["clsExt", "clsInt"] {
         let v = match o.get(k) {
             None | Some(Value::Null) => continue,
@@ -353,8 +347,7 @@ impl ThreadSizes {
 
     /// `saveSize(raw, index)`: add (index −1) or change (index) one size of the list.
     pub fn save_size(&mut self, raw: &Value, index: f64) -> Result<Saved, String> {
-        let others: Vec<String> =
-            self.list.iter().enumerate().filter(|(i, _)| js::f(*i) != index).map(|(_, e)| e.name.clone()).collect();
+        let others: Vec<String> = self.list.iter().enumerate().filter(|(i, _)| js::f(*i) != index).map(|(_, e)| e.name.clone()).collect();
         let entry = check_size(raw, &others)?;
         let mut next = self.list.clone();
         match js::idx(index).filter(|i| *i < next.len()) {
@@ -507,7 +500,10 @@ pub fn read_list_text(text: &str) -> Result<Vec<Size>, String> {
             Ok(e) => out.push(e),
             Err(problem) => {
                 let name = raw.get("name").and_then(Value::as_str).unwrap_or("?").to_string();
-                return Err(t("thread.sizes.file.bad_size", &[("name", F::S(name)), ("problem", F::S(without_period(&problem).to_string()))]));
+                return Err(t(
+                    "thread.sizes.file.bad_size",
+                    &[("name", F::S(name)), ("problem", F::S(without_period(&problem).to_string()))],
+                ));
             }
         }
     }

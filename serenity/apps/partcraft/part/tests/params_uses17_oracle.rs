@@ -38,7 +38,10 @@ fn params_uses_matches_the_js() {
                 match u::param_source(&part, "width") {
                     Err(e) => json!({"__err": e}),
                     Ok(_) => Value::Object(
-                        names.iter().map(|n| (n.to_string(), u::param_source(&part, n).ok().flatten().map_or(Value::Null, |s| s.to_json()))).collect(),
+                        names
+                            .iter()
+                            .map(|n| (n.to_string(), u::param_source(&part, n).ok().flatten().map_or(Value::Null, |s| s.to_json())))
+                            .collect(),
                     ),
                 }
             }
@@ -100,5 +103,11 @@ fn params_uses_matches_the_js() {
             None => bad.push(format!("case {i} {op}: the JS threw {}", c["out"])),
         }
     }
-    assert!(bad.is_empty(), "{} of {} cases differ:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ:\n{}",
+        bad.len(),
+        cases.len(),
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
 }

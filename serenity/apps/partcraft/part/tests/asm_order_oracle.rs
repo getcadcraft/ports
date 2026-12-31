@@ -53,8 +53,10 @@ fn asm_order_matches_the_js() {
                 })
             }
             "boxesOf" => {
-                let builds: HashMap<String, Value> = root["builds1"].as_object().expect("b").iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-                let world: HashMap<String, [f64; 16]> = root["world1"].as_object().expect("w").iter().map(|(k, v)| (k.clone(), m4(v))).collect();
+                let builds: HashMap<String, Value> =
+                    root["builds1"].as_object().expect("b").iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                let world: HashMap<String, [f64; 16]> =
+                    root["world1"].as_object().expect("w").iter().map(|(k, v)| (k.clone(), m4(v))).collect();
                 let out = o::boxes_of(&root["asm1"], &builds, &world);
                 Value::Object(out.iter().map(|(k, b)| (k.to_string(), b.to_json())).collect())
             }
@@ -109,5 +111,11 @@ fn asm_order_matches_the_js() {
             None => bad.push(format!("case {i} {op}: the JS threw {}", c["out"])),
         }
     }
-    assert!(bad.is_empty(), "{} of {} cases differ:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ:\n{}",
+        bad.len(),
+        cases.len(),
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
 }

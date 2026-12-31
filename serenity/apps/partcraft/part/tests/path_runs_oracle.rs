@@ -110,5 +110,11 @@ fn path_runs_match_the_js() {
             (g, w, e) => bad.push(format!("case {i} {op} {:?}: got {g:?}, JS {w:?} {e:?}", c["args"])),
         }
     }
-    assert!(bad.is_empty(), "{} of {} cases differ:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ:\n{}",
+        bad.len(),
+        cases.len(),
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
 }

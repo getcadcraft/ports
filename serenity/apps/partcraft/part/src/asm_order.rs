@@ -43,7 +43,11 @@ impl Box3 {
 }
 
 fn corner(b: &Box3, k: usize) -> V3 {
-    [if k & 1 != 0 { b.max[0] } else { b.min[0] }, if k & 2 != 0 { b.max[1] } else { b.min[1] }, if k & 4 != 0 { b.max[2] } else { b.min[2] }]
+    [
+        if k & 1 != 0 { b.max[0] } else { b.min[0] },
+        if k & 2 != 0 { b.max[1] } else { b.min[1] },
+        if k & 4 != 0 { b.max[2] } else { b.min[2] },
+    ]
 }
 
 /// `boxOf(build, W)`: the build's bounding box in the world (a point at W's origin when the build has none).
@@ -271,7 +275,10 @@ pub fn stored_order(steps: &[Value]) -> Value {
         .map(|s| {
             let mut o = Map::new();
             o.insert("adds".into(), Value::Array(strings(s.get("adds"))));
-            o.insert("fasteners".into(), Value::Array(jv::arr(s.get("fasteners")).iter().map(|f| f.get("inst").cloned().unwrap_or(Value::Null)).collect()));
+            o.insert(
+                "fasteners".into(),
+                Value::Array(jv::arr(s.get("fasteners")).iter().map(|f| f.get("inst").cloned().unwrap_or(Value::Null)).collect()),
+            );
             for k in ["sub", "loose", "title", "note", "how"] {
                 if flag(s, k) {
                     o.insert(k.into(), if k == "loose" { Value::Bool(true) } else { s.get(k).cloned().unwrap_or(Value::Null) });
