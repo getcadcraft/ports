@@ -141,6 +141,7 @@ pub mod purlin;
 pub mod rc;
 pub mod rc_design;
 pub mod rc_detail;
+pub mod rc_prestress;
 pub mod read_typed;
 pub mod rebar;
 pub mod recognize;

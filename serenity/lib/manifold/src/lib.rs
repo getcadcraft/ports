@@ -24,7 +24,9 @@
 //! `Warp` (impl.cpp `Impl::Warp`: the same topology with every vertex position moved by the callback) is in
 //! [`Manifold::warp`]; `Slice` (face_op.cpp `Impl::Slice`, wrapped as `new CrossSection(polygons, 'Positive')` as
 //! manifold-3d's JavaScript does) is in [`Manifold::slice`].
-//! Not ported: SDF, smoothing and refinement, `Split`, `Project`, ray casts, `SetProperties`.
+//! `Project` (face_op.cpp `Impl::Project`, wrapped as the Positive-fill `CrossSection` the JavaScript returns) is in
+//! [`Manifold::project`].
+//! Not ported: SDF, smoothing and refinement, `Split`, ray casts, `SetProperties`.
 //!
 //! Parity notes:
 //! - The wasm build is single-threaded (`MANIFOLD_PAR=OFF`) with `-ffp-contract=off`: this port follows the sequential
@@ -109,6 +111,7 @@ mod math;
 mod merge;
 mod minkowski;
 mod polygon;
+mod project;
 mod quickhull;
 mod sort;
 mod transform;

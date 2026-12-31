@@ -74,6 +74,10 @@ pub fn def_json<D: DefView>(d: &D, o: &mut Out) {
         o.raw(",\"exactCut\":");
         json::out_value(o, &exact_cut_value(c));
     }
+    if let Some(sh) = d.shape() {
+        o.raw(",\"shape\":");
+        json::out_value(o, &shape_value(sh, &jn));
+    }
     if let Some(m) = d.mods() {
         o.raw(",\"mods\":{\"src\":");
         o.str(&m.src);
@@ -338,6 +342,9 @@ fn def_value_with<D: DefView>(d: &D, jn: impl Fn(f64) -> Value + Copy) -> Value 
     if let Some(c) = d.exact_cut() {
         m.insert("exactCut".into(), exact_cut_value(c));
     }
+    if let Some(sh) = d.shape() {
+        m.insert("shape".into(), shape_value(sh, &jn));
+    }
     if let Some(gm) = d.mods() {
         let mut o = Map::new();
         o.insert("src".into(), Value::String(gm.src.clone()));
@@ -528,6 +535,42 @@ fn exact_cut_value(c: &crate::def::ExactCutRec) -> Value {
 }
 
 /// defFromJSON's `exactCut` line: a short signature and a positive finite volume; the tree is any object.
+/// `def.shape` as JSON (`{id, sizes, sig}`).
+fn shape_value(sh: &ShapeRec, jn: &dyn Fn(f64) -> Value) -> Value {
+    let mut sizes = Map::new();
+    for (k, v) in &sh.sizes {
+        sizes.insert(k.clone(), jn(*v));
+    }
+    let mut o = Map::new();
+    o.insert("id".into(), Value::String(sh.id.clone()));
+    o.insert("sizes".into(), Value::Object(sizes));
+    o.insert("sig".into(), Value::String(sh.sig.clone()));
+    Value::Object(o)
+}
+
+/// `shapeOf(j)` (model.js): the recipe a shelf shape keeps, or None for anything else from a file.
+fn clean_shape(j: Option<&Value>) -> Option<ShapeRec> {
+    let s = j?.as_object()?;
+    let id = s.get("id")?.as_str()?;
+    let word = |t: &str, max: usize| !t.is_empty() && t.len() <= max && t.bytes().all(|b| b.is_ascii_alphanumeric());
+    if !word(id, 40) {
+        return None;
+    }
+    let sig = s.get("sig")?.as_str()?;
+    if sig.encode_utf16().count() > 200 {
+        return None;
+    }
+    let mut sizes = Vec::new();
+    for (k, v) in s.get("sizes")?.as_object()? {
+        let x = v.as_f64().filter(|x| x.is_finite() && x.abs() <= 1e7)?;
+        if !word(k, 24) {
+            return None;
+        }
+        sizes.push((k.clone(), x));
+    }
+    Some(ShapeRec { id: id.to_string(), sizes, sig: sig.to_string() })
+}
+
 fn clean_exact_cut(c: Option<&Value>) -> Option<crate::def::ExactCutRec> {
     let c = c?;
     let sig = c.get("sig").and_then(Value::as_str).filter(|s| s.encode_utf16().count() < 60)?;
@@ -565,6 +608,7 @@ pub fn def_from_json(d: &mut Def, j: &Value, fail: Fail) -> Res<()> {
         d.attrs = Some(at);
     }
     d.exact_cut = clean_exact_cut(j.get("exactCut"));
+    d.shape = clean_shape(j.get("shape"));
     if let Some(m) = j.get("mods").filter(|m| json::truthy(Some(m)) && !m.is_array()) {
         if let Some(gm) = group_mods_of(m) {
             d.mods = Some(gm);
@@ -784,6 +828,7 @@ pub fn def_of_view<D: DefView>(src: &D, fail: Fail) -> Res<Def> {
     }
     d.attrs = src.attrs().and_then(|a| clean_attrs(Some(&attrs_to_value(a))));
     d.exact_cut = src.exact_cut().cloned();
+    d.shape = src.shape().cloned();
     let mut max = 0.0f64;
     for (vid, p) in src.verts() {
         let (Some(vid), Some(x), Some(y), Some(z)) = (int_id(vid), is_num(p[0]), is_num(p[1]), is_num(p[2])) else {

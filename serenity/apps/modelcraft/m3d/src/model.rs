@@ -1804,6 +1804,20 @@ impl Model {
     pub fn make_unique(&mut self, def: &str, iid: f64) -> Res<Option<String>> {
         let Some(inst) = self.defs.get(def).and_then(|d| d.insts.get(iid)).cloned() else { return Ok(None) };
         let Some(src) = self.defs.get(&inst.def) else { return Err(Error::Type) };
+        if let Some(mesh) = &src.mesh {
+            // a mesh definition: its mesh copied, with the recipe it keeps (FP22: the JS has this branch; the kind-"mesh" copy below
+            // gave the new definition a group's name)
+            let (mesh, shape) = (mesh.clone_mesh(), src.shape.clone());
+            let name = self.unique_name(strip_hash_num(&src.name.clone()));
+            let nid = self.new_mesh_def(mesh, Some(&name));
+            if let Some(nd) = self.defs.get_mut(&nid) {
+                nd.shape = shape;
+            }
+            if let Some(i) = self.defs.get_mut(def).and_then(|d| d.insts.get_mut(iid)) {
+                i.def = nid.clone();
+            }
+            return Ok(Some(nid));
+        }
         let (kind, sname) = (src.kind.clone(), src.name.clone());
         let j = def_value(src);
         let name = if kind == "component" { Some(self.unique_name(strip_hash_num(&sname))) } else { None };

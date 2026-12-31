@@ -126,6 +126,7 @@ pub fn def_json_eq(a: &DefJson, b: &DefJson) -> bool {
         && a.name == b.name
         && jeq(a.next, b.next)
         && a.starter == b.starter
+        && a.shape == b.shape
         && a.verts.len() == b.verts.len()
         && a.edges.len() == b.edges.len()
         && a.faces.len() == b.faces.len()

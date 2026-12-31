@@ -149,6 +149,26 @@ fn add_blocks(diag: &mut [f64], rot: &mut [Vec<f64>], nodes: &[usize], kg: &[f64
         }
     }
 }
+/// `hasShell(model)`: the model has plates or diaphragms (`!!(model.plates?.length || model.diaphragms?.length)`; a string or an object with a `length`
+/// counts as in the JS).
+pub fn has_shell(model: &Value) -> bool {
+    let some = |k: &str| -> bool {
+        match model.get(k) {
+            Some(Value::Array(a)) => !a.is_empty(),
+            Some(Value::String(s)) => !s.is_empty(),
+            // an object with its own `length`: truthy as JS reads it
+            Some(Value::Object(o)) => match o.get("length") {
+                Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0),
+                Some(Value::String(s)) => !s.is_empty(),
+                Some(Value::Bool(b)) => *b,
+                Some(Value::Array(_) | Value::Object(_)) => true,
+                _ => false,
+            },
+            _ => false,
+        }
+    };
+    some("plates") || some("diaphragms")
+}
 /// `prepareShell(model, X)`: the plate/floor preparation (shares the member matrices and load pieces of frame-solve).
 pub fn prepare_shell(model: &Value) -> Value {
     let mut warnings: Vec<Value> = Vec::new();
